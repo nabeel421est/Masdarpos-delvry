@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -12,8 +13,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { trpc } from "@/lib/trpc";
-import { Pencil, Plus, Truck, UserCheck, UserX } from "lucide-react";
+import { Pencil, Phone, Plus, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -45,8 +47,12 @@ export default function AdminDrivers() {
     onError: (e) => toast.error(e.message),
   });
   const toggleMutation = trpc.drivers.toggleActive.useMutation({
-    onSuccess: () => {
-      toast.success(t("driverUpdated"));
+    onSuccess: (_data, variables) => {
+      toast.success(
+        variables.isActive
+          ? (language === "ar" ? "المندوب الآن متاح" : "Driver is now available")
+          : (language === "ar" ? "المندوب الآن غير متاح" : "Driver is now unavailable")
+      );
       utils.drivers.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -74,11 +80,6 @@ export default function AdminDrivers() {
     password: t("driverPassword"),
   };
 
-  const editFieldLabels: Record<string, string> = {
-    ...fieldLabels,
-    password: t("newPasswordOptional"),
-  };
-
   return (
     <AdminLayout>
       <div className="p-6 space-y-6">
@@ -97,6 +98,9 @@ export default function AdminDrivers() {
             <DialogContent dir={dir}>
               <DialogHeader>
                 <DialogTitle>{t("addDriver")}</DialogTitle>
+                <DialogDescription>
+                  {language === "ar" ? "أدخل بيانات المندوب الجديد" : "Enter the new driver's details"}
+                </DialogDescription>
               </DialogHeader>
               <div className="space-y-4">
                 {[
@@ -129,40 +133,78 @@ export default function AdminDrivers() {
 
         {/* نافذة تعديل بيانات المندوب */}
         <Dialog open={editOpen} onOpenChange={setEditOpen}>
-          <DialogContent dir={dir}>
-            <DialogHeader>
-              <DialogTitle>{t("editDriver")}</DialogTitle>
+          <DialogContent dir={dir} className="max-w-md" showCloseButton={false}>
+            <DialogHeader className={dir === "rtl" ? "text-right sm:text-right" : "text-left sm:text-left"}>
+              <DialogTitle className="flex items-center gap-2">
+                <Pencil className="h-4 w-4 text-sky-600" />
+                {t("editDriver")}
+              </DialogTitle>
+              <DialogDescription>
+                {language === "ar"
+                  ? "عدّل بيانات المندوب ثم اضغط حفظ التعديلات"
+                  : "Edit the driver's details, then press Save Changes"}
+              </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
-              {[
-                { key: "name", placeholder: language === "ar" ? "أحمد محمد" : "John Smith" },
-                { key: "phone", placeholder: "07XXXXXXXXX" },
-                { key: "username", placeholder: "ahmed123" },
-                { key: "password", placeholder: "••••••", type: "password" },
-              ].map(({ key, placeholder, type }) => (
-                <div key={key}>
-                  <Label className="mb-1.5 block">{editFieldLabels[key]}</Label>
-                  <Input
-                    type={type ?? "text"}
-                    placeholder={placeholder}
-                    value={editForm[key as keyof typeof editForm]}
-                    onChange={(e) => setEditForm({ ...editForm, [key]: e.target.value })}
-                  />
-                </div>
-              ))}
-              <Button
-                className="w-full"
-                onClick={() => editId && updateMutation.mutate({ id: editId, ...editForm })}
-                disabled={
-                  updateMutation.isPending ||
-                  !editForm.name ||
-                  !editForm.phone ||
-                  !editForm.username ||
-                  (editForm.password.length > 0 && editForm.password.length < 6)
-                }
-              >
-                {updateMutation.isPending ? t("loading") : t("saveChanges")}
-              </Button>
+              <div>
+                <Label className="mb-1.5 block">{t("driverName")}</Label>
+                <Input
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label className="mb-1.5 block">{t("driverPhone")}</Label>
+                <Input
+                  dir="ltr"
+                  className={dir === "rtl" ? "text-right" : ""}
+                  value={editForm.phone}
+                  onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label className="mb-1.5 block">{t("driverUsername")}</Label>
+                <Input
+                  dir="ltr"
+                  className={dir === "rtl" ? "text-right" : ""}
+                  value={editForm.username}
+                  onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label className="mb-1.5 block">
+                  {language === "ar" ? "كلمة مرور جديدة" : "New password"}
+                </Label>
+                <Input
+                  type="password"
+                  placeholder={language === "ar" ? "اتركها فارغة للإبقاء على الحالية" : "Leave empty to keep current"}
+                  value={editForm.password}
+                  onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
+                />
+                {editForm.password.length > 0 && editForm.password.length < 6 && (
+                  <p className="text-xs text-red-500 mt-1">
+                    {language === "ar" ? "كلمة المرور يجب أن تكون 6 أحرف على الأقل" : "Password must be at least 6 characters"}
+                  </p>
+                )}
+              </div>
+              <div className="flex gap-2 pt-2">
+                <Button
+                  className="flex-1"
+                  onClick={() => editId && updateMutation.mutate({ id: editId, ...editForm })}
+                  disabled={
+                    updateMutation.isPending ||
+                    !editForm.name ||
+                    !editForm.phone ||
+                    !editForm.username ||
+                    (editForm.password.length > 0 && editForm.password.length < 6)
+                  }
+                >
+                  {updateMutation.isPending ? t("loading") : t("saveChanges")}
+                </Button>
+                <Button variant="outline" className="flex-1" onClick={() => setEditOpen(false)}>
+                  {language === "ar" ? "إلغاء" : "Cancel"}
+                </Button>
+              </div>
             </div>
           </DialogContent>
         </Dialog>
@@ -185,8 +227,12 @@ export default function AdminDrivers() {
                 <CardContent className="p-5">
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                      <div className="relative w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
                         <Truck className="h-5 w-5 text-primary" />
+                        <span
+                          className={`absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full border-2 border-white ${driver.isActive ? "bg-green-500" : "bg-gray-400"}`}
+                          title={driver.isActive ? (language === "ar" ? "متاح" : "Available") : (language === "ar" ? "غير متاح" : "Unavailable")}
+                        />
                       </div>
                       <div>
                         <p className="font-semibold">{driver.name}</p>
@@ -195,14 +241,33 @@ export default function AdminDrivers() {
                     </div>
                     <div className="flex flex-col items-end gap-1">
                       <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${driver.isActive ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
-                        {driver.isActive ? t("active") : t("inactive")}
+                        {driver.isActive ? (language === "ar" ? "متاح" : "Available") : (language === "ar" ? "غير متاح" : "Unavailable")}
                       </span>
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${driver.isOnline ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-500"}`}>
+                      <span className={`text-xs px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${driver.isOnline ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-500"}`}>
+                        {driver.isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
                         {driver.isOnline ? t("online") : t("offline")}
                       </span>
                     </div>
                   </div>
-                  <p className="text-sm text-muted-foreground mb-4">📞 {driver.phone}</p>
+                  <p className="text-sm text-muted-foreground mb-3 inline-flex items-center gap-1.5">
+                    <Phone className="h-3.5 w-3.5" />
+                    <span dir="ltr">{driver.phone}</span>
+                  </p>
+                  <div className="flex items-center justify-between mb-3 p-2.5 rounded-lg bg-muted/50">
+                    <span className="text-sm font-medium inline-flex items-center gap-2">
+                      {driver.isActive ? (
+                        <UserCheck className="h-4 w-4 text-green-600" />
+                      ) : (
+                        <UserX className="h-4 w-4 text-red-500" />
+                      )}
+                      {language === "ar" ? "حالة التوفر" : "Availability"}
+                    </span>
+                    <Switch
+                      checked={driver.isActive}
+                      disabled={toggleMutation.isPending}
+                      onCheckedChange={(checked) => toggleMutation.mutate({ id: driver.id, isActive: checked })}
+                    />
+                  </div>
                   <div className="flex gap-2">
                     <Button
                       variant="outline"
@@ -212,19 +277,6 @@ export default function AdminDrivers() {
                     >
                       <Pencil className="h-4 w-4 me-2 text-sky-600" />
                       {t("edit")}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="flex-1"
-                      onClick={() => toggleMutation.mutate({ id: driver.id, isActive: !driver.isActive })}
-                      disabled={toggleMutation.isPending}
-                    >
-                      {driver.isActive ? (
-                        <><UserX className="h-4 w-4 me-2 text-red-500" /> {t("disableDriver")}</>
-                      ) : (
-                        <><UserCheck className="h-4 w-4 me-2 text-green-500" /> {t("enableDriver")}</>
-                      )}
                     </Button>
                   </div>
                 </CardContent>
