@@ -96,6 +96,19 @@ const authRouter = router({
       return { success: true };
     }),
 
+  // تغيير كلمة مرور المدير الحالي
+  adminChangePassword: adminSessionProcedure
+    .input(z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(6) }))
+    .mutation(async ({ input, ctx }) => {
+      const valid = await bcrypt.compare(input.currentPassword, ctx.admin.passwordHash);
+      if (!valid) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "كلمة المرور الحالية غير صحيحة" });
+      }
+      const passwordHash = await bcrypt.hash(input.newPassword, 10);
+      await db.updateAdminPassword(ctx.admin.id, passwordHash);
+      return { success: true };
+    }),
+
   // تسجيل دخول المندوب
   driverLogin: publicProcedure
     .input(z.object({ username: z.string(), password: z.string() }))

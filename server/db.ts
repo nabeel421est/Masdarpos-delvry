@@ -94,6 +94,12 @@ export async function createAdmin(data: InsertAdmin) {
   return result[0].insertId;
 }
 
+export async function updateAdminPassword(id: number, passwordHash: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(admins).set({ passwordHash }).where(eq(admins.id, id));
+}
+
 // ==================== DRIVERS ====================
 export async function getAllDrivers() {
   const db = await getDb();

@@ -11,12 +11,14 @@ import {
   Map,
   Menu,
   Package,
+  Settings,
   Truck,
   Users,
 } from "lucide-react";
 import { ReactNode, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { useIsMobile } from "@/hooks/useMobile";
 import type { TranslationKey } from "@/i18n/translations";
 
 const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: TranslationKey }[] = [
@@ -25,14 +27,17 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/drivers", icon: Truck, labelKey: "drivers" },
   { path: "/map", icon: Map, labelKey: "map" },
   { path: "/stats", icon: BarChart3, labelKey: "stats" },
+  { path: "/settings", icon: Settings, labelKey: "settings" },
 ];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { admin: user, logout } = useAdminAuth();
   const [location] = useLocation();
   const { t, dir } = useLanguage();
+  const isMobile = useIsMobile();
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
+      if (typeof window !== "undefined" && window.innerWidth < 768) return false;
       return localStorage.getItem("admin_sidebar_open") !== "0";
     } catch {
       return true;
@@ -42,12 +47,15 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     setSidebarOpen((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem("admin_sidebar_open", next ? "1" : "0");
+        if (!isMobile) localStorage.setItem("admin_sidebar_open", next ? "1" : "0");
       } catch {
         /* ignore */
       }
       return next;
     });
+  };
+  const closeSidebarOnMobile = () => {
+    if (isMobile) setSidebarOpen(false);
   };
   const { data: notifications } = trpc.notifications.listAdmin.useQuery(undefined, {
     refetchInterval: 15000,
@@ -56,11 +64,31 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-screen bg-background overflow-hidden" dir={dir}>
+      {/* Mobile overlay backdrop */}
+      {isMobile && sidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/40 z-40 md:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       {/* Sidebar */}
       <aside
-        className={`bg-sidebar text-sidebar-foreground flex flex-col shadow-xl overflow-hidden transition-all duration-300 ease-in-out ${
-          sidebarOpen ? "w-64" : "w-0"
-        }`}
+        className={
+          isMobile
+            ? `fixed inset-y-0 z-50 bg-sidebar text-sidebar-foreground flex flex-col shadow-xl overflow-hidden transition-transform duration-300 ease-in-out w-64 ${
+                dir === "rtl" ? "right-0" : "left-0"
+              } ${
+                sidebarOpen
+                  ? "translate-x-0"
+                  : dir === "rtl"
+                    ? "translate-x-full"
+                    : "-translate-x-full"
+              }`
+            : `bg-sidebar text-sidebar-foreground flex flex-col shadow-xl overflow-hidden transition-all duration-300 ease-in-out ${
+                sidebarOpen ? "w-64" : "w-0"
+              }`
+        }
       >
         <div className="w-64 flex flex-col h-full">
         {/* Logo */}
@@ -81,7 +109,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           {navItems.map(({ path, icon: Icon, labelKey }) => {
             const isActive = location === path;
             return (
-              <Link key={path} href={path}>
+              <Link key={path} href={path} onClick={closeSidebarOnMobile}>
                 <div
                   className={`flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer transition-all ${
                     isActive

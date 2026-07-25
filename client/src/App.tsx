@@ -9,7 +9,9 @@ import AdminDashboard from "./pages/AdminDashboard";
 import AdminDrivers from "./pages/AdminDrivers";
 import AdminMap from "./pages/AdminMap";
 import AdminOrders from "./pages/AdminOrders";
+import AdminSettings from "./pages/AdminSettings";
 import AdminStats from "./pages/AdminStats";
+import CustomerPortal from "./pages/CustomerPortal";
 import DriverPortal from "./pages/DriverPortal";
 import Home from "./pages/Home";
 
@@ -18,11 +20,13 @@ function Router() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/driver" component={DriverPortal} />
+      <Route path="/customer" component={CustomerPortal} />
       <Route path="/dashboard" component={AdminDashboard} />
       <Route path="/orders" component={AdminOrders} />
       <Route path="/drivers" component={AdminDrivers} />
       <Route path="/map" component={AdminMap} />
       <Route path="/stats" component={AdminStats} />
+      <Route path="/settings" component={AdminSettings} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>

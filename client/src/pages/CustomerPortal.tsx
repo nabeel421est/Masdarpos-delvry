@@ -1,0 +1,602 @@
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
+import { trpc } from "@/lib/trpc";
+import {
+  CheckCircle2,
+  Clock,
+  History,
+  Loader2,
+  LogOut,
+  MapPin,
+  Package,
+  PackageCheck,
+  Phone,
+  ShoppingBag,
+  Timer,
+  Truck,
+  User,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+export default function CustomerPortal() {
+  const { token, customer, isAuthenticated, loading, saveSession, clearSession } = useCustomerAuth();
+  const { dir } = useLanguage();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200">
+        <Loader2 className="w-8 h-8 animate-spin text-sky-500" />
+      </div>
+    );
+  }
+
+  return (
+    <div dir={dir} className="min-h-screen bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200">
+      {isAuthenticated && token && customer ? (
+        <CustomerHome token={token} customer={customer} onLogout={clearSession} />
+      ) : (
+        <CustomerAuth onLogin={saveSession} />
+      )}
+    </div>
+  );
+}
+
+// ==================== شاشة تسجيل الدخول / إنشاء حساب ====================
+function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo) => void }) {
+  const { t } = useLanguage();
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+
+  const loginMutation = trpc.auth.customerLogin.useMutation({
+    onSuccess: (data) => {
+      onLogin(data.token, data.customer);
+      toast.success(`${t("welcomeBack")} ${data.customer.name}`);
+    },
+    onError: (err) => toast.error(err.message || t("loginFailed")),
+  });
+
+  const registerMutation = trpc.auth.customerRegister.useMutation({
+    onSuccess: (data) => {
+      onLogin(data.token, data.customer as CustomerInfo);
+      toast.success(t("registerSuccess"));
+    },
+    onError: (err) => toast.error(err.message || t("error")),
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (mode === "login") {
+      if (!phone.trim() || !password.trim()) {
+        toast.error(t("fillAllFields"));
+        return;
+      }
+      loginMutation.mutate({ phone: phone.trim(), password });
+    } else {
+      if (!name.trim() || !phone.trim() || !password.trim()) {
+        toast.error(t("fillAllFields"));
+        return;
+      }
+      if (password.length < 6) {
+        toast.error(t("passwordTooShort"));
+        return;
+      }
+      if (password !== confirm) {
+        toast.error(t("passwordsDontMatch"));
+        return;
+      }
+      registerMutation.mutate({ name: name.trim(), phone: phone.trim(), password });
+    }
+  };
+
+  const pending = loginMutation.isPending || registerMutation.isPending;
+
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center p-4">
+      <div className="absolute top-4 start-4">
+        <LanguageSwitcher />
+      </div>
+      <div className="flex flex-col items-center mb-8">
+        <div className="w-20 h-20 rounded-3xl bg-sky-500 flex items-center justify-center shadow-lg shadow-sky-200 mb-4">
+          <ShoppingBag className="w-10 h-10 text-white" />
+        </div>
+        <h1 className="text-3xl font-bold text-sky-800">{t("customerPortal")}</h1>
+        <p className="text-sky-600 mt-1 text-center">{t("customerPortalDescription")}</p>
+      </div>
+
+      <Card className="w-full max-w-md border-0 shadow-xl bg-white/90 backdrop-blur">
+        <CardHeader>
+          <CardTitle className="text-center text-xl">
+            {mode === "login" ? t("login") : t("register")}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === "register" && (
+              <div className="space-y-2">
+                <Label htmlFor="name">{t("fullName")}</Label>
+                <div className="relative">
+                  <User className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <Input
+                    id="name"
+                    className="ps-9"
+                    placeholder={t("enterFullName")}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label htmlFor="phone">{t("phoneNumber")}</Label>
+              <div className="relative">
+                <Phone className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  id="phone"
+                  type="tel"
+                  dir="ltr"
+                  className="ps-9"
+                  placeholder={t("enterPhoneNumber")}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  autoComplete="tel"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">{t("password")}</Label>
+              <Input
+                id="password"
+                type="password"
+                placeholder={t("enterPassword")}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+              />
+            </div>
+            {mode === "register" && (
+              <div className="space-y-2">
+                <Label htmlFor="confirm">{t("confirmPassword")}</Label>
+                <Input
+                  id="confirm"
+                  type="password"
+                  placeholder={t("confirmPassword")}
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  autoComplete="new-password"
+                />
+              </div>
+            )}
+            <Button type="submit" className="w-full bg-sky-500 hover:bg-sky-600 text-white" disabled={pending}>
+              {pending ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin me-2" />
+                  {t("loggingIn")}
+                </>
+              ) : mode === "login" ? (
+                t("login")
+              ) : (
+                t("register")
+              )}
+            </Button>
+          </form>
+          <div className="mt-4 text-center space-y-2">
+            <button
+              type="button"
+              className="text-sm text-sky-600 hover:underline"
+              onClick={() => setMode((m) => (m === "login" ? "register" : "login"))}
+            >
+              {mode === "login" ? t("noAccount") : t("haveAccount")}
+            </button>
+            <div>
+              <a href="/" className="text-xs text-muted-foreground hover:underline">
+                {t("goToAdminLogin")}
+              </a>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ==================== الشاشة الرئيسية بعد الدخول ====================
+function CustomerHome({ token, customer, onLogout }: { token: string; customer: CustomerInfo; onLogout: () => void }) {
+  const { t } = useLanguage();
+  const utils = trpc.useUtils();
+  const [tab, setTab] = useState<string>("track");
+
+  const logoutMutation = trpc.auth.customerLogout.useMutation();
+
+  const { data: activeOrder, isLoading: activeLoading } = trpc.orders.customerActiveOrder.useQuery(
+    { token },
+    { refetchInterval: 10000 }
+  );
+
+  const { data: history } = trpc.orders.myHistory.useQuery({ token }, { refetchInterval: 30000 });
+
+  const handleLogout = () => {
+    logoutMutation.mutate({ token });
+    onLogout();
+  };
+
+  return (
+    <div className="min-h-screen pb-10">
+      {/* الشريط العلوي */}
+      <header className="bg-white/80 backdrop-blur border-b border-sky-100 sticky top-0 z-10">
+        <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-xl bg-sky-500 flex items-center justify-center">
+              <ShoppingBag className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <p className="font-bold text-sm">{customer.name}</p>
+              <p className="text-xs text-muted-foreground" dir="ltr">{customer.phone}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher />
+            <Button variant="ghost" size="icon" onClick={handleLogout} title={t("logout")}>
+              <LogOut className="w-4 h-4 text-red-500" />
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-2xl mx-auto px-4 mt-4">
+        <Tabs value={tab} onValueChange={setTab} className="w-full">
+          <TabsList className="w-full grid grid-cols-2 bg-sky-100">
+            <TabsTrigger value="new" className="data-[state=active]:bg-white">
+              <Package className="w-4 h-4 me-1" />
+              {t("newOrder")}
+            </TabsTrigger>
+            <TabsTrigger value="track" className="data-[state=active]:bg-white">
+              <Truck className="w-4 h-4 me-1" />
+              {t("trackMyOrder")}
+            </TabsTrigger>
+          </TabsList>
+
+          {/* طلب جديد */}
+          <TabsContent value="new" className="mt-4">
+            <NewOrderForm
+              token={token}
+              hasActiveOrder={!!activeOrder}
+              onCreated={() => {
+                utils.orders.customerActiveOrder.invalidate();
+                setTab("track");
+              }}
+            />
+          </TabsContent>
+
+          {/* تتبع طلبي */}
+          <TabsContent value="track" className="mt-4 space-y-4">
+            {activeLoading ? (
+              <div className="flex justify-center py-10">
+                <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
+              </div>
+            ) : activeOrder ? (
+              <TrackingCard order={activeOrder} />
+            ) : (
+              <Card className="border-0 shadow-sm">
+                <CardContent className="py-12 text-center text-muted-foreground">
+                  <Truck className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                  <p className="text-sm">{t("noActiveOrderCustomer")}</p>
+                  <p className="text-xs mt-1">{t("createFirstOrder")}</p>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* سجل الطلبات */}
+            {history && history.length > 0 && (
+              <Card className="border-0 shadow-sm">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <History className="w-4 h-4 text-sky-500" />
+                    {t("myOrdersHistory")}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {history.slice(0, 10).map((o) => (
+                    <div key={o.id} className="flex items-center justify-between text-sm border-b border-sky-50 pb-2 last:border-0 last:pb-0">
+                      <div>
+                        <p className="font-medium text-sky-700">{o.orderNumber}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {o.createdAt ? new Date(o.createdAt).toLocaleString() : ""}
+                        </p>
+                      </div>
+                      <StatusBadge status={o.status} />
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+        </Tabs>
+      </main>
+    </div>
+  );
+}
+
+// ==================== نموذج إنشاء طلب ====================
+function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; hasActiveOrder: boolean; onCreated: () => void }) {
+  const { t } = useLanguage();
+  const [products, setProducts] = useState("");
+  const [pickupAddress, setPickupAddress] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const createMutation = trpc.orders.create.useMutation({
+    onSuccess: () => {
+      toast.success(t("orderCreated"));
+      setProducts("");
+      setPickupAddress("");
+      setDeliveryAddress("");
+      setNotes("");
+      onCreated();
+    },
+    onError: (err) => {
+      toast.error(err.message === "لديك طلب نشط بالفعل" ? t("youHaveActiveOrderCustomer") : err.message);
+    },
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!products.trim() || pickupAddress.trim().length < 5 || deliveryAddress.trim().length < 5) {
+      toast.error(t("fillAllFields"));
+      return;
+    }
+    createMutation.mutate({
+      token,
+      products: products.trim(),
+      pickupAddress: pickupAddress.trim(),
+      deliveryAddress: deliveryAddress.trim(),
+      notes: notes.trim() || undefined,
+    });
+  };
+
+  if (hasActiveOrder) {
+    return (
+      <Card className="border-0 shadow-sm">
+        <CardContent className="py-12 text-center text-muted-foreground">
+          <Timer className="w-10 h-10 mx-auto mb-3 opacity-40" />
+          <p className="text-sm">{t("youHaveActiveOrderCustomer")}</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="border-0 shadow-sm">
+      <CardContent className="p-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="products">{t("productsLabel")}</Label>
+            <Textarea
+              id="products"
+              placeholder={t("productsPlaceholder")}
+              value={products}
+              onChange={(e) => setProducts(e.target.value)}
+              rows={3}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="pickup">{t("pickupAddress")}</Label>
+            <div className="relative">
+              <MapPin className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sky-500" />
+              <Input
+                id="pickup"
+                className="ps-9"
+                placeholder={t("pickupAddressPlaceholder")}
+                value={pickupAddress}
+                onChange={(e) => setPickupAddress(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="delivery">{t("deliveryAddress")}</Label>
+            <div className="relative">
+              <MapPin className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-orange-500" />
+              <Input
+                id="delivery"
+                className="ps-9"
+                placeholder={t("deliveryAddressPlaceholder")}
+                value={deliveryAddress}
+                onChange={(e) => setDeliveryAddress(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="notes">{t("notes")}</Label>
+            <Textarea
+              id="notes"
+              placeholder={t("notesPlaceholder")}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={2}
+            />
+          </div>
+          <Button type="submit" className="w-full bg-sky-500 hover:bg-sky-600 text-white" disabled={createMutation.isPending}>
+            {createMutation.isPending ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin me-2" />
+                {t("submittingOrder")}
+              </>
+            ) : (
+              <>
+                <Package className="w-4 h-4 me-1" />
+                {t("submitOrder")}
+              </>
+            )}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ==================== بطاقة التتبع مع العداد ====================
+const STATUS_STEPS = ["new", "accepted", "in_delivery", "delivered"] as const;
+
+function TrackingCard({ order }: { order: NonNullable<ReturnType<typeof useActiveOrderType>> }) {
+  const { t } = useLanguage();
+  const currentIndex = STATUS_STEPS.indexOf(order.status as (typeof STATUS_STEPS)[number]);
+
+  const stepLabels: Record<string, string> = {
+    new: t("statusNew"),
+    accepted: t("statusAccepted"),
+    in_delivery: t("statusInDelivery"),
+    delivered: t("statusDelivered"),
+  };
+
+  const stepIcons = [Package, CheckCircle2, Truck, PackageCheck];
+
+  return (
+    <Card className="border-0 shadow-sm">
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-base text-sky-700">{order.orderNumber}</CardTitle>
+          <StatusBadge status={order.status} />
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {/* مراحل الطلب */}
+        <div>
+          <p className="text-xs font-medium text-muted-foreground mb-3">{t("orderProgress")}</p>
+          <div className="flex items-center">
+            {STATUS_STEPS.map((step, i) => {
+              const Icon = stepIcons[i];
+              const done = i <= currentIndex;
+              return (
+                <div key={step} className="flex-1 flex flex-col items-center relative">
+                  {i > 0 && (
+                    <div
+                      className={`absolute top-4 h-0.5 w-full ${i <= currentIndex ? "bg-sky-500" : "bg-sky-100"}`}
+                      style={{ insetInlineStart: "-50%" }}
+                    />
+                  )}
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center z-10 ${
+                      done ? "bg-sky-500 text-white" : "bg-sky-100 text-sky-400"
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <span className={`text-[10px] mt-1 text-center ${done ? "text-sky-700 font-medium" : "text-muted-foreground"}`}>
+                    {stepLabels[step]}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* العداد */}
+        {order.status === "new" ? (
+          <div className="flex items-center gap-2 bg-sky-50 rounded-xl p-3 text-sm text-sky-700">
+            <Clock className="w-4 h-4 animate-pulse" />
+            {t("waitingAcceptance")}
+          </div>
+        ) : order.acceptedAt ? (
+          <ElapsedTimer since={new Date(order.acceptedAt).getTime()} running={order.status !== "delivered"} endAt={order.deliveredAt ? new Date(order.deliveredAt).getTime() : undefined} />
+        ) : null}
+
+        {/* تفاصيل الطلب */}
+        <div className="space-y-1 text-xs text-muted-foreground">
+          <p className="text-sm text-foreground">{order.products}</p>
+          <p className="flex items-center gap-1">
+            <MapPin className="w-3.5 h-3.5 text-sky-500" />
+            <span className="font-medium">{t("pickupFrom")}:</span> {order.pickupAddress}
+          </p>
+          <p className="flex items-center gap-1">
+            <MapPin className="w-3.5 h-3.5 text-orange-500" />
+            <span className="font-medium">{t("deliverTo")}:</span> {order.deliveryAddress}
+          </p>
+          {order.notes && <p>📝 {order.notes}</p>}
+        </div>
+
+        {/* بيانات المندوب */}
+        {order.driverName && (
+          <div className="flex items-center justify-between bg-sky-50 rounded-xl p-3">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-full bg-sky-500 flex items-center justify-center text-white text-xs font-bold">
+                {order.driverName.charAt(0)}
+              </div>
+              <div>
+                <p className="text-sm font-medium">{order.driverName}</p>
+                <p className="text-xs text-muted-foreground">{t("yourDriver")}</p>
+              </div>
+            </div>
+            {order.driverPhone && (
+              <a href={`tel:${order.driverPhone}`}>
+                <Button size="sm" variant="outline" className="bg-white">
+                  <Phone className="w-3.5 h-3.5 me-1" />
+                  {t("callDriver")}
+                </Button>
+              </a>
+            )}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// عداد الوقت المنقضي منذ قبول الطلب
+function ElapsedTimer({ since, running, endAt }: { since: number; running: boolean; endAt?: number }) {
+  const { t } = useLanguage();
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [running]);
+
+  const end = running ? now : (endAt ?? now);
+  const totalSec = Math.max(0, Math.floor((end - since) / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  const fmt = (n: number) => String(n).padStart(2, "0");
+
+  return (
+    <div className="flex items-center justify-between bg-sky-50 rounded-xl p-3">
+      <div className="flex items-center gap-2 text-sm text-sky-700">
+        <Timer className="w-4 h-4" />
+        {t("elapsedTime")}
+      </div>
+      <span className="font-mono font-bold text-sky-800 text-lg" dir="ltr">
+        {h > 0 ? `${fmt(h)}:` : ""}{fmt(m)}:{fmt(s)}
+      </span>
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const { t } = useLanguage();
+  const map: Record<string, { label: string; cls: string }> = {
+    new: { label: t("statusNew"), cls: "bg-blue-100 text-blue-700" },
+    accepted: { label: t("statusAccepted"), cls: "bg-amber-100 text-amber-700" },
+    in_delivery: { label: t("statusInDelivery"), cls: "bg-orange-100 text-orange-700" },
+    delivered: { label: t("statusDelivered"), cls: "bg-green-100 text-green-700" },
+    cancelled: { label: t("statusCancelled"), cls: "bg-red-100 text-red-700" },
+  };
+  const item = map[status] ?? { label: status, cls: "bg-gray-100 text-gray-700" };
+  return <Badge className={`${item.cls} border-0`}>{item.label}</Badge>;
+}
+
+// helper نوع الطلب النشط (للاستدلال فقط)
+function useActiveOrderType() {
+  return trpc.orders.customerActiveOrder.useQuery({ token: "" }, { enabled: false }).data;
+}
