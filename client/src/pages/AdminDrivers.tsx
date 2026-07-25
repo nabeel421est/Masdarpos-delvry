@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
-import { Plus, Truck, UserCheck, UserX } from "lucide-react";
+import { Pencil, Plus, Truck, UserCheck, UserX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -25,6 +25,9 @@ export default function AdminDrivers() {
   const { t, dir, language } = useLanguage();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", phone: "", username: "", password: "" });
+  const [editOpen, setEditOpen] = useState(false);
+  const [editId, setEditId] = useState<number | null>(null);
+  const [editForm, setEditForm] = useState({ name: "", phone: "", username: "", password: "" });
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -48,12 +51,32 @@ export default function AdminDrivers() {
     },
     onError: (e) => toast.error(e.message),
   });
+  const updateMutation = trpc.drivers.update.useMutation({
+    onSuccess: () => {
+      toast.success(t("driverUpdated"));
+      utils.drivers.list.invalidate();
+      setEditOpen(false);
+      setEditId(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const openEdit = (driver: { id: number; name: string; phone: string; username: string }) => {
+    setEditId(driver.id);
+    setEditForm({ name: driver.name, phone: driver.phone, username: driver.username, password: "" });
+    setEditOpen(true);
+  };
 
   const fieldLabels: Record<string, string> = {
     name: t("driverName"),
     phone: t("driverPhone"),
     username: t("driverUsername"),
     password: t("driverPassword"),
+  };
+
+  const editFieldLabels: Record<string, string> = {
+    ...fieldLabels,
+    password: t("newPasswordOptional"),
   };
 
   return (
@@ -104,6 +127,46 @@ export default function AdminDrivers() {
           </Dialog>
         </div>
 
+        {/* نافذة تعديل بيانات المندوب */}
+        <Dialog open={editOpen} onOpenChange={setEditOpen}>
+          <DialogContent dir={dir}>
+            <DialogHeader>
+              <DialogTitle>{t("editDriver")}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              {[
+                { key: "name", placeholder: language === "ar" ? "أحمد محمد" : "John Smith" },
+                { key: "phone", placeholder: "07XXXXXXXXX" },
+                { key: "username", placeholder: "ahmed123" },
+                { key: "password", placeholder: "••••••", type: "password" },
+              ].map(({ key, placeholder, type }) => (
+                <div key={key}>
+                  <Label className="mb-1.5 block">{editFieldLabels[key]}</Label>
+                  <Input
+                    type={type ?? "text"}
+                    placeholder={placeholder}
+                    value={editForm[key as keyof typeof editForm]}
+                    onChange={(e) => setEditForm({ ...editForm, [key]: e.target.value })}
+                  />
+                </div>
+              ))}
+              <Button
+                className="w-full"
+                onClick={() => editId && updateMutation.mutate({ id: editId, ...editForm })}
+                disabled={
+                  updateMutation.isPending ||
+                  !editForm.name ||
+                  !editForm.phone ||
+                  !editForm.username ||
+                  (editForm.password.length > 0 && editForm.password.length < 6)
+                }
+              >
+                {updateMutation.isPending ? t("loading") : t("saveChanges")}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
         {isLoading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-36 rounded-xl" />)}
@@ -140,19 +203,30 @@ export default function AdminDrivers() {
                     </div>
                   </div>
                   <p className="text-sm text-muted-foreground mb-4">📞 {driver.phone}</p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full"
-                    onClick={() => toggleMutation.mutate({ id: driver.id, isActive: !driver.isActive })}
-                    disabled={toggleMutation.isPending}
-                  >
-                    {driver.isActive ? (
-                      <><UserX className="h-4 w-4 me-2 text-red-500" /> {t("disableDriver")}</>
-                    ) : (
-                      <><UserCheck className="h-4 w-4 me-2 text-green-500" /> {t("enableDriver")}</>
-                    )}
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => openEdit(driver)}
+                    >
+                      <Pencil className="h-4 w-4 me-2 text-sky-600" />
+                      {t("edit")}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => toggleMutation.mutate({ id: driver.id, isActive: !driver.isActive })}
+                      disabled={toggleMutation.isPending}
+                    >
+                      {driver.isActive ? (
+                        <><UserX className="h-4 w-4 me-2 text-red-500" /> {t("disableDriver")}</>
+                      ) : (
+                        <><UserCheck className="h-4 w-4 me-2 text-green-500" /> {t("enableDriver")}</>
+                      )}
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             ))}

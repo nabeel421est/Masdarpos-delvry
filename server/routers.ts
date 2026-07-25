@@ -230,6 +230,29 @@ const driversRouter = router({
       return { success: true };
     }),
 
+  update: adminSessionProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        name: z.string().min(2),
+        phone: z.string().min(9),
+        username: z.string().min(3),
+        password: z.string().min(6).optional().or(z.literal("")),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const updates: Record<string, unknown> = {
+        name: input.name,
+        phone: input.phone,
+        username: input.username,
+      };
+      if (input.password && input.password.length >= 6) {
+        updates.passwordHash = await bcrypt.hash(input.password, 10);
+      }
+      await db.updateDriver(input.id, updates);
+      return { success: true };
+    }),
+
   updateLocation: publicProcedure
     .input(z.object({ token: z.string(), lat: z.number(), lng: z.number() }))
     .mutation(async ({ input }) => {
