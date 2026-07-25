@@ -10,6 +10,8 @@ import { useDriverAuth } from "@/hooks/useDriverAuth";
 import { trpc } from "@/lib/trpc";
 import {
   Bike,
+  BellRing,
+  BellOff,
   CheckCircle2,
   Loader2,
   LogOut,
@@ -23,6 +25,48 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+
+// ==================== صوت التنبيه للمندوب ====================
+const DRIVER_SOUND_KEY = "driver_notification_sound";
+
+function getDriverSoundPref(): boolean {
+  try {
+    return localStorage.getItem(DRIVER_SOUND_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function playDriverAlertSound() {
+  try {
+    const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    // نغمة تنبيه مزدوجة صاعدة لجذب انتباه المندوب
+    const notes = [
+      { freq: 880, start: 0, dur: 0.15 },
+      { freq: 1174.66, start: 0.18, dur: 0.15 },
+      { freq: 880, start: 0.4, dur: 0.15 },
+      { freq: 1174.66, start: 0.58, dur: 0.22 },
+    ];
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = n.freq;
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + n.start);
+      gain.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + n.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + n.start + n.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + n.start);
+      osc.stop(ctx.currentTime + n.start + n.dur + 0.05);
+    }
+    setTimeout(() => ctx.close(), 1500);
+  } catch {
+    // Web Audio غير متاح
+  }
+}
 
 export default function DriverPortal() {
   const { token, driver, isAuthenticated, loading, saveSession, clearSession } = useDriverAuth();
@@ -144,6 +188,8 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   const utils = trpc.useUtils();
   const [gpsOn, setGpsOn] = useState(false);
   const watchIdRef = useRef<number | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(getDriverSoundPref);
+  const knownOrderIdsRef = useRef<Set<number> | null>(null);
 
   const logoutMutation = trpc.auth.driverLogout.useMutation();
 
@@ -160,6 +206,41 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   );
 
   const updateLocationMutation = trpc.drivers.updateLocation.useMutation();
+
+  // تنبيه صوتي + toast عند ظهور طلب جديد متاح
+  useEffect(() => {
+    if (!availableOrders) return;
+    const currentIds = new Set(availableOrders.map((o) => o.id));
+    if (knownOrderIdsRef.current === null) {
+      // أول تحميل: حفظ المرجع فقط بدون تنبيه
+      knownOrderIdsRef.current = currentIds;
+      return;
+    }
+    const newOrders = availableOrders.filter((o) => !knownOrderIdsRef.current!.has(o.id));
+    if (newOrders.length > 0) {
+      if (getDriverSoundPref()) playDriverAlertSound();
+      for (const o of newOrders.slice(0, 3)) {
+        toast.info(t("newOrderAvailable"), {
+          description: `${o.orderNumber} — ${o.products}`,
+          duration: 8000,
+        });
+      }
+    }
+    knownOrderIdsRef.current = currentIds;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availableOrders]);
+
+  const toggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    try {
+      localStorage.setItem(DRIVER_SOUND_KEY, next ? "on" : "off");
+    } catch {
+      /* ignore */
+    }
+    if (next) playDriverAlertSound();
+    toast.success(next ? t("soundOn") : t("soundOff"));
+  };
 
   // مشاركة الموقع الجغرافي أثناء وجود طلب قيد التوصيل
   useEffect(() => {
@@ -248,6 +329,18 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
           </div>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleSound}
+              title={soundEnabled ? t("soundOn") : t("soundOff")}
+            >
+              {soundEnabled ? (
+                <BellRing className="w-4 h-4 text-sky-600" />
+              ) : (
+                <BellOff className="w-4 h-4 text-muted-foreground" />
+              )}
+            </Button>
             <Button variant="ghost" size="icon" onClick={handleLogout} title={t("logout")}>
               <LogOut className="w-4 h-4 text-red-500" />
             </Button>

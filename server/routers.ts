@@ -482,6 +482,34 @@ const ordersRouter = router({
       if (!session || session.userType !== "customer") return [];
       return db.getOrdersByCustomer(session.userId);
     }),
+
+  // للعميل: إلغاء طلبه (فقط بحالة new قبل قبول أي مندوب)
+  customerCancel: publicProcedure
+    .input(z.object({ token: z.string(), orderId: z.number() }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer") {
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+      const order = await db.getOrderById(input.orderId);
+      if (!order || order.customerId !== session.userId) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "الطلب غير موجود" });
+      }
+      if (order.status !== "new" || order.driverId) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "لا يمكن إلغاء الطلب بعد قبوله من مندوب",
+        });
+      }
+      await db.updateOrderStatus(input.orderId, "cancelled");
+      await db.createNotification({
+        targetType: "admin",
+        orderId: order.id,
+        title: "تم إلغاء طلب",
+        body: `قام العميل بإلغاء الطلب #${order.orderNumber}`,
+      });
+      return { success: true };
+    }),
 });
 
 // ==================== NOTIFICATIONS ROUTER ====================

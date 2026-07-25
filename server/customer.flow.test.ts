@@ -91,7 +91,7 @@ describe("تدفق العميل الكامل (تسجيل → طلب → تتبع
     const passwordHash = await bcrypt.hash("driver123", 10);
     const driverId = await db.createDriver({
       name: "مندوب اختبار",
-      phone: "0770000000",
+      phone: `077${Date.now().toString().slice(-8)}`,
       username: uname,
       passwordHash,
     });
@@ -153,5 +153,90 @@ describe("تغيير كلمة مرور المدير", () => {
     await expect(
       loginCaller.auth.adminLogin({ username: uname, password: "oldpass123" })
     ).rejects.toThrow();
+  });
+});
+
+describe("إلغاء الطلب من العميل", () => {
+  const phone = `075${Date.now().toString().slice(-8)}`;
+  const password = "cancel12345";
+  let customerToken = "";
+
+  it("يلغي طلباً بحالة new بنجاح ويظهر في السجل كملغى", async () => {
+    const caller = appRouter.createCaller(makeCtx() as any);
+    const reg = await caller.auth.customerRegister({ name: "عميل إلغاء", phone, password });
+    customerToken = reg.token;
+
+    const created = await caller.orders.create({
+      token: customerToken,
+      products: "طلب للإلغاء",
+      pickupAddress: "عنوان استلام للإلغاء",
+      deliveryAddress: "عنوان توصيل للإلغاء",
+    });
+    const orderId = created.id as number;
+
+    const res = await caller.orders.customerCancel({ token: customerToken, orderId });
+    expect(res.success).toBe(true);
+
+    // لم يعد طلباً نشطاً
+    const active = await caller.orders.customerActiveOrder({ token: customerToken });
+    expect(active).toBeNull();
+
+    // يظهر في السجل بحالة cancelled
+    const history = await caller.orders.myHistory({ token: customerToken });
+    expect(history.some((o) => o.id === orderId && o.status === "cancelled")).toBe(true);
+  });
+
+  it("يرفض إلغاء طلب بعد قبوله من مندوب", async () => {
+    const caller = appRouter.createCaller(makeCtx() as any);
+    const created = await caller.orders.create({
+      token: customerToken,
+      products: "طلب مقبول لا يُلغى",
+      pickupAddress: "عنوان استلام تجريبي 2",
+      deliveryAddress: "عنوان توصيل تجريبي 2",
+    });
+    const orderId = created.id as number;
+
+    // مندوب يقبل الطلب
+    const uname = `test_drv_${nanoid(6)}`;
+    const passwordHash = await bcrypt.hash("driver123", 10);
+    const driverId = await db.createDriver({
+      name: "مندوب إلغاء",
+      phone: `078${Date.now().toString().slice(-8)}`,
+      username: uname,
+      passwordHash,
+    });
+    const driverToken = nanoid(64);
+    await db.createSession(driverToken, "driver", driverId as number);
+    await caller.orders.driverAccept({ token: driverToken, orderId });
+
+    // محاولة الإلغاء تفشل
+    await expect(
+      caller.orders.customerCancel({ token: customerToken, orderId })
+    ).rejects.toThrow();
+
+    // تنظيف: إنهاء الطلب
+    await caller.orders.updateStatus({ token: driverToken, orderId, status: "in_delivery" });
+    await caller.orders.updateStatus({ token: driverToken, orderId, status: "delivered" });
+  });
+
+  it("يرفض إلغاء طلب لا يخص العميل", async () => {
+    const caller = appRouter.createCaller(makeCtx() as any);
+    const otherPhone = `076${Date.now().toString().slice(-8)}`;
+    const other = await caller.auth.customerRegister({
+      name: "عميل آخر",
+      phone: otherPhone,
+      password: "other12345",
+    });
+    const created = await caller.orders.create({
+      token: other.token,
+      products: "طلب عميل آخر",
+      pickupAddress: "عنوان استلام آخر",
+      deliveryAddress: "عنوان توصيل آخر",
+    });
+    await expect(
+      caller.orders.customerCancel({ token: customerToken, orderId: created.id as number })
+    ).rejects.toThrow();
+    // تنظيف
+    await caller.orders.customerCancel({ token: other.token, orderId: created.id as number });
   });
 });

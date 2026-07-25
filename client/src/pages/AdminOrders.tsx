@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
-import { CheckCircle, Package, XCircle } from "lucide-react";
+import { CheckCircle, Package, Phone, User, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -119,7 +119,23 @@ export default function AdminOrders() {
                           {statusMap[order.status] ? t(statusMap[order.status].labelKey) : order.status}
                         </span>
                       </div>
-                      <p className="text-sm font-medium">{order.customerName} — {order.customerPhone}</p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm font-medium flex items-center gap-1">
+                          <User className="h-3.5 w-3.5 text-muted-foreground" />
+                          {order.customerName}
+                        </p>
+                        {order.customerPhone && (
+                          <a
+                            href={`tel:${order.customerPhone}`}
+                            dir="ltr"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-primary bg-primary/10 hover:bg-primary/20 rounded-full px-2 py-0.5 transition-colors"
+                          >
+                            <Phone className="h-3 w-3" />
+                            {order.customerPhone}
+                          </a>
+                        )}
+                      </div>
                       <p className="text-xs text-muted-foreground mt-1 truncate">📍 {order.deliveryAddress}</p>
                       {order.driverName && (
                         <p className="text-xs text-blue-600 mt-1">🚗 {t("driver")}: {order.driverName}</p>
@@ -153,7 +169,18 @@ export default function AdminOrders() {
                 <div className="bg-muted/50 rounded-lg p-3">
                   <p className="text-muted-foreground text-xs mb-1">{t("customer")}</p>
                   <p className="font-semibold">{selectedOrder.customerName}</p>
-                  <p className="text-muted-foreground">{selectedOrder.customerPhone}</p>
+                  {selectedOrder.customerPhone ? (
+                    <a
+                      href={`tel:${selectedOrder.customerPhone}`}
+                      dir="ltr"
+                      className="inline-flex items-center gap-1 text-primary font-semibold hover:underline mt-1"
+                    >
+                      <Phone className="h-3.5 w-3.5" />
+                      {selectedOrder.customerPhone}
+                    </a>
+                  ) : (
+                    <p className="text-muted-foreground">—</p>
+                  )}
                 </div>
                 <div className="bg-muted/50 rounded-lg p-3">
                   <p className="text-muted-foreground text-xs mb-1">{t("status")}</p>

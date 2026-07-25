@@ -1,3 +1,14 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +21,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
 import { trpc } from "@/lib/trpc";
 import {
+  Ban,
   CheckCircle2,
   Clock,
   History,
@@ -286,7 +298,14 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
                 <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
               </div>
             ) : activeOrder ? (
-              <TrackingCard order={activeOrder} />
+              <TrackingCard
+                order={activeOrder}
+                token={token}
+                onCancelled={() => {
+                  utils.orders.customerActiveOrder.invalidate();
+                  utils.orders.myHistory.invalidate();
+                }}
+              />
             ) : (
               <Card className="border-0 shadow-sm">
                 <CardContent className="py-12 text-center text-muted-foreground">
@@ -448,9 +467,28 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
 // ==================== بطاقة التتبع مع العداد ====================
 const STATUS_STEPS = ["new", "accepted", "in_delivery", "delivered"] as const;
 
-function TrackingCard({ order }: { order: NonNullable<ReturnType<typeof useActiveOrderType>> }) {
-  const { t } = useLanguage();
+function TrackingCard({
+  order,
+  token,
+  onCancelled,
+}: {
+  order: NonNullable<ReturnType<typeof useActiveOrderType>>;
+  token: string;
+  onCancelled: () => void;
+}) {
+  const { t, dir } = useLanguage();
   const currentIndex = STATUS_STEPS.indexOf(order.status as (typeof STATUS_STEPS)[number]);
+
+  const cancelMutation = trpc.orders.customerCancel.useMutation({
+    onSuccess: () => {
+      toast.success(t("orderCancelledByYou"));
+      onCancelled();
+    },
+    onError: (err) => {
+      toast.error(err.message === "لا يمكن إلغاء الطلب بعد قبوله من مندوب" ? t("cannotCancelAccepted") : err.message);
+      onCancelled();
+    },
+  });
 
   const stepLabels: Record<string, string> = {
     new: t("statusNew"),
@@ -546,6 +584,41 @@ function TrackingCard({ order }: { order: NonNullable<ReturnType<typeof useActiv
               </a>
             )}
           </div>
+        )}
+
+        {/* زر إلغاء الطلب - متاح فقط بحالة جديد قبل قبول أي مندوب */}
+        {order.status === "new" && (
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="outline"
+                className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 bg-white"
+                disabled={cancelMutation.isPending}
+              >
+                {cancelMutation.isPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin me-1" />
+                ) : (
+                  <Ban className="w-4 h-4 me-1" />
+                )}
+                {t("cancelMyOrder")}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent dir={dir}>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t("cancelOrderConfirmTitle")}</AlertDialogTitle>
+                <AlertDialogDescription>{t("cancelOrderConfirmDesc")}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t("keepOrder")}</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-red-600 hover:bg-red-700 text-white"
+                  onClick={() => cancelMutation.mutate({ token, orderId: order.id })}
+                >
+                  {t("confirmCancelOrder")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         )}
       </CardContent>
     </Card>
