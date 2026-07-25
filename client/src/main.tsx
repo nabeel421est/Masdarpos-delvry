@@ -5,11 +5,11 @@ import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
-import { startLogin } from "./const";
 import "./index.css";
 
 const queryClient = new QueryClient();
 
+// عند خطأ عدم التفويض: التوجيه إلى صفحة تسجيل الدخول المخصصة (وليس Manus OAuth)
 const redirectToLoginIfUnauthorized = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return;
   if (typeof window === "undefined") return;
@@ -18,7 +18,9 @@ const redirectToLoginIfUnauthorized = (error: unknown) => {
 
   if (!isUnauthorized) return;
 
-  startLogin();
+  if (window.location.pathname !== "/") {
+    window.location.href = "/";
+  }
 };
 
 queryClient.getQueryCache().subscribe(event => {
@@ -43,6 +45,15 @@ const trpcClient = trpc.createClient({
       url: "/api/trpc",
       transformer: superjson,
       headers() {
+        // إرسال token جلسة الإدارة المخصصة إن وُجد (fallback عندما تُحجب الكوكيز في iframe)
+        try {
+          const adminToken = localStorage.getItem("admin_token");
+          if (adminToken) {
+            return { Authorization: `AdminToken ${adminToken}` };
+          }
+        } catch {
+          // localStorage غير متاح
+        }
         // Preview auto-login fallback: when the browser blocks iframe cookies
         // (Safari ITP / private browsing / WebView), the runtime mirrors the
         // session into sessionStorage so we can forward it as a Bearer token.

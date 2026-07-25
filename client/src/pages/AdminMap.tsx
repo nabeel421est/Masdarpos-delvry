@@ -1,4 +1,4 @@
-import { useAuth } from "@/_core/hooks/useAuth";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import AdminLayout from "@/components/AdminLayout";
 import { MapView } from "@/components/Map";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 
 export default function AdminMap() {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
   const mapRef = useRef<google.maps.Map | null>(null);
   const markersRef = useRef<Map<number, google.maps.marker.AdvancedMarkerElement>>(new Map());

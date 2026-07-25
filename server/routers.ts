@@ -1,12 +1,47 @@
 import { TRPCError } from "@trpc/server";
 import * as bcrypt from "bcryptjs";
+import { parse as parseCookies } from "cookie";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { COOKIE_NAME } from "../shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { publicProcedure, router, t } from "./_core/trpc";
 import * as db from "./db";
+
+// قراءة كوكي admin_session من رأس الطلب
+function getAdminTokenFromReq(req: { headers: { cookie?: string; authorization?: string } }): string | undefined {
+  const cookieHeader = req.headers.cookie;
+  if (cookieHeader) {
+    const parsed = parseCookies(cookieHeader);
+    if (parsed.admin_session) return parsed.admin_session;
+  }
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === "string" && authHeader.startsWith("AdminToken ")) {
+    return authHeader.slice("AdminToken ".length);
+  }
+  return undefined;
+}
+
+// إجراء محمي بجلسة admin المخصصة (username/password)
+// يقرأ token من كوكي admin_session أو من Authorization header
+const requireAdminSession = t.middleware(async ({ ctx, next }) => {
+  const token = getAdminTokenFromReq(ctx.req);
+  if (!token) {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "يجب تسجيل الدخول" });
+  }
+  const session = await db.getSession(token);
+  if (!session || session.userType !== "admin" || session.expiresAt < new Date()) {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "انتهت الجلسة، يرجى تسجيل الدخول مجدداً" });
+  }
+  const admin = await db.getAdminById(session.userId);
+  if (!admin || !admin.isActive) {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "الحساب غير نشط" });
+  }
+  return next({ ctx: { ...ctx, admin } });
+});
+
+const adminSessionProcedure = t.procedure.use(requireAdminSession);
 
 // ==================== AUTH ROUTER ====================
 const authRouter = router({
@@ -16,6 +51,50 @@ const authRouter = router({
     ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
     return { success: true } as const;
   }),
+
+  // تسجيل دخول الإدارة (username/password) - بديل عن Manus OAuth
+  adminLogin: publicProcedure
+    .input(z.object({ username: z.string(), password: z.string() }))
+    .mutation(async ({ input, ctx }) => {
+      const admin = await db.getAdminByUsername(input.username);
+      if (!admin || !admin.isActive) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "بيانات الدخول غير صحيحة" });
+      }
+      const valid = await bcrypt.compare(input.password, admin.passwordHash);
+      if (!valid) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "بيانات الدخول غير صحيحة" });
+      }
+      const token = nanoid(64);
+      await db.createSession(token, "admin", admin.id);
+      // تخزين الجلسة في كوكي مخصص للإدارة
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.cookie("admin_session", token, { ...cookieOptions, maxAge: 30 * 24 * 60 * 60 * 1000 });
+      return { token, admin: { id: admin.id, name: admin.name, username: admin.username } };
+    }),
+
+  // جلب بيانات المدير الحالي عبر الكوكي أو token
+  adminMe: publicProcedure
+    .input(z.object({ token: z.string().optional() }).optional())
+    .query(async ({ input, ctx }) => {
+      const token = input?.token || getAdminTokenFromReq(ctx.req);
+      if (!token) return null;
+      const session = await db.getSession(token);
+      if (!session || session.userType !== "admin" || session.expiresAt < new Date()) return null;
+      const admin = await db.getAdminById(session.userId);
+      if (!admin || !admin.isActive) return null;
+      return { id: admin.id, name: admin.name, username: admin.username };
+    }),
+
+  // تسجيل خروج المدير
+  adminLogout: publicProcedure
+    .input(z.object({ token: z.string().optional() }).optional())
+    .mutation(async ({ input, ctx }) => {
+      const token = input?.token || getAdminTokenFromReq(ctx.req);
+      if (token) await db.deleteSession(token);
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.clearCookie("admin_session", { ...cookieOptions, maxAge: -1 });
+      return { success: true };
+    }),
 
   // تسجيل دخول المندوب
   driverLogin: publicProcedure
@@ -120,11 +199,11 @@ const authRouter = router({
 // ==================== DRIVERS ROUTER ====================
 const driversRouter = router({
   // للإدارة فقط
-  list: protectedProcedure.query(async () => {
+  list: adminSessionProcedure.query(async () => {
     return db.getAllDrivers();
   }),
 
-  create: protectedProcedure
+  create: adminSessionProcedure
     .input(
       z.object({
         name: z.string().min(2),
@@ -144,7 +223,7 @@ const driversRouter = router({
       return { id };
     }),
 
-  toggleActive: protectedProcedure
+  toggleActive: adminSessionProcedure
     .input(z.object({ id: z.number(), isActive: z.boolean() }))
     .mutation(async ({ input }) => {
       await db.updateDriver(input.id, { isActive: input.isActive });
@@ -160,7 +239,7 @@ const driversRouter = router({
       return { success: true };
     }),
 
-  getOnlineDrivers: protectedProcedure.query(async () => {
+  getOnlineDrivers: adminSessionProcedure.query(async () => {
     const allDrivers = await db.getAllDrivers();
     return allDrivers.filter((d) => d.isOnline && d.currentLat && d.currentLng);
   }),
@@ -178,7 +257,7 @@ const driversRouter = router({
 // ==================== ORDERS ROUTER ====================
 const ordersRouter = router({
   // للإدارة
-  listAll: protectedProcedure.query(async () => {
+  listAll: adminSessionProcedure.query(async () => {
     const allOrders = await db.getAllOrders();
     // إضافة بيانات العميل والمندوب
     const enriched = await Promise.all(
@@ -196,12 +275,12 @@ const ordersRouter = router({
     return enriched;
   }),
 
-  stats: protectedProcedure.query(async () => {
+  stats: adminSessionProcedure.query(async () => {
     return db.getOrderStats();
   }),
 
   // قبول الطلب من الإدارة وتعيين مندوب
-  adminAccept: protectedProcedure
+  adminAccept: adminSessionProcedure
     .input(z.object({ orderId: z.number(), driverId: z.number().optional() }))
     .mutation(async ({ input }) => {
       const order = await db.getOrderById(input.orderId);
@@ -215,7 +294,7 @@ const ordersRouter = router({
     }),
 
   // إلغاء الطلب من الإدارة
-  cancel: protectedProcedure
+  cancel: adminSessionProcedure
     .input(z.object({ orderId: z.number() }))
     .mutation(async ({ input }) => {
       await db.updateOrderStatus(input.orderId, "cancelled");
@@ -371,10 +450,10 @@ const ordersRouter = router({
 
 // ==================== NOTIFICATIONS ROUTER ====================
 const notificationsRouter = router({
-  listAdmin: protectedProcedure.query(async () => {
+  listAdmin: adminSessionProcedure.query(async () => {
     return db.getNotificationsForAdmin(50);
   }),
-  markRead: protectedProcedure
+  markRead: adminSessionProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       await db.markNotificationRead(input.id);
@@ -384,7 +463,7 @@ const notificationsRouter = router({
 
 // ==================== CUSTOMERS ROUTER ====================
 const customersRouter = router({
-  list: protectedProcedure.query(async () => {
+  list: adminSessionProcedure.query(async () => {
     const db2 = await db.getDb();
     if (!db2) return [];
     const { customers: customersTable } = await import("../drizzle/schema");

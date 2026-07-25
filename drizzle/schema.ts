@@ -22,6 +22,17 @@ export const users = mysqlTable("users", {
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
 });
 
+// جدول مدراء النظام (تسجيل دخول مخصص username/password)
+export const admins = mysqlTable("admins", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  username: varchar("username", { length: 100 }).notNull().unique(),
+  passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
 // جدول المندوبين
 export const drivers = mysqlTable("drivers", {
   id: int("id").autoincrement().primaryKey(),
@@ -97,7 +108,7 @@ export const notifications = mysqlTable("notifications", {
 export const sessions = mysqlTable("sessions", {
   id: int("id").autoincrement().primaryKey(),
   token: varchar("token", { length: 512 }).notNull().unique(),
-  userType: mysqlEnum("userType", ["driver", "customer"]).notNull(),
+  userType: mysqlEnum("userType", ["driver", "customer", "admin"]).notNull(),
   userId: int("userId").notNull(),
   expiresAt: timestamp("expiresAt").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -105,6 +116,8 @@ export const sessions = mysqlTable("sessions", {
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
+export type Admin = typeof admins.$inferSelect;
+export type InsertAdmin = typeof admins.$inferInsert;
 export type Driver = typeof drivers.$inferSelect;
 export type InsertDriver = typeof drivers.$inferInsert;
 export type Customer = typeof customers.$inferSelect;

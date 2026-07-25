@@ -1,4 +1,4 @@
-import { useAuth } from "@/_core/hooks/useAuth";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import AdminLayout from "@/components/AdminLayout";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,7 +17,7 @@ const statusMap: Record<string, { label: string; color: string }> = {
 };
 
 export default function AdminDashboard() {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
 
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { useAuth } from "@/_core/hooks/useAuth";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import AdminLayout from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,7 +19,7 @@ import { useLocation } from "wouter";
 import { toast } from "sonner";
 
 export default function AdminDrivers() {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", phone: "", username: "", password: "" });

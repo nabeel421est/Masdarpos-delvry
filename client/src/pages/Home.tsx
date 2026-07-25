@@ -1,66 +1,118 @@
-import { useAuth } from "@/_core/hooks/useAuth";
-import { startLogin } from "@/const";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Package, Truck, Users } from "lucide-react";
-import { useEffect } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { trpc } from "@/lib/trpc";
+import { Loader2, Lock, Truck, User } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useLocation } from "wouter";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 
 export default function Home() {
-  const { user, loading, isAuthenticated } = useAuth();
   const [, navigate] = useLocation();
+  const { isAuthenticated, loading } = useAdminAuth();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const utils = trpc.useUtils();
 
+  const loginMutation = trpc.auth.adminLogin.useMutation({
+    onSuccess: async (data) => {
+      try {
+        localStorage.setItem("admin_token", data.token);
+      } catch {}
+      await utils.auth.adminMe.invalidate();
+      toast.success(`مرحباً ${data.admin.name}`);
+      navigate("/dashboard");
+    },
+    onError: (err) => {
+      toast.error(err.message || "فشل تسجيل الدخول");
+    },
+  });
+
+  // إذا كان مسجل دخول بالفعل، انتقل للوحة التحكم
   useEffect(() => {
-    if (isAuthenticated) navigate("/dashboard");
-  }, [isAuthenticated, navigate]);
+    if (!loading && isAuthenticated) navigate("/dashboard");
+  }, [loading, isAuthenticated, navigate]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!username.trim() || !password.trim()) {
+      toast.error("يرجى إدخال اسم المستخدم وكلمة المرور");
+      return;
+    }
+    loginMutation.mutate({ username: username.trim(), password });
+  };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-blue-100 flex items-center justify-center p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200 p-4" dir="rtl">
       <div className="w-full max-w-md">
+        {/* الشعار */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-primary mb-4 shadow-lg">
+          <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-sky-500 shadow-lg shadow-sky-200 mb-4">
             <Truck className="h-10 w-10 text-white" />
           </div>
-          <h1 className="text-3xl font-bold text-foreground">نظام التوصيل</h1>
-          <p className="text-muted-foreground mt-2">لوحة تحكم الإدارة</p>
+          <h1 className="text-3xl font-bold text-sky-900">نظام التوصيل</h1>
+          <p className="text-sky-600 mt-2">لوحة تحكم الإدارة</p>
         </div>
 
-        <Card className="shadow-xl border-0">
-          <CardHeader className="text-center pb-2">
-            <CardTitle className="text-xl">تسجيل الدخول</CardTitle>
-            <CardDescription>سجّل دخولك للوصول إلى لوحة الإدارة</CardDescription>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <Button
-              className="w-full h-12 text-base font-semibold"
-              onClick={() => startLogin()}
-            >
-              تسجيل الدخول
-            </Button>
+        <Card className="border-0 shadow-xl shadow-sky-100/50">
+          <CardContent className="p-8">
+            <h2 className="text-xl font-semibold text-center mb-6 text-foreground">تسجيل الدخول</h2>
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div className="space-y-2">
+                <Label htmlFor="username">اسم المستخدم</Label>
+                <div className="relative">
+                  <User className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="username"
+                    type="text"
+                    placeholder="أدخل اسم المستخدم"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    className="pr-10"
+                    autoComplete="username"
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">كلمة المرور</Label>
+                <div className="relative">
+                  <Lock className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="password"
+                    type="password"
+                    placeholder="أدخل كلمة المرور"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="pr-10"
+                    autoComplete="current-password"
+                  />
+                </div>
+              </div>
+              <Button
+                type="submit"
+                className="w-full bg-sky-500 hover:bg-sky-600 text-white h-11 text-base"
+                disabled={loginMutation.isPending}
+              >
+                {loginMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin ml-2" />
+                    جاري تسجيل الدخول...
+                  </>
+                ) : (
+                  "تسجيل الدخول"
+                )}
+              </Button>
+            </form>
           </CardContent>
         </Card>
 
-        <div className="grid grid-cols-3 gap-4 mt-8">
-          {[
-            { icon: Package, label: "إدارة الطلبات" },
-            { icon: Truck, label: "تتبع المندوبين" },
-            { icon: Users, label: "إدارة العملاء" },
-          ].map(({ icon: Icon, label }) => (
-            <div key={label} className="text-center p-4 bg-white rounded-xl shadow-sm">
-              <Icon className="h-6 w-6 text-primary mx-auto mb-2" />
-              <p className="text-xs text-muted-foreground font-medium">{label}</p>
-            </div>
-          ))}
-        </div>
+        <p className="text-center text-sm text-sky-600/70 mt-6">
+          نظام إدارة الطلبات والتوصيل المتكامل
+        </p>
       </div>
     </div>
   );
 }
+

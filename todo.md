@@ -49,3 +49,11 @@
 - [x] إنشاء دليل النشر الشامل (DEPLOYMENT_GUIDE.md) مع خطوات EAS Build
 - [x] إنشاء ملفات eas.json لتطبيقي الموبايل (جاهزة للبناء)
 - [x] توثيق بيانات الدخول الافتراضية وهيكل المنظومة
+
+## إصلاح خطأ OAuth (invalid oauth state)
+- [x] إضافة جدول admins مع username/password لتسجيل دخول الإدارة
+- [x] إضافة API لتسجيل دخول الإدارة (adminLogin/adminMe/adminLogout) بجلسة مخصصة
+- [x] تحديث protectedProcedure ليقبل جلسة admin الجديدة (adminSessionProcedure)
+- [x] تحديث صفحة Home.tsx لنموذج تسجيل دخول username/password
+- [x] تعطيل الـ redirect التلقائي إلى OAuth في main.tsx و useAuth
+- [x] إنشاء حساب مدير افتراضي (admin/admin123) واختبار تسجيل الدخول الكامل

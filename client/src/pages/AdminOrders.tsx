@@ -1,4 +1,4 @@
-import { useAuth } from "@/_core/hooks/useAuth";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import AdminLayout from "@/components/AdminLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,7 @@ const statusMap: Record<string, { label: string; color: string }> = {
 };
 
 export default function AdminOrders() {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [selectedDriverId, setSelectedDriverId] = useState<string>("");

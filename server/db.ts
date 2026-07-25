@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull, ne, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
+  admins,
   Customer,
   Driver,
   InsertCustomer,
@@ -14,6 +15,7 @@ import {
   orders,
   sessions,
   users,
+  type InsertAdmin,
   type InsertUser,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
@@ -68,6 +70,28 @@ export async function getUserByOpenId(openId: string) {
   if (!db) return undefined;
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
   return result[0];
+}
+
+// ==================== ADMINS (custom username/password auth) ====================
+export async function getAdminByUsername(username: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(admins).where(eq(admins.username, username)).limit(1);
+  return result[0];
+}
+
+export async function getAdminById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(admins).where(eq(admins.id, id)).limit(1);
+  return result[0];
+}
+
+export async function createAdmin(data: InsertAdmin) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(admins).values(data);
+  return result[0].insertId;
 }
 
 // ==================== DRIVERS ====================
@@ -294,7 +318,7 @@ export async function markNotificationRead(id: number) {
 // ==================== SESSIONS (Driver/Customer JWT) ====================
 export async function createSession(
   token: string,
-  userType: "driver" | "customer",
+  userType: "driver" | "customer" | "admin",
   userId: number
 ) {
   const db = await getDb();

@@ -1,4 +1,4 @@
-import { useAuth } from "@/_core/hooks/useAuth";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import AdminLayout from "@/components/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
@@ -9,7 +9,7 @@ import { useLocation } from "wouter";
 const COLORS = ["#3b82f6", "#f59e0b", "#f97316", "#22c55e", "#ef4444"];
 
 export default function AdminStats() {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
 
   useEffect(() => {

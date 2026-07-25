@@ -1,4 +1,4 @@
-import { useAuth } from "@/_core/hooks/useAuth";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +24,7 @@ const navItems = [
 ];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
-  const { user, logout } = useAuth();
+  const { admin: user, logout } = useAdminAuth();
   const [location] = useLocation();
   const { data: notifications } = trpc.notifications.listAdmin.useQuery(undefined, {
     refetchInterval: 15000,
@@ -89,7 +89,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             variant="outline"
             size="sm"
             className="w-full text-sidebar-foreground border-sidebar-border hover:bg-sidebar-accent"
-            onClick={logout}
+            onClick={async () => {
+              await logout();
+              window.location.href = "/";
+            }}
           >
             <LogOut className="h-4 w-4 ml-2" />
             تسجيل الخروج
