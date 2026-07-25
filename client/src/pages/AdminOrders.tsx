@@ -22,18 +22,21 @@ import { CheckCircle, Package, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
+import { useLanguage } from "@/contexts/LanguageContext";
+import type { TranslationKey } from "@/i18n/translations";
 
-const statusMap: Record<string, { label: string; color: string }> = {
-  new: { label: "جديد", color: "bg-blue-100 text-blue-700 border-blue-200" },
-  accepted: { label: "مقبول", color: "bg-yellow-100 text-yellow-700 border-yellow-200" },
-  in_delivery: { label: "قيد التوصيل", color: "bg-orange-100 text-orange-700 border-orange-200" },
-  delivered: { label: "تم التسليم", color: "bg-green-100 text-green-700 border-green-200" },
-  cancelled: { label: "ملغي", color: "bg-red-100 text-red-700 border-red-200" },
+const statusMap: Record<string, { labelKey: TranslationKey; color: string }> = {
+  new: { labelKey: "statusNew", color: "bg-blue-100 text-blue-700 border-blue-200" },
+  accepted: { labelKey: "statusAccepted", color: "bg-yellow-100 text-yellow-700 border-yellow-200" },
+  in_delivery: { labelKey: "statusInDelivery", color: "bg-orange-100 text-orange-700 border-orange-200" },
+  delivered: { labelKey: "statusDelivered", color: "bg-green-100 text-green-700 border-green-200" },
+  cancelled: { labelKey: "statusCancelled", color: "bg-red-100 text-red-700 border-red-200" },
 };
 
 export default function AdminOrders() {
   const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
+  const { t, dir, language } = useLanguage();
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [selectedDriverId, setSelectedDriverId] = useState<string>("");
   const [filterStatus, setFilterStatus] = useState<string>("all");
@@ -47,7 +50,7 @@ export default function AdminOrders() {
   const { data: drivers } = trpc.drivers.list.useQuery();
   const acceptMutation = trpc.orders.adminAccept.useMutation({
     onSuccess: () => {
-      toast.success("تم قبول الطلب بنجاح");
+      toast.success(t("orderAccepted"));
       utils.orders.listAll.invalidate();
       setSelectedOrder(null);
     },
@@ -55,7 +58,7 @@ export default function AdminOrders() {
   });
   const cancelMutation = trpc.orders.cancel.useMutation({
     onSuccess: () => {
-      toast.success("تم إلغاء الطلب");
+      toast.success(t("orderCancelled"));
       utils.orders.listAll.invalidate();
       setSelectedOrder(null);
     },
@@ -70,20 +73,20 @@ export default function AdminOrders() {
       <div className="p-6 space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-2xl font-bold">إدارة الطلبات</h2>
-            <p className="text-muted-foreground text-sm mt-1">عرض وإدارة جميع الطلبات</p>
+            <h2 className="text-2xl font-bold">{t("orders")}</h2>
+            <p className="text-muted-foreground text-sm mt-1">{t("ordersHistory")}</p>
           </div>
           <Select value={filterStatus} onValueChange={setFilterStatus}>
             <SelectTrigger className="w-44">
-              <SelectValue placeholder="تصفية حسب الحالة" />
+              <SelectValue placeholder={t("allStatuses")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">جميع الطلبات</SelectItem>
-              <SelectItem value="new">جديد</SelectItem>
-              <SelectItem value="accepted">مقبول</SelectItem>
-              <SelectItem value="in_delivery">قيد التوصيل</SelectItem>
-              <SelectItem value="delivered">تم التسليم</SelectItem>
-              <SelectItem value="cancelled">ملغي</SelectItem>
+              <SelectItem value="all">{t("allStatuses")}</SelectItem>
+              <SelectItem value="new">{t("statusNew")}</SelectItem>
+              <SelectItem value="accepted">{t("statusAccepted")}</SelectItem>
+              <SelectItem value="in_delivery">{t("statusInDelivery")}</SelectItem>
+              <SelectItem value="delivered">{t("statusDelivered")}</SelectItem>
+              <SelectItem value="cancelled">{t("statusCancelled")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -96,7 +99,7 @@ export default function AdminOrders() {
           <Card className="border-0 shadow-sm">
             <CardContent className="py-16 text-center">
               <Package className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
-              <p className="text-muted-foreground">لا توجد طلبات</p>
+              <p className="text-muted-foreground">{t("noData")}</p>
             </CardContent>
           </Card>
         ) : (
@@ -113,21 +116,21 @@ export default function AdminOrders() {
                       <div className="flex items-center gap-2 mb-1">
                         <span className="font-bold text-primary">{order.orderNumber}</span>
                         <span className={`text-xs px-2 py-0.5 rounded-full border font-medium ${statusMap[order.status]?.color}`}>
-                          {statusMap[order.status]?.label}
+                          {statusMap[order.status] ? t(statusMap[order.status].labelKey) : order.status}
                         </span>
                       </div>
                       <p className="text-sm font-medium">{order.customerName} — {order.customerPhone}</p>
                       <p className="text-xs text-muted-foreground mt-1 truncate">📍 {order.deliveryAddress}</p>
                       {order.driverName && (
-                        <p className="text-xs text-blue-600 mt-1">🚗 المندوب: {order.driverName}</p>
+                        <p className="text-xs text-blue-600 mt-1">🚗 {t("driver")}: {order.driverName}</p>
                       )}
                     </div>
                     <div className="text-left flex-shrink-0">
                       <p className="text-xs text-muted-foreground">
-                        {new Date(order.createdAt).toLocaleDateString("ar")}
+                        {new Date(order.createdAt).toLocaleDateString(language)}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(order.createdAt).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}
+                        {new Date(order.createdAt).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" })}
                       </p>
                     </div>
                   </div>
@@ -140,39 +143,39 @@ export default function AdminOrders() {
 
       {/* Order Detail Dialog */}
       <Dialog open={!!selectedOrder} onOpenChange={() => setSelectedOrder(null)}>
-        <DialogContent className="max-w-lg" dir="rtl">
+        <DialogContent className="max-w-lg" dir={dir}>
           <DialogHeader>
-            <DialogTitle>تفاصيل الطلب {selectedOrder?.orderNumber}</DialogTitle>
+            <DialogTitle>{t("orderDetails")} {selectedOrder?.orderNumber}</DialogTitle>
           </DialogHeader>
           {selectedOrder && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div className="bg-muted/50 rounded-lg p-3">
-                  <p className="text-muted-foreground text-xs mb-1">العميل</p>
+                  <p className="text-muted-foreground text-xs mb-1">{t("customer")}</p>
                   <p className="font-semibold">{selectedOrder.customerName}</p>
                   <p className="text-muted-foreground">{selectedOrder.customerPhone}</p>
                 </div>
                 <div className="bg-muted/50 rounded-lg p-3">
-                  <p className="text-muted-foreground text-xs mb-1">الحالة</p>
+                  <p className="text-muted-foreground text-xs mb-1">{t("status")}</p>
                   <span className={`text-xs px-2 py-1 rounded-full border font-medium ${statusMap[selectedOrder.status]?.color}`}>
-                    {statusMap[selectedOrder.status]?.label}
+                    {statusMap[selectedOrder.status] ? t(statusMap[selectedOrder.status].labelKey) : selectedOrder.status}
                   </span>
                 </div>
                 <div className="bg-muted/50 rounded-lg p-3 col-span-2">
-                  <p className="text-muted-foreground text-xs mb-1">المنتجات</p>
+                  <p className="text-muted-foreground text-xs mb-1">{t("items")}</p>
                   <p className="font-medium">{selectedOrder.products}</p>
                 </div>
                 <div className="bg-muted/50 rounded-lg p-3">
-                  <p className="text-muted-foreground text-xs mb-1">عنوان الاستلام</p>
+                  <p className="text-muted-foreground text-xs mb-1">{t("pickupAddress")}</p>
                   <p className="font-medium">{selectedOrder.pickupAddress}</p>
                 </div>
                 <div className="bg-muted/50 rounded-lg p-3">
-                  <p className="text-muted-foreground text-xs mb-1">عنوان التوصيل</p>
+                  <p className="text-muted-foreground text-xs mb-1">{t("deliveryAddress")}</p>
                   <p className="font-medium">{selectedOrder.deliveryAddress}</p>
                 </div>
                 {selectedOrder.notes && (
                   <div className="bg-muted/50 rounded-lg p-3 col-span-2">
-                    <p className="text-muted-foreground text-xs mb-1">ملاحظات</p>
+                    <p className="text-muted-foreground text-xs mb-1">{t("notes")}</p>
                     <p>{selectedOrder.notes}</p>
                   </div>
                 )}
@@ -181,15 +184,15 @@ export default function AdminOrders() {
               {selectedOrder.status === "new" && (
                 <div className="space-y-3 pt-2 border-t">
                   <div>
-                    <label className="text-sm font-medium mb-2 block">تعيين مندوب (اختياري)</label>
+                    <label className="text-sm font-medium mb-2 block">{t("assignDriver")}</label>
                     <Select value={selectedDriverId} onValueChange={setSelectedDriverId}>
                       <SelectTrigger>
-                        <SelectValue placeholder="اختر مندوباً أو اتركه فارغاً" />
+                        <SelectValue placeholder={t("selectDriver")} />
                       </SelectTrigger>
                       <SelectContent>
                         {activeDrivers.map((d) => (
                           <SelectItem key={d.id} value={String(d.id)}>
-                            {d.name} — {d.isOnline ? "متصل ✓" : "غير متصل"}
+                            {d.name} — {d.isOnline ? `${t("online")} ✓` : t("offline")}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -206,16 +209,16 @@ export default function AdminOrders() {
                       }
                       disabled={acceptMutation.isPending}
                     >
-                      <CheckCircle className="h-4 w-4 ml-2" />
-                      قبول الطلب
+                      <CheckCircle className="h-4 w-4 me-2" />
+                      {t("acceptOrder")}
                     </Button>
                     <Button
                       variant="destructive"
                       onClick={() => cancelMutation.mutate({ orderId: selectedOrder.id })}
                       disabled={cancelMutation.isPending}
                     >
-                      <XCircle className="h-4 w-4 ml-2" />
-                      إلغاء
+                      <XCircle className="h-4 w-4 me-2" />
+                      {t("cancel")}
                     </Button>
                   </div>
                 </div>

@@ -8,10 +8,13 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
 export default function Home() {
   const [, navigate] = useLocation();
   const { isAuthenticated, loading } = useAdminAuth();
+  const { t, dir } = useLanguage();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const utils = trpc.useUtils();
@@ -22,11 +25,11 @@ export default function Home() {
         localStorage.setItem("admin_token", data.token);
       } catch {}
       await utils.auth.adminMe.invalidate();
-      toast.success(`مرحباً ${data.admin.name}`);
+      toast.success(`${t("welcomeBack")} ${data.admin.name}`);
       navigate("/dashboard");
     },
     onError: (err) => {
-      toast.error(err.message || "فشل تسجيل الدخول");
+      toast.error(err.message || t("loginFailed"));
     },
   });
 
@@ -38,54 +41,58 @@ export default function Home() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!username.trim() || !password.trim()) {
-      toast.error("يرجى إدخال اسم المستخدم وكلمة المرور");
+      toast.error(t("fillAllFields"));
       return;
     }
     loginMutation.mutate({ username: username.trim(), password });
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200 p-4" dir="rtl">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200 p-4 relative" dir={dir}>
+      {/* مبدل اللغة */}
+      <div className="absolute top-4 end-4">
+        <LanguageSwitcher variant="outline" />
+      </div>
       <div className="w-full max-w-md">
         {/* الشعار */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-sky-500 shadow-lg shadow-sky-200 mb-4">
             <Truck className="h-10 w-10 text-white" />
           </div>
-          <h1 className="text-3xl font-bold text-sky-900">نظام التوصيل</h1>
-          <p className="text-sky-600 mt-2">لوحة تحكم الإدارة</p>
+          <h1 className="text-3xl font-bold text-sky-900">{t("appName")}</h1>
+          <p className="text-sky-600 mt-2">{t("adminPanel")}</p>
         </div>
 
         <Card className="border-0 shadow-xl shadow-sky-100/50">
           <CardContent className="p-8">
-            <h2 className="text-xl font-semibold text-center mb-6 text-foreground">تسجيل الدخول</h2>
+            <h2 className="text-xl font-semibold text-center mb-6 text-foreground">{t("login")}</h2>
             <form onSubmit={handleSubmit} className="space-y-5">
               <div className="space-y-2">
-                <Label htmlFor="username">اسم المستخدم</Label>
+                <Label htmlFor="username">{t("username")}</Label>
                 <div className="relative">
-                  <User className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <User className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="username"
                     type="text"
-                    placeholder="أدخل اسم المستخدم"
+                    placeholder={t("enterUsername")}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    className="pr-10"
+                    className="ps-10"
                     autoComplete="username"
                   />
                 </div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="password">كلمة المرور</Label>
+                <Label htmlFor="password">{t("password")}</Label>
                 <div className="relative">
-                  <Lock className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Lock className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="password"
                     type="password"
-                    placeholder="أدخل كلمة المرور"
+                    placeholder={t("enterPassword")}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="pr-10"
+                    className="ps-10"
                     autoComplete="current-password"
                   />
                 </div>
@@ -97,11 +104,11 @@ export default function Home() {
               >
                 {loginMutation.isPending ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin ml-2" />
-                    جاري تسجيل الدخول...
+                    <Loader2 className="h-4 w-4 animate-spin me-2" />
+                    {t("loggingIn")}
                   </>
                 ) : (
-                  "تسجيل الدخول"
+                  t("login")
                 )}
               </Button>
             </form>
@@ -109,10 +116,9 @@ export default function Home() {
         </Card>
 
         <p className="text-center text-sm text-sky-600/70 mt-6">
-          نظام إدارة الطلبات والتوصيل المتكامل
+          {t("systemDescription")}
         </p>
       </div>
     </div>
   );
 }
-

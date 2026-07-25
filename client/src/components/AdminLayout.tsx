@@ -1,9 +1,11 @@
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { NotificationBell } from "@/components/NotificationBell";
+import { useLanguage } from "@/contexts/LanguageContext";
 import {
   BarChart3,
-  Bell,
   LayoutDashboard,
   LogOut,
   Map,
@@ -14,25 +16,27 @@ import {
 import { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import type { TranslationKey } from "@/i18n/translations";
 
-const navItems = [
-  { path: "/dashboard", icon: LayoutDashboard, label: "لوحة التحكم" },
-  { path: "/orders", icon: Package, label: "الطلبات" },
-  { path: "/drivers", icon: Truck, label: "المندوبون" },
-  { path: "/map", icon: Map, label: "الخريطة" },
-  { path: "/stats", icon: BarChart3, label: "الإحصائيات" },
+const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: TranslationKey }[] = [
+  { path: "/dashboard", icon: LayoutDashboard, labelKey: "dashboard" },
+  { path: "/orders", icon: Package, labelKey: "orders" },
+  { path: "/drivers", icon: Truck, labelKey: "drivers" },
+  { path: "/map", icon: Map, labelKey: "map" },
+  { path: "/stats", icon: BarChart3, labelKey: "stats" },
 ];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { admin: user, logout } = useAdminAuth();
   const [location] = useLocation();
+  const { t, dir } = useLanguage();
   const { data: notifications } = trpc.notifications.listAdmin.useQuery(undefined, {
     refetchInterval: 15000,
   });
   const unreadCount = notifications?.filter((n) => !n.isRead).length ?? 0;
 
   return (
-    <div className="flex h-screen bg-background overflow-hidden" dir="rtl">
+    <div className="flex h-screen bg-background overflow-hidden" dir={dir}>
       {/* Sidebar */}
       <aside className="w-64 bg-sidebar text-sidebar-foreground flex flex-col shadow-xl">
         {/* Logo */}
@@ -42,15 +46,15 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               <Truck className="h-5 w-5 text-sidebar-primary-foreground" />
             </div>
             <div>
-              <h1 className="font-bold text-sidebar-foreground text-sm">نظام التوصيل</h1>
-              <p className="text-xs text-sidebar-foreground/60">لوحة الإدارة</p>
+              <h1 className="font-bold text-sidebar-foreground text-sm">{t("appName")}</h1>
+              <p className="text-xs text-sidebar-foreground/60">{t("adminPanel")}</p>
             </div>
           </div>
         </div>
 
         {/* Navigation */}
         <nav className="flex-1 p-4 space-y-1">
-          {navItems.map(({ path, icon: Icon, label }) => {
+          {navItems.map(({ path, icon: Icon, labelKey }) => {
             const isActive = location === path;
             return (
               <Link key={path} href={path}>
@@ -62,9 +66,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                   }`}
                 >
                   <Icon className="h-5 w-5 flex-shrink-0" />
-                  <span className="font-medium text-sm">{label}</span>
+                  <span className="font-medium text-sm">{t(labelKey)}</span>
                   {path === "/orders" && unreadCount > 0 && (
-                    <Badge className="mr-auto bg-red-500 text-white text-xs px-1.5 py-0.5 min-w-[20px] text-center">
+                    <Badge className="ms-auto bg-red-500 text-white text-xs px-1.5 py-0.5 min-w-[20px] text-center">
                       {unreadCount}
                     </Badge>
                   )}
@@ -81,8 +85,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               {user?.name?.charAt(0) ?? "A"}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-sidebar-foreground truncate">{user?.name ?? "مدير"}</p>
-              <p className="text-xs text-sidebar-foreground/50">مدير النظام</p>
+              <p className="text-sm font-medium text-sidebar-foreground truncate">{user?.name ?? "Admin"}</p>
+              <p className="text-xs text-sidebar-foreground/50">{t("adminPanel")}</p>
             </div>
           </div>
           <Button
@@ -94,16 +98,23 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               window.location.href = "/";
             }}
           >
-            <LogOut className="h-4 w-4 ml-2" />
-            تسجيل الخروج
+            <LogOut className="h-4 w-4 me-2" />
+            {t("logout")}
           </Button>
         </div>
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-auto">
-        {children}
-      </main>
+      <div className="flex-1 flex flex-col overflow-hidden">
+        {/* Top bar: الإشعارات + مبدل اللغة */}
+        <header className="flex items-center justify-end gap-2 border-b bg-background/80 backdrop-blur px-6 py-2.5">
+          <LanguageSwitcher />
+          <NotificationBell />
+        </header>
+        <main className="flex-1 overflow-auto">
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

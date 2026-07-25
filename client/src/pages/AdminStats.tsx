@@ -5,12 +5,14 @@ import { trpc } from "@/lib/trpc";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 const COLORS = ["#3b82f6", "#f59e0b", "#f97316", "#22c55e", "#ef4444"];
 
 export default function AdminStats() {
   const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
+  const { t } = useLanguage();
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -22,11 +24,11 @@ export default function AdminStats() {
 
   const pieData = stats
     ? [
-        { name: "جديد", value: stats.new },
-        { name: "مقبول", value: stats.accepted },
-        { name: "قيد التوصيل", value: stats.in_delivery },
-        { name: "تم التسليم", value: stats.delivered },
-        { name: "ملغي", value: stats.cancelled },
+        { name: t("statusNew"), value: stats.new },
+        { name: t("statusAccepted"), value: stats.accepted },
+        { name: t("statusInDelivery"), value: stats.in_delivery },
+        { name: t("statusDelivered"), value: stats.delivered },
+        { name: t("statusCancelled"), value: stats.cancelled },
       ].filter((d) => d.value > 0)
     : [];
 
@@ -41,18 +43,18 @@ export default function AdminStats() {
     <AdminLayout>
       <div className="p-6 space-y-6">
         <div>
-          <h2 className="text-2xl font-bold">الإحصائيات والتقارير</h2>
-          <p className="text-muted-foreground text-sm mt-1">تحليل شامل لأداء النظام</p>
+          <h2 className="text-2xl font-bold">{t("stats")}</h2>
+          <p className="text-muted-foreground text-sm mt-1">{t("statsDescription")}</p>
         </div>
 
         {/* Summary Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           {stats && [
-            { label: "الإجمالي", value: stats.total, color: "text-blue-600", bg: "bg-blue-50" },
-            { label: "جديد", value: stats.new, color: "text-blue-500", bg: "bg-blue-50" },
-            { label: "قيد التوصيل", value: stats.in_delivery, color: "text-orange-600", bg: "bg-orange-50" },
-            { label: "تم التسليم", value: stats.delivered, color: "text-green-600", bg: "bg-green-50" },
-            { label: "ملغي", value: stats.cancelled, color: "text-red-600", bg: "bg-red-50" },
+            { label: t("totalOrders"), value: stats.total, color: "text-blue-600", bg: "bg-blue-50" },
+            { label: t("statusNew"), value: stats.new, color: "text-blue-500", bg: "bg-blue-50" },
+            { label: t("statusInDelivery"), value: stats.in_delivery, color: "text-orange-600", bg: "bg-orange-50" },
+            { label: t("statusDelivered"), value: stats.delivered, color: "text-green-600", bg: "bg-green-50" },
+            { label: t("statusCancelled"), value: stats.cancelled, color: "text-red-600", bg: "bg-red-50" },
           ].map(({ label, value, color, bg }) => (
             <Card key={label} className={`border-0 shadow-sm ${bg}`}>
               <CardContent className="p-4 text-center">
@@ -67,11 +69,11 @@ export default function AdminStats() {
           {/* Pie Chart */}
           <Card className="border-0 shadow-sm">
             <CardHeader>
-              <CardTitle className="text-base">توزيع حالات الطلبات</CardTitle>
+              <CardTitle className="text-base">{t("ordersByStatus")}</CardTitle>
             </CardHeader>
             <CardContent>
               {pieData.length === 0 ? (
-                <p className="text-center text-muted-foreground py-12">لا توجد بيانات</p>
+                <p className="text-center text-muted-foreground py-12">{t("noData")}</p>
               ) : (
                 <ResponsiveContainer width="100%" height={280}>
                   <PieChart>
@@ -90,11 +92,11 @@ export default function AdminStats() {
           {/* Driver Performance */}
           <Card className="border-0 shadow-sm">
             <CardHeader>
-              <CardTitle className="text-base">أداء المندوبين</CardTitle>
+              <CardTitle className="text-base">{t("driverPerformance")}</CardTitle>
             </CardHeader>
             <CardContent>
               {driverStats.length === 0 ? (
-                <p className="text-center text-muted-foreground py-12">لا توجد بيانات</p>
+                <p className="text-center text-muted-foreground py-12">{t("noData")}</p>
               ) : (
                 <ResponsiveContainer width="100%" height={280}>
                   <BarChart data={driverStats} layout="vertical">
@@ -103,8 +105,8 @@ export default function AdminStats() {
                     <YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 12 }} />
                     <Tooltip />
                     <Legend />
-                    <Bar dataKey="orders" name="إجمالي الطلبات" fill="#3b82f6" radius={[0, 4, 4, 0]} />
-                    <Bar dataKey="delivered" name="تم التسليم" fill="#22c55e" radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="orders" name={t("totalOrders")} fill="#3b82f6" radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="delivered" name={t("statusDelivered")} fill="#22c55e" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -115,4 +117,3 @@ export default function AdminStats() {
     </AdminLayout>
   );
 }
-

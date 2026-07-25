@@ -6,10 +6,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
 import { useEffect, useRef } from "react";
 import { useLocation } from "wouter";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 export default function AdminMap() {
   const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
+  const { t } = useLanguage();
   const mapRef = useRef<google.maps.Map | null>(null);
   const markersRef = useRef<Map<number, google.maps.marker.AdvancedMarkerElement>>(new Map());
 
@@ -64,8 +66,8 @@ export default function AdminMap() {
     <AdminLayout>
       <div className="p-6 space-y-4">
         <div>
-          <h2 className="text-2xl font-bold">خريطة التوصيل</h2>
-          <p className="text-muted-foreground text-sm mt-1">تتبع مواقع المندوبين في الوقت الفعلي</p>
+          <h2 className="text-2xl font-bold">{t("map")}</h2>
+          <p className="text-muted-foreground text-sm mt-1">{t("liveTracking")}</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
@@ -87,11 +89,11 @@ export default function AdminMap() {
           <div className="space-y-4">
             <Card className="border-0 shadow-sm">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm">المندوبون المتصلون</CardTitle>
+                <CardTitle className="text-sm">{t("onlineDrivers")}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
                 {!drivers || drivers.length === 0 ? (
-                  <p className="text-xs text-muted-foreground text-center py-4">لا يوجد مندوبون متصلون</p>
+                  <p className="text-xs text-muted-foreground text-center py-4">{t("noOnlineDrivers")}</p>
                 ) : (
                   drivers.map((driver) => (
                     <div key={driver.id} className="flex items-center gap-2 p-2 bg-blue-50 rounded-lg">
@@ -105,11 +107,11 @@ export default function AdminMap() {
 
             <Card className="border-0 shadow-sm">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm">طلبات قيد التوصيل</CardTitle>
+                <CardTitle className="text-sm">{t("inDelivery")}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
                 {activeOrders.length === 0 ? (
-                  <p className="text-xs text-muted-foreground text-center py-4">لا توجد طلبات نشطة</p>
+                  <p className="text-xs text-muted-foreground text-center py-4">{t("noData")}</p>
                 ) : (
                   activeOrders.map((order) => (
                     <div key={order.id} className="p-2 bg-orange-50 rounded-lg">
