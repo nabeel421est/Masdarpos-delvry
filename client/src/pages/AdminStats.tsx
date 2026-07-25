@@ -3,6 +3,7 @@ import AdminLayout from "@/components/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
+import { Medal, Package, Star, Trophy } from "lucide-react";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -12,7 +13,7 @@ const COLORS = ["#3b82f6", "#f59e0b", "#f97316", "#22c55e", "#ef4444"];
 export default function AdminStats() {
   const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -21,6 +22,7 @@ export default function AdminStats() {
   const { data: stats } = trpc.orders.stats.useQuery(undefined, { refetchInterval: 30000 });
   const { data: orders } = trpc.orders.listAll.useQuery(undefined, { refetchInterval: 30000 });
   const { data: drivers } = trpc.drivers.list.useQuery();
+  const { data: topDrivers } = trpc.ratings.topDrivers.useQuery(undefined, { refetchInterval: 30000 });
 
   const pieData = stats
     ? [
@@ -64,6 +66,66 @@ export default function AdminStats() {
             </Card>
           ))}
         </div>
+
+        {/* أفضل المندوبين */}
+        <Card className="border-0 shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-base inline-flex items-center gap-2">
+              <Trophy className="h-4 w-4 text-amber-500" />
+              {language === "ar" ? "أفضل المندوبين" : "Top Drivers"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!topDrivers || topDrivers.length === 0 ? (
+              <p className="text-center text-muted-foreground py-8">{t("noData")}</p>
+            ) : (
+              <div className="space-y-2">
+                {topDrivers.slice(0, 10).map((d, index) => (
+                  <div
+                    key={d.driverId}
+                    className={`flex items-center justify-between p-3 rounded-lg ${
+                      index === 0 ? "bg-amber-50 border border-amber-200" : "bg-muted/40"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0
+                        bg-white border">
+                        {index < 3 ? (
+                          <Medal
+                            className={`h-4 w-4 ${
+                              index === 0 ? "text-amber-500" : index === 1 ? "text-gray-400" : "text-orange-400"
+                            }`}
+                          />
+                        ) : (
+                          index + 1
+                        )}
+                      </span>
+                      <div>
+                        <p className="font-medium text-sm">{d.name}</p>
+                        <p className="text-xs text-muted-foreground" dir="ltr">{d.phone}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-4 text-sm">
+                      <span className="inline-flex items-center gap-1 text-muted-foreground">
+                        <Package className="h-3.5 w-3.5" />
+                        {d.deliveredCount} {language === "ar" ? "مُسلَّم" : "delivered"}
+                      </span>
+                      {d.averageRating != null ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">
+                          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                          {d.averageRating.toFixed(1)}
+                          <span className="font-normal text-xs">({d.ratingCount})</span>
+                        </span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">{t("noRatingsYet")}</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Pie Chart */}

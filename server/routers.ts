@@ -465,12 +465,17 @@ const ordersRouter = router({
       const order = await db.getActiveOrderByCustomer(session.userId);
       if (!order) return null;
       const driver = order.driverId ? await db.getDriverById(order.driverId) : null;
+      const driverRating = order.driverId
+        ? await db.getDriverRatingSummary(order.driverId)
+        : { average: null, count: 0 };
       return {
         ...order,
         driverName: driver?.name ?? null,
         driverPhone: driver?.phone ?? null,
         driverLat: driver?.currentLat ?? null,
         driverLng: driver?.currentLng ?? null,
+        driverRatingAverage: driverRating.average,
+        driverRatingCount: driverRating.count,
       };
     }),
 
@@ -614,6 +619,18 @@ const ratingsRouter = router({
         })
       );
     }),
+
+  // للإدارة: تقييمات مندوب تفصيلية (اسم العميل + رقم الطلب + التعليق + التاريخ)
+  driverDetails: adminSessionProcedure
+    .input(z.object({ driverId: z.number() }))
+    .query(async ({ input }) => {
+      return db.getDriverRatingsDetailed(input.driverId);
+    }),
+
+  // للإدارة: قائمة أفضل المندوبين (متوسط التقييم + عدد الطلبات المسلمة)
+  topDrivers: adminSessionProcedure.query(async () => {
+    return db.getTopDrivers();
+  }),
 });
 
 // ==================== APP ROUTER ====================

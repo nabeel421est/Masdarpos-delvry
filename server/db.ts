@@ -423,3 +423,77 @@ export async function getDriverRatingStats() {
     count,
   }));
 }
+
+// إحصائية تقييم مندوب واحد (للعميل في بطاقة التتبع)
+export async function getDriverRatingSummary(driverId: number) {
+  const db = await getDb();
+  if (!db) return { average: null as number | null, count: 0 };
+  const list = await db.select().from(ratings).where(eq(ratings.driverId, driverId));
+  if (list.length === 0) return { average: null as number | null, count: 0 };
+  const sum = list.reduce((acc, r) => acc + r.stars, 0);
+  return { average: Math.round((sum / list.length) * 10) / 10, count: list.length };
+}
+
+// تقييمات مندوب مع تفاصيل الطلب واسم العميل (لنافذة الإدارة)
+export async function getDriverRatingsDetailed(driverId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: ratings.id,
+      stars: ratings.stars,
+      comment: ratings.comment,
+      createdAt: ratings.createdAt,
+      customerName: customers.name,
+      customerPhone: customers.phone,
+      orderNumber: orders.orderNumber,
+    })
+    .from(ratings)
+    .leftJoin(customers, eq(ratings.customerId, customers.id))
+    .leftJoin(orders, eq(ratings.orderId, orders.id))
+    .where(eq(ratings.driverId, driverId))
+    .orderBy(desc(ratings.createdAt));
+}
+
+// أفضل المندوبين: متوسط التقييم + عدد التقييمات + عدد الطلبات المسلمة
+export async function getTopDrivers() {
+  const db = await getDb();
+  if (!db) return [];
+  const allDrivers = await db.select().from(drivers);
+  const allRatings = await db.select().from(ratings);
+  const deliveredOrders = await db
+    .select({ driverId: orders.driverId })
+    .from(orders)
+    .where(eq(orders.status, "delivered"));
+
+  const ratingMap = new Map<number, { sum: number; count: number }>();
+  for (const r of allRatings) {
+    const entry = ratingMap.get(r.driverId) ?? { sum: 0, count: 0 };
+    entry.sum += r.stars;
+    entry.count += 1;
+    ratingMap.set(r.driverId, entry);
+  }
+  const deliveredMap = new Map<number, number>();
+  for (const o of deliveredOrders) {
+    if (o.driverId) deliveredMap.set(o.driverId, (deliveredMap.get(o.driverId) ?? 0) + 1);
+  }
+
+  return allDrivers
+    .map((d) => {
+      const r = ratingMap.get(d.id);
+      return {
+        driverId: d.id,
+        name: d.name,
+        phone: d.phone,
+        averageRating: r ? Math.round((r.sum / r.count) * 10) / 10 : null,
+        ratingCount: r?.count ?? 0,
+        deliveredCount: deliveredMap.get(d.id) ?? 0,
+      };
+    })
+    .filter((d) => d.ratingCount > 0 || d.deliveredCount > 0)
+    .sort((a, b) => {
+      const avgDiff = (b.averageRating ?? 0) - (a.averageRating ?? 0);
+      if (avgDiff !== 0) return avgDiff;
+      return b.deliveredCount - a.deliveredCount;
+    });
+}

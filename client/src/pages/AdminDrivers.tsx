@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { trpc } from "@/lib/trpc";
-import { Pencil, Phone, Plus, Star, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
+import { MessageSquare, Pencil, Phone, Plus, Star, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -30,6 +30,8 @@ export default function AdminDrivers() {
   const [editOpen, setEditOpen] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({ name: "", phone: "", username: "", password: "" });
+  const [ratingsOpen, setRatingsOpen] = useState(false);
+  const [ratingsDriver, setRatingsDriver] = useState<{ id: number; name: string } | null>(null);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -39,6 +41,10 @@ export default function AdminDrivers() {
   const { data: drivers, isLoading } = trpc.drivers.list.useQuery(undefined, { refetchInterval: 15000 });
   const { data: ratingStats } = trpc.ratings.driverStats.useQuery(undefined, { refetchInterval: 30000 });
   const ratingMap = new Map((ratingStats ?? []).map((r) => [r.driverId, r]));
+  const { data: driverRatings, isLoading: ratingsLoading } = trpc.ratings.driverDetails.useQuery(
+    { driverId: ratingsDriver?.id ?? 0 },
+    { enabled: ratingsOpen && !!ratingsDriver }
+  );
   const createMutation = trpc.drivers.create.useMutation({
     onSuccess: () => {
       toast.success(t("driverAdded"));
@@ -211,6 +217,56 @@ export default function AdminDrivers() {
           </DialogContent>
         </Dialog>
 
+        {/* نافذة تعليقات العملاء التفصيلية */}
+        <Dialog open={ratingsOpen} onOpenChange={setRatingsOpen}>
+          <DialogContent dir={dir} className="max-w-lg max-h-[80vh] overflow-y-auto">
+            <DialogHeader className={dir === "rtl" ? "text-right sm:text-right" : "text-left sm:text-left"}>
+              <DialogTitle className="flex items-center gap-2">
+                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                {language === "ar" ? `تقييمات ${ratingsDriver?.name ?? ""}` : `Ratings for ${ratingsDriver?.name ?? ""}`}
+              </DialogTitle>
+              <DialogDescription>
+                {language === "ar" ? "تعليقات العملاء وتقييماتهم التفصيلية" : "Detailed customer ratings and comments"}
+              </DialogDescription>
+            </DialogHeader>
+            {ratingsLoading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-lg" />)}
+              </div>
+            ) : !driverRatings || driverRatings.length === 0 ? (
+              <div className="py-8 text-center text-muted-foreground">
+                <MessageSquare className="h-10 w-10 mx-auto mb-2 text-gray-300" />
+                <p className="text-sm">{t("noRatingsYet")}</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {driverRatings.map((r) => (
+                  <div key={r.id} className="p-3 rounded-lg border bg-muted/30">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="font-medium text-sm">{r.customerName ?? (language === "ar" ? "عميل" : "Customer")}</span>
+                      <span className="inline-flex items-center gap-0.5">
+                        {Array.from({ length: 5 }).map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`h-3.5 w-3.5 ${i < r.stars ? "fill-amber-400 text-amber-400" : "text-gray-300"}`}
+                          />
+                        ))}
+                      </span>
+                    </div>
+                    {r.comment && (
+                      <p className="text-sm text-foreground/80 mb-1.5 leading-relaxed">{r.comment}</p>
+                    )}
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span dir="ltr">{r.orderNumber ?? ""}</span>
+                      <span>{r.createdAt ? new Date(r.createdAt).toLocaleString(language === "ar" ? "ar-EG" : "en-US") : ""}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+
         {isLoading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-36 rounded-xl" />)}
@@ -258,7 +314,15 @@ export default function AdminDrivers() {
                   {/* متوسط تقييم المندوب */}
                   <div className="flex items-center gap-1.5 mb-3 text-sm">
                     {ratingMap.has(driver.id) ? (
-                      <>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 cursor-pointer hover:opacity-75 transition-opacity"
+                        title={language === "ar" ? "عرض تعليقات العملاء" : "View customer comments"}
+                        onClick={() => {
+                          setRatingsDriver({ id: driver.id, name: driver.name });
+                          setRatingsOpen(true);
+                        }}
+                      >
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-medium">
                           <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
                           {ratingMap.get(driver.id)!.average.toFixed(1)}
@@ -266,7 +330,8 @@ export default function AdminDrivers() {
                         <span className="text-xs text-muted-foreground">
                           ({ratingMap.get(driver.id)!.count} {t("ratingsCount")})
                         </span>
-                      </>
+                        <MessageSquare className="h-3.5 w-3.5 text-sky-500" />
+                      </button>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                         <Star className="h-3.5 w-3.5 text-gray-300" />

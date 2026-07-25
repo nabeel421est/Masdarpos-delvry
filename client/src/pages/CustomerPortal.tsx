@@ -587,7 +587,15 @@ function TrackingCard({
                 {order.driverName.charAt(0)}
               </div>
               <div>
-                <p className="text-sm font-medium">{order.driverName}</p>
+                <p className="text-sm font-medium inline-flex items-center gap-1.5">
+                  {order.driverName}
+                  {order.driverRatingAverage != null && (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-semibold">
+                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                      {Number(order.driverRatingAverage).toFixed(1)}
+                    </span>
+                  )}
+                </p>
                 <p className="text-xs text-muted-foreground">{t("yourDriver")}</p>
               </div>
             </div>
