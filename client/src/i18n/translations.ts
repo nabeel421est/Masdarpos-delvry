@@ -215,6 +215,16 @@ export const translations = {
     changing: "جاري التغيير...",
     notificationSettings: "إعدادات الإشعارات",
     notificationSoundDesc: "تشغيل صوت تنبيه عند وصول إشعار جديد",
+    rateYourDriver: "قيّم المندوب",
+    ratingOrderInfo: "كيف كانت تجربتك مع توصيل الطلب",
+    ratingCommentPlaceholder: "أضف تعليقاً قصيراً (اختياري)...",
+    submitRating: "إرسال التقييم",
+    ratingThanks: "شكراً لك! تم إرسال تقييمك بنجاح",
+    pleaseSelectStars: "الرجاء اختيار عدد النجوم أولاً",
+    driverRating: "التقييم",
+    noRatingsYet: "لا توجد تقييمات بعد",
+    ratingsCount: "تقييم",
+    driverRatings: "تقييمات المندوب",
   },
   en: {
     // General
@@ -429,6 +439,16 @@ export const translations = {
     changing: "Changing...",
     notificationSettings: "Notification Settings",
     notificationSoundDesc: "Play an alert sound when a new notification arrives",
+    rateYourDriver: "Rate Your Driver",
+    ratingOrderInfo: "How was your delivery experience for order",
+    ratingCommentPlaceholder: "Add a short comment (optional)...",
+    submitRating: "Submit Rating",
+    ratingThanks: "Thank you! Your rating has been submitted",
+    pleaseSelectStars: "Please select a star rating first",
+    driverRating: "Rating",
+    noRatingsYet: "No ratings yet",
+    ratingsCount: "ratings",
+    driverRatings: "Driver Ratings",
   },
 } as const;
 

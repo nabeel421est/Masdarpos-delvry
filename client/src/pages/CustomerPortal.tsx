@@ -32,6 +32,7 @@ import {
   PackageCheck,
   Phone,
   ShoppingBag,
+  Star,
   Timer,
   Truck,
   User,
@@ -238,6 +239,11 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
 
   const { data: history } = trpc.orders.myHistory.useQuery({ token }, { refetchInterval: 30000 });
 
+  const { data: pendingRating } = trpc.ratings.pendingForCustomer.useQuery(
+    { token },
+    { refetchInterval: 15000 }
+  );
+
   const handleLogout = () => {
     logoutMutation.mutate({ token });
     onLogout();
@@ -293,6 +299,16 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
 
           {/* تتبع طلبي */}
           <TabsContent value="track" className="mt-4 space-y-4">
+            {/* بطاقة تقييم المندوب بعد التسليم */}
+            {pendingRating && (
+              <RatingCard
+                token={token}
+                pending={pendingRating}
+                onDone={() => {
+                  utils.ratings.pendingForCustomer.invalidate();
+                }}
+              />
+            )}
             {activeLoading ? (
               <div className="flex justify-center py-10">
                 <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
@@ -667,6 +683,110 @@ function StatusBadge({ status }: { status: string }) {
   };
   const item = map[status] ?? { label: status, cls: "bg-gray-100 text-gray-700" };
   return <Badge className={`${item.cls} border-0`}>{item.label}</Badge>;
+}
+
+// ==================== بطاقة تقييم المندوب بعد التسليم ====================
+function RatingCard({
+  token,
+  pending,
+  onDone,
+}: {
+  token: string;
+  pending: {
+    orderId: number;
+    orderNumber: string;
+    products: string;
+    driverName: string;
+  };
+  onDone: () => void;
+}) {
+  const { t } = useLanguage();
+  const [stars, setStars] = useState(0);
+  const [hovered, setHovered] = useState(0);
+  const [comment, setComment] = useState("");
+
+  const submitMutation = trpc.ratings.submit.useMutation({
+    onSuccess: () => {
+      toast.success(t("ratingThanks"));
+      onDone();
+    },
+    onError: (err) => toast.error(err.message || t("error")),
+  });
+
+  const handleSubmit = () => {
+    if (stars < 1) {
+      toast.error(t("pleaseSelectStars"));
+      return;
+    }
+    submitMutation.mutate({
+      token,
+      orderId: pending.orderId,
+      stars,
+      comment: comment.trim() || undefined,
+    });
+  };
+
+  const active = hovered || stars;
+
+  return (
+    <Card className="border-0 shadow-md bg-gradient-to-br from-amber-50 to-white ring-1 ring-amber-200">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm flex items-center gap-2 text-amber-700">
+          <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+          {t("rateYourDriver")}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-xs text-muted-foreground">
+          {t("ratingOrderInfo")} <span className="font-medium text-foreground">{pending.orderNumber}</span>
+          {" — "}
+          <span className="font-medium text-foreground">{pending.driverName}</span>
+        </p>
+
+        {/* النجوم */}
+        <div className="flex items-center justify-center gap-1 py-1" dir="ltr">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-label={`${n}`}
+              className="p-1 transition-transform hover:scale-110 active:scale-95"
+              onMouseEnter={() => setHovered(n)}
+              onMouseLeave={() => setHovered(0)}
+              onClick={() => setStars(n)}
+            >
+              <Star
+                className={`w-8 h-8 transition-colors ${
+                  n <= active ? "fill-amber-400 text-amber-400" : "text-gray-300"
+                }`}
+              />
+            </button>
+          ))}
+        </div>
+
+        <Textarea
+          placeholder={t("ratingCommentPlaceholder")}
+          value={comment}
+          onChange={(e) => setComment(e.target.value.slice(0, 500))}
+          rows={2}
+          className="bg-white resize-none text-sm"
+        />
+
+        <Button
+          className="w-full bg-amber-500 hover:bg-amber-600 text-white"
+          onClick={handleSubmit}
+          disabled={submitMutation.isPending}
+        >
+          {submitMutation.isPending ? (
+            <Loader2 className="w-4 h-4 animate-spin me-1" />
+          ) : (
+            <Star className="w-4 h-4 me-1" />
+          )}
+          {t("submitRating")}
+        </Button>
+      </CardContent>
+    </Card>
+  );
 }
 
 // helper نوع الطلب النشط (للاستدلال فقط)

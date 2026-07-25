@@ -536,6 +536,86 @@ const customersRouter = router({
   }),
 });
 
+// ==================== RATINGS ROUTER ====================
+const ratingsRouter = router({
+  // للعميل: آخر طلب مُسلَّم لم يُقيَّم بعد
+  pendingForCustomer: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer") return null;
+      const order = await db.getUnratedDeliveredOrder(session.userId);
+      if (!order || !order.driverId) return null;
+      const driver = await db.getDriverById(order.driverId);
+      return {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        products: order.products,
+        deliveredAt: order.deliveredAt,
+        driverId: order.driverId,
+        driverName: driver?.name ?? "المندوب",
+      };
+    }),
+
+  // للعميل: إرسال تقييم للمندوب بعد التسليم
+  submit: publicProcedure
+    .input(
+      z.object({
+        token: z.string(),
+        orderId: z.number(),
+        stars: z.number().int().min(1).max(5),
+        comment: z.string().max(500).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer") {
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+      const order = await db.getOrderById(input.orderId);
+      if (!order || order.customerId !== session.userId) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "الطلب غير موجود" });
+      }
+      if (order.status !== "delivered" || !order.driverId) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "لا يمكن تقييم طلب لم يتم تسليمه بعد",
+        });
+      }
+      const existing = await db.getRatingByOrderId(order.id);
+      if (existing) {
+        throw new TRPCError({ code: "CONFLICT", message: "تم تقييم هذا الطلب مسبقاً" });
+      }
+      const trimmedComment = input.comment?.trim();
+      await db.createRating({
+        orderId: order.id,
+        customerId: session.userId,
+        driverId: order.driverId,
+        stars: input.stars,
+        comment: trimmedComment ? trimmedComment : null,
+      });
+      return { success: true };
+    }),
+
+  // للإدارة: متوسط التقييم وعدد التقييمات لكل مندوب
+  driverStats: adminSessionProcedure.query(async () => {
+    return db.getDriverRatingStats();
+  }),
+
+  // للإدارة: تقييمات مندوب محدد مع أسماء العملاء
+  byDriver: adminSessionProcedure
+    .input(z.object({ driverId: z.number() }))
+    .query(async ({ input }) => {
+      const list = await db.getRatingsByDriver(input.driverId);
+      return Promise.all(
+        list.map(async (r) => {
+          const customer = await db.getCustomerById(r.customerId);
+          return { ...r, customerName: customer?.name ?? "عميل" };
+        })
+      );
+    }),
+});
+
 // ==================== APP ROUTER ====================
 export const appRouter = router({
   system: systemRouter,
@@ -544,6 +624,7 @@ export const appRouter = router({
   orders: ordersRouter,
   notifications: notificationsRouter,
   customers: customersRouter,
+  ratings: ratingsRouter,
 });
 
 export type AppRouter = typeof appRouter;

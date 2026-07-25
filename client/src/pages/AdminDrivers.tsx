@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { trpc } from "@/lib/trpc";
-import { Pencil, Phone, Plus, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
+import { Pencil, Phone, Plus, Star, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -37,6 +37,8 @@ export default function AdminDrivers() {
 
   const utils = trpc.useUtils();
   const { data: drivers, isLoading } = trpc.drivers.list.useQuery(undefined, { refetchInterval: 15000 });
+  const { data: ratingStats } = trpc.ratings.driverStats.useQuery(undefined, { refetchInterval: 30000 });
+  const ratingMap = new Map((ratingStats ?? []).map((r) => [r.driverId, r]));
   const createMutation = trpc.drivers.create.useMutation({
     onSuccess: () => {
       toast.success(t("driverAdded"));
@@ -253,6 +255,25 @@ export default function AdminDrivers() {
                     <Phone className="h-3.5 w-3.5" />
                     <span dir="ltr">{driver.phone}</span>
                   </p>
+                  {/* متوسط تقييم المندوب */}
+                  <div className="flex items-center gap-1.5 mb-3 text-sm">
+                    {ratingMap.has(driver.id) ? (
+                      <>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-medium">
+                          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                          {ratingMap.get(driver.id)!.average.toFixed(1)}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          ({ratingMap.get(driver.id)!.count} {t("ratingsCount")})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                        <Star className="h-3.5 w-3.5 text-gray-300" />
+                        {t("noRatingsYet")}
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center justify-between mb-3 p-2.5 rounded-lg bg-muted/50">
                     <span className="text-sm font-medium inline-flex items-center gap-2">
                       {driver.isActive ? (

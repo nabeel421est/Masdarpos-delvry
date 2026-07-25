@@ -8,11 +8,13 @@ import {
   InsertDriver,
   InsertNotification,
   InsertOrder,
+  InsertRating,
   Order,
   customers,
   drivers,
   notifications,
   orders,
+  ratings,
   sessions,
   users,
   type InsertAdmin,
@@ -359,4 +361,65 @@ export async function getOrderStats() {
     delivered: allOrders.filter((o) => o.status === "delivered").length,
     cancelled: allOrders.filter((o) => o.status === "cancelled").length,
   };
+}
+
+// ==================== RATINGS ====================
+export async function createRating(data: InsertRating) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(ratings).values(data);
+  return result[0].insertId;
+}
+
+export async function getRatingByOrderId(orderId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(ratings).where(eq(ratings.orderId, orderId)).limit(1);
+  return result[0];
+}
+
+// آخر طلب مُسلَّم للعميل لم يُقيَّم بعد
+export async function getUnratedDeliveredOrder(customerId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const delivered = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.customerId, customerId), eq(orders.status, "delivered")))
+    .orderBy(desc(orders.deliveredAt))
+    .limit(1);
+  const order = delivered[0];
+  if (!order || !order.driverId) return undefined;
+  const existing = await getRatingByOrderId(order.id);
+  if (existing) return undefined;
+  return order;
+}
+
+export async function getRatingsByDriver(driverId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(ratings)
+    .where(eq(ratings.driverId, driverId))
+    .orderBy(desc(ratings.createdAt));
+}
+
+// متوسط التقييم وعدد التقييمات لكل مندوب
+export async function getDriverRatingStats() {
+  const db = await getDb();
+  if (!db) return [] as { driverId: number; average: number; count: number }[];
+  const all = await db.select().from(ratings);
+  const map = new Map<number, { sum: number; count: number }>();
+  for (const r of all) {
+    const entry = map.get(r.driverId) ?? { sum: 0, count: 0 };
+    entry.sum += r.stars;
+    entry.count += 1;
+    map.set(r.driverId, entry);
+  }
+  return Array.from(map.entries()).map(([driverId, { sum, count }]) => ({
+    driverId,
+    average: Math.round((sum / count) * 10) / 10,
+    count,
+  }));
 }
