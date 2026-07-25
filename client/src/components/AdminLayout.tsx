@@ -9,11 +9,12 @@ import {
   LayoutDashboard,
   LogOut,
   Map,
+  Menu,
   Package,
   Truck,
   Users,
 } from "lucide-react";
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import type { TranslationKey } from "@/i18n/translations";
@@ -30,6 +31,24 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const { admin: user, logout } = useAdminAuth();
   const [location] = useLocation();
   const { t, dir } = useLanguage();
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("admin_sidebar_open") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggleSidebar = () => {
+    setSidebarOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("admin_sidebar_open", next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
   const { data: notifications } = trpc.notifications.listAdmin.useQuery(undefined, {
     refetchInterval: 15000,
   });
@@ -38,7 +57,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-screen bg-background overflow-hidden" dir={dir}>
       {/* Sidebar */}
-      <aside className="w-64 bg-sidebar text-sidebar-foreground flex flex-col shadow-xl">
+      <aside
+        className={`bg-sidebar text-sidebar-foreground flex flex-col shadow-xl overflow-hidden transition-all duration-300 ease-in-out ${
+          sidebarOpen ? "w-64" : "w-0"
+        }`}
+      >
+        <div className="w-64 flex flex-col h-full">
         {/* Logo */}
         <div className="p-6 border-b border-sidebar-border">
           <div className="flex items-center gap-3">
@@ -102,14 +126,26 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             {t("logout")}
           </Button>
         </div>
+        </div>
       </aside>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Top bar: الإشعارات + مبدل اللغة */}
-        <header className="flex items-center justify-end gap-2 border-b bg-background/80 backdrop-blur px-6 py-2.5">
-          <LanguageSwitcher />
-          <NotificationBell />
+        {/* Top bar: زر القائمة + الإشعارات + مبدل اللغة */}
+        <header className="flex items-center justify-between gap-2 border-b bg-background/80 backdrop-blur px-4 py-2.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleSidebar}
+            aria-label={sidebarOpen ? "إخفاء القائمة" : "إظهار القائمة"}
+            className="text-foreground/70 hover:text-foreground"
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher />
+            <NotificationBell />
+          </div>
         </header>
         <main className="flex-1 overflow-auto">
           {children}
