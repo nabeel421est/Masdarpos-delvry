@@ -10,12 +10,14 @@ import AdminDrivers from "./pages/AdminDrivers";
 import AdminMap from "./pages/AdminMap";
 import AdminOrders from "./pages/AdminOrders";
 import AdminStats from "./pages/AdminStats";
+import DriverPortal from "./pages/DriverPortal";
 import Home from "./pages/Home";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
+      <Route path="/driver" component={DriverPortal} />
       <Route path="/dashboard" component={AdminDashboard} />
       <Route path="/orders" component={AdminOrders} />
       <Route path="/drivers" component={AdminDrivers} />
