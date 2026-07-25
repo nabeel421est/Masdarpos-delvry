@@ -1,11 +1,25 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
-import { ENV } from './_core/env';
+import {
+  Customer,
+  Driver,
+  InsertCustomer,
+  InsertDriver,
+  InsertNotification,
+  InsertOrder,
+  Order,
+  customers,
+  drivers,
+  notifications,
+  orders,
+  sessions,
+  users,
+  type InsertUser,
+} from "../drizzle/schema";
+import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
-// Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
@@ -18,75 +32,301 @@ export async function getDb() {
   return _db;
 }
 
+// ==================== USERS (Admin via Manus OAuth) ====================
 export async function upsertUser(user: InsertUser): Promise<void> {
-  if (!user.openId) {
-    throw new Error("User openId is required for upsert");
-  }
-
+  if (!user.openId) throw new Error("User openId is required");
   const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot upsert user: database not available");
-    return;
+  if (!db) return;
+  const values: InsertUser = { openId: user.openId };
+  const updateSet: Record<string, unknown> = {};
+  const textFields = ["name", "email", "loginMethod"] as const;
+  for (const field of textFields) {
+    const value = user[field];
+    if (value === undefined) continue;
+    const normalized = value ?? null;
+    values[field] = normalized;
+    updateSet[field] = normalized;
   }
-
-  try {
-    const values: InsertUser = {
-      openId: user.openId,
-    };
-    const updateSet: Record<string, unknown> = {};
-
-    const textFields = ["name", "email", "loginMethod"] as const;
-    type TextField = (typeof textFields)[number];
-
-    const assignNullable = (field: TextField) => {
-      const value = user[field];
-      if (value === undefined) return;
-      const normalized = value ?? null;
-      values[field] = normalized;
-      updateSet[field] = normalized;
-    };
-
-    textFields.forEach(assignNullable);
-
-    if (user.lastSignedIn !== undefined) {
-      values.lastSignedIn = user.lastSignedIn;
-      updateSet.lastSignedIn = user.lastSignedIn;
-    }
-    if (user.role !== undefined) {
-      values.role = user.role;
-      updateSet.role = user.role;
-    } else if (user.openId === ENV.ownerOpenId) {
-      values.role = 'admin';
-      updateSet.role = 'admin';
-    }
-
-    if (!values.lastSignedIn) {
-      values.lastSignedIn = new Date();
-    }
-
-    if (Object.keys(updateSet).length === 0) {
-      updateSet.lastSignedIn = new Date();
-    }
-
-    await db.insert(users).values(values).onDuplicateKeyUpdate({
-      set: updateSet,
-    });
-  } catch (error) {
-    console.error("[Database] Failed to upsert user:", error);
-    throw error;
+  if (user.lastSignedIn !== undefined) {
+    values.lastSignedIn = user.lastSignedIn;
+    updateSet.lastSignedIn = user.lastSignedIn;
   }
+  if (user.role !== undefined) {
+    values.role = user.role;
+    updateSet.role = user.role;
+  } else if (user.openId === ENV.ownerOpenId) {
+    values.role = "admin";
+    updateSet.role = "admin";
+  }
+  if (!values.lastSignedIn) values.lastSignedIn = new Date();
+  if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
+  await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
 }
 
 export async function getUserByOpenId(openId: string) {
   const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot get user: database not available");
-    return undefined;
-  }
-
+  if (!db) return undefined;
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-
-  return result.length > 0 ? result[0] : undefined;
+  return result[0];
 }
 
-// TODO: add feature queries here as your schema grows.
+// ==================== DRIVERS ====================
+export async function getAllDrivers() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(drivers).orderBy(desc(drivers.createdAt));
+}
+
+export async function getActiveDrivers() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(drivers).where(eq(drivers.isActive, true));
+}
+
+export async function getDriverById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(drivers).where(eq(drivers.id, id)).limit(1);
+  return result[0];
+}
+
+export async function getDriverByUsername(username: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(drivers).where(eq(drivers.username, username)).limit(1);
+  return result[0];
+}
+
+export async function createDriver(data: InsertDriver) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(drivers).values(data);
+  return result[0].insertId;
+}
+
+export async function updateDriver(id: number, data: Partial<InsertDriver>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(drivers).set(data).where(eq(drivers.id, id));
+}
+
+export async function updateDriverLocation(
+  id: number,
+  lat: number,
+  lng: number
+) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(drivers)
+    .set({
+      currentLat: String(lat),
+      currentLng: String(lng),
+      lastLocationUpdate: new Date(),
+      isOnline: true,
+    })
+    .where(eq(drivers.id, id));
+}
+
+export async function setDriverOnlineStatus(id: number, isOnline: boolean) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(drivers).set({ isOnline }).where(eq(drivers.id, id));
+}
+
+// ==================== CUSTOMERS ====================
+export async function getCustomerByPhone(phone: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(customers).where(eq(customers.phone, phone)).limit(1);
+  return result[0];
+}
+
+export async function getCustomerById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(customers).where(eq(customers.id, id)).limit(1);
+  return result[0];
+}
+
+export async function createCustomer(data: InsertCustomer) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(customers).values(data);
+  return result[0].insertId;
+}
+
+export async function updateCustomerPushToken(id: number, pushToken: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(customers).set({ pushToken }).where(eq(customers.id, id));
+}
+
+// ==================== ORDERS ====================
+export async function getAllOrders() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(orders).orderBy(desc(orders.createdAt));
+}
+
+export async function getOrderById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+  return result[0];
+}
+
+export async function getOrdersByCustomer(customerId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(orders).where(eq(orders.customerId, customerId)).orderBy(desc(orders.createdAt));
+}
+
+export async function getActiveOrderByCustomer(customerId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.customerId, customerId),
+        or(
+          eq(orders.status, "new"),
+          eq(orders.status, "accepted"),
+          eq(orders.status, "in_delivery")
+        )
+      )
+    )
+    .orderBy(desc(orders.createdAt))
+    .limit(1);
+  return result[0];
+}
+
+// الطلبات المتاحة للمندوبين (جديدة وغير مسندة)
+export async function getAvailableOrders() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.status, "new"), isNull(orders.driverId)))
+    .orderBy(desc(orders.createdAt));
+}
+
+// طلب المندوب الحالي
+export async function getActiveOrderByDriver(driverId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.driverId, driverId),
+        or(eq(orders.status, "accepted"), eq(orders.status, "in_delivery"))
+      )
+    )
+    .limit(1);
+  return result[0];
+}
+
+export async function getOrdersByDriver(driverId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(orders).where(eq(orders.driverId, driverId)).orderBy(desc(orders.createdAt));
+}
+
+export async function createOrder(data: InsertOrder) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(orders).values(data);
+  return result[0].insertId;
+}
+
+export async function updateOrderStatus(
+  id: number,
+  status: Order["status"],
+  extra?: Partial<InsertOrder>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const updateData: Partial<InsertOrder> = { status, ...extra };
+  if (status === "accepted") updateData.acceptedAt = new Date();
+  if (status === "in_delivery") updateData.pickedUpAt = new Date();
+  if (status === "delivered") updateData.deliveredAt = new Date();
+  await db.update(orders).set(updateData).where(eq(orders.id, id));
+}
+
+export async function assignDriverToOrder(orderId: number, driverId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .update(orders)
+    .set({ driverId, status: "accepted", acceptedAt: new Date() })
+    .where(and(eq(orders.id, orderId), isNull(orders.driverId)));
+}
+
+// ==================== NOTIFICATIONS ====================
+export async function createNotification(data: InsertNotification) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(notifications).values(data);
+}
+
+export async function getNotificationsForAdmin(limit = 50) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(notifications)
+    .where(eq(notifications.targetType, "admin"))
+    .orderBy(desc(notifications.createdAt))
+    .limit(limit);
+}
+
+export async function markNotificationRead(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(notifications).set({ isRead: true }).where(eq(notifications.id, id));
+}
+
+// ==================== SESSIONS (Driver/Customer JWT) ====================
+export async function createSession(
+  token: string,
+  userType: "driver" | "customer",
+  userId: number
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days
+  await db.insert(sessions).values({ token, userType, userId, expiresAt });
+}
+
+export async function getSession(token: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(sessions).where(eq(sessions.token, token)).limit(1);
+  return result[0];
+}
+
+export async function deleteSession(token: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(sessions).where(eq(sessions.token, token));
+}
+
+// ==================== STATS ====================
+export async function getOrderStats() {
+  const db = await getDb();
+  if (!db) return { total: 0, new: 0, accepted: 0, in_delivery: 0, delivered: 0, cancelled: 0 };
+  const allOrders = await db.select().from(orders);
+  return {
+    total: allOrders.length,
+    new: allOrders.filter((o) => o.status === "new").length,
+    accepted: allOrders.filter((o) => o.status === "accepted").length,
+    in_delivery: allOrders.filter((o) => o.status === "in_delivery").length,
+    delivered: allOrders.filter((o) => o.status === "delivered").length,
+    cancelled: allOrders.filter((o) => o.status === "cancelled").length,
+  };
+}

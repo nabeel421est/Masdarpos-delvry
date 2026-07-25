@@ -1,28 +1,406 @@
-import { COOKIE_NAME } from "@shared/const";
+import { TRPCError } from "@trpc/server";
+import * as bcrypt from "bcryptjs";
+import { nanoid } from "nanoid";
+import { z } from "zod";
+import { COOKIE_NAME } from "../shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router } from "./_core/trpc";
+import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import * as db from "./db";
 
-export const appRouter = router({
-    // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
-  system: systemRouter,
-  auth: router({
-    me: publicProcedure.query(opts => opts.ctx.user),
-    logout: publicProcedure.mutation(({ ctx }) => {
-      const cookieOptions = getSessionCookieOptions(ctx.req);
-      ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-      return {
-        success: true,
-      } as const;
-    }),
+// ==================== AUTH ROUTER ====================
+const authRouter = router({
+  me: publicProcedure.query((opts) => opts.ctx.user),
+  logout: publicProcedure.mutation(({ ctx }) => {
+    const cookieOptions = getSessionCookieOptions(ctx.req);
+    ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+    return { success: true } as const;
   }),
 
-  // TODO: add feature routers here, e.g.
-  // todo: router({
-  //   list: protectedProcedure.query(({ ctx }) =>
-  //     db.getUserTodos(ctx.user.id)
-  //   ),
-  // }),
+  // تسجيل دخول المندوب
+  driverLogin: publicProcedure
+    .input(z.object({ username: z.string(), password: z.string() }))
+    .mutation(async ({ input }) => {
+      const driver = await db.getDriverByUsername(input.username);
+      if (!driver || !driver.isActive) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "بيانات الدخول غير صحيحة" });
+      }
+      const valid = await bcrypt.compare(input.password, driver.passwordHash);
+      if (!valid) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "بيانات الدخول غير صحيحة" });
+      }
+      const token = nanoid(64);
+      await db.createSession(token, "driver", driver.id);
+      await db.setDriverOnlineStatus(driver.id, true);
+      return {
+        token,
+        driver: {
+          id: driver.id,
+          name: driver.name,
+          phone: driver.phone,
+          username: driver.username,
+        },
+      };
+    }),
+
+  // تسجيل دخول العميل برقم الهاتف
+  customerLogin: publicProcedure
+    .input(z.object({ phone: z.string(), password: z.string() }))
+    .mutation(async ({ input }) => {
+      const customer = await db.getCustomerByPhone(input.phone);
+      if (!customer) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "رقم الهاتف غير مسجل" });
+      }
+      const valid = await bcrypt.compare(input.password, customer.passwordHash);
+      if (!valid) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "كلمة المرور غير صحيحة" });
+      }
+      const token = nanoid(64);
+      await db.createSession(token, "customer", customer.id);
+      return {
+        token,
+        customer: {
+          id: customer.id,
+          name: customer.name,
+          phone: customer.phone,
+        },
+      };
+    }),
+
+  // تسجيل عميل جديد
+  customerRegister: publicProcedure
+    .input(z.object({ name: z.string().min(2), phone: z.string().min(9), password: z.string().min(6) }))
+    .mutation(async ({ input }) => {
+      const existing = await db.getCustomerByPhone(input.phone);
+      if (existing) {
+        throw new TRPCError({ code: "CONFLICT", message: "رقم الهاتف مسجل مسبقاً" });
+      }
+      const passwordHash = await bcrypt.hash(input.password, 10);
+      const id = await db.createCustomer({ name: input.name, phone: input.phone, passwordHash });
+      const token = nanoid(64);
+      await db.createSession(token, "customer", id as number);
+      return { token, customer: { id, name: input.name, phone: input.phone } };
+    }),
+
+  // التحقق من token المندوب/العميل
+  verifyToken: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.expiresAt < new Date()) return null;
+      if (session.userType === "driver") {
+        const driver = await db.getDriverById(session.userId);
+        if (!driver || !driver.isActive) return null;
+        return { type: "driver" as const, user: { id: driver.id, name: driver.name, phone: driver.phone, username: driver.username } };
+      } else {
+        const customer = await db.getCustomerById(session.userId);
+        if (!customer) return null;
+        return { type: "customer" as const, user: { id: customer.id, name: customer.name, phone: customer.phone } };
+      }
+    }),
+
+  // تسجيل خروج المندوب
+  driverLogout: publicProcedure
+    .input(z.object({ token: z.string(), driverId: z.number() }))
+    .mutation(async ({ input }) => {
+      await db.deleteSession(input.token);
+      await db.setDriverOnlineStatus(input.driverId, false);
+      return { success: true };
+    }),
+
+  // تسجيل خروج العميل
+  customerLogout: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      await db.deleteSession(input.token);
+      return { success: true };
+    }),
+});
+
+// ==================== DRIVERS ROUTER ====================
+const driversRouter = router({
+  // للإدارة فقط
+  list: protectedProcedure.query(async () => {
+    return db.getAllDrivers();
+  }),
+
+  create: protectedProcedure
+    .input(
+      z.object({
+        name: z.string().min(2),
+        phone: z.string().min(9),
+        username: z.string().min(3),
+        password: z.string().min(6),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const passwordHash = await bcrypt.hash(input.password, 10);
+      const id = await db.createDriver({
+        name: input.name,
+        phone: input.phone,
+        username: input.username,
+        passwordHash,
+      });
+      return { id };
+    }),
+
+  toggleActive: protectedProcedure
+    .input(z.object({ id: z.number(), isActive: z.boolean() }))
+    .mutation(async ({ input }) => {
+      await db.updateDriver(input.id, { isActive: input.isActive });
+      return { success: true };
+    }),
+
+  updateLocation: publicProcedure
+    .input(z.object({ token: z.string(), lat: z.number(), lng: z.number() }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "driver") return { success: false };
+      await db.updateDriverLocation(session.userId, input.lat, input.lng);
+      return { success: true };
+    }),
+
+  getOnlineDrivers: protectedProcedure.query(async () => {
+    const allDrivers = await db.getAllDrivers();
+    return allDrivers.filter((d) => d.isOnline && d.currentLat && d.currentLng);
+  }),
+
+  updatePushToken: publicProcedure
+    .input(z.object({ token: z.string(), pushToken: z.string() }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "driver") return { success: false };
+      await db.updateDriver(session.userId, { pushToken: input.pushToken });
+      return { success: true };
+    }),
+});
+
+// ==================== ORDERS ROUTER ====================
+const ordersRouter = router({
+  // للإدارة
+  listAll: protectedProcedure.query(async () => {
+    const allOrders = await db.getAllOrders();
+    // إضافة بيانات العميل والمندوب
+    const enriched = await Promise.all(
+      allOrders.map(async (order) => {
+        const customer = await db.getCustomerById(order.customerId);
+        const driver = order.driverId ? await db.getDriverById(order.driverId) : null;
+        return {
+          ...order,
+          customerName: customer?.name ?? "غير معروف",
+          customerPhone: customer?.phone ?? "",
+          driverName: driver?.name ?? null,
+        };
+      })
+    );
+    return enriched;
+  }),
+
+  stats: protectedProcedure.query(async () => {
+    return db.getOrderStats();
+  }),
+
+  // قبول الطلب من الإدارة وتعيين مندوب
+  adminAccept: protectedProcedure
+    .input(z.object({ orderId: z.number(), driverId: z.number().optional() }))
+    .mutation(async ({ input }) => {
+      const order = await db.getOrderById(input.orderId);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND" });
+      if (input.driverId) {
+        await db.assignDriverToOrder(input.orderId, input.driverId);
+      } else {
+        await db.updateOrderStatus(input.orderId, "accepted");
+      }
+      return { success: true };
+    }),
+
+  // إلغاء الطلب من الإدارة
+  cancel: protectedProcedure
+    .input(z.object({ orderId: z.number() }))
+    .mutation(async ({ input }) => {
+      await db.updateOrderStatus(input.orderId, "cancelled");
+      return { success: true };
+    }),
+
+  // للمندوب: الطلبات المتاحة
+  available: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "driver") return [];
+      const availableOrders = await db.getAvailableOrders();
+      const enriched = await Promise.all(
+        availableOrders.map(async (order) => {
+          const customer = await db.getCustomerById(order.customerId);
+          return { ...order, customerName: customer?.name ?? "غير معروف", customerPhone: customer?.phone ?? "" };
+        })
+      );
+      return enriched;
+    }),
+
+  // للمندوب: قبول طلب
+  driverAccept: publicProcedure
+    .input(z.object({ token: z.string(), orderId: z.number() }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "driver") {
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+      // التحقق أن المندوب ليس لديه طلب نشط
+      const activeOrder = await db.getActiveOrderByDriver(session.userId);
+      if (activeOrder) {
+        throw new TRPCError({ code: "CONFLICT", message: "لديك طلب نشط بالفعل" });
+      }
+      await db.assignDriverToOrder(input.orderId, session.userId);
+      return { success: true };
+    }),
+
+  // للمندوب: طلبه الحالي
+  myActiveOrder: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "driver") return null;
+      const order = await db.getActiveOrderByDriver(session.userId);
+      if (!order) return null;
+      const customer = await db.getCustomerById(order.customerId);
+      return { ...order, customerName: customer?.name ?? "غير معروف", customerPhone: customer?.phone ?? "" };
+    }),
+
+  // للمندوب: تحديث حالة الطلب
+  updateStatus: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      orderId: z.number(),
+      status: z.enum(["in_delivery", "delivered"]),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "driver") {
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+      const order = await db.getOrderById(input.orderId);
+      if (!order || order.driverId !== session.userId) {
+        throw new TRPCError({ code: "FORBIDDEN" });
+      }
+      await db.updateOrderStatus(input.orderId, input.status);
+      return { success: true };
+    }),
+
+  // للعميل: إنشاء طلب جديد
+  create: publicProcedure
+    .input(
+      z.object({
+        token: z.string(),
+        products: z.string().min(1),
+        deliveryAddress: z.string().min(5),
+        pickupAddress: z.string().min(5),
+        notes: z.string().optional(),
+        deliveryLat: z.number().optional(),
+        deliveryLng: z.number().optional(),
+        pickupLat: z.number().optional(),
+        pickupLng: z.number().optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer") {
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+      // التحقق من عدم وجود طلب نشط
+      const activeOrder = await db.getActiveOrderByCustomer(session.userId);
+      if (activeOrder) {
+        throw new TRPCError({ code: "CONFLICT", message: "لديك طلب نشط بالفعل" });
+      }
+      const orderNumber = `ORD-${Date.now().toString(36).toUpperCase()}`;
+      const id = await db.createOrder({
+        orderNumber,
+        customerId: session.userId,
+        products: input.products,
+        deliveryAddress: input.deliveryAddress,
+        pickupAddress: input.pickupAddress,
+        notes: input.notes,
+        deliveryLat: input.deliveryLat ? String(input.deliveryLat) : undefined,
+        deliveryLng: input.deliveryLng ? String(input.deliveryLng) : undefined,
+        pickupLat: input.pickupLat ? String(input.pickupLat) : undefined,
+        pickupLng: input.pickupLng ? String(input.pickupLng) : undefined,
+      });
+      // إنشاء إشعار للإدارة والمندوبين
+      await db.createNotification({
+        targetType: "admin",
+        orderId: id as number,
+        title: "طلب جديد",
+        body: `طلب جديد #${orderNumber} - ${input.deliveryAddress}`,
+      });
+      await db.createNotification({
+        targetType: "driver",
+        orderId: id as number,
+        title: "طلب جديد متاح",
+        body: `طلب جديد #${orderNumber} - ${input.deliveryAddress}`,
+      });
+      return { id, orderNumber };
+    }),
+
+  // للعميل: طلبه الحالي
+  customerActiveOrder: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer") return null;
+      const order = await db.getActiveOrderByCustomer(session.userId);
+      if (!order) return null;
+      const driver = order.driverId ? await db.getDriverById(order.driverId) : null;
+      return {
+        ...order,
+        driverName: driver?.name ?? null,
+        driverPhone: driver?.phone ?? null,
+        driverLat: driver?.currentLat ?? null,
+        driverLng: driver?.currentLng ?? null,
+      };
+    }),
+
+  // للعميل: تاريخ طلباته
+  myHistory: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer") return [];
+      return db.getOrdersByCustomer(session.userId);
+    }),
+});
+
+// ==================== NOTIFICATIONS ROUTER ====================
+const notificationsRouter = router({
+  listAdmin: protectedProcedure.query(async () => {
+    return db.getNotificationsForAdmin(50);
+  }),
+  markRead: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      await db.markNotificationRead(input.id);
+      return { success: true };
+    }),
+});
+
+// ==================== CUSTOMERS ROUTER ====================
+const customersRouter = router({
+  list: protectedProcedure.query(async () => {
+    const db2 = await db.getDb();
+    if (!db2) return [];
+    const { customers: customersTable } = await import("../drizzle/schema");
+    const { desc } = await import("drizzle-orm");
+    return db2.select().from(customersTable).orderBy(desc(customersTable.createdAt));
+  }),
+});
+
+// ==================== APP ROUTER ====================
+export const appRouter = router({
+  system: systemRouter,
+  auth: authRouter,
+  drivers: driversRouter,
+  orders: ordersRouter,
+  notifications: notificationsRouter,
+  customers: customersRouter,
 });
 
 export type AppRouter = typeof appRouter;
