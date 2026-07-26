@@ -137,8 +137,8 @@ export default function AdminOrders() {
         )}
 
         {isLoading ? (
-          <div className="space-y-3">
-            {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+            {Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="h-40 rounded-xl" />)}
           </div>
         ) : filtered.length === 0 ? (
           <Card className="border-0 shadow-sm">
@@ -148,64 +148,52 @@ export default function AdminOrders() {
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
             {filtered.map((order) => (
               <Card
                 key={order.id}
-                className="border-0 shadow-sm cursor-pointer hover:shadow-md transition-shadow"
+                className="border-0 shadow-sm cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all"
                 onClick={() => setSelectedOrder(order)}
               >
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-bold text-primary">{order.orderNumber}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded-full border font-medium ${statusMap[order.status]?.color}`}>
-                          {statusMap[order.status] ? t(statusMap[order.status].labelKey) : order.status}
-                        </span>
-                        {delayedIds.has(order.id) && (
-                          <span className="text-xs px-2 py-0.5 rounded-full border font-medium bg-red-100 text-red-700 border-red-200 inline-flex items-center gap-1 animate-pulse">
-                            <Clock className="h-3 w-3" />
-                            {t("delayedBadge")}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-sm font-medium flex items-center gap-1">
-                          <User className="h-3.5 w-3.5 text-muted-foreground" />
-                          {order.customerName}
-                        </p>
-                        {order.customerPhone && (
-                          <a
-                            href={`tel:${order.customerPhone}`}
-                            dir="ltr"
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-primary bg-primary/10 hover:bg-primary/20 rounded-full px-2 py-0.5 transition-colors"
-                          >
-                            <Phone className="h-3 w-3" />
-                            {order.customerPhone}
-                          </a>
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-1 truncate">
-                        <span className={`inline-block rounded-full px-1.5 py-0.5 me-1 text-[10px] font-semibold ${order.fulfillmentType === "pickup" ? "bg-amber-100 text-amber-700" : "bg-sky-100 text-sky-700"}`}>
-                          {order.fulfillmentType === "pickup" ? t("pickupFromStore") : t("deliverOrder")}
-                        </span>
-                        📍 {order.deliveryAddress}
-                      </p>
-                      {order.driverName && (
-                        <p className="text-xs text-blue-600 mt-1">🚗 {t("driver")}: {order.driverName}</p>
-                      )}
-                    </div>
-                    <div className="text-left flex-shrink-0">
-                      <p className="text-xs text-muted-foreground">
-                        {new Date(order.createdAt).toLocaleDateString(language)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {new Date(order.createdAt).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" })}
-                      </p>
-                    </div>
+                <CardContent className="p-3 flex flex-col gap-1.5 h-full">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-bold text-primary text-sm truncate">{order.orderNumber}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full border font-medium whitespace-nowrap ${statusMap[order.status]?.color}`}>
+                      {statusMap[order.status] ? t(statusMap[order.status].labelKey) : order.status}
+                    </span>
                   </div>
+                  {delayedIds.has(order.id) && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full border font-medium bg-red-100 text-red-700 border-red-200 inline-flex items-center gap-1 animate-pulse self-start">
+                      <Clock className="h-3 w-3" />
+                      {t("delayedBadge")}
+                    </span>
+                  )}
+                  <p className="text-xs font-medium flex items-center gap-1 min-w-0">
+                    <User className="h-3 w-3 text-muted-foreground flex-shrink-0" />
+                    <span className="truncate">{order.customerName}</span>
+                  </p>
+                  {order.customerPhone && (
+                    <a
+                      href={`tel:${order.customerPhone}`}
+                      dir="ltr"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary bg-primary/10 hover:bg-primary/20 rounded-full px-2 py-0.5 transition-colors self-start"
+                    >
+                      <Phone className="h-3 w-3 flex-shrink-0" />
+                      {order.customerPhone}
+                    </a>
+                  )}
+                  <span className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold self-start ${order.fulfillmentType === "pickup" ? "bg-amber-100 text-amber-700" : "bg-sky-100 text-sky-700"}`}>
+                    {order.fulfillmentType === "pickup" ? t("pickupFromStore") : t("deliverOrder")}
+                  </span>
+                  <p className="text-[11px] text-muted-foreground truncate">📍 {order.deliveryAddress}</p>
+                  {order.driverName && (
+                    <p className="text-[11px] text-blue-600 truncate">🚗 {order.driverName}</p>
+                  )}
+                  <p className="text-[10px] text-muted-foreground mt-auto pt-1 border-t border-dashed">
+                    {new Date(order.createdAt).toLocaleDateString(language)}{" · "}
+                    {new Date(order.createdAt).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" })}
+                  </p>
                 </CardContent>
               </Card>
             ))}
