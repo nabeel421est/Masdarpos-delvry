@@ -330,6 +330,15 @@ export const translations = {
     distanceFromYou: "المسافة منك",
     orderDeliveredNotif: "تم تسليم طلبك بنجاح، شكراً لك!",
     orderCancelledNotif: "تم إلغاء طلبك",
+    // مسار الطريق وتوفر المندوب
+    etaLabel: "الوصول التقديري",
+    availableStatus: "متاح",
+    unavailableStatus: "غير متاح",
+    availabilityHint: "اضغط لتغيير حالة التوفر",
+    nowAvailable: "أنت الآن متاح لاستقبال الطلبات",
+    nowUnavailable: "أنت الآن غير متاح — لن تظهر لك طلبات جديدة",
+    unavailableOrdersHidden: "أنت غير متاح حالياً — فعّل حالة التوفر لرؤية الطلبات المتاحة",
+    locationAutoShared: "مشاركة موقعك مفعّلة تلقائياً",
   },
   en: {
     // General
@@ -659,6 +668,15 @@ export const translations = {
     distanceFromYou: "Distance from you",
     orderDeliveredNotif: "Your order was delivered successfully, thank you!",
     orderCancelledNotif: "Your order was cancelled",
+    // Route & driver availability
+    etaLabel: "Estimated arrival",
+    availableStatus: "Available",
+    unavailableStatus: "Unavailable",
+    availabilityHint: "Tap to change availability",
+    nowAvailable: "You are now available to receive orders",
+    nowUnavailable: "You are now unavailable — new orders will be hidden",
+    unavailableOrdersHidden: "You are currently unavailable — turn availability on to see available orders",
+    locationAutoShared: "Location sharing is enabled automatically",
   },
 } as const;
 

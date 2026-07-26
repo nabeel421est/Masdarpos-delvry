@@ -113,6 +113,29 @@
 - server/archive.driverinfo.test.ts: 6 اختبارات (حماية admin، بنية الأرشيف، فلتر حالة، فلتر تاريخ، country/city إنشاء+تحديث، فلتر مندوب).
 - vitest.config.ts: testTimeout 20s + hookTimeout 60s (كان فشل عابر بمهلة 5s تحت التوازي).
 - الاختبارات: 61/61 ناجحة. tsc نظيف. تصدير إكسيل مجرَّب فعلياً: orders-archive-2026-07-26.xlsx (204 صف × 13 عمود بعناوين عربية).
+- checkpoint 9821c546 نُشر. دومين الإنتاج: delivdash-fptcqsw5.manus.space
+
+## دفعة جديدة (26 يوليو ~13:30): مسار طريق فعلي + توفر المندوب + موقع تلقائي
+### المطلوب:
+1. DirectionsService في DriverLiveMap (CustomerPortal.tsx، دالة DriverLiveMap قبل TrackingCard): رسم المسار + ETA (duration.text) + مسافة الطريق. تحديث المسار مع كل تغير موقع المندوب (polling 10s).
+2. حقل isAvailable بجدول drivers + إجراء toggle + أيقونة خضراء/حمراء ببوابة المندوب + عرضها بصفحة المناديب بالإدارة. غير المتاح لا يرى/يقبل طلبات متاحة.
+3. مشاركة الموقع تلقائياً عند دخول المندوب (DriverHome فيه GPS watch + زر shareLocation — يجب بدء watch تلقائياً في useEffect).
+4. التحقق من ميزة 10 طلبات متزامنة (منفذة: drivers.myActiveOrders + حد < 10).
+### حقائق مفيدة:
+- MapView بcomponents/Map.tsx (proxy auth)؛ DriverLiveMap تستخدم onMapReady + AdvancedMarkerElement.
+- بوابة المندوب: DriverPortal.tsx، فيها myPos/GPS watch، نغمة جرس، بطاقة المحل storeInfo.
+- صفحة الإدارة: AdminDrivers.tsx (بطاقات مندوبين + CountrySelect + خريطة تواجد).
+- بيانات اختبار: admin/admin123، مندوب delvry1/driver123 (تحقق)، عميلة 07711223344/test123456.
+- الاختبارات: 61 اختبار بـ11 ملف، نمط admin ctx: AdminToken بheaders.authorization (انظر admin.customers.test.ts).
+
+### حالة التنفيذ (14:00):
+- [تم] DirectionsService في DriverLiveMap: مسار أزرق سماوي + ETA (etaLabel) + مسافة الطريق، مع تجاهل إعادة الطلب إن تحرك المندوب < 30م. مفاتيح etaLabel/availableStatus/unavailableStatus/availabilityHint/nowAvailable/nowUnavailable/unavailableOrdersHidden/locationAutoShared مضافة AR/EN.
+- [تم] schema: isAvailable boolean default true بجدول drivers + ALTER TABLE مطبق.
+- [تم] routers: drivers.toggleAvailability + drivers.myProfile (token) + orders.available يرجع [] لغير المتاح + driverAccept يرفض FORBIDDEN لغير المتاح.
+- [تم] DriverPortal: gpsOn=true تلقائياً، أيقونة نقطة خضراء/حمراء نابضة بالرأس + شريط توفر ببطاقة + رسالة حمراء بتبويب الطلبات المتاحة عند عدم التوفر.
+- [تم] AdminDrivers: شارة متاح/غير متاح (أخضر/أحمر) + نقطة الصورة تعكس isAvailable، شارة isActive أصبحت "مفعّل/معطّل" بلون سماوي.
+- [متبقٍ] اختبارات vitest (availability.test.ts) + pnpm test + اختبار متصفح + checkpoint.
+- نمط اختبار جلسة مندوب: db.createSession(token, "driver", driverId) ثم استدعاء عبر input token (إجراءات المندوب publicProcedure بtoken).
 ### حقائق:
 - auth.driverLogin يرجع {id,name,phone,username} فقط.
 - DriverHome: myPos/mapRef/GPS watch جاهزة، بطاقات الطلبات تعرض خريطة بمسافة (~663-715). TabsContent available/current.

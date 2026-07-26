@@ -42,6 +42,7 @@ export const drivers = mysqlTable("drivers", {
   passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
   isActive: boolean("isActive").default(true).notNull(),
   isOnline: boolean("isOnline").default(false).notNull(),
+  isAvailable: boolean("isAvailable").default(true).notNull(),
   currentLat: decimal("currentLat", { precision: 10, scale: 7 }),
   currentLng: decimal("currentLng", { precision: 10, scale: 7 }),
   lastLocationUpdate: timestamp("lastLocationUpdate"),

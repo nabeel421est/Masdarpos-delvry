@@ -215,7 +215,8 @@ function DriverLogin({ onLogin }: { onLogin: (token: string, info: { id: number;
 function DriverHome({ token, driverName, driverId, onLogout }: { token: string; driverName: string; driverId: number; onLogout: () => void }) {
   const { t, language } = useLanguage();
   const utils = trpc.useUtils();
-  const [gpsOn, setGpsOn] = useState(false);
+  // مشاركة الموقع مفعّلة تلقائياً عند الدخول
+  const [gpsOn, setGpsOn] = useState(true);
   const watchIdRef = useRef<number | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(getDriverSoundPref);
   const knownOrderIdsRef = useRef<Set<number> | null>(null);
@@ -231,6 +232,18 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   const mapRef = useRef<google.maps.Map | null>(null);
 
   const logoutMutation = trpc.auth.driverLogout.useMutation();
+
+  // حالة توفر المندوب (متاح / غير متاح)
+  const { data: myProfile } = trpc.drivers.myProfile.useQuery({ token }, { refetchInterval: 30000 });
+  const toggleAvailabilityMutation = trpc.drivers.toggleAvailability.useMutation({
+    onSuccess: (data) => {
+      toast.success(data.isAvailable ? t("nowAvailable") : t("nowUnavailable"));
+      utils.drivers.myProfile.invalidate();
+      utils.orders.available.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const isAvailable = myProfile?.isAvailable ?? true;
 
   // بيانات المحل (عنوان + موقع) لعرضها للمندوب
   const { data: storeInfo } = trpc.settings.storeInfo.useQuery(undefined, {
@@ -473,6 +486,25 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
           </div>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
+            {/* أيقونة التوفر: خضراء = متاح، حمراء = غير متاح */}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => toggleAvailabilityMutation.mutate({ token })}
+              disabled={toggleAvailabilityMutation.isPending}
+              title={`${isAvailable ? t("availableStatus") : t("unavailableStatus")} — ${t("availabilityHint")}`}
+            >
+              <span className="relative flex items-center justify-center">
+                <span
+                  className={`w-3.5 h-3.5 rounded-full transition-colors duration-200 ${
+                    isAvailable ? "bg-green-500" : "bg-red-500"
+                  }`}
+                />
+                {isAvailable && (
+                  <span className="absolute w-3.5 h-3.5 rounded-full bg-green-500 animate-ping opacity-50" />
+                )}
+              </span>
+            </Button>
             <Button
               variant="ghost"
               size="icon"
@@ -493,13 +525,46 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
       </header>
 
       <main className="max-w-2xl mx-auto px-4 mt-4">
-        {/* زر مشاركة الموقع */}
+        {/* شريط حالة التوفر */}
+        <Card className={`border-0 shadow-sm mb-4 ${isAvailable ? "bg-green-50" : "bg-red-50"}`}>
+          <CardContent className="p-4 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span
+                className={`w-3 h-3 rounded-full shrink-0 ${isAvailable ? "bg-green-500" : "bg-red-500"}`}
+              />
+              <span className="text-sm font-medium">
+                {isAvailable ? t("availableStatus") : t("unavailableStatus")}
+              </span>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className={
+                isAvailable
+                  ? "border-red-300 text-red-600 hover:bg-red-50 bg-white"
+                  : "border-green-300 text-green-700 hover:bg-green-50 bg-white"
+              }
+              onClick={() => toggleAvailabilityMutation.mutate({ token })}
+              disabled={toggleAvailabilityMutation.isPending}
+            >
+              {toggleAvailabilityMutation.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : isAvailable ? (
+                t("unavailableStatus")
+              ) : (
+                t("availableStatus")
+              )}
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* بطاقة مشاركة الموقع (مفعّلة تلقائياً) */}
         <Card className={`border-0 shadow-sm mb-4 ${gpsOn ? "bg-green-50" : "bg-white"}`}>
           <CardContent className="p-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Navigation className={`w-5 h-5 ${gpsOn ? "text-green-600" : "text-muted-foreground"}`} />
               <span className="text-sm font-medium">
-                {gpsOn ? t("locationSharing") : t("locationSharingOff")}
+                {gpsOn ? t("locationAutoShared") : t("locationSharingOff")}
               </span>
             </div>
             <Button
@@ -574,6 +639,14 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
 
           {/* الطلبات المتاحة */}
           <TabsContent value="available" className="mt-4 space-y-3">
+            {!isAvailable && (
+              <Card className="border-0 shadow-sm bg-red-50">
+                <CardContent className="p-4 flex items-center gap-2">
+                  <span className="w-3 h-3 rounded-full bg-red-500 shrink-0" />
+                  <p className="text-sm text-red-700">{t("unavailableOrdersHidden")}</p>
+                </CardContent>
+              </Card>
+            )}
             <div className="flex items-center justify-between">
               <p className="text-xs text-muted-foreground">{t("waitingNewOrders")}</p>
               <Button variant="ghost" size="sm" onClick={() => refetchAvailable()}>

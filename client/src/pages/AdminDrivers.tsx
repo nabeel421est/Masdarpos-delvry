@@ -418,8 +418,8 @@ export default function AdminDrivers() {
                       <div className="relative w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
                         <Truck className="h-5 w-5 text-primary" />
                         <span
-                          className={`absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full border-2 border-white ${driver.isActive ? "bg-green-500" : "bg-gray-400"}`}
-                          title={driver.isActive ? (language === "ar" ? "متاح" : "Available") : (language === "ar" ? "غير متاح" : "Unavailable")}
+                          className={`absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full border-2 border-white ${driver.isAvailable ? "bg-green-500" : "bg-red-500"}`}
+                          title={driver.isAvailable ? t("availableStatus") : t("unavailableStatus")}
                         />
                       </div>
                       <div>
@@ -428,8 +428,12 @@ export default function AdminDrivers() {
                       </div>
                     </div>
                     <div className="flex flex-col items-end gap-1">
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${driver.isActive ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
-                        {driver.isActive ? (language === "ar" ? "متاح" : "Available") : (language === "ar" ? "غير متاح" : "Unavailable")}
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${driver.isActive ? "bg-sky-100 text-sky-700" : "bg-red-100 text-red-700"}`}>
+                        {driver.isActive ? (language === "ar" ? "مفعّل" : "Enabled") : (language === "ar" ? "معطّل" : "Disabled")}
+                      </span>
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1 ${driver.isAvailable ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
+                        <span className={`w-2 h-2 rounded-full ${driver.isAvailable ? "bg-green-500" : "bg-red-500"}`} />
+                        {driver.isAvailable ? t("availableStatus") : t("unavailableStatus")}
                       </span>
                       <span className={`text-xs px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${driver.isOnline ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-500"}`}>
                         {driver.isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
@@ -483,7 +487,7 @@ export default function AdminDrivers() {
                       ) : (
                         <UserX className="h-4 w-4 text-red-500" />
                       )}
-                      {language === "ar" ? "حالة التوفر" : "Availability"}
+                      {language === "ar" ? "تفعيل الحساب" : "Account Active"}
                     </span>
                     <Switch
                       checked={driver.isActive}

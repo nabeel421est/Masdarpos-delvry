@@ -370,6 +370,37 @@ const driversRouter = router({
       return { success: true };
     }),
 
+  // تبديل حالة توفر المندوب (متاح / غير متاح)
+  toggleAvailability: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "driver") {
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+      const driver = await db.getDriverById(session.userId);
+      if (!driver) throw new TRPCError({ code: "NOT_FOUND" });
+      const newValue = !driver.isAvailable;
+      await db.updateDriver(session.userId, { isAvailable: newValue });
+      return { success: true, isAvailable: newValue };
+    }),
+
+  // حالة المندوب الحالية (للتوفر وغيره)
+  myProfile: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "driver") return null;
+      const driver = await db.getDriverById(session.userId);
+      if (!driver) return null;
+      return {
+        id: driver.id,
+        name: driver.name,
+        isAvailable: driver.isAvailable,
+        isOnline: driver.isOnline,
+      };
+    }),
+
   getOnlineDrivers: adminSessionProcedure.query(async () => {
     const allDrivers = await db.getAllDrivers();
     return allDrivers.filter((d) => d.isOnline && d.currentLat && d.currentLng);
@@ -513,6 +544,9 @@ const ordersRouter = router({
     .query(async ({ input }) => {
       const session = await db.getSession(input.token);
       if (!session || session.userType !== "driver") return [];
+      // المندوب غير المتاح لا يرى الطلبات الجديدة
+      const drv = await db.getDriverById(session.userId);
+      if (!drv || !drv.isAvailable) return [];
       const availableOrders = await db.getAvailableOrders();
       const enriched = await Promise.all(
         availableOrders.map(async (order) => {
@@ -530,6 +564,11 @@ const ordersRouter = router({
       const session = await db.getSession(input.token);
       if (!session || session.userType !== "driver") {
         throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+      // المندوب غير المتاح لا يستطيع قبول طلبات
+      const drv = await db.getDriverById(session.userId);
+      if (!drv || !drv.isAvailable) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "أنت غير متاح حالياً — فعّل حالة التوفر أولاً" });
       }
       // يُسمح للمندوب بقبول حتى 10 طلبات متزامنة
       const activeOrders = await db.getActiveOrdersByDriver(session.userId);

@@ -1238,6 +1238,50 @@ function DriverLiveMap({
   const mapRef = useRef<google.maps.Map | null>(null);
   const driverMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
   const homeMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
+  const directionsRendererRef = useRef<google.maps.DirectionsRenderer | null>(null);
+  const lastRouteOriginRef = useRef<{ lat: number; lng: number } | null>(null);
+  const [routeInfo, setRouteInfo] = useState<{ etaText: string; distText: string } | null>(null);
+
+  // رسم مسار الطريق الفعلي عبر DirectionsService وتحديثه عند تغيّر موقع المندوب
+  const updateRoute = (map: google.maps.Map) => {
+    if (!customerPos || !window.google?.maps?.DirectionsService) return;
+    // تجنب إعادة الطلب إذا لم يتغير موقع المندوب فعلياً (> ~30م)
+    const prev = lastRouteOriginRef.current;
+    if (
+      prev &&
+      haversineKm(prev.lat, prev.lng, driverPos.lat, driverPos.lng) < 0.03
+    )
+      return;
+    lastRouteOriginRef.current = { lat: driverPos.lat, lng: driverPos.lng };
+    const svc = new google.maps.DirectionsService();
+    svc.route(
+      {
+        origin: driverPos,
+        destination: customerPos,
+        travelMode: google.maps.TravelMode.DRIVING,
+      },
+      (result, status) => {
+        if (status !== google.maps.DirectionsStatus.OK || !result) return;
+        if (!directionsRendererRef.current) {
+          directionsRendererRef.current = new google.maps.DirectionsRenderer({
+            map,
+            suppressMarkers: true, // نستخدم 🛵 و 🏠 الخاصة بنا
+            preserveViewport: true,
+            polylineOptions: {
+              strokeColor: "#0ea5e9",
+              strokeWeight: 5,
+              strokeOpacity: 0.85,
+            },
+          });
+        }
+        directionsRendererRef.current.setDirections(result);
+        const leg = result.routes?.[0]?.legs?.[0];
+        if (leg?.duration && leg?.distance) {
+          setRouteInfo({ etaText: leg.duration.text, distText: leg.distance.text });
+        }
+      }
+    );
+  };
 
   // تحديث marker المندوب عند كل تغيّر بالموقع (polling كل 10 ثوانٍ)
   useEffect(() => {
@@ -1265,6 +1309,7 @@ function DriverLiveMap({
         position: customerPos,
       });
     }
+    updateRoute(map);
   }, [driverPos.lat, driverPos.lng, customerPos?.lat, customerPos?.lng, driverName]);
 
   const distKm = customerPos
@@ -1293,15 +1338,31 @@ function DriverLiveMap({
             } else {
               map.setCenter(driverPos);
             }
+            updateRoute(map);
           }, 0);
         }}
       />
-      {distKm != null && (
-        <p className="mt-1.5 text-xs text-muted-foreground flex items-center gap-1.5">
-          <MapPin className="w-3.5 h-3.5 text-orange-500" />
-          {t("distanceFromYou")}: <span className="font-semibold text-foreground" dir="ltr">{formatDistance(distKm, language)}</span>
-        </p>
-      )}
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+        {routeInfo && (
+          <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+            <Timer className="w-3.5 h-3.5 text-emerald-500" />
+            {t("etaLabel")}: <span className="font-semibold text-foreground" dir="ltr">{routeInfo.etaText}</span>
+          </p>
+        )}
+        {routeInfo ? (
+          <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+            <MapPin className="w-3.5 h-3.5 text-orange-500" />
+            {t("distanceFromYou")}: <span className="font-semibold text-foreground" dir="ltr">{routeInfo.distText}</span>
+          </p>
+        ) : (
+          distKm != null && (
+            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-orange-500" />
+              {t("distanceFromYou")}: <span className="font-semibold text-foreground" dir="ltr">{formatDistance(distKm, language)}</span>
+            </p>
+          )
+        )}
+      </div>
     </div>
   );
 }
