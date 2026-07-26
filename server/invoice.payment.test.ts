@@ -47,8 +47,6 @@ describe("تدفق رقم الفاتورة وطريقة الدفع", () => {
     const created = await caller.orders.create({
       token: reg.token,
       products: "طلب اختبار فاتورة",
-      pickupAddress: "مطعم الاختبار",
-      deliveryAddress: "السيف، المنامة",
     });
     orderId = created.id as number;
     // قبول الطلب من المندوب

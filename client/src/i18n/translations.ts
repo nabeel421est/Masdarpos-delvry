@@ -271,6 +271,14 @@ export const translations = {
     editAddressDesc: "حدّث تفاصيل عنوانك وموقعك على الخريطة",
     addressUpdated: "تم تحديث العنوان بنجاح",
     payUnspecified: "غير محدد",
+    // نوع الاستلام
+    fulfillmentType: "طريقة الاستلام",
+    deliverOrder: "توصيل الطلب",
+    pickupFromStore: "استلام من المحل",
+    registeredAddress: "عنوان التوصيل (من بياناتك المسجلة)",
+    registeredAddressHint: "سيتم التوصيل لهذا العنوان. لتغييره استخدم تبويب \"عنواني\".",
+    completeAddressFirst: "يرجى إكمال عنوانك وتحديد موقعك من تبويب \"عنواني\" قبل طلب التوصيل",
+    productsRequired: "يرجى كتابة المنتجات المطلوبة",
   },
   en: {
     // General
@@ -541,6 +549,14 @@ export const translations = {
     editAddressDesc: "Update your address details and map location",
     addressUpdated: "Address updated successfully",
     payUnspecified: "Unspecified",
+    // Fulfillment type
+    fulfillmentType: "Fulfillment method",
+    deliverOrder: "Deliver the order",
+    pickupFromStore: "Pickup from store",
+    registeredAddress: "Delivery address (from your registered data)",
+    registeredAddressHint: "The order will be delivered to this address. To change it, use the \"My Address\" tab.",
+    completeAddressFirst: "Please complete your address and set your location in the \"My Address\" tab before requesting delivery",
+    productsRequired: "Please enter the products you need",
   },
 } as const;
 

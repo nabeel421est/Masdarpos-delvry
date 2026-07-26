@@ -75,8 +75,6 @@ describe("تدفق العميل الكامل (تسجيل → طلب → تتبع
     const res = await caller.orders.create({
       token: customerToken,
       products: "بيتزا كبيرة + عصير",
-      pickupAddress: "مطعم الاختبار - شارع الرئيسي",
-      deliveryAddress: "بغداد - حي الاختبار - منزل 12",
       notes: "اختبار آلي",
     });
     expect(res.orderNumber).toMatch(/^ORD-/);
@@ -89,8 +87,6 @@ describe("تدفق العميل الكامل (تسجيل → طلب → تتبع
       caller.orders.create({
         token: customerToken,
         products: "طلب ثاني",
-        pickupAddress: "عنوان استلام تجريبي",
-        deliveryAddress: "عنوان توصيل تجريبي",
       })
     ).rejects.toThrow();
   });
@@ -198,8 +194,6 @@ describe("إلغاء الطلب من العميل", () => {
     const created = await caller.orders.create({
       token: customerToken,
       products: "طلب للإلغاء",
-      pickupAddress: "عنوان استلام للإلغاء",
-      deliveryAddress: "عنوان توصيل للإلغاء",
     });
     const orderId = created.id as number;
 
@@ -220,8 +214,6 @@ describe("إلغاء الطلب من العميل", () => {
     const created = await caller.orders.create({
       token: customerToken,
       products: "طلب مقبول لا يُلغى",
-      pickupAddress: "عنوان استلام تجريبي 2",
-      deliveryAddress: "عنوان توصيل تجريبي 2",
     });
     const orderId = created.id as number;
 
@@ -268,8 +260,6 @@ describe("إلغاء الطلب من العميل", () => {
     const created = await caller.orders.create({
       token: other.token,
       products: "طلب عميل آخر",
-      pickupAddress: "عنوان استلام آخر",
-      deliveryAddress: "عنوان توصيل آخر",
     });
     await expect(
       caller.orders.customerCancel({ token: customerToken, orderId: created.id as number })

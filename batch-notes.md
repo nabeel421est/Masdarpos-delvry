@@ -58,3 +58,64 @@
 - صفحة /customers تعمل: جدول، بحث، ترجمة، رابط خرائط. الاختبارات 40/40 ناجحة، TS نظيف.
 - 🐞 خلل مكتشف: عمود "الطلبات" يعرض 14 لكل العملاء — الـ subquery في listAllCustomers خاطئ (drizzle يحقن パパparams بشكل خاطئ مع ${customers.id} داخل sql``). الحل: استخدام leftJoin + groupBy أو sql`(SELECT COUNT(*) FROM orders o WHERE o.customer_id = customers.id)` بأسماء أعمدة خام.
 - بعد الإصلاح: تحقق يدوي من نافذة التعديل (فتح تعديل عميل، تغيير مدينة وحفظ) ثم checkpoint.
+- ✅ اكتملت الدفعة: إصلاح العدّاد بـ leftJoin+groupBy، 40/40 اختبار، checkpoint 45a28fb7 منشور.
+
+## دفعة جديدة (26 يوليو ظهراً): سجل طلبات العميل + ترتيب/تصفية + نوع الاستلام + إصلاح خطأ الإرسال
+### تشخيص بلاغ "يرجى إدخال اسم المستخدم وكلمة المرور" عند إرسال الطلب:
+- المصدر: NewOrderForm في CustomerPortal.tsx (~سطر 800): يتحقق من products + pickupAddress>=5 + deliveryAddress>=5 ويعرض t("fillAllFields") التي نصها "يرجى إدخال اسم المستخدم وكلمة المرور" — رسالة غير مناسبة، والعميل غالباً ترك حقلي العنوان فارغين.
+### التصميم المتفق عليه مع المستخدم:
+- قائمة "طريقة الاستلام" في نموذج الطلب: توصيل الطلب (افتراضي) / استلام من المحل.
+- عند التوصيل: العنوان يُبنى تلقائياً من بيانات العميل المسجلة (customerProfile) ويُعرض للتأكيد فقط — لا إدخال يدوي. عند الاستلام: لا عنوان.
+- إزالة حقلي pickupAddress وdeliveryAddress اليدويين من النموذج، ورسالة تحقق جديدة للمنتجات فقط.
+### الحالة:
+- [x] schema: fulfillmentType enum(delivery,pickup) default delivery NOT NULL + مهاجرة 0005_gifted_surge.sql مطبقة على DB.
+- [ ] الخادم orders.create: input جديد { token, products, notes?, fulfillmentType } — جلب العميل عبر db.getCustomerById(session.userId)، عند delivery: تحقق من اكتمال عنوانه (وإلا BAD_REQUEST "أكمل عنوانك من تبويب عنواني")، ابنِ deliveryAddress نصياً (flat،building،road،block،area،city) + deliveryLat/Lng من locationLat/Lng. pickupAddress = "المحل". عند pickup: deliveryAddress = "استلام من المحل". مرّر fulfillmentType لـ db.createOrder.
+- [ ] db.ts: getOrdersByCustomerDetailed(customerId) — طلبات العميل مع اسم المندوب (leftJoin drivers) مرتبة تنازلياً.
+- [ ] routers customersRouter: orders: adminSessionProcedure.input({customerId}).query — سجل مفصل.
+- [ ] AdminCustomers.tsx: زر "سجل الطلبات" في نافذة التعديل يفتح Dialog ثانٍ (الجدول: رقم، حالة، منتجات، مندوب، فاتورة، طريقة دفع، نوع استلام، تاريخ) + Select ترتيب (newest/oldest/mostOrders/leastOrders) + Select تصفية (all/withOrders/withoutOrders) قبل الجدول.
+- [ ] CustomerPortal NewOrderForm: Select fulfillmentType + بطاقة العنوان المسجل (customerProfile) عند delivery + إزالة الحقلين اليدويين + رسالة productsRequired.
+- [ ] عرض نوع الاستلام: AdminOrders (تفاصيل)، DriverPortal (بطاقة الطلب)، سجل طلبات العميل، وTrackingCard.
+- [ ] ترجمات: fulfillmentType/pickupFromStore/deliverOrder/registeredAddress/productsRequired/ordersHistory/sortBy/filterBy...
+- [ ] اختبارات vitest (create مع pickup وdelivery والعنوان الناقص) + يدوي + checkpoint.
+### ملاحظات تقنية:
+- orders.create publicProcedure بtoken (سطر ~545 routers.ts). db.createOrder موجودة تقبل حقول الطلب.
+- customerProfile موجود في authRouter يرجع العنوان الكامل + locationLat/Lng.
+- db.getCustomerById موجودة (سطر 177 db.ts).
+### تقدم (11:05):
+- [x] الخادم: orders.create معدّل (fulfillmentType + عنوان تلقائي من بيانات العميل + إشعارات محدثة)
+- [x] الخادم: customersRouter.orders + db.getOrdersByCustomerDetailed (leftJoin drivers)
+- [x] AdminCustomers: Select ترتيب (newest/oldest/mostOrders/leastOrders) + Select تصفية (all/withOrders/withoutOrders) + عدّاد نتائج + زر "سجل الطلبات" في الجدول وداخل نافذة التعديل + Dialog سجل مفصل (CustomerOrdersHistory: حالة/نوع استلام/منتجات/مندوب/فاتورة/دفع/تواريخ/عنوان)
+- [x] CustomerPortal NewOrderForm: Select طريقة الاستلام + بطاقة العنوان المسجل (customerProfile) + إزالة حقلي العنوان اليدويين + رسالة productsRequired — هذا يعالج بلاغ "يرجى إدخال اسم المستخدم وكلمة المرور"
+- [x] الترجمات AR/EN مضافة (fulfillmentType, deliverOrder, pickupFromStore, registeredAddress, registeredAddressHint, completeAddressFirst, productsRequired)
+- ملاحظة: مفاتيح EN أُضيفت قبل نهاية قسم en (بعد payUnspecified الإنجليزية) — تحقق من TS.
+### المتبقي بعد ذلك:
+- عرض نوع الاستلام في AdminOrders (تفاصيل الطلب) وDriverPortal وسجل طلبات العميل (myOrdersHistory في CustomerPortal) وTrackingCard.
+- تحديث اختبار سابق إن كان يستدعي orders.create بحقول العناوين القديمة (ابحث في server/*.test.ts عن deliveryAddress).
+- اختبارات vitest جديدة + يدوي + checkpoint.
+### تقدم (11:12):
+- [x] TSC=0، 45/45 اختبار ناجح (9 ملفات) — منها fulfillment.orders.test.ts الجديد (5 اختبارات: توصيل بعنوان تلقائي، pickup، رفض توصيل بلا عنوان، customers.orders للإدارة، رفض غير الإدارة)
+- [x] الاختبارات القديمة حُدثت: أُزيلت pickupAddress/deliveryAddress من orders.create، وأُعيدت لاستدعاءات db.createOrder المباشرة في ratings tests
+- بيانات اختبار يدوي: إدارة admin/admin123 (تحقق)، عميلة سارة الاختبار هاتف 33101234 pass test123456 على /customer
+### المتبقي:
+- اختبار يدوي متصفح: /customers (ترتيب+تصفية+سجل الطلبات)، /customer طلب جديد (Select نوع الاستلام + بطاقة العنوان)
+- تحديث todo.md ثم checkpoint ثم التسليم
+### نتائج الاختبار اليدوي (11:14):
+- [x] /customer طلب جديد: Select طريقة الاستلام يعمل (توصيل/استلام من المحل)، بطاقة العنوان المسجل ظهرت "الشقة 33، البناية 150، الطريق 18، المجمع 319، الجفير، المنامة"، الإرسال نجح toast "تم إرسال طلبك بنجاح" — **خطأ "يرجى إدخال اسم المستخدم وكلمة المرور" لم يعد يظهر**
+- [x] DB: ORD-MS1P86DL | delivery | شقة 33، مبنى 150... | lat=26.2285 lng=50.5857 | new ✓
+- [x] سجل طلبات العميل السابق يعرض الفاتورة INV-2026-0099 وطريقة الدفع كاش، وTrackingCard يعرض "الاستلام من: المحل / التوصيل إلى: ..."
+- [x] /customers: الترتيب "الأكثر طلبات" يعمل (أصحاب 2 طلبات أولاً، سارة 07711223344 ضمنهم)، عدّاد 160 عميل، الفلتر موجود
+- المتبقي: فتح نافذة "سجل الطلبات" لعميل (سارة) للتحقق البصري، ثم إلغاء الطلب التجريبي ORD-MS1P86DL (id=150056) من حساب سارة أو تركه (سيظهر للإدارة كطلب جديد — الأفضل إلغاؤه عبر SQL: UPDATE orders SET status='cancelled' WHERE id=150056)، ثم todo.md → checkpoint → تسليم
+### المتبقي بعد فحص العرض (11:16):
+- AdminOrders.tsx: يجب إضافة شارة نوع الاستلام:
+  * في بطاقة الطلب بالقائمة (حوالي السطر 139 حيث `📍 {order.deliveryAddress}`)
+  * في نافذة التفاصيل (حوالي السطر 199-201 حيث بلوك `{t("deliveryAddress")}`)
+  * استخدم: `order.fulfillmentType === "pickup" ? t("pickupFromStore") : t("deliveryOption")` — المفاتيح موجودة في translations.ts (تحقق: pickupFromStore/deliveryOption/fulfillmentMethod أُضيفت في هذه الدفعة)
+- DriverPortal.tsx: إضافة شارة نوع الاستلام في بطاقة الطلب المتاح (حوالي 536-546) وفي "طلبي الحالي" (حوالي 598-608) قرب `{t("deliverTo")}`
+- الخادم: listAll (db.ts) وgetAvailableOrders/driver myOrder يجب التأكد أنها ترجع fulfillmentType — تحقق: db.ts:291 موجود في getOrdersByCustomerDetailed فقط؛ افحص دوال listAllOrders وgetAvailableOrders وgetDriverCurrentOrder وأضف العمود إن ناقص (أو أنها تستخدم select() كامل فلا حاجة)
+- بعدها: pnpm test (توثيق العدد) ثم todo.md ثم checkpoint ثم التسليم
+- تذكير: الطلب التجريبي ORD-MS1P86DL أُلغي بالفعل عبر SQL ✓
+### إنجاز نهائي (11:21):
+- [x] شارة نوع الاستلام أُضيفت في AdminOrders (بطاقة القائمة + نافذة التفاصيل) وDriverPortal (الطلبات المتاحة + طلبي الحالي) — تحقق بصري بالمتصفح: شارة "توصيل الطلب" تظهر في كل بطاقات /orders
+- [x] tsc نظيف + vitest: 9 ملفات، 45/45 اختبار ناجح (11:19)
+- getAllOrders/getAvailableOrders/getActiveOrderByDriver تستخدم select() كامل فترجع fulfillmentType تلقائياً ✓
+- المتبقي: checkpoint + تسليم

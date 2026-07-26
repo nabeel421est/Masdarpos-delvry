@@ -27,8 +27,8 @@ describe("ratings extras: details, summary, top drivers", () => {
       orderNumber: `ORD-EXTRAS-${uniq}`,
       customerId,
       products: "منتج اختبار",
-      deliveryAddress: "عنوان اختبار",
-      pickupAddress: "مصدر اختبار",
+      deliveryAddress: "عنوان توصيل تجريبي",
+      pickupAddress: "المحل",
     })) as number;
     const database = await db.getDb();
     if (!database) throw new Error("no db");

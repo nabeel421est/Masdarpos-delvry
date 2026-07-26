@@ -17,6 +17,13 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Command,
   CommandEmpty,
   CommandGroup,
@@ -52,6 +59,7 @@ import {
   Receipt,
   ShoppingBag,
   Star,
+  Store,
   Timer,
   Truck,
   User,
@@ -777,18 +785,32 @@ function EditAddressForm({ token }: { token: string }) {
 
 // ==================== نموذج إنشاء طلب ====================
 function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; hasActiveOrder: boolean; onCreated: () => void }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [products, setProducts] = useState("");
-  const [pickupAddress, setPickupAddress] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
   const [notes, setNotes] = useState("");
+  const [fulfillmentType, setFulfillmentType] = useState<"delivery" | "pickup">("delivery");
+
+  // بيانات العميل المسجلة لعرض عنوان التوصيل تلقائياً
+  const { data: profile } = trpc.auth.customerProfile.useQuery({ token }, { enabled: !!token });
+
+  const registeredAddress = profile
+    ? [
+        profile.flat ? `${t("flat")} ${profile.flat}` : null,
+        profile.building ? `${t("building")} ${profile.building}` : null,
+        profile.road ? `${t("road")} ${profile.road}` : null,
+        profile.block ? `${t("block")} ${profile.block}` : null,
+        profile.area || null,
+        profile.city || null,
+      ]
+        .filter(Boolean)
+        .join("، ")
+    : "";
+  const hasCompleteAddress = !!registeredAddress && !!profile?.locationLat && !!profile?.locationLng;
 
   const createMutation = trpc.orders.create.useMutation({
     onSuccess: () => {
       toast.success(t("orderCreated"));
       setProducts("");
-      setPickupAddress("");
-      setDeliveryAddress("");
       setNotes("");
       onCreated();
     },
@@ -799,16 +821,19 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!products.trim() || pickupAddress.trim().length < 5 || deliveryAddress.trim().length < 5) {
-      toast.error(t("fillAllFields"));
+    if (!products.trim()) {
+      toast.error(t("productsRequired"));
+      return;
+    }
+    if (fulfillmentType === "delivery" && !hasCompleteAddress) {
+      toast.error(t("completeAddressFirst"));
       return;
     }
     createMutation.mutate({
       token,
       products: products.trim(),
-      pickupAddress: pickupAddress.trim(),
-      deliveryAddress: deliveryAddress.trim(),
       notes: notes.trim() || undefined,
+      fulfillmentType,
     });
   };
 
@@ -837,32 +862,46 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
               rows={3}
             />
           </div>
+          {/* طريقة الاستلام */}
           <div className="space-y-2">
-            <Label htmlFor="pickup">{t("pickupAddress")}</Label>
-            <div className="relative">
-              <MapPin className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sky-500" />
-              <Input
-                id="pickup"
-                className="ps-9"
-                placeholder={t("pickupAddressPlaceholder")}
-                value={pickupAddress}
-                onChange={(e) => setPickupAddress(e.target.value)}
-              />
-            </div>
+            <Label>{t("fulfillmentType")}</Label>
+            <Select value={fulfillmentType} onValueChange={(v) => setFulfillmentType(v as "delivery" | "pickup")}>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="delivery">
+                  <span className="inline-flex items-center gap-2">
+                    <Truck className="w-4 h-4 text-sky-500" />
+                    {t("deliverOrder")}
+                  </span>
+                </SelectItem>
+                <SelectItem value="pickup">
+                  <span className="inline-flex items-center gap-2">
+                    <Store className="w-4 h-4 text-orange-500" />
+                    {t("pickupFromStore")}
+                  </span>
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="delivery">{t("deliveryAddress")}</Label>
-            <div className="relative">
-              <MapPin className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-orange-500" />
-              <Input
-                id="delivery"
-                className="ps-9"
-                placeholder={t("deliveryAddressPlaceholder")}
-                value={deliveryAddress}
-                onChange={(e) => setDeliveryAddress(e.target.value)}
-              />
+          {/* عنوان التوصيل من بيانات العميل المسجلة */}
+          {fulfillmentType === "delivery" && (
+            <div className="rounded-xl border bg-sky-50/60 p-3 space-y-1">
+              <div className="flex items-center gap-1.5 text-sm font-medium text-sky-800">
+                <MapPin className="w-4 h-4" />
+                {t("registeredAddress")}
+              </div>
+              {hasCompleteAddress ? (
+                <>
+                  <p className="text-sm text-slate-700">{registeredAddress}</p>
+                  <p className="text-xs text-muted-foreground">{t("registeredAddressHint")}</p>
+                </>
+              ) : (
+                <p className="text-xs text-rose-600">{t("completeAddressFirst")}</p>
+              )}
             </div>
-          </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="notes">{t("notes")}</Label>
             <Textarea

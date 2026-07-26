@@ -534,6 +534,11 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                     </div>
                     <p className="text-sm">{order.products}</p>
                     <div className="space-y-1 text-xs text-muted-foreground">
+                      <p>
+                        <span className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${order.fulfillmentType === "pickup" ? "bg-amber-100 text-amber-700" : "bg-sky-100 text-sky-700"}`}>
+                          {order.fulfillmentType === "pickup" ? t("pickupFromStore") : t("deliverOrder")}
+                        </span>
+                      </p>
                       <p className="flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5 text-sky-500" />
                         <span className="font-medium">{t("pickupFrom")}:</span> {order.pickupAddress}
@@ -592,6 +597,11 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                   </div>
 
                   <div className="space-y-2 text-sm">
+                    <p>
+                      <span className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${myOrder.fulfillmentType === "pickup" ? "bg-amber-100 text-amber-700" : "bg-sky-100 text-sky-700"}`}>
+                        {myOrder.fulfillmentType === "pickup" ? t("pickupFromStore") : t("deliverOrder")}
+                      </span>
+                    </p>
                     <p className="flex items-center gap-2">
                       <User className="w-4 h-4 text-sky-500" />
                       {myOrder.customerName}

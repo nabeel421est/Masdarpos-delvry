@@ -49,8 +49,8 @@ async function createDeliveredOrder(customerId: number, driverId: number) {
     orderNumber,
     customerId,
     products: "منتج اختبار التقييم",
-    deliveryAddress: "عنوان توصيل اختباري 123",
-    pickupAddress: "عنوان استلام اختباري 456",
+    deliveryAddress: "عنوان توصيل تجريبي",
+    pickupAddress: "المحل",
   });
   await db.updateOrderStatus(orderId as number, "accepted", { driverId });
   await db.updateOrderStatus(orderId as number, "delivered");
@@ -95,8 +95,8 @@ describe("تدفق تقييم المندوب", () => {
       orderNumber,
       customerId,
       products: "منتج غير مُسلَّم",
-      deliveryAddress: "عنوان توصيل اختباري 123",
-      pickupAddress: "عنوان استلام اختباري 456",
+      deliveryAddress: "عنوان توصيل تجريبي",
+      pickupAddress: "المحل",
     });
 
     await expect(

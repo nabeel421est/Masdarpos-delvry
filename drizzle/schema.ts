@@ -106,6 +106,9 @@ export const orders = mysqlTable("orders", {
     "benefit",
     "cash",
   ]),
+  fulfillmentType: mysqlEnum("fulfillmentType", ["delivery", "pickup"])
+    .default("delivery")
+    .notNull(),
 });
 
 // جدول الإشعارات

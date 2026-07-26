@@ -547,13 +547,8 @@ const ordersRouter = router({
       z.object({
         token: z.string(),
         products: z.string().min(1),
-        deliveryAddress: z.string().min(5),
-        pickupAddress: z.string().min(5),
         notes: z.string().optional(),
-        deliveryLat: z.number().optional(),
-        deliveryLng: z.number().optional(),
-        pickupLat: z.number().optional(),
-        pickupLng: z.number().optional(),
+        fulfillmentType: z.enum(["delivery", "pickup"]).default("delivery"),
       })
     )
     .mutation(async ({ input }) => {
@@ -566,31 +561,57 @@ const ordersRouter = router({
       if (activeOrder) {
         throw new TRPCError({ code: "CONFLICT", message: "لديك طلب نشط بالفعل" });
       }
+      // بناء عنوان التوصيل تلقائياً من بيانات العميل المسجلة
+      const customer = await db.getCustomerById(session.userId);
+      if (!customer) {
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+      let deliveryAddress = "استلام من المحل";
+      let deliveryLat: string | undefined;
+      let deliveryLng: string | undefined;
+      if (input.fulfillmentType === "delivery") {
+        const parts = [
+          customer.flat ? `شقة ${customer.flat}` : null,
+          customer.building ? `مبنى ${customer.building}` : null,
+          customer.road ? `طريق ${customer.road}` : null,
+          customer.block ? `مجمع ${customer.block}` : null,
+          customer.area || null,
+          customer.city || null,
+        ].filter(Boolean);
+        if (parts.length === 0 || !customer.locationLat || !customer.locationLng) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: 'يرجى إكمال عنوانك وتحديد موقعك من تبويب "عنواني" قبل طلب التوصيل',
+          });
+        }
+        deliveryAddress = parts.join("، ");
+        deliveryLat = String(customer.locationLat);
+        deliveryLng = String(customer.locationLng);
+      }
       const orderNumber = `ORD-${Date.now().toString(36).toUpperCase()}`;
       const id = await db.createOrder({
         orderNumber,
         customerId: session.userId,
         products: input.products,
-        deliveryAddress: input.deliveryAddress,
-        pickupAddress: input.pickupAddress,
+        deliveryAddress,
+        pickupAddress: "المحل",
         notes: input.notes,
-        deliveryLat: input.deliveryLat ? String(input.deliveryLat) : undefined,
-        deliveryLng: input.deliveryLng ? String(input.deliveryLng) : undefined,
-        pickupLat: input.pickupLat ? String(input.pickupLat) : undefined,
-        pickupLng: input.pickupLng ? String(input.pickupLng) : undefined,
+        deliveryLat,
+        deliveryLng,
+        fulfillmentType: input.fulfillmentType,
       });
       // إنشاء إشعار للإدارة والمندوبين
       await db.createNotification({
         targetType: "admin",
         orderId: id as number,
-        title: "طلب جديد",
-        body: `طلب جديد #${orderNumber} - ${input.deliveryAddress}`,
+        title: input.fulfillmentType === "pickup" ? "طلب جديد (استلام من المحل)" : "طلب جديد",
+        body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
       });
       await db.createNotification({
         targetType: "driver",
         orderId: id as number,
         title: "طلب جديد متاح",
-        body: `طلب جديد #${orderNumber} - ${input.deliveryAddress}`,
+        body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
       });
       return { id, orderNumber };
     }),
@@ -723,6 +744,13 @@ const customersRouter = router({
       }
       await db.adminUpdateCustomer(input.id, updates);
       return { success: true };
+    }),
+
+  // سجل طلبات عميل محدد بالتفصيل (للوحة الإدارة)
+  orders: adminSessionProcedure
+    .input(z.object({ customerId: z.number() }))
+    .query(async ({ input }) => {
+      return db.getOrdersByCustomerDetailed(input.customerId);
     }),
 });
 

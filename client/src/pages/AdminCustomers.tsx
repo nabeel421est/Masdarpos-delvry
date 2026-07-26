@@ -22,6 +22,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -37,12 +44,15 @@ import { trpc } from "@/lib/trpc";
 import {
   Check,
   ChevronsUpDown,
+  History,
   Loader2,
   MapPin,
   Package,
   Pencil,
   Phone,
   Search,
+  Store,
+  Truck,
   Users,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -85,8 +95,12 @@ export default function AdminCustomers() {
   const [, navigate] = useLocation();
   const { t, dir, language } = useLanguage();
   const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "mostOrders" | "leastOrders">("newest");
+  const [orderFilter, setOrderFilter] = useState<"all" | "withOrders" | "withoutOrders">("all");
   const [editOpen, setEditOpen] = useState(false);
   const [editing, setEditing] = useState<CustomerRow | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyCustomer, setHistoryCustomer] = useState<CustomerRow | null>(null);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -99,15 +113,35 @@ export default function AdminCustomers() {
   const filtered = useMemo(() => {
     if (!customers) return [];
     const q = search.trim().toLowerCase();
-    if (!q) return customers;
-    return customers.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.phone.includes(q) ||
-        (c.city ?? "").toLowerCase().includes(q) ||
-        (c.area ?? "").toLowerCase().includes(q)
-    );
-  }, [customers, search]);
+    let list = customers;
+    if (q) {
+      list = list.filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          c.phone.includes(q) ||
+          (c.city ?? "").toLowerCase().includes(q) ||
+          (c.area ?? "").toLowerCase().includes(q)
+      );
+    }
+    if (orderFilter === "withOrders") list = list.filter((c) => c.ordersCount > 0);
+    else if (orderFilter === "withoutOrders") list = list.filter((c) => c.ordersCount === 0);
+    const sorted = [...list];
+    switch (sortBy) {
+      case "newest":
+        sorted.sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime());
+        break;
+      case "oldest":
+        sorted.sort((a, b) => new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime());
+        break;
+      case "mostOrders":
+        sorted.sort((a, b) => b.ordersCount - a.ordersCount);
+        break;
+      case "leastOrders":
+        sorted.sort((a, b) => a.ordersCount - b.ordersCount);
+        break;
+    }
+    return sorted;
+  }, [customers, search, sortBy, orderFilter]);
 
   const addressSummary = (c: CustomerRow) =>
     [c.flat, c.building, c.road, c.block, c.area].filter(Boolean).join("، ") || "-";
@@ -133,6 +167,44 @@ export default function AdminCustomers() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+        </div>
+
+        {/* أدوات الترتيب والتصفية */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <Label className="text-xs text-muted-foreground whitespace-nowrap">
+              {language === "ar" ? "ترتيب حسب" : "Sort by"}
+            </Label>
+            <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
+              <SelectTrigger className="w-44 h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="newest">{language === "ar" ? "الأحدث تسجيلاً" : "Newest registered"}</SelectItem>
+                <SelectItem value="oldest">{language === "ar" ? "الأقدم تسجيلاً" : "Oldest registered"}</SelectItem>
+                <SelectItem value="mostOrders">{language === "ar" ? "الأكثر طلبات" : "Most orders"}</SelectItem>
+                <SelectItem value="leastOrders">{language === "ar" ? "الأقل طلبات" : "Fewest orders"}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex items-center gap-2">
+            <Label className="text-xs text-muted-foreground whitespace-nowrap">
+              {language === "ar" ? "تصفية" : "Filter"}
+            </Label>
+            <Select value={orderFilter} onValueChange={(v) => setOrderFilter(v as typeof orderFilter)}>
+              <SelectTrigger className="w-44 h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{language === "ar" ? "كل العملاء" : "All customers"}</SelectItem>
+                <SelectItem value="withOrders">{language === "ar" ? "لديهم طلبات" : "With orders"}</SelectItem>
+                <SelectItem value="withoutOrders">{language === "ar" ? "بدون طلبات" : "Without orders"}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <Badge variant="outline" className="ms-auto">
+            {filtered.length} {language === "ar" ? "عميل" : "customers"}
+          </Badge>
         </div>
 
         {isLoading ? (
@@ -207,17 +279,30 @@ export default function AdminCustomers() {
                           : "-"}
                       </TableCell>
                       <TableCell>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setEditing(c);
-                            setEditOpen(true);
-                          }}
-                        >
-                          <Pencil className="h-3.5 w-3.5 me-1" />
-                          {language === "ar" ? "تعديل" : "Edit"}
-                        </Button>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setEditing(c);
+                              setEditOpen(true);
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5 me-1" />
+                            {language === "ar" ? "تعديل" : "Edit"}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setHistoryCustomer(c);
+                              setHistoryOpen(true);
+                            }}
+                          >
+                            <History className="h-3.5 w-3.5 me-1" />
+                            {language === "ar" ? "سجل الطلبات" : "Orders"}
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -250,6 +335,12 @@ export default function AdminCustomers() {
             {editing && (
               <EditCustomerForm
                 customer={editing}
+                onShowHistory={() => {
+                  setHistoryCustomer(editing);
+                  setEditOpen(false);
+                  setEditing(null);
+                  setHistoryOpen(true);
+                }}
                 onDone={() => {
                   setEditOpen(false);
                   setEditing(null);
@@ -258,13 +349,148 @@ export default function AdminCustomers() {
             )}
           </DialogContent>
         </Dialog>
+
+        {/* نافذة سجل طلبات العميل */}
+        <Dialog
+          open={historyOpen}
+          onOpenChange={(open) => {
+            setHistoryOpen(open);
+            if (!open) setHistoryCustomer(null);
+          }}
+        >
+          <DialogContent dir={dir} className="max-w-3xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader className={dir === "rtl" ? "text-right sm:text-right" : "text-left sm:text-left"}>
+              <DialogTitle className="flex items-center gap-2">
+                <History className="h-4 w-4 text-sky-600" />
+                {language === "ar" ? "سجل طلبات العميل" : "Customer Orders History"}
+                {historyCustomer && <span className="text-muted-foreground font-normal">— {historyCustomer.name}</span>}
+              </DialogTitle>
+              <DialogDescription>
+                {language === "ar"
+                  ? "جميع طلبات العميل بالتفصيل مرتبة من الأحدث"
+                  : "All customer orders in detail, newest first"}
+              </DialogDescription>
+            </DialogHeader>
+            {historyCustomer && <CustomerOrdersHistory customerId={historyCustomer.id} />}
+          </DialogContent>
+        </Dialog>
       </div>
     </AdminLayout>
   );
 }
 
+// ==================== سجل طلبات العميل (للإدارة) ====================
+const STATUS_LABELS: Record<string, { ar: string; en: string; cls: string }> = {
+  new: { ar: "جديد", en: "New", cls: "bg-blue-100 text-blue-700" },
+  accepted: { ar: "مقبول", en: "Accepted", cls: "bg-amber-100 text-amber-700" },
+  in_delivery: { ar: "قيد التوصيل", en: "In delivery", cls: "bg-violet-100 text-violet-700" },
+  delivered: { ar: "تم التسليم", en: "Delivered", cls: "bg-emerald-100 text-emerald-700" },
+  cancelled: { ar: "ملغي", en: "Cancelled", cls: "bg-rose-100 text-rose-700" },
+};
+
+const PAYMENT_LABELS: Record<string, { ar: string; en: string }> = {
+  deferred: { ar: "آجل", en: "Deferred" },
+  card: { ar: "بطاقة", en: "Card" },
+  benefit: { ar: "بنفت", en: "Benefit" },
+  cash: { ar: "كاش", en: "Cash" },
+};
+
+function CustomerOrdersHistory({ customerId }: { customerId: number }) {
+  const { language } = useLanguage();
+  const { data: orders, isLoading } = trpc.customers.orders.useQuery({ customerId });
+
+  if (isLoading) {
+    return (
+      <div className="space-y-3 py-4">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Skeleton key={i} className="h-16 rounded-xl" />
+        ))}
+      </div>
+    );
+  }
+
+  if (!orders || orders.length === 0) {
+    return (
+      <div className="py-12 text-center text-muted-foreground">
+        <Package className="h-10 w-10 mx-auto mb-3 opacity-40" />
+        <p className="text-sm">{language === "ar" ? "لا توجد طلبات لهذا العميل بعد" : "No orders for this customer yet"}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {orders.map((o) => {
+        const st = STATUS_LABELS[o.status] ?? STATUS_LABELS.new;
+        const pm = o.paymentMethod ? PAYMENT_LABELS[o.paymentMethod] : null;
+        return (
+          <div key={o.id} className="border rounded-xl p-4 space-y-2 bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-sm" dir="ltr">#{o.orderNumber}</span>
+              <div className="flex items-center gap-2">
+                <Badge variant="secondary" className="inline-flex items-center gap-1 text-xs">
+                  {o.fulfillmentType === "pickup" ? <Store className="h-3 w-3" /> : <Truck className="h-3 w-3" />}
+                  {o.fulfillmentType === "pickup"
+                    ? language === "ar" ? "استلام من المحل" : "Store pickup"
+                    : language === "ar" ? "توصيل" : "Delivery"}
+                </Badge>
+                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${st.cls}`}>
+                  {language === "ar" ? st.ar : st.en}
+                </span>
+              </div>
+            </div>
+            <p className="text-sm text-muted-foreground line-clamp-2">{o.products}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <span>
+                {language === "ar" ? "المندوب: " : "Driver: "}
+                <span className="text-foreground">{o.driverName ?? "-"}</span>
+              </span>
+              <span>
+                {language === "ar" ? "رقم الفاتورة: " : "Invoice: "}
+                <span className="text-foreground" dir="ltr">{o.invoiceNumber ?? "-"}</span>
+              </span>
+              <span>
+                {language === "ar" ? "طريقة الدفع: " : "Payment: "}
+                <span className="text-foreground">{pm ? (language === "ar" ? pm.ar : pm.en) : "-"}</span>
+              </span>
+              <span>
+                {language === "ar" ? "تاريخ الطلب: " : "Created: "}
+                <span className="text-foreground">
+                  {o.createdAt ? new Date(o.createdAt).toLocaleString(language === "ar" ? "ar-EG" : "en-US") : "-"}
+                </span>
+              </span>
+              {o.deliveredAt && (
+                <span>
+                  {language === "ar" ? "تاريخ التسليم: " : "Delivered: "}
+                  <span className="text-foreground">
+                    {new Date(o.deliveredAt).toLocaleString(language === "ar" ? "ar-EG" : "en-US")}
+                  </span>
+                </span>
+              )}
+              {o.fulfillmentType !== "pickup" && (
+                <span className="col-span-2 sm:col-span-3">
+                  {language === "ar" ? "عنوان التوصيل: " : "Address: "}
+                  <span className="text-foreground">{o.deliveryAddress}</span>
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ==================== نموذج تعديل بيانات العميل ====================
-function EditCustomerForm({ customer, onDone }: { customer: CustomerRow; onDone: () => void }) {
+function EditCustomerForm({
+  customer,
+  onDone,
+  onShowHistory,
+}: {
+  customer: CustomerRow;
+  onDone: () => void;
+  onShowHistory: () => void;
+}) {
   const { t, language } = useLanguage();
   const utils = trpc.useUtils();
 
@@ -345,6 +571,16 @@ function EditCustomerForm({ customer, onDone }: { customer: CustomerRow; onDone:
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {/* زر عرض سجل طلبات العميل */}
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full border-sky-200 text-sky-700 hover:bg-sky-50"
+        onClick={onShowHistory}
+      >
+        <History className="w-4 h-4 me-2" />
+        {language === "ar" ? `عرض سجل الطلبات (${customer.ordersCount})` : `View orders history (${customer.ordersCount})`}
+      </Button>
       {/* الاسم والهاتف */}
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-2">

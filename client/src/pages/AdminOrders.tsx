@@ -136,7 +136,12 @@ export default function AdminOrders() {
                           </a>
                         )}
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1 truncate">📍 {order.deliveryAddress}</p>
+                      <p className="text-xs text-muted-foreground mt-1 truncate">
+                        <span className={`inline-block rounded-full px-1.5 py-0.5 me-1 text-[10px] font-semibold ${order.fulfillmentType === "pickup" ? "bg-amber-100 text-amber-700" : "bg-sky-100 text-sky-700"}`}>
+                          {order.fulfillmentType === "pickup" ? t("pickupFromStore") : t("deliverOrder")}
+                        </span>
+                        📍 {order.deliveryAddress}
+                      </p>
                       {order.driverName && (
                         <p className="text-xs text-blue-600 mt-1">🚗 {t("driver")}: {order.driverName}</p>
                       )}
@@ -191,6 +196,12 @@ export default function AdminOrders() {
                 <div className="bg-muted/50 rounded-lg p-3 col-span-2">
                   <p className="text-muted-foreground text-xs mb-1">{t("items")}</p>
                   <p className="font-medium">{selectedOrder.products}</p>
+                </div>
+                <div className="bg-muted/50 rounded-lg p-3">
+                  <p className="text-muted-foreground text-xs mb-1">{t("fulfillmentType")}</p>
+                  <p className="font-medium">
+                    {selectedOrder.fulfillmentType === "pickup" ? t("pickupFromStore") : t("deliverOrder")}
+                  </p>
                 </div>
                 <div className="bg-muted/50 rounded-lg p-3">
                   <p className="text-muted-foreground text-xs mb-1">{t("pickupAddress")}</p>

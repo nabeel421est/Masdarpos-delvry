@@ -277,6 +277,31 @@ export async function getOrdersByCustomer(customerId: number) {
   return db.select().from(orders).where(eq(orders.customerId, customerId)).orderBy(desc(orders.createdAt));
 }
 
+// سجل طلبات عميل مفصل مع اسم المندوب (للإدارة)
+export async function getOrdersByCustomerDetailed(customerId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      products: orders.products,
+      deliveryAddress: orders.deliveryAddress,
+      status: orders.status,
+      fulfillmentType: orders.fulfillmentType,
+      invoiceNumber: orders.invoiceNumber,
+      paymentMethod: orders.paymentMethod,
+      notes: orders.notes,
+      createdAt: orders.createdAt,
+      deliveredAt: orders.deliveredAt,
+      driverName: drivers.name,
+    })
+    .from(orders)
+    .leftJoin(drivers, eq(orders.driverId, drivers.id))
+    .where(eq(orders.customerId, customerId))
+    .orderBy(desc(orders.createdAt));
+}
+
 export async function getActiveOrderByCustomer(customerId: number) {
   const db = await getDb();
   if (!db) return undefined;
