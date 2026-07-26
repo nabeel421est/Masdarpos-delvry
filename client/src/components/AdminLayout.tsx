@@ -25,6 +25,7 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/dashboard", icon: LayoutDashboard, labelKey: "dashboard" },
   { path: "/orders", icon: Package, labelKey: "orders" },
   { path: "/drivers", icon: Truck, labelKey: "drivers" },
+  { path: "/customers", icon: Users, labelKey: "customers" },
   { path: "/map", icon: Map, labelKey: "map" },
   { path: "/stats", icon: BarChart3, labelKey: "stats" },
   { path: "/settings", icon: Settings, labelKey: "settings" },

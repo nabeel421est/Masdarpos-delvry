@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, ne, or } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   admins,
@@ -198,6 +198,59 @@ export async function updateCustomerPushToken(id: number, pushToken: string) {
 export async function updateCustomerAddress(
   id: number,
   data: Partial<Pick<InsertCustomer, "country" | "city" | "flat" | "building" | "road" | "block" | "area" | "locationLat" | "locationLng">>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(customers).set(data).where(eq(customers.id, id));
+}
+
+// جلب جميع العملاء مع عدد الطلبات لكل عميل (للوحة الإدارة)
+export async function listAllCustomers() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: customers.id,
+      name: customers.name,
+      phone: customers.phone,
+      country: customers.country,
+      city: customers.city,
+      flat: customers.flat,
+      building: customers.building,
+      road: customers.road,
+      block: customers.block,
+      area: customers.area,
+      locationLat: customers.locationLat,
+      locationLng: customers.locationLng,
+      createdAt: customers.createdAt,
+      ordersCount: sql<number>`COUNT(${orders.id})`,
+    })
+    .from(customers)
+    .leftJoin(orders, eq(orders.customerId, customers.id))
+    .groupBy(customers.id)
+    .orderBy(desc(customers.createdAt));
+}
+
+// تعديل بيانات العميل من لوحة الإدارة (اسم، هاتف، عنوان، موقع)
+export async function adminUpdateCustomer(
+  id: number,
+  data: Partial<
+    Pick<
+      InsertCustomer,
+      | "name"
+      | "phone"
+      | "country"
+      | "city"
+      | "flat"
+      | "building"
+      | "road"
+      | "block"
+      | "area"
+      | "locationLat"
+      | "locationLng"
+      | "passwordHash"
+    >
+  >
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");

@@ -671,13 +671,59 @@ const notificationsRouter = router({
 
 // ==================== CUSTOMERS ROUTER ====================
 const customersRouter = router({
+  // قائمة جميع العملاء مع عدد الطلبات (للوحة الإدارة)
   list: adminSessionProcedure.query(async () => {
-    const db2 = await db.getDb();
-    if (!db2) return [];
-    const { customers: customersTable } = await import("../drizzle/schema");
-    const { desc } = await import("drizzle-orm");
-    return db2.select().from(customersTable).orderBy(desc(customersTable.createdAt));
+    return db.listAllCustomers();
   }),
+
+  // تعديل بيانات العميل من لوحة الإدارة
+  update: adminSessionProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        name: z.string().min(2),
+        phone: z.string().min(8),
+        country: z.string().min(1),
+        city: z.string().min(1),
+        flat: z.string().min(1),
+        building: z.string().min(1),
+        road: z.string().min(1),
+        block: z.string().min(1),
+        area: z.string().min(1),
+        locationLat: z.number(),
+        locationLng: z.number(),
+        password: z.string().min(6).optional().or(z.literal("")),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const customer = await db.getCustomerById(input.id);
+      if (!customer) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
+      }
+      // منع تكرار رقم الهاتف مع عميل آخر
+      const existing = await db.getCustomerByPhone(input.phone);
+      if (existing && existing.id !== input.id) {
+        throw new TRPCError({ code: "CONFLICT", message: "رقم الهاتف مستخدم لعميل آخر" });
+      }
+      const updates: Parameters<typeof db.adminUpdateCustomer>[1] = {
+        name: input.name,
+        phone: input.phone,
+        country: input.country,
+        city: input.city,
+        flat: input.flat,
+        building: input.building,
+        road: input.road,
+        block: input.block,
+        area: input.area,
+        locationLat: String(input.locationLat),
+        locationLng: String(input.locationLng),
+      };
+      if (input.password && input.password.length >= 6) {
+        updates.passwordHash = await bcrypt.hash(input.password, 10);
+      }
+      await db.adminUpdateCustomer(input.id, updates);
+      return { success: true };
+    }),
 });
 
 // ==================== RATINGS ROUTER ====================

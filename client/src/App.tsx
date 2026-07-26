@@ -7,6 +7,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminDrivers from "./pages/AdminDrivers";
+import AdminCustomers from "./pages/AdminCustomers";
 import AdminMap from "./pages/AdminMap";
 import AdminOrders from "./pages/AdminOrders";
 import AdminSettings from "./pages/AdminSettings";
@@ -24,6 +25,7 @@ function Router() {
       <Route path="/dashboard" component={AdminDashboard} />
       <Route path="/orders" component={AdminOrders} />
       <Route path="/drivers" component={AdminDrivers} />
+      <Route path="/customers" component={AdminCustomers} />
       <Route path="/map" component={AdminMap} />
       <Route path="/stats" component={AdminStats} />
       <Route path="/settings" component={AdminSettings} />

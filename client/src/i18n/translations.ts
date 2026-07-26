@@ -35,6 +35,7 @@ export const translations = {
     dashboard: "لوحة التحكم",
     orders: "الطلبات",
     drivers: "المندوبون",
+    customers: "العملاء",
     map: "الخريطة",
     stats: "الإحصائيات",
 
@@ -304,6 +305,7 @@ export const translations = {
     dashboard: "Dashboard",
     orders: "Orders",
     drivers: "Drivers",
+    customers: "Customers",
     map: "Map",
     stats: "Statistics",
 
