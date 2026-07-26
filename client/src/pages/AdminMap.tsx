@@ -36,6 +36,9 @@ export default function AdminMap() {
   const [selectedDriverId, setSelectedDriverId] = useState<number | null>(null);
   const pathLineRef = useRef<google.maps.Polyline | null>(null);
   const pathStartMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
+  // علامات أحداث استلام/تسليم الطلبات على المسار ونافذة المعلومات المشتركة
+  const orderEventMarkersRef = useRef<google.maps.marker.AdvancedMarkerElement[]>([]);
+  const infoWindowRef = useRef<google.maps.InfoWindow | null>(null);
   // الفلتر الزمني لمدة المسار (بالساعات): 1 / 4 / 24
   const [pathHours, setPathHours] = useState<number>(8);
   // حالة إعادة عرض المسار (Playback)
@@ -65,6 +68,11 @@ export default function AdminMap() {
   const { data: driverPath } = trpc.drivers.getDriverPath.useQuery(
     { driverId: selectedDriverId ?? 0, sinceHours: pathHours },
     { enabled: selectedDriverId != null, refetchInterval: playing ? false : 15000 }
+  );
+  // أحداث استلام/تسليم طلبات المندوب المحدد خلال مدة المسار
+  const { data: orderEvents } = trpc.drivers.getDriverOrderEvents.useQuery(
+    { driverId: selectedDriverId ?? 0, sinceHours: pathHours },
+    { enabled: selectedDriverId != null, refetchInterval: playing ? false : 30000 }
   );
 
   // إيقاف إعادة العرض وتنظيف العلامة والمؤقت
@@ -231,6 +239,63 @@ export default function AdminMap() {
     coords.forEach((c) => bounds.extend(c));
     map.fitBounds(bounds, 60);
   }, [driverPath, selectedDriverId]);
+
+  // رسم أيقونات أحداث الاستلام/التسليم التفاعلية على مسار المندوب المحدد
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const map = mapRef.current;
+
+    // إزالة علامات الأحداث السابقة وإغلاق نافذة المعلومات
+    orderEventMarkersRef.current.forEach((m) => (m.map = null));
+    orderEventMarkersRef.current = [];
+    if (infoWindowRef.current) infoWindowRef.current.close();
+
+    if (selectedDriverId == null || !orderEvents || orderEvents.length === 0) return;
+
+    if (!infoWindowRef.current) {
+      infoWindowRef.current = new google.maps.InfoWindow();
+    }
+
+    orderEvents.forEach((ev) => {
+      const isPickup = ev.type === "pickup";
+      const color = isPickup ? "#ea580c" : "#16a34a";
+      const icon = isPickup ? "📦" : "✅";
+      const el = document.createElement("div");
+      el.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:${color};font-size:14px;box-shadow:0 3px 10px rgba(0,0,0,0.35);border:2px solid rgba(255,255,255,0.95);cursor:pointer">${icon}</div>`;
+      const marker = new google.maps.marker.AdvancedMarkerElement({
+        map,
+        position: { lat: ev.lat, lng: ev.lng },
+        content: el,
+        zIndex: 500,
+      });
+      marker.addListener("click", () => {
+        const timeStr = new Date(ev.at).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+        const label = isPickup ? t("pickupEventLabel") : t("deliveryEventLabel");
+        infoWindowRef.current!.setContent(`
+          <div dir="rtl" style="font-family:Cairo,sans-serif;padding:4px 6px;min-width:170px">
+            <div style="display:flex;align-items:center;gap:6px;font-weight:800;font-size:13px;color:${color};margin-bottom:6px">
+              <span>${icon}</span><span>${label}</span>
+            </div>
+            <div style="font-size:12px;color:#334155;display:flex;flex-direction:column;gap:3px">
+              <div><b>${t("eventOrderNumber")}:</b> ${ev.orderNumber}</div>
+              ${ev.customerName ? `<div><b>${t("eventCustomer")}:</b> ${ev.customerName}</div>` : ""}
+              <div><b>${t("eventTime")}:</b> ${timeStr}</div>
+            </div>
+          </div>`);
+        infoWindowRef.current!.open({ map, anchor: marker });
+      });
+      orderEventMarkersRef.current.push(marker);
+    });
+
+    return () => {
+      orderEventMarkersRef.current.forEach((m) => (m.map = null));
+      orderEventMarkersRef.current = [];
+    };
+  }, [orderEvents, selectedDriverId, t]);
 
   // تحديث markers المندوبين على الخريطة
   useEffect(() => {

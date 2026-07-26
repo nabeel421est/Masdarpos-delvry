@@ -123,6 +123,11 @@ export const orders = mysqlTable("orders", {
   deliveryLng: decimal("deliveryLng", { precision: 10, scale: 7 }),
   pickupLat: decimal("pickupLat", { precision: 10, scale: 7 }),
   pickupLng: decimal("pickupLng", { precision: 10, scale: 7 }),
+  // مواقع فعلية لموقع المندوب لحظة استلام الطلب ولحظة تسليمه (لعرضها على مسار الخريطة)
+  pickupEventLat: decimal("pickupEventLat", { precision: 10, scale: 7 }),
+  pickupEventLng: decimal("pickupEventLng", { precision: 10, scale: 7 }),
+  deliveryEventLat: decimal("deliveryEventLat", { precision: 10, scale: 7 }),
+  deliveryEventLng: decimal("deliveryEventLng", { precision: 10, scale: 7 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   invoiceNumber: varchar("invoiceNumber", { length: 100 }),

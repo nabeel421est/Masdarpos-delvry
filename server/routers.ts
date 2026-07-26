@@ -430,6 +430,18 @@ const driversRouter = router({
       }));
     }),
 
+  // أحداث استلام/تسليم طلبات المندوب خلال مدة المسار لعرضها كأيقونات تفاعلية على الخريطة
+  getDriverOrderEvents: adminSessionProcedure
+    .input(
+      z.object({
+        driverId: z.number(),
+        sinceHours: z.number().min(1).max(24).optional(),
+      })
+    )
+    .query(async ({ input }) => {
+      return await db.getDriverOrderEvents(input.driverId, input.sinceHours ?? 8);
+    }),
+
   // تقرير المسافة اليومية المقطوعة لكل مندوب (محسوبة من نقاط المسار)
   distanceReport: adminSessionProcedure
     .input(

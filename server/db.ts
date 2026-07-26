@@ -226,6 +226,73 @@ export async function getDriverPath(driverId: number, sinceHours = 8) {
   return rows;
 }
 
+// أحداث طلبات المندوب (استلام/تسليم) خلال مدة زمنية لعرضها كأيقونات على مسار الخريطة
+export async function getDriverOrderEvents(driverId: number, sinceHours = 8) {
+  const db = await getDb();
+  if (!db) return [];
+  const since = new Date(Date.now() - sinceHours * 60 * 60 * 1000);
+  const rows = await db
+    .select({
+      orderId: orders.id,
+      orderNumber: orders.orderNumber,
+      pickedUpAt: orders.pickedUpAt,
+      deliveredAt: orders.deliveredAt,
+      pickupEventLat: orders.pickupEventLat,
+      pickupEventLng: orders.pickupEventLng,
+      deliveryEventLat: orders.deliveryEventLat,
+      deliveryEventLng: orders.deliveryEventLng,
+      customerName: customers.name,
+    })
+    .from(orders)
+    .leftJoin(customers, eq(orders.customerId, customers.id))
+    .where(
+      and(
+        eq(orders.driverId, driverId),
+        or(
+          and(gte(orders.pickedUpAt, since), sql`${orders.pickupEventLat} IS NOT NULL`),
+          and(gte(orders.deliveredAt, since), sql`${orders.deliveryEventLat} IS NOT NULL`)
+        )
+      )
+    )
+    .limit(200);
+  // تحويل الصفوف إلى قائمة أحداث مسطحة (استلام/تسليم)
+  const events: {
+    type: "pickup" | "delivery";
+    orderId: number;
+    orderNumber: string;
+    customerName: string | null;
+    lat: number;
+    lng: number;
+    at: Date;
+  }[] = [];
+  for (const r of rows) {
+    if (r.pickedUpAt && r.pickedUpAt >= since && r.pickupEventLat && r.pickupEventLng) {
+      events.push({
+        type: "pickup",
+        orderId: r.orderId,
+        orderNumber: r.orderNumber,
+        customerName: r.customerName,
+        lat: Number(r.pickupEventLat),
+        lng: Number(r.pickupEventLng),
+        at: r.pickedUpAt,
+      });
+    }
+    if (r.deliveredAt && r.deliveredAt >= since && r.deliveryEventLat && r.deliveryEventLng) {
+      events.push({
+        type: "delivery",
+        orderId: r.orderId,
+        orderNumber: r.orderNumber,
+        customerName: r.customerName,
+        lat: Number(r.deliveryEventLat),
+        lng: Number(r.deliveryEventLng),
+        at: r.deliveredAt,
+      });
+    }
+  }
+  events.sort((a, b) => a.at.getTime() - b.at.getTime());
+  return events;
+}
+
 // حساب المسافة بين نقطتين بالكيلومتر (haversine)
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number) {
   const R = 6371;
@@ -574,6 +641,30 @@ export async function updateOrderStatus(
   if (status === "accepted") updateData.acceptedAt = new Date();
   if (status === "in_delivery") updateData.pickedUpAt = new Date();
   if (status === "delivered") updateData.deliveredAt = new Date();
+  // تسجيل موقع المندوب الفعلي لحظة استلام الطلب أو تسليمه (لعرضه على مسار الخريطة)
+  if (status === "in_delivery" || status === "delivered") {
+    try {
+      const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+      if (order?.driverId) {
+        const [driver] = await db
+          .select()
+          .from(drivers)
+          .where(eq(drivers.id, order.driverId))
+          .limit(1);
+        if (driver?.currentLat && driver?.currentLng) {
+          if (status === "in_delivery") {
+            updateData.pickupEventLat = driver.currentLat;
+            updateData.pickupEventLng = driver.currentLng;
+          } else {
+            updateData.deliveryEventLat = driver.currentLat;
+            updateData.deliveryEventLng = driver.currentLng;
+          }
+        }
+      }
+    } catch {
+      // لا نمنع تحديث الحالة إذا فشل تسجيل الموقع
+    }
+  }
   await db.update(orders).set(updateData).where(eq(orders.id, id));
 }
 
