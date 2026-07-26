@@ -59,6 +59,15 @@ export const customers = mysqlTable("customers", {
   pushToken: text("pushToken"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  country: varchar("country", { length: 100 }),
+  city: varchar("city", { length: 100 }),
+  flat: varchar("flat", { length: 50 }),
+  building: varchar("building", { length: 100 }),
+  road: varchar("road", { length: 100 }),
+  block: varchar("block", { length: 100 }),
+  area: varchar("area", { length: 100 }),
+  locationLat: decimal("locationLat", { precision: 10, scale: 7 }),
+  locationLng: decimal("locationLng", { precision: 10, scale: 7 }),
 });
 
 // جدول الطلبات
@@ -90,6 +99,13 @@ export const orders = mysqlTable("orders", {
   pickupLng: decimal("pickupLng", { precision: 10, scale: 7 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  invoiceNumber: varchar("invoiceNumber", { length: 100 }),
+  paymentMethod: mysqlEnum("paymentMethod", [
+    "deferred",
+    "card",
+    "benefit",
+    "cash",
+  ]),
 });
 
 // جدول الإشعارات

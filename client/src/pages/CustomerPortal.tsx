@@ -16,12 +16,29 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { LocationPicker } from "@/components/LocationPicker";
+import { COUNTRIES } from "@/lib/countries";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
 import { trpc } from "@/lib/trpc";
 import {
   Ban,
+  Check,
+  ChevronsUpDown,
   CheckCircle2,
   Clock,
   History,
@@ -65,12 +82,22 @@ export default function CustomerPortal() {
 
 // ==================== شاشة تسجيل الدخول / إنشاء حساب ====================
 function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo) => void }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  // حقول العنوان التفصيلي الإجبارية
+  const [country, setCountry] = useState("");
+  const [countryOpen, setCountryOpen] = useState(false);
+  const [city, setCity] = useState("");
+  const [flat, setFlat] = useState("");
+  const [building, setBuilding] = useState("");
+  const [road, setRoad] = useState("");
+  const [block, setBlock] = useState("");
+  const [area, setArea] = useState("");
+  const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
 
   const loginMutation = trpc.auth.customerLogin.useMutation({
     onSuccess: (data) => {
@@ -101,6 +128,22 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
         toast.error(t("fillAllFields"));
         return;
       }
+      if (!country) {
+        toast.error(t("countryRequired"));
+        return;
+      }
+      if (!city.trim()) {
+        toast.error(t("cityRequired"));
+        return;
+      }
+      if (!flat.trim() || !building.trim() || !road.trim() || !block.trim() || !area.trim()) {
+        toast.error(t("addressFieldsRequired"));
+        return;
+      }
+      if (!location) {
+        toast.error(t("locationRequired"));
+        return;
+      }
       if (password.length < 6) {
         toast.error(t("passwordTooShort"));
         return;
@@ -109,11 +152,25 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
         toast.error(t("passwordsDontMatch"));
         return;
       }
-      registerMutation.mutate({ name: name.trim(), phone: phone.trim(), password });
+      registerMutation.mutate({
+        name: name.trim(),
+        phone: phone.trim(),
+        password,
+        country,
+        city: city.trim(),
+        flat: flat.trim(),
+        building: building.trim(),
+        road: road.trim(),
+        block: block.trim(),
+        area: area.trim(),
+        locationLat: location.lat,
+        locationLng: location.lng,
+      });
     }
   };
 
   const pending = loginMutation.isPending || registerMutation.isPending;
+  const selectedCountry = COUNTRIES.find((c) => c.code === country);
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-4">
@@ -190,6 +247,118 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
                   autoComplete="new-password"
                 />
               </div>
+            )}
+            {mode === "register" && (
+              <>
+                {/* اختيار الدولة (إجباري، قائمة قابلة للبحث) */}
+                <div className="space-y-2">
+                  <Label>{t("country")} *</Label>
+                  <Popover open={countryOpen} onOpenChange={setCountryOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={countryOpen}
+                        className="w-full justify-between bg-white font-normal"
+                      >
+                        {selectedCountry
+                          ? language === "ar"
+                            ? selectedCountry.ar
+                            : selectedCountry.en
+                          : t("selectCountry")}
+                        <ChevronsUpDown className="ms-2 h-4 w-4 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                      <Command
+                        filter={(value, search) => {
+                          const c = COUNTRIES.find((x) => x.code === value);
+                          if (!c) return 0;
+                          const q = search.toLowerCase();
+                          return c.ar.includes(search) || c.en.toLowerCase().includes(q) ? 1 : 0;
+                        }}
+                      >
+                        <CommandInput placeholder={t("searchCountry")} />
+                        <CommandList>
+                          <CommandEmpty>{t("noCountryFound")}</CommandEmpty>
+                          <CommandGroup>
+                            {COUNTRIES.map((c) => (
+                              <CommandItem
+                                key={c.code}
+                                value={c.code}
+                                onSelect={(val) => {
+                                  setCountry(val);
+                                  setCountryOpen(false);
+                                }}
+                              >
+                                <Check
+                                  className={`me-2 h-4 w-4 ${country === c.code ? "opacity-100" : "opacity-0"}`}
+                                />
+                                {language === "ar" ? c.ar : c.en}
+                                <span className="ms-auto text-xs text-muted-foreground">
+                                  {language === "ar" ? c.en : c.ar}
+                                </span>
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
+                        </CommandList>
+                      </Command>
+                    </PopoverContent>
+                  </Popover>
+                </div>
+                {/* المدينة (كتابة يدوية) */}
+                <div className="space-y-2">
+                  <Label htmlFor="city">{t("city")} *</Label>
+                  <Input
+                    id="city"
+                    placeholder={t("enterCity")}
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                  />
+                </div>
+                {/* العنوان التفصيلي: 5 خانات إجبارية */}
+                <div className="space-y-2">
+                  <Label>{t("detailedAddress")} *</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input
+                      placeholder={t("flat")}
+                      value={flat}
+                      onChange={(e) => setFlat(e.target.value)}
+                    />
+                    <Input
+                      placeholder={t("building")}
+                      value={building}
+                      onChange={(e) => setBuilding(e.target.value)}
+                    />
+                    <Input
+                      placeholder={t("road")}
+                      value={road}
+                      onChange={(e) => setRoad(e.target.value)}
+                    />
+                    <Input
+                      placeholder={t("block")}
+                      value={block}
+                      onChange={(e) => setBlock(e.target.value)}
+                    />
+                    <Input
+                      className="col-span-2"
+                      placeholder={t("area")}
+                      value={area}
+                      onChange={(e) => setArea(e.target.value)}
+                    />
+                  </div>
+                </div>
+                {/* تحديد الموقع الدقيق على الخريطة (إجباري) */}
+                <div className="space-y-2">
+                  <Label>{t("pickLocation")} *</Label>
+                  <LocationPicker
+                    value={location}
+                    onChange={setLocation}
+                    hint={t("tapMapToPick")}
+                  />
+                </div>
+              </>
             )}
             <Button type="submit" className="w-full bg-sky-500 hover:bg-sky-600 text-white" disabled={pending}>
               {pending ? (

@@ -31,6 +31,15 @@ describe("تدفق العميل الكامل (تسجيل → طلب → تتبع
       name: "عميل اختبار",
       phone,
       password,
+      country: "البحرين",
+      city: "المنامة",
+      flat: "11",
+      building: "1200",
+      road: "2405",
+      block: "324",
+      area: "الجفير",
+      locationLat: 26.2235,
+      locationLng: 50.5876,
     });
     expect(res.token).toBeTruthy();
     expect(res.customer.phone).toBe(phone);
@@ -40,7 +49,17 @@ describe("تدفق العميل الكامل (تسجيل → طلب → تتبع
   it("يرفض تسجيل نفس رقم الهاتف مرتين", async () => {
     const caller = appRouter.createCaller(makeCtx() as any);
     await expect(
-      caller.auth.customerRegister({ name: "مكرر", phone, password })
+      caller.auth.customerRegister({ name: "مكرر", phone, password,
+      country: "البحرين",
+      city: "المنامة",
+      flat: "11",
+      building: "1200",
+      road: "2405",
+      block: "324",
+      area: "الجفير",
+      locationLat: 26.2235,
+      locationLng: 50.5876,
+    })
     ).rejects.toThrow();
   });
 
@@ -107,8 +126,8 @@ describe("تدفق العميل الكامل (تسجيل → طلب → تتبع
     expect(order!.acceptedAt).toBeTruthy();
 
     // إنهاء الطلب لتنظيف الحالة
-    await caller.orders.updateStatus({ token: driverToken, orderId, status: "in_delivery" });
-    await caller.orders.updateStatus({ token: driverToken, orderId, status: "delivered" });
+    await caller.orders.updateStatus({ token: driverToken, orderId, status: "in_delivery", invoiceNumber: "INV-TEST-1" });
+    await caller.orders.updateStatus({ token: driverToken, orderId, status: "delivered", paymentMethod: "cash" });
     const after = await caller.orders.customerActiveOrder({ token: customerToken });
     expect(after).toBeNull();
 
@@ -163,7 +182,17 @@ describe("إلغاء الطلب من العميل", () => {
 
   it("يلغي طلباً بحالة new بنجاح ويظهر في السجل كملغى", async () => {
     const caller = appRouter.createCaller(makeCtx() as any);
-    const reg = await caller.auth.customerRegister({ name: "عميل إلغاء", phone, password });
+    const reg = await caller.auth.customerRegister({ name: "عميل إلغاء", phone, password,
+      country: "البحرين",
+      city: "المنامة",
+      flat: "11",
+      building: "1200",
+      road: "2405",
+      block: "324",
+      area: "الجفير",
+      locationLat: 26.2235,
+      locationLng: 50.5876,
+    });
     customerToken = reg.token;
 
     const created = await caller.orders.create({
@@ -215,8 +244,8 @@ describe("إلغاء الطلب من العميل", () => {
     ).rejects.toThrow();
 
     // تنظيف: إنهاء الطلب
-    await caller.orders.updateStatus({ token: driverToken, orderId, status: "in_delivery" });
-    await caller.orders.updateStatus({ token: driverToken, orderId, status: "delivered" });
+    await caller.orders.updateStatus({ token: driverToken, orderId, status: "in_delivery", invoiceNumber: "INV-TEST-1" });
+    await caller.orders.updateStatus({ token: driverToken, orderId, status: "delivered", paymentMethod: "cash" });
   });
 
   it("يرفض إلغاء طلب لا يخص العميل", async () => {
@@ -226,6 +255,15 @@ describe("إلغاء الطلب من العميل", () => {
       name: "عميل آخر",
       phone: otherPhone,
       password: "other12345",
+      country: "البحرين",
+      city: "المنامة",
+      flat: "11",
+      building: "1200",
+      road: "2405",
+      block: "324",
+      area: "الجفير",
+      locationLat: 26.2235,
+      locationLng: 50.5876,
     });
     const created = await caller.orders.create({
       token: other.token,

@@ -19,7 +19,16 @@ async function setupCustomer() {
     name: "عميل تقييم",
     phone,
     password: "test123456",
-  });
+      country: "البحرين",
+      city: "المنامة",
+      flat: "11",
+      building: "1200",
+      road: "2405",
+      block: "324",
+      area: "الجفير",
+      locationLat: 26.2235,
+      locationLng: 50.5876,
+    });
   return { caller, token: reg.token, customerId: reg.customer.id as number };
 }
 

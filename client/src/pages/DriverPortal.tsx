@@ -4,7 +4,24 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { MapView } from "@/components/Map";
+import { haversineKm, formatDistance } from "@/lib/geo";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useDriverAuth } from "@/hooks/useDriverAuth";
 import { trpc } from "@/lib/trpc";
@@ -13,6 +30,7 @@ import {
   BellRing,
   BellOff,
   CheckCircle2,
+  FileText,
   Loader2,
   LogOut,
   MapPin,
@@ -20,8 +38,10 @@ import {
   Package,
   Phone,
   RefreshCw,
+  Ruler,
   Truck,
   User,
+  Wallet,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -190,6 +210,16 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   const watchIdRef = useRef<number | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(getDriverSoundPref);
   const knownOrderIdsRef = useRef<Set<number> | null>(null);
+  // نافذة رقم الفاتورة (بدء التوصيل) ونافذة طريقة الدفع (تم التسليم)
+  const [invoiceDialogOpen, setInvoiceDialogOpen] = useState(false);
+  const [invoiceNumber, setInvoiceNumber] = useState("");
+  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<string>("");
+  // آخر موقع معروف للمندوب لعرض المسافة على الخريطة
+  const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
+  const driverMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
+  const customerMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
+  const mapRef = useRef<google.maps.Map | null>(null);
 
   const logoutMutation = trpc.auth.driverLogout.useMutation();
 
@@ -258,6 +288,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
     }
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
+        setMyPos({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         updateLocationMutation.mutate({ token, lat: pos.coords.latitude, lng: pos.coords.longitude });
       },
       () => {
@@ -291,10 +322,99 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
     onSuccess: (_data, vars) => {
       toast.success(vars.status === "in_delivery" ? t("deliveryStarted") : t("orderDelivered"));
       utils.orders.myActiveOrder.invalidate();
-      if (vars.status === "delivered") setGpsOn(false);
+      if (vars.status === "in_delivery") {
+        setInvoiceDialogOpen(false);
+        setInvoiceNumber("");
+        setGpsOn(true);
+      }
+      if (vars.status === "delivered") {
+        setPaymentDialogOpen(false);
+        setPaymentMethod("");
+        setGpsOn(false);
+      }
     },
     onError: (err) => toast.error(err.message),
   });
+
+  const handleStartDelivery = () => {
+    if (!invoiceNumber.trim()) {
+      toast.error(t("invoiceRequired"));
+      return;
+    }
+    if (!myOrder) return;
+    updateStatusMutation.mutate({
+      token,
+      orderId: myOrder.id,
+      status: "in_delivery",
+      invoiceNumber: invoiceNumber.trim(),
+    });
+  };
+
+  const handleConfirmDelivered = () => {
+    if (!paymentMethod) {
+      toast.error(t("paymentRequired"));
+      return;
+    }
+    if (!myOrder) return;
+    updateStatusMutation.mutate({
+      token,
+      orderId: myOrder.id,
+      status: "delivered",
+      paymentMethod: paymentMethod as "deferred" | "card" | "benefit" | "cash",
+    });
+  };
+
+  // تحديث markers خريطة العميل/المندوب عند تغير المواقع
+  const customerPos =
+    myOrder && myOrder.customerLat != null && myOrder.customerLng != null
+      ? { lat: Number(myOrder.customerLat), lng: Number(myOrder.customerLng) }
+      : null;
+  const distanceKm =
+    customerPos && myPos
+      ? haversineKm(myPos.lat, myPos.lng, customerPos.lat, customerPos.lng)
+      : null;
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !window.google?.maps?.marker) return;
+    if (customerPos) {
+      if (customerMarkerRef.current) {
+        customerMarkerRef.current.position = customerPos;
+      } else {
+        const pin = document.createElement("div");
+        pin.textContent = "🏠";
+        pin.style.fontSize = "26px";
+        customerMarkerRef.current = new google.maps.marker.AdvancedMarkerElement({
+          map,
+          position: customerPos,
+          content: pin,
+          title: myOrder?.customerName ?? "",
+        });
+      }
+    }
+    if (myPos) {
+      if (driverMarkerRef.current) {
+        driverMarkerRef.current.position = myPos;
+      } else {
+        const pin = document.createElement("div");
+        pin.textContent = "🛵";
+        pin.style.fontSize = "26px";
+        driverMarkerRef.current = new google.maps.marker.AdvancedMarkerElement({
+          map,
+          position: myPos,
+          content: pin,
+          title: driverName,
+        });
+      }
+      if (customerPos) {
+        const bounds = new google.maps.LatLngBounds();
+        bounds.extend(myPos);
+        bounds.extend(customerPos);
+        map.fitBounds(bounds, 60);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerPos?.lat, customerPos?.lng, myPos?.lat, myPos?.lng]);
 
   const handleLogout = () => {
     logoutMutation.mutate({ token, driverId });
@@ -498,15 +618,56 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                     </a>
                   )}
 
+                  {/* خريطة موقع العميل والمندوب مع المسافة */}
+                  {customerPos ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-sm font-medium flex items-center gap-1.5">
+                          <MapPin className="w-4 h-4 text-sky-500" />
+                          {t("customerLocation")}
+                        </p>
+                        {distanceKm != null && (
+                          <Badge className="bg-sky-100 text-sky-700 border-0 gap-1">
+                            <Ruler className="w-3.5 h-3.5" />
+                            {t("distanceToCustomer")}: {formatDistance(distanceKm)}
+                          </Badge>
+                        )}
+                      </div>
+                      <MapView
+                        className="h-56 rounded-lg border"
+                        initialCenter={customerPos}
+                        initialZoom={14}
+                        onMapReady={(map) => {
+                          mapRef.current = map;
+                        }}
+                      />
+                      {myOrder.customerAddress && (
+                        <p className="text-xs text-muted-foreground">{myOrder.customerAddress}</p>
+                      )}
+                      <a
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${customerPos.lat},${customerPos.lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Button variant="outline" size="sm" className="w-full border-sky-200 text-sky-700">
+                          <Navigation className="w-4 h-4 me-1" />
+                          {t("openInMaps")}
+                        </Button>
+                      </a>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5" />
+                      {t("locationUnavailable")}
+                    </p>
+                  )}
+
                   {/* أزرار تحديث الحالة */}
                   {myOrder.status === "accepted" && (
                     <Button
                       className="w-full bg-orange-500 hover:bg-orange-600 text-white"
                       disabled={updateStatusMutation.isPending}
-                      onClick={() => {
-                        updateStatusMutation.mutate({ token, orderId: myOrder.id, status: "in_delivery" });
-                        setGpsOn(true);
-                      }}
+                      onClick={() => setInvoiceDialogOpen(true)}
                     >
                       <Truck className="w-4 h-4 me-1" />
                       {t("startDelivery")}
@@ -516,7 +677,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                     <Button
                       className="w-full bg-green-500 hover:bg-green-600 text-white"
                       disabled={updateStatusMutation.isPending}
-                      onClick={() => updateStatusMutation.mutate({ token, orderId: myOrder.id, status: "delivered" })}
+                      onClick={() => setPaymentDialogOpen(true)}
                     >
                       <CheckCircle2 className="w-4 h-4 me-1" />
                       {t("markDelivered")}
@@ -528,6 +689,88 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
           </TabsContent>
         </Tabs>
       </main>
+
+      {/* نافذة رقم الفاتورة عند بدء التوصيل */}
+      <Dialog open={invoiceDialogOpen} onOpenChange={setInvoiceDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileText className="w-5 h-5 text-orange-500" />
+              {t("startDeliveryTitle")}
+            </DialogTitle>
+            <DialogDescription>{t("startDeliveryDesc")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="invoice">{t("invoiceNumber")} *</Label>
+            <Input
+              id="invoice"
+              placeholder={t("enterInvoiceNumber")}
+              value={invoiceNumber}
+              onChange={(e) => setInvoiceNumber(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setInvoiceDialogOpen(false)}>
+              {t("close")}
+            </Button>
+            <Button
+              className="bg-orange-500 hover:bg-orange-600 text-white"
+              disabled={updateStatusMutation.isPending}
+              onClick={handleStartDelivery}
+            >
+              {updateStatusMutation.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                t("startDelivery")
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* نافذة طريقة الدفع عند تأكيد التسليم */}
+      <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Wallet className="w-5 h-5 text-green-600" />
+              {t("confirmDeliveryTitle")}
+            </DialogTitle>
+            <DialogDescription>{t("confirmDeliveryDesc")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label>{t("paymentMethod")} *</Label>
+            <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder={t("selectPaymentMethod")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="deferred">{t("payDeferred")}</SelectItem>
+                <SelectItem value="card">{t("payCard")}</SelectItem>
+                <SelectItem value="benefit">{t("payBenefit")}</SelectItem>
+                <SelectItem value="cash">{t("payCash")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setPaymentDialogOpen(false)}>
+              {t("close")}
+            </Button>
+            <Button
+              className="bg-green-500 hover:bg-green-600 text-white"
+              disabled={updateStatusMutation.isPending}
+              onClick={handleConfirmDelivered}
+            >
+              {updateStatusMutation.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                t("confirm")
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

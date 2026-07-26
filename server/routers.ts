@@ -161,14 +161,42 @@ const authRouter = router({
 
   // تسجيل عميل جديد
   customerRegister: publicProcedure
-    .input(z.object({ name: z.string().min(2), phone: z.string().min(9), password: z.string().min(6) }))
+    .input(
+      z.object({
+        name: z.string().min(2),
+        phone: z.string().min(9),
+        password: z.string().min(6),
+        country: z.string().min(2),
+        city: z.string().min(2),
+        flat: z.string().min(1),
+        building: z.string().min(1),
+        road: z.string().min(1),
+        block: z.string().min(1),
+        area: z.string().min(1),
+        locationLat: z.number(),
+        locationLng: z.number(),
+      })
+    )
     .mutation(async ({ input }) => {
       const existing = await db.getCustomerByPhone(input.phone);
       if (existing) {
         throw new TRPCError({ code: "CONFLICT", message: "رقم الهاتف مسجل مسبقاً" });
       }
       const passwordHash = await bcrypt.hash(input.password, 10);
-      const id = await db.createCustomer({ name: input.name, phone: input.phone, passwordHash });
+      const id = await db.createCustomer({
+        name: input.name,
+        phone: input.phone,
+        passwordHash,
+        country: input.country,
+        city: input.city,
+        flat: input.flat,
+        building: input.building,
+        road: input.road,
+        block: input.block,
+        area: input.area,
+        locationLat: String(input.locationLat),
+        locationLng: String(input.locationLng),
+      });
       const token = nanoid(64);
       await db.createSession(token, "customer", id as number);
       return { token, customer: { id, name: input.name, phone: input.phone } };
@@ -304,7 +332,16 @@ const ordersRouter = router({
           ...order,
           customerName: customer?.name ?? "غير معروف",
           customerPhone: customer?.phone ?? "",
+          customerLat: customer?.locationLat ?? null,
+          customerLng: customer?.locationLng ?? null,
+          customerAddress: customer
+            ? [customer.flat, customer.building, customer.road, customer.block, customer.area, customer.city, customer.country]
+                .filter(Boolean)
+                .join("، ")
+            : "",
           driverName: driver?.name ?? null,
+          driverLat: driver?.currentLat ?? null,
+          driverLng: driver?.currentLng ?? null,
         };
       })
     );
@@ -379,7 +416,26 @@ const ordersRouter = router({
       const order = await db.getActiveOrderByDriver(session.userId);
       if (!order) return null;
       const customer = await db.getCustomerById(order.customerId);
-      return { ...order, customerName: customer?.name ?? "غير معروف", customerPhone: customer?.phone ?? "" };
+      return {
+        ...order,
+        customerName: customer?.name ?? "غير معروف",
+        customerPhone: customer?.phone ?? "",
+        customerLat: customer?.locationLat ?? null,
+        customerLng: customer?.locationLng ?? null,
+        customerAddress: customer
+          ? [
+              customer.flat ? `شقة ${customer.flat}` : null,
+              customer.building ? `مبنى ${customer.building}` : null,
+              customer.road ? `طريق ${customer.road}` : null,
+              customer.block ? `مجمع ${customer.block}` : null,
+              customer.area,
+              customer.city,
+              customer.country,
+            ]
+              .filter(Boolean)
+              .join("، ")
+          : "",
+      };
     }),
 
   // للمندوب: تحديث حالة الطلب
@@ -388,6 +444,8 @@ const ordersRouter = router({
       token: z.string(),
       orderId: z.number(),
       status: z.enum(["in_delivery", "delivered"]),
+      invoiceNumber: z.string().optional(),
+      paymentMethod: z.enum(["deferred", "card", "benefit", "cash"]).optional(),
     }))
     .mutation(async ({ input }) => {
       const session = await db.getSession(input.token);
@@ -398,7 +456,24 @@ const ordersRouter = router({
       if (!order || order.driverId !== session.userId) {
         throw new TRPCError({ code: "FORBIDDEN" });
       }
-      await db.updateOrderStatus(input.orderId, input.status);
+      if (input.status === "in_delivery") {
+        const invoice = input.invoiceNumber?.trim();
+        if (!invoice) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "رقم فاتورة العميل مطلوب لبدء التوصيل",
+          });
+        }
+        await db.updateOrderStatus(input.orderId, input.status, { invoiceNumber: invoice });
+      } else {
+        if (!input.paymentMethod) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "طريقة الدفع مطلوبة لإتمام التسليم",
+          });
+        }
+        await db.updateOrderStatus(input.orderId, input.status, { paymentMethod: input.paymentMethod });
+      }
       return { success: true };
     }),
 

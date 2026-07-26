@@ -206,6 +206,42 @@ export default function AdminOrders() {
                     <p>{selectedOrder.notes}</p>
                   </div>
                 )}
+                {selectedOrder.customerAddress && (
+                  <div className="bg-muted/50 rounded-lg p-3 col-span-2">
+                    <p className="text-muted-foreground text-xs mb-1">{t("detailedAddress")}</p>
+                    <p className="font-medium">{selectedOrder.customerAddress}</p>
+                  </div>
+                )}
+                {selectedOrder.customerLat != null && selectedOrder.customerLng != null && (
+                  <div className="bg-muted/50 rounded-lg p-3 col-span-2">
+                    <p className="text-muted-foreground text-xs mb-1">{t("customerLocation")}</p>
+                    <a
+                      href={`https://www.google.com/maps?q=${selectedOrder.customerLat},${selectedOrder.customerLng}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-primary font-semibold hover:underline"
+                    >
+                      📍 {t("openInMaps")}
+                    </a>
+                  </div>
+                )}
+                {selectedOrder.invoiceNumber && (
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <p className="text-muted-foreground text-xs mb-1">{t("invoiceNumber")}</p>
+                    <p className="font-semibold" dir="ltr">{selectedOrder.invoiceNumber}</p>
+                  </div>
+                )}
+                {selectedOrder.paymentMethod && (
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <p className="text-muted-foreground text-xs mb-1">{t("paymentMethod")}</p>
+                    <p className="font-semibold">
+                      {selectedOrder.paymentMethod === "deferred" && t("payDeferred")}
+                      {selectedOrder.paymentMethod === "card" && t("payCard")}
+                      {selectedOrder.paymentMethod === "benefit" && t("payBenefit")}
+                      {selectedOrder.paymentMethod === "cash" && t("payCash")}
+                    </p>
+                  </div>
+                )}
               </div>
 
               {selectedOrder.status === "new" && (
