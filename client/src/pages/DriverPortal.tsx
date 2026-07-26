@@ -27,6 +27,7 @@ import { haversineKm, formatDistance } from "@/lib/geo";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useDriverAuth } from "@/hooks/useDriverAuth";
 import { trpc } from "@/lib/trpc";
+import { playNewOrderTone } from "@/lib/newOrderSound";
 import {
   Bike,
   BellRing,
@@ -82,6 +83,13 @@ function getDriverSoundPref(): boolean {
 }
 
 function playDriverAlertSound() {
+  // نغمة "طلب جديد" المرفوعة من المالك (تتضمن fallback تلقائياً عند تعذّر التشغيل)
+  playNewOrderTone();
+}
+
+// نغمة الجرس المولّدة سابقاً — أُبقيت كمرجع احتياطي غير مستخدم افتراضياً
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function playLegacyBellSound() {
   try {
     const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;

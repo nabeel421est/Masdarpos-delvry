@@ -7,34 +7,14 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
+import { playNewOrderTone } from "@/lib/newOrderSound";
 import { Bell, BellRing, Check, Package, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-// صوت تنبيه قصير مولّد عبر Web Audio API (لا يحتاج ملف صوتي خارجي)
+// صوت الإشعارات: نغمة "طلب جديد" المرفوعة من المالك (fallback داخل playNewOrderTone)
 function playNotificationSound() {
-  try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-    const ctx = new AudioCtx();
-    const playTone = (freq: number, start: number, duration: number) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.001, ctx.currentTime + start);
-      gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + duration);
-      osc.start(ctx.currentTime + start);
-      osc.stop(ctx.currentTime + start + duration);
-    };
-    // نغمتان متتاليتان (دينغ-دونغ)
-    playTone(880, 0, 0.25);
-    playTone(1174.66, 0.18, 0.3);
-  } catch {
-    // Web Audio غير متاح
-  }
+  playNewOrderTone();
 }
 
 function getSoundPref(): boolean {

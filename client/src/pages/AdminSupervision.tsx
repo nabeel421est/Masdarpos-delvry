@@ -25,6 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MapView } from "@/components/Map";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { playNewOrderTone } from "@/lib/newOrderSound";
 import {
   ListChecks,
   Loader2,
@@ -36,6 +37,8 @@ import {
   ShieldCheck,
   Truck,
   UserCheck,
+  Volume2,
+  VolumeX,
   Wifi,
   WifiOff,
   X,
@@ -49,6 +52,16 @@ const STATUS_COLORS: Record<string, string> = {
   accepted: "bg-amber-100 text-amber-700",
   in_delivery: "bg-violet-100 text-violet-700",
 };
+
+// تفضيل صوت صفحة الإشراف (مفتاح مستقل حتى لا يتعارض مع جرس الإشعارات العام)
+const SUP_SOUND_KEY = "supervision_sound";
+function getSupSoundPref(): boolean {
+  try {
+    return localStorage.getItem(SUP_SOUND_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
 
 export default function AdminSupervision() {
   const { isAuthenticated, loading } = useAdminAuth();
@@ -68,9 +81,52 @@ export default function AdminSupervision() {
   );
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.supervisor.adminOverview.useQuery(queryInput, {
-    refetchInterval: 15000,
+    refetchInterval: 5000,
+    refetchIntervalInBackground: true,
     enabled: isAuthenticated,
   });
+
+  // ==== التحديث اللحظي: تنبيه صوتي + toast فور دخول طلب جديد ضمن نطاق العرض ====
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(getSupSoundPref);
+  const knownOrderIdsRef = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    const list = data?.orders;
+    if (!list) return;
+    const currentIds = new Set(list.map((o) => o.id));
+    if (knownOrderIdsRef.current === null) {
+      // أول تحميل: حفظ المرجع فقط بدون تنبيه
+      knownOrderIdsRef.current = currentIds;
+      return;
+    }
+    const newOrders = list.filter((o) => !knownOrderIdsRef.current!.has(o.id));
+    if (newOrders.length > 0) {
+      if (getSupSoundPref()) playNewOrderTone();
+      for (const o of newOrders.slice(0, 3)) {
+        toast.info(t("supNewOrderArrived"), {
+          description: `${o.orderNumber} — ${o.customerArea ?? o.customerName}`,
+          duration: 10000,
+          icon: <Package className="h-5 w-5" />,
+        });
+      }
+    }
+    knownOrderIdsRef.current = currentIds;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.orders]);
+  // عند تغيير فلتر المنطقة يعاد ضبط المرجع لتفادي تنبيهات خاطئة
+  useEffect(() => {
+    knownOrderIdsRef.current = null;
+  }, [appliedArea]);
+  const toggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    try {
+      localStorage.setItem(SUP_SOUND_KEY, next ? "on" : "off");
+    } catch {
+      /* ignore */
+    }
+    if (next) playNewOrderTone();
+    toast.success(next ? t("soundOn") : t("soundOff"));
+  };
 
   // تعيين مندوب لطلب
   const [assignSelections, setAssignSelections] = useState<Record<number, string>>({});
@@ -225,9 +281,25 @@ export default function AdminSupervision() {
                 ? "متابعة الطلبات النشطة وحالة المناديب وتوجيههم"
                 : "Monitor active orders, driver status, and send instructions"}
             </p>
+            <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-medium">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+              </span>
+              {language === "ar" ? "تحديث لحظي كل 5 ثوانٍ" : "Live — refreshes every 5s"}
+            </span>
           </div>
           {/* فلتر المنطقة */}
           <div className="relative flex items-center gap-2 flex-wrap">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 bg-white/15 text-white hover:bg-white/25 hover:text-white"
+              onClick={toggleSound}
+              title={soundEnabled ? t("soundOn") : t("soundOff")}
+            >
+              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </Button>
             <div className="relative">
               <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-amber-700" />
               <Input
