@@ -41,6 +41,7 @@ import {
   ChevronsUpDown,
   CheckCircle2,
   Clock,
+  CreditCard,
   History,
   Loader2,
   LogOut,
@@ -48,6 +49,7 @@ import {
   Package,
   PackageCheck,
   Phone,
+  Receipt,
   ShoppingBag,
   Star,
   Timer,
@@ -443,7 +445,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
 
       <main className="max-w-2xl mx-auto px-4 mt-4">
         <Tabs value={tab} onValueChange={setTab} className="w-full">
-          <TabsList className="w-full grid grid-cols-2 bg-sky-100">
+          <TabsList className="w-full grid grid-cols-3 bg-sky-100">
             <TabsTrigger value="new" className="data-[state=active]:bg-white">
               <Package className="w-4 h-4 me-1" />
               {t("newOrder")}
@@ -451,6 +453,10 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
             <TabsTrigger value="track" className="data-[state=active]:bg-white">
               <Truck className="w-4 h-4 me-1" />
               {t("trackMyOrder")}
+            </TabsTrigger>
+            <TabsTrigger value="address" className="data-[state=active]:bg-white">
+              <MapPin className="w-4 h-4 me-1" />
+              {t("myAddress")}
             </TabsTrigger>
           </TabsList>
 
@@ -512,23 +518,260 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
                 </CardHeader>
                 <CardContent className="space-y-2">
                   {history.slice(0, 10).map((o) => (
-                    <div key={o.id} className="flex items-center justify-between text-sm border-b border-sky-50 pb-2 last:border-0 last:pb-0">
-                      <div>
-                        <p className="font-medium text-sky-700">{o.orderNumber}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {o.createdAt ? new Date(o.createdAt).toLocaleString() : ""}
-                        </p>
+                    <div key={o.id} className="text-sm border-b border-sky-50 pb-2 last:border-0 last:pb-0 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="font-medium text-sky-700">{o.orderNumber}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {o.createdAt ? new Date(o.createdAt).toLocaleString() : ""}
+                          </p>
+                        </div>
+                        <StatusBadge status={o.status} />
                       </div>
-                      <StatusBadge status={o.status} />
+                      {/* رقم الفاتورة وطريقة الدفع للطلبات المسلّمة - للشفافية */}
+                      {o.status === "delivered" && (o.invoiceNumber || o.paymentMethod) && (
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground bg-sky-50/70 rounded-lg px-2.5 py-1.5">
+                          {o.invoiceNumber && (
+                            <span className="inline-flex items-center gap-1">
+                              <Receipt className="w-3.5 h-3.5 text-sky-500" />
+                              {t("invoiceNumber")}: <span className="font-medium text-foreground" dir="ltr">{o.invoiceNumber}</span>
+                            </span>
+                          )}
+                          {o.paymentMethod && (
+                            <span className="inline-flex items-center gap-1">
+                              <CreditCard className="w-3.5 h-3.5 text-green-600" />
+                              {t("paymentMethod")}: <PaymentMethodBadge method={o.paymentMethod} />
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </CardContent>
               </Card>
             )}
           </TabsContent>
+
+          {/* تعديل العنوان والموقع */}
+          <TabsContent value="address" className="mt-4">
+            <EditAddressForm token={token} />
+          </TabsContent>
         </Tabs>
       </main>
     </div>
+  );
+}
+
+// شارة طريقة الدفع في سجل الطلبات
+function PaymentMethodBadge({ method }: { method: string }) {
+  const { t } = useLanguage();
+  const map: Record<string, { label: string; cls: string }> = {
+    deferred: { label: t("payDeferred"), cls: "bg-purple-100 text-purple-700" },
+    card: { label: t("payCard"), cls: "bg-blue-100 text-blue-700" },
+    benefit: { label: t("payBenefit"), cls: "bg-rose-100 text-rose-700" },
+    cash: { label: t("payCash"), cls: "bg-green-100 text-green-700" },
+  };
+  const item = map[method] ?? { label: method, cls: "bg-gray-100 text-gray-700" };
+  return <Badge className={`${item.cls} border-0 text-[11px] px-1.5 py-0`}>{item.label}</Badge>;
+}
+
+// ==================== نموذج تعديل العنوان والموقع ====================
+function EditAddressForm({ token }: { token: string }) {
+  const { t, language } = useLanguage();
+  const utils = trpc.useUtils();
+  const { data: profile, isLoading } = trpc.auth.customerProfile.useQuery({ token });
+
+  const [country, setCountry] = useState("");
+  const [countryOpen, setCountryOpen] = useState(false);
+  const [city, setCity] = useState("");
+  const [flat, setFlat] = useState("");
+  const [building, setBuilding] = useState("");
+  const [road, setRoad] = useState("");
+  const [block, setBlock] = useState("");
+  const [area, setArea] = useState("");
+  const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [initialized, setInitialized] = useState(false);
+
+  // تعبئة النموذج مسبقاً من بيانات العميل الحالية (مرة واحدة)
+  useEffect(() => {
+    if (profile && !initialized) {
+      // بعض السجلات القديمة تخزّن اسم الدولة (عربي/إنجليزي) بدل الكود — نحوّلها للكود
+      const rawCountry = profile.country ?? "";
+      const matched = COUNTRIES.find(
+        (c) => c.code === rawCountry || c.ar === rawCountry || c.en === rawCountry
+      );
+      setCountry(matched?.code ?? rawCountry);
+      setCity(profile.city ?? "");
+      setFlat(profile.flat ?? "");
+      setBuilding(profile.building ?? "");
+      setRoad(profile.road ?? "");
+      setBlock(profile.block ?? "");
+      setArea(profile.area ?? "");
+      if (profile.locationLat && profile.locationLng) {
+        setLocation({ lat: Number(profile.locationLat), lng: Number(profile.locationLng) });
+      }
+      setInitialized(true);
+    }
+  }, [profile, initialized]);
+
+  const updateMutation = trpc.auth.customerUpdateAddress.useMutation({
+    onSuccess: () => {
+      toast.success(t("addressUpdated"));
+      utils.auth.customerProfile.invalidate();
+    },
+    onError: (err) => toast.error(err.message || t("error")),
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!country) {
+      toast.error(t("countryRequired"));
+      return;
+    }
+    if (!city.trim()) {
+      toast.error(t("cityRequired"));
+      return;
+    }
+    if (!flat.trim() || !building.trim() || !road.trim() || !block.trim() || !area.trim()) {
+      toast.error(t("addressFieldsRequired"));
+      return;
+    }
+    if (!location) {
+      toast.error(t("locationRequired"));
+      return;
+    }
+    updateMutation.mutate({
+      token,
+      country,
+      city: city.trim(),
+      flat: flat.trim(),
+      building: building.trim(),
+      road: road.trim(),
+      block: block.trim(),
+      area: area.trim(),
+      locationLat: location.lat,
+      locationLng: location.lng,
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-10">
+        <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
+      </div>
+    );
+  }
+
+  const selectedCountry = COUNTRIES.find((c) => c.code === country);
+
+  return (
+    <Card className="border-0 shadow-sm">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm flex items-center gap-2">
+          <MapPin className="w-4 h-4 text-sky-500" />
+          {t("editAddress")}
+        </CardTitle>
+        <p className="text-xs text-muted-foreground">{t("editAddressDesc")}</p>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* اختيار الدولة (قائمة قابلة للبحث) */}
+          <div className="space-y-2">
+            <Label>{t("country")} *</Label>
+            <Popover open={countryOpen} onOpenChange={setCountryOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={countryOpen}
+                  className="w-full justify-between bg-white font-normal"
+                >
+                  {selectedCountry
+                    ? language === "ar"
+                      ? selectedCountry.ar
+                      : selectedCountry.en
+                    : t("selectCountry")}
+                  <ChevronsUpDown className="ms-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                <Command
+                  filter={(value, search) => {
+                    const c = COUNTRIES.find((x) => x.code === value);
+                    if (!c) return 0;
+                    const q = search.toLowerCase();
+                    return c.ar.includes(search) || c.en.toLowerCase().includes(q) ? 1 : 0;
+                  }}
+                >
+                  <CommandInput placeholder={t("searchCountry")} />
+                  <CommandList>
+                    <CommandEmpty>{t("noCountryFound")}</CommandEmpty>
+                    <CommandGroup>
+                      {COUNTRIES.map((c) => (
+                        <CommandItem
+                          key={c.code}
+                          value={c.code}
+                          onSelect={(val) => {
+                            setCountry(val);
+                            setCountryOpen(false);
+                          }}
+                        >
+                          <Check className={`me-2 h-4 w-4 ${country === c.code ? "opacity-100" : "opacity-0"}`} />
+                          {language === "ar" ? c.ar : c.en}
+                          <span className="ms-auto text-xs text-muted-foreground">
+                            {language === "ar" ? c.en : c.ar}
+                          </span>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+          </div>
+          {/* المدينة */}
+          <div className="space-y-2">
+            <Label htmlFor="edit-city">{t("city")} *</Label>
+            <Input
+              id="edit-city"
+              placeholder={t("enterCity")}
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+            />
+          </div>
+          {/* العنوان التفصيلي */}
+          <div className="space-y-2">
+            <Label>{t("detailedAddress")} *</Label>
+            <div className="grid grid-cols-2 gap-2">
+              <Input placeholder={t("flat")} value={flat} onChange={(e) => setFlat(e.target.value)} />
+              <Input placeholder={t("building")} value={building} onChange={(e) => setBuilding(e.target.value)} />
+              <Input placeholder={t("road")} value={road} onChange={(e) => setRoad(e.target.value)} />
+              <Input placeholder={t("block")} value={block} onChange={(e) => setBlock(e.target.value)} />
+              <Input className="col-span-2" placeholder={t("area")} value={area} onChange={(e) => setArea(e.target.value)} />
+            </div>
+          </div>
+          {/* تحديد الموقع الدقيق على الخريطة */}
+          <div className="space-y-2">
+            <Label>{t("pickLocation")} *</Label>
+            <LocationPicker value={location} onChange={setLocation} hint={t("tapMapToPick")} />
+          </div>
+          <Button type="submit" className="w-full bg-sky-500 hover:bg-sky-600 text-white" disabled={updateMutation.isPending}>
+            {updateMutation.isPending ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin me-2" />
+                {t("loading")}
+              </>
+            ) : (
+              <>
+                <Check className="w-4 h-4 me-1" />
+                {t("saveChanges")}
+              </>
+            )}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 

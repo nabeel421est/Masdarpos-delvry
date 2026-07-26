@@ -194,6 +194,16 @@ export async function updateCustomerPushToken(id: number, pushToken: string) {
   await db.update(customers).set({ pushToken }).where(eq(customers.id, id));
 }
 
+// تحديث عنوان العميل وموقعه على الخريطة
+export async function updateCustomerAddress(
+  id: number,
+  data: Partial<Pick<InsertCustomer, "country" | "city" | "flat" | "building" | "road" | "block" | "area" | "locationLat" | "locationLng">>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(customers).set(data).where(eq(customers.id, id));
+}
+
 // ==================== ORDERS ====================
 export async function getAllOrders() {
   const db = await getDb();
@@ -361,6 +371,36 @@ export async function getOrderStats() {
     delivered: allOrders.filter((o) => o.status === "delivered").length,
     cancelled: allOrders.filter((o) => o.status === "cancelled").length,
   };
+}
+
+// تقرير طرق الدفع: تجميع الطلبات المسلّمة حسب الشهر وطريقة الدفع
+export async function getPaymentReport() {
+  const db = await getDb();
+  if (!db) return [] as { month: string; deferred: number; card: number; benefit: number; cash: number; unspecified: number; total: number }[];
+  const delivered = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.status, "delivered"))
+    .orderBy(desc(orders.deliveredAt));
+  const map = new Map<string, { deferred: number; card: number; benefit: number; cash: number; unspecified: number; total: number }>();
+  for (const o of delivered) {
+    const date = o.deliveredAt ?? o.createdAt;
+    if (!date) continue;
+    const d = new Date(date);
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const entry = map.get(month) ?? { deferred: 0, card: 0, benefit: 0, cash: 0, unspecified: 0, total: 0 };
+    const method = o.paymentMethod as "deferred" | "card" | "benefit" | "cash" | null;
+    if (method === "deferred") entry.deferred += 1;
+    else if (method === "card") entry.card += 1;
+    else if (method === "benefit") entry.benefit += 1;
+    else if (method === "cash") entry.cash += 1;
+    else entry.unspecified += 1;
+    entry.total += 1;
+    map.set(month, entry);
+  }
+  return Array.from(map.entries())
+    .map(([month, counts]) => ({ month, ...counts }))
+    .sort((a, b) => (a.month < b.month ? 1 : -1));
 }
 
 // ==================== RATINGS ====================

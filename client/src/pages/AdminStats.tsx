@@ -1,19 +1,30 @@
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import AdminLayout from "@/components/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { trpc } from "@/lib/trpc";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
-import { Medal, Package, Star, Trophy } from "lucide-react";
-import { useEffect } from "react";
+import { CreditCard, Download, Medal, Package, Star, Trophy } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 const COLORS = ["#3b82f6", "#f59e0b", "#f97316", "#22c55e", "#ef4444"];
 
+// تنسيق اسم الشهر للعرض حسب اللغة
+function formatMonthLabel(month: string, language: string) {
+  const [year, m] = month.split("-");
+  const date = new Date(Number(year), Number(m) - 1, 1);
+  return date.toLocaleDateString(language === "ar" ? "ar-EG" : "en-US", { month: "long", year: "numeric" });
+}
+
 export default function AdminStats() {
   const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
   const { t, language } = useLanguage();
+  const [yearFilter, setYearFilter] = useState<string>("all");
+  const [monthFilter, setMonthFilter] = useState<string>("all");
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -23,6 +34,70 @@ export default function AdminStats() {
   const { data: orders } = trpc.orders.listAll.useQuery(undefined, { refetchInterval: 30000 });
   const { data: drivers } = trpc.drivers.list.useQuery();
   const { data: topDrivers } = trpc.ratings.topDrivers.useQuery(undefined, { refetchInterval: 30000 });
+  const { data: paymentReport } = trpc.orders.paymentReport.useQuery(undefined, { refetchInterval: 30000 });
+
+  // السنوات المتاحة من التقرير
+  const availableYears = useMemo(() => {
+    if (!paymentReport) return [] as string[];
+    return Array.from(new Set(paymentReport.map((r) => r.month.split("-")[0]))).sort((a, b) => (a < b ? 1 : -1));
+  }, [paymentReport]);
+
+  // الصفوف بعد الفلترة بالسنة والشهر
+  const filteredReport = useMemo(() => {
+    if (!paymentReport) return [];
+    return paymentReport.filter((r) => {
+      const [y, m] = r.month.split("-");
+      if (yearFilter !== "all" && y !== yearFilter) return false;
+      if (monthFilter !== "all" && m !== monthFilter) return false;
+      return true;
+    });
+  }, [paymentReport, yearFilter, monthFilter]);
+
+  // إجماليات الصفوف المفلترة
+  const reportTotals = useMemo(() => {
+    return filteredReport.reduce(
+      (acc, r) => ({
+        deferred: acc.deferred + r.deferred,
+        card: acc.card + r.card,
+        benefit: acc.benefit + r.benefit,
+        cash: acc.cash + r.cash,
+        unspecified: acc.unspecified + r.unspecified,
+        total: acc.total + r.total,
+      }),
+      { deferred: 0, card: 0, benefit: 0, cash: 0, unspecified: 0, total: 0 }
+    );
+  }, [filteredReport]);
+
+  // تصدير CSV للتقرير المفلتر
+  const exportCsv = () => {
+    const header = [
+      language === "ar" ? "الشهر" : "Month",
+      t("payDeferred"),
+      t("payCard"),
+      t("payBenefit"),
+      t("payCash"),
+      language === "ar" ? "غير محدد" : "Unspecified",
+      language === "ar" ? "الإجمالي" : "Total",
+    ];
+    const rows = filteredReport.map((r) => [r.month, r.deferred, r.card, r.benefit, r.cash, r.unspecified, r.total]);
+    rows.push([
+      language === "ar" ? "الإجمالي" : "Total",
+      reportTotals.deferred,
+      reportTotals.card,
+      reportTotals.benefit,
+      reportTotals.cash,
+      reportTotals.unspecified,
+      reportTotals.total,
+    ]);
+    const csv = "\uFEFF" + [header, ...rows].map((row) => row.join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `payment-report-${yearFilter === "all" ? "all" : yearFilter}${monthFilter === "all" ? "" : `-${monthFilter}`}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const pieData = stats
     ? [
@@ -175,6 +250,91 @@ export default function AdminStats() {
             </CardContent>
           </Card>
         </div>
+
+        {/* تقرير طرق الدفع الشهري */}
+        <Card className="border-0 shadow-sm">
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle className="text-base inline-flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-blue-500" />
+              {language === "ar" ? "تقرير طرق الدفع الشهري" : "Monthly Payment Methods Report"}
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={yearFilter} onValueChange={(v) => setYearFilter(v)}>
+                <SelectTrigger className="w-28 h-9" data-testid="payment-year-filter">
+                  <SelectValue placeholder={language === "ar" ? "السنة" : "Year"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{language === "ar" ? "كل السنوات" : "All years"}</SelectItem>
+                  {availableYears.map((y) => (
+                    <SelectItem key={y} value={y}>{y}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={monthFilter} onValueChange={(v) => setMonthFilter(v)}>
+                <SelectTrigger className="w-32 h-9" data-testid="payment-month-filter">
+                  <SelectValue placeholder={language === "ar" ? "الشهر" : "Month"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{language === "ar" ? "كل الأشهر" : "All months"}</SelectItem>
+                  {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0")).map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {new Date(2026, Number(m) - 1, 1).toLocaleDateString(language === "ar" ? "ar-EG" : "en-US", { month: "long" })}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button size="sm" variant="outline" className="h-9 gap-1.5" onClick={exportCsv} disabled={filteredReport.length === 0}>
+                <Download className="h-4 w-4" />
+                {language === "ar" ? "تصدير CSV" : "Export CSV"}
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {filteredReport.length === 0 ? (
+              <p className="text-center text-muted-foreground py-8">{t("noData")}</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/40 text-muted-foreground">
+                      <th className="p-2.5 text-start font-medium">{language === "ar" ? "الشهر" : "Month"}</th>
+                      <th className="p-2.5 text-center font-medium">{t("payDeferred")}</th>
+                      <th className="p-2.5 text-center font-medium">{t("payCard")}</th>
+                      <th className="p-2.5 text-center font-medium">{t("payBenefit")}</th>
+                      <th className="p-2.5 text-center font-medium">{t("payCash")}</th>
+                      <th className="p-2.5 text-center font-medium">{language === "ar" ? "غير محدد" : "Unspecified"}</th>
+                      <th className="p-2.5 text-center font-bold">{language === "ar" ? "الإجمالي" : "Total"}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredReport.map((r) => (
+                      <tr key={r.month} className="border-b last:border-0 hover:bg-muted/30">
+                        <td className="p-2.5 font-medium">{formatMonthLabel(r.month, language)}</td>
+                        <td className="p-2.5 text-center">{r.deferred}</td>
+                        <td className="p-2.5 text-center">{r.card}</td>
+                        <td className="p-2.5 text-center">{r.benefit}</td>
+                        <td className="p-2.5 text-center">{r.cash}</td>
+                        <td className="p-2.5 text-center text-muted-foreground">{r.unspecified}</td>
+                        <td className="p-2.5 text-center font-bold text-blue-600">{r.total}</td>
+                      </tr>
+                    ))}
+                    {filteredReport.length > 1 && (
+                      <tr className="bg-blue-50/60 font-bold">
+                        <td className="p-2.5">{language === "ar" ? "الإجمالي" : "Total"}</td>
+                        <td className="p-2.5 text-center">{reportTotals.deferred}</td>
+                        <td className="p-2.5 text-center">{reportTotals.card}</td>
+                        <td className="p-2.5 text-center">{reportTotals.benefit}</td>
+                        <td className="p-2.5 text-center">{reportTotals.cash}</td>
+                        <td className="p-2.5 text-center">{reportTotals.unspecified}</td>
+                        <td className="p-2.5 text-center text-blue-600">{reportTotals.total}</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </AdminLayout>
   );

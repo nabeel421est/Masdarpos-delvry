@@ -264,6 +264,12 @@ export const translations = {
     payCard: "بطاقة",
     payBenefit: "بنفت",
     payCash: "كاش",
+    // تعديل العنوان من بوابة العميل
+    myAddress: "عنواني",
+    editAddress: "تعديل العنوان",
+    editAddressDesc: "حدّث تفاصيل عنوانك وموقعك على الخريطة",
+    addressUpdated: "تم تحديث العنوان بنجاح",
+    payUnspecified: "غير محدد",
   },
   en: {
     // General
@@ -527,6 +533,12 @@ export const translations = {
     payCard: "Card",
     payBenefit: "Benefit",
     payCash: "Cash",
+    // Customer address editing
+    myAddress: "My Address",
+    editAddress: "Edit Address",
+    editAddressDesc: "Update your address details and map location",
+    addressUpdated: "Address updated successfully",
+    payUnspecified: "Unspecified",
   },
 } as const;
 

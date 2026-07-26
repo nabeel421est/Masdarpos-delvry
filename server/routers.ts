@@ -235,6 +235,65 @@ const authRouter = router({
       await db.deleteSession(input.token);
       return { success: true };
     }),
+
+  // للعميل: جلب بياناته الكاملة (بما فيها العنوان والموقع)
+  customerProfile: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer" || session.expiresAt < new Date()) return null;
+      const customer = await db.getCustomerById(session.userId);
+      if (!customer) return null;
+      return {
+        id: customer.id,
+        name: customer.name,
+        phone: customer.phone,
+        country: customer.country,
+        city: customer.city,
+        flat: customer.flat,
+        building: customer.building,
+        road: customer.road,
+        block: customer.block,
+        area: customer.area,
+        locationLat: customer.locationLat,
+        locationLng: customer.locationLng,
+      };
+    }),
+
+  // للعميل: تعديل العنوان والموقع على الخريطة
+  customerUpdateAddress: publicProcedure
+    .input(
+      z.object({
+        token: z.string(),
+        country: z.string().min(2),
+        city: z.string().min(2),
+        flat: z.string().min(1),
+        building: z.string().min(1),
+        road: z.string().min(1),
+        block: z.string().min(1),
+        area: z.string().min(1),
+        locationLat: z.number(),
+        locationLng: z.number(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer" || session.expiresAt < new Date()) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "يجب تسجيل الدخول" });
+      }
+      await db.updateCustomerAddress(session.userId, {
+        country: input.country,
+        city: input.city,
+        flat: input.flat,
+        building: input.building,
+        road: input.road,
+        block: input.block,
+        area: input.area,
+        locationLat: String(input.locationLat),
+        locationLng: String(input.locationLng),
+      });
+      return { success: true };
+    }),
 });
 
 // ==================== DRIVERS ROUTER ====================
@@ -350,6 +409,11 @@ const ordersRouter = router({
 
   stats: adminSessionProcedure.query(async () => {
     return db.getOrderStats();
+  }),
+
+  // للإدارة: تقرير طرق الدفع الشهري (طلبات مسلّمة مجمّعة حسب الشهر وطريقة الدفع)
+  paymentReport: adminSessionProcedure.query(async () => {
+    return db.getPaymentReport();
   }),
 
   // قبول الطلب من الإدارة وتعيين مندوب
