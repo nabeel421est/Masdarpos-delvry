@@ -577,6 +577,82 @@ const ordersRouter = router({
       }
       return { success: true };
     }),
+  // إنشاء طلب جديد من الإدارة لعميل موجود
+  adminCreate: adminSessionProcedure
+    .input(
+      z.object({
+        customerId: z.number(),
+        products: z.string().min(1),
+        fulfillmentType: z.enum(["delivery", "pickup"]).default("delivery"),
+        notes: z.string().optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const customer = await db.getCustomerById(input.customerId);
+      if (!customer) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
+      }
+      let deliveryAddress = "استلام من المحل";
+      let deliveryLat: string | undefined;
+      let deliveryLng: string | undefined;
+      let pickupAddress = "المحل";
+      let pickupLat: string | undefined;
+      let pickupLng: string | undefined;
+      if (input.fulfillmentType === "delivery") {
+        const parts = [
+          customer.flat ? `شقة ${customer.flat}` : null,
+          customer.building ? `مبنى ${customer.building}` : null,
+          customer.road ? `طريق ${customer.road}` : null,
+          customer.block ? `مجمع ${customer.block}` : null,
+          customer.area || null,
+          customer.city || null,
+        ].filter(Boolean);
+        if (parts.length === 0 || !customer.locationLat || !customer.locationLng) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "عنوان العميل غير مكتمل — يرجى إكمال عنوانه وموقعه من صفحة العملاء أولاً",
+          });
+        }
+        deliveryAddress = parts.join("، ");
+        deliveryLat = String(customer.locationLat);
+        deliveryLng = String(customer.locationLng);
+      }
+      const storeRaw = await db.getAppSetting("store_info");
+      if (storeRaw) {
+        try {
+          const store = JSON.parse(storeRaw) as { address?: string; lat?: number; lng?: number };
+          if (store.address) pickupAddress = store.address;
+          if (store.lat != null && store.lng != null) {
+            pickupLat = String(store.lat);
+            pickupLng = String(store.lng);
+          }
+        } catch {
+          // تجاهل قيمة غير صالحة
+        }
+      }
+      const orderNumber = `ORD-${Date.now().toString(36).toUpperCase()}`;
+      const id = await db.createOrder({
+        orderNumber,
+        customerId: input.customerId,
+        products: input.products,
+        deliveryAddress,
+        pickupAddress,
+        notes: input.notes,
+        deliveryLat,
+        deliveryLng,
+        pickupLat,
+        pickupLng,
+        fulfillmentType: input.fulfillmentType,
+      });
+      // إشعار المندوبين بالطلب الجديد المتاح
+      await db.createNotification({
+        targetType: "driver",
+        orderId: id as number,
+        title: "طلب جديد متاح",
+        body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
+      });
+      return { id, orderNumber };
+    }),
 
   // إلغاء الطلب من الإدارة
   cancel: adminSessionProcedure
@@ -1176,6 +1252,17 @@ const settingsRouter = router({
     .mutation(async ({ input }) => {
       await db.setAppSetting("delay_threshold_minutes", String(input.minutes));
       return { success: true };
+    }),
+  // إداري (منطقة الخطر): حذف جميع بيانات الطلبات التجريبية — يتطلب تأكيد كلمة مرور المدير
+  purgeTestData: adminSessionProcedure
+    .input(z.object({ password: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const valid = await bcrypt.compare(input.password, ctx.admin.passwordHash);
+      if (!valid) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "كلمة المرور غير صحيحة" });
+      }
+      const result = await db.purgeOrdersData();
+      return { success: true, deletedOrders: result.deletedOrders };
     }),
 });
 

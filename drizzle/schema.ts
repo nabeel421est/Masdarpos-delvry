@@ -140,6 +140,9 @@ export const orders = mysqlTable("orders", {
   fulfillmentType: mysqlEnum("fulfillmentType", ["delivery", "pickup"])
     .default("delivery")
     .notNull(),
+  // أرشفة تلقائية للطلبات المسلّمة القديمة
+  isArchived: boolean("isArchived").default(false).notNull(),
+  archivedAt: timestamp("archivedAt"),
 });
 
 // جدول الإشعارات

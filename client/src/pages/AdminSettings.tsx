@@ -25,7 +25,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { Bell, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, Store, Timer, Trash2 } from "lucide-react";
+import { Archive, Bell, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, ShieldAlert, Store, Timer, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -192,7 +192,109 @@ function SettingsContent() {
 
       {/* مدة التأخر المسموح بها */}
       <DelayThresholdCard />
+
+      {/* الأرشفة التلقائية */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Archive className="w-4 h-4 text-sky-500" />
+            {t("autoArchiveTitle")}
+          </CardTitle>
+          <CardDescription className="text-xs mt-1">{t("autoArchiveDesc")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Badge className="bg-green-100 text-green-700 hover:bg-green-100">
+            {t("autoArchiveEnabled")}
+          </Badge>
+        </CardContent>
+      </Card>
+
+      {/* منطقة الخطر — حذف البيانات التجريبية */}
+      <DangerZoneCard />
     </div>
+  );
+}
+
+// بطاقة منطقة الخطر: حذف بيانات الطلبات التجريبية بتأكيد كلمة مرور المدير
+function DangerZoneCard() {
+  const { t } = useLanguage();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [purgePassword, setPurgePassword] = useState("");
+  const purgeMutation = trpc.settings.purgeTestData.useMutation({
+    onSuccess: (res) => {
+      toast.success(t("purgeSuccess").replace("{count}", String(res.deletedOrders)));
+      setConfirmOpen(false);
+      setPurgePassword("");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const handlePurge = () => {
+    if (!purgePassword.trim()) {
+      toast.error(t("purgePasswordRequired"));
+      return;
+    }
+    purgeMutation.mutate({ password: purgePassword });
+  };
+
+  return (
+    <Card className="border-red-200 bg-red-50/40">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base text-red-700">
+          <ShieldAlert className="w-4 h-4" />
+          {t("dangerZone")}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="rounded-lg border border-red-200 bg-white p-4 space-y-3">
+          <div>
+            <p className="text-sm font-semibold text-red-700">{t("purgeTestDataTitle")}</p>
+            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{t("purgeTestDataDesc")}</p>
+          </div>
+          <Button
+            variant="outline"
+            className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
+            onClick={() => setConfirmOpen(true)}
+          >
+            <Trash2 className="w-4 h-4 me-2" />
+            {t("purgeTestDataBtn")}
+          </Button>
+        </div>
+
+        <AlertDialog open={confirmOpen} onOpenChange={(o) => { setConfirmOpen(o); if (!o) setPurgePassword(""); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-red-700">{t("purgeConfirmTitle")}</AlertDialogTitle>
+              <AlertDialogDescription>{t("purgeConfirmDesc")}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="space-y-2">
+              <Label htmlFor="purge-password">{t("purgePasswordLabel")}</Label>
+              <Input
+                id="purge-password"
+                type="password"
+                value={purgePassword}
+                onChange={(e) => setPurgePassword(e.target.value)}
+                placeholder={t("purgePasswordPlaceholder")}
+                autoComplete="current-password"
+              />
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-red-600 hover:bg-red-700 text-white"
+                disabled={purgeMutation.isPending}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handlePurge();
+                }}
+              >
+                {purgeMutation.isPending ? t("purgeExecuting") : t("purgeTestDataBtn")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </CardContent>
+    </Card>
   );
 }
 

@@ -469,7 +469,12 @@ export async function adminUpdateCustomer(
 export async function getAllOrders() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(orders).orderBy(desc(orders.createdAt));
+  // استثناء الطلبات المؤرشفة من القائمة الرئيسية (تبقى متاحة في الأرشيف)
+  return db
+    .select()
+    .from(orders)
+    .where(eq(orders.isArchived, false))
+    .orderBy(desc(orders.createdAt));
 }
 
 export async function getOrderById(id: number) {
@@ -894,6 +899,40 @@ export async function setAppSetting(key: string, value: string) {
     .insert(appSettings)
     .values({ settingKey: key, settingValue: value })
     .onDuplicateKeyUpdate({ set: { settingValue: value } });
+}
+
+// ==================== الأرشفة التلقائية وحذف البيانات التجريبية ====================
+// أرشفة الطلبات المسلّمة الأقدم من عدد أيام محدد (افتراضياً 90 يوماً)
+export async function archiveOldDeliveredOrders(days = 90) {
+  const db = await getDb();
+  if (!db) return { archived: 0 };
+  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const result = await db
+    .update(orders)
+    .set({ isArchived: true, archivedAt: new Date() })
+    .where(
+      and(
+        eq(orders.isArchived, false),
+        eq(orders.status, "delivered"),
+        lte(orders.deliveredAt, cutoff)
+      )
+    );
+  const affected = (result as unknown as [{ affectedRows?: number }])[0]?.affectedRows ?? 0;
+  return { archived: affected };
+}
+
+// حذف جميع بيانات الطلبات التجريبية (الطلبات وتوابعها) مع الإبقاء على العملاء والمندوبين والإدارة
+export async function purgeOrdersData() {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const countRows = await db.select({ c: sql<number>`COUNT(*)` }).from(orders);
+  const ordersCount = Number(countRows[0]?.c ?? 0);
+  await db.delete(ratings);
+  await db.delete(orderReassignments);
+  await db.delete(notifications);
+  await db.delete(orders);
+  await db.delete(driverLocationHistory);
+  return { deletedOrders: ordersCount };
 }
 
 // ==================== DELETE CUSTOMER / DRIVER ====================

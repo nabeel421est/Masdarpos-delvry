@@ -10,6 +10,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -20,7 +22,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import { AlertTriangle, ArrowLeftRight, CheckCircle, ChevronLeft, ChevronRight, Clock, History, MessageCircle, Package, Phone, Search, User, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, CheckCircle, ChevronLeft, ChevronRight, Clock, History, MessageCircle, Package, Phone, Plus, Search, User, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -62,6 +64,12 @@ export default function AdminOrders() {
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
+  // نافذة إنشاء طلب جديد من الإدارة
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newCustomerId, setNewCustomerId] = useState<string>("");
+  const [newProducts, setNewProducts] = useState("");
+  const [newFulfillment, setNewFulfillment] = useState<"delivery" | "pickup">("delivery");
+  const [newNotes, setNewNotes] = useState("");
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -70,6 +78,7 @@ export default function AdminOrders() {
   const utils = trpc.useUtils();
   const { data: orders, isLoading } = trpc.orders.listAll.useQuery(undefined, { refetchInterval: 8000 });
   const { data: drivers } = trpc.drivers.list.useQuery();
+  const { data: customersList } = trpc.customers.list.useQuery(undefined, { enabled: createOpen });
   // الطلبات المقبولة المتأخرة عن بدء التوصيل (المدة من الإعدادات)
   const { data: delayedData } = trpc.orders.delayedOrders.useQuery(undefined, { refetchInterval: 60000 });
   const delayedOrders = delayedData?.orders;
@@ -106,6 +115,35 @@ export default function AdminOrders() {
     },
     onError: (e) => toast.error(e.message),
   });
+  const createMutation = trpc.orders.adminCreate.useMutation({
+    onSuccess: (res) => {
+      toast.success(t("orderCreatedSuccess").replace("{number}", res.orderNumber));
+      utils.orders.listAll.invalidate();
+      setCreateOpen(false);
+      setNewCustomerId("");
+      setNewProducts("");
+      setNewFulfillment("delivery");
+      setNewNotes("");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const handleCreateOrder = () => {
+    if (!newCustomerId) {
+      toast.error(t("selectCustomerRequired"));
+      return;
+    }
+    if (!newProducts.trim()) {
+      toast.error(t("productsRequired"));
+      return;
+    }
+    createMutation.mutate({
+      customerId: Number(newCustomerId),
+      products: newProducts.trim(),
+      fulfillmentType: newFulfillment,
+      notes: newNotes.trim() || undefined,
+    });
+  };
 
   // البحث برقم الطلب أو اسم العميل + التصفية بالحالة
   const filtered = useMemo(() => {
@@ -157,9 +195,18 @@ export default function AdminOrders() {
             <h2 className="text-2xl font-bold">{t("orders")}</h2>
             <p className="text-sm mt-1 text-blue-100">{t("ordersHistory")}</p>
           </div>
-          <span className="relative text-sm font-medium bg-white/15 rounded-full px-3 py-1">
-            {t("ordersCount").replace("{count}", String(filtered.length))}
-          </span>
+          <div className="relative flex items-center gap-3">
+            <span className="text-sm font-medium bg-white/15 rounded-full px-3 py-1">
+              {t("ordersCount").replace("{count}", String(filtered.length))}
+            </span>
+            <Button
+              onClick={() => setCreateOpen(true)}
+              className="bg-white text-blue-700 hover:bg-blue-50 font-bold shadow-md gap-1.5"
+            >
+              <Plus className="h-4 w-4" />
+              {t("adminNewOrder")}
+            </Button>
+          </div>
         </div>
 
         {/* شريط البحث وأزرار التصفية السريعة حسب الحالة */}
@@ -615,6 +662,77 @@ export default function AdminOrders() {
               )}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* نافذة إنشاء طلب جديد من الإدارة */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-w-md" dir={dir}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="h-5 w-5 text-primary" />
+              {t("adminNewOrder")}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground -mt-2">{t("adminNewOrderDesc")}</p>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>{t("selectCustomer")} *</Label>
+              <Select value={newCustomerId} onValueChange={setNewCustomerId}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t("selectCustomerPlaceholder")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {(customersList ?? []).map((c: any) => (
+                    <SelectItem key={c.id} value={String(c.id)}>
+                      {c.name} — {c.phone}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("productsLabel")} *</Label>
+              <Textarea
+                value={newProducts}
+                onChange={(e) => setNewProducts(e.target.value)}
+                placeholder={t("productsPlaceholder")}
+                rows={3}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("fulfillmentType")}</Label>
+              <Select value={newFulfillment} onValueChange={(v) => setNewFulfillment(v as "delivery" | "pickup")}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="delivery">{t("fulfillmentDelivery")}</SelectItem>
+                  <SelectItem value="pickup">{t("fulfillmentPickup")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("notes")}</Label>
+              <Input
+                value={newNotes}
+                onChange={(e) => setNewNotes(e.target.value)}
+                placeholder={t("notesPlaceholder")}
+              />
+            </div>
+            <div className="flex gap-2 pt-1">
+              <Button
+                className="flex-1"
+                disabled={createMutation.isPending}
+                onClick={handleCreateOrder}
+              >
+                {createMutation.isPending ? t("creatingOrder") : t("createOrderBtn")}
+              </Button>
+              <Button variant="outline" onClick={() => setCreateOpen(false)}>
+                {t("cancel")}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </AdminLayout>
