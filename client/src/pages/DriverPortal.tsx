@@ -348,6 +348,46 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   const [supInstructionDriverId, setSupInstructionDriverId] = useState<string>("");
   const [supInstructionText, setSupInstructionText] = useState("");
 
+  // ==== استقبال التعليمات من الإدارة والمشرفين (نافذة منبثقة + تسجيل القراءة) ====
+  const { data: myNotifications } = trpc.notifications.listForDriver.useQuery(
+    { token },
+    { enabled: !!token, refetchInterval: 7000, refetchIntervalInBackground: true }
+  );
+  const [instructionQueue, setInstructionQueue] = useState<
+    Array<{ id: number; title: string; body: string; createdAt: Date }>
+  >([]);
+  const seenInstructionIdsRef = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    if (!myNotifications) return;
+    const unreadInstructions = myNotifications.filter(
+      (n) => n.title.startsWith("تعليمات") && !n.isRead
+    );
+    const firstLoad = seenInstructionIdsRef.current === null;
+    if (firstLoad) seenInstructionIdsRef.current = new Set();
+    const fresh = unreadInstructions.filter((n) => !seenInstructionIdsRef.current!.has(n.id));
+    for (const n of myNotifications) seenInstructionIdsRef.current!.add(n.id);
+    if (fresh.length > 0) {
+      setInstructionQueue((q) => {
+        const existing = new Set(q.map((i) => i.id));
+        const additions = fresh
+          .filter((n) => !existing.has(n.id))
+          .map((n) => ({ id: n.id, title: n.title, body: n.body, createdAt: n.createdAt }));
+        return additions.length > 0 ? [...q, ...additions] : q;
+      });
+      if (getDriverSoundPref()) playDriverAlertSound();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myNotifications]);
+  const markReadMutation = trpc.notifications.driverMarkRead.useMutation({
+    onSuccess: () => utils.notifications.listForDriver.invalidate(),
+    onError: (e) => toast.error(e.message),
+  });
+  const acknowledgeInstruction = (id: number) => {
+    markReadMutation.mutate({ token, id });
+    setInstructionQueue((q) => q.filter((i) => i.id !== id));
+  };
+  const currentInstruction = instructionQueue[0] ?? null;
+
   // تنبيه صوتي + toast عند ظهور طلب جديد متاح
   useEffect(() => {
     if (!availableOrders) return;
@@ -1218,6 +1258,55 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
           </DialogContent>
         </Dialog>
       )}
+
+      {/* نافذة منبثقة: تعليمات واردة من الإدارة أو المشرف — تتطلب تأكيد القراءة */}
+      <Dialog open={!!currentInstruction} onOpenChange={() => { /* تُغلق فقط بزر التأكيد */ }}>
+        <DialogContent
+          className="max-w-sm border-2 border-amber-300"
+          onInteractOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => e.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-700">
+              <BellRing className="w-5 h-5 text-amber-600" />
+              {currentInstruction?.title ?? t("driverInstructionTitle")}
+            </DialogTitle>
+            <DialogDescription>{t("driverInstructionDesc")}</DialogDescription>
+          </DialogHeader>
+          <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm leading-relaxed whitespace-pre-wrap">
+            {currentInstruction?.body}
+          </div>
+          {currentInstruction && (
+            <p className="text-xs text-muted-foreground">
+              {new Date(currentInstruction.createdAt).toLocaleString(
+                language === "ar" ? "ar" : "en",
+                { dateStyle: "short", timeStyle: "short" }
+              )}
+              {instructionQueue.length > 1 && (
+                <span className="ms-2 font-medium text-amber-700">
+                  (+{instructionQueue.length - 1})
+                </span>
+              )}
+            </p>
+          )}
+          <DialogFooter>
+            <Button
+              className="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold"
+              disabled={markReadMutation.isPending}
+              onClick={() => currentInstruction && acknowledgeInstruction(currentInstruction.id)}
+            >
+              {markReadMutation.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <>
+                  <CheckCircle2 className="w-4 h-4 me-1.5" />
+                  {t("driverInstructionAck")}
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

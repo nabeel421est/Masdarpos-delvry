@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, like, lte, ne, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   admins,
@@ -841,7 +841,60 @@ export async function getNotificationsForAdmin(limit = 50) {
 export async function markNotificationRead(id: number) {
   const db = await getDb();
   if (!db) return;
-  await db.update(notifications).set({ isRead: true }).where(eq(notifications.id, id));
+  await db
+    .update(notifications)
+    .set({ isRead: true, readAt: new Date() })
+    .where(eq(notifications.id, id));
+}
+
+// إشعارات مندوب محدد (أحدث أولاً)
+export async function getNotificationsForDriver(driverId: number, limit = 30) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(notifications)
+    .where(and(eq(notifications.targetType, "driver"), eq(notifications.targetId, driverId)))
+    .orderBy(desc(notifications.createdAt))
+    .limit(limit);
+}
+
+// تسجيل قراءة إشعار مندوب (يتحقق من ملكية الإشعار للمندوب)
+export async function markDriverNotificationRead(id: number, driverId: number) {
+  const db = await getDb();
+  if (!db) return false;
+  const rows = await db
+    .select()
+    .from(notifications)
+    .where(and(eq(notifications.id, id), eq(notifications.targetType, "driver"), eq(notifications.targetId, driverId)))
+    .limit(1);
+  if (rows.length === 0) return false;
+  if (!rows[0].isRead) {
+    await db
+      .update(notifications)
+      .set({ isRead: true, readAt: new Date() })
+      .where(eq(notifications.id, id));
+  }
+  return true;
+}
+
+// التعليمات المرسلة للمناديب (للإدارة/المشرف) مع حالة القراءة — تُحدد بعناوين التعليمات
+export async function getInstructionNotifications(limit = 50) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(notifications)
+    .where(and(eq(notifications.targetType, "driver"), like(notifications.title, "تعليمات%")))
+    .orderBy(desc(notifications.createdAt))
+    .limit(limit);
+}
+
+// حذف إشعار (يُستخدم للتنظيف في الاختبارات وأدوات الإدارة)
+export async function deleteNotificationById(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(notifications).where(eq(notifications.id, id));
 }
 
 // ==================== SESSIONS (Driver/Customer JWT) ====================

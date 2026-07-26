@@ -1369,6 +1369,63 @@ const notificationsRouter = router({
       await db.markNotificationRead(input.id);
       return { success: true };
     }),
+  // إشعارات المندوب (تعليمات الإدارة والمشرفين وغيرها) — توثيق برمز الجلسة
+  listForDriver: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "driver") {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "جلسة غير صالحة" });
+      }
+      return db.getNotificationsForDriver(session.userId, 30);
+    }),
+  // تسجيل قراءة المندوب لإشعار (يُحدّث readAt لعرضه للمشرف)
+  driverMarkRead: publicProcedure
+    .input(z.object({ token: z.string(), id: z.number() }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "driver") {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "جلسة غير صالحة" });
+      }
+      const ok = await db.markDriverNotificationRead(input.id, session.userId);
+      if (!ok) throw new TRPCError({ code: "NOT_FOUND", message: "الإشعار غير موجود" });
+      return { success: true };
+    }),
+  // سجل التعليمات المرسلة للمناديب مع حالة القراءة (لوحة الإدارة)
+  instructionsLog: adminSessionProcedure.query(async () => {
+    const rows = await db.getInstructionNotifications(50);
+    const allDrivers = await db.getAllDrivers();
+    return rows.map((n) => ({
+      id: n.id,
+      driverId: n.targetId,
+      driverName: allDrivers.find((d) => d.id === n.targetId)?.name ?? "-",
+      title: n.title,
+      body: n.body,
+      isRead: n.isRead,
+      readAt: n.readAt,
+      createdAt: n.createdAt,
+    }));
+  }),
+  // سجل التعليمات لمشرف المناديب (بوابة المندوب) — يعرض تعليماته هو فقط
+  supervisorInstructionsLog: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const supervisor = await requireSupervisor(input.token);
+      const rows = await db.getInstructionNotifications(100);
+      const allDrivers = await db.getAllDrivers();
+      return rows
+        .filter((n) => n.title.includes(supervisor.name))
+        .slice(0, 50)
+        .map((n) => ({
+          id: n.id,
+          driverId: n.targetId,
+          driverName: allDrivers.find((d) => d.id === n.targetId)?.name ?? "-",
+          body: n.body,
+          isRead: n.isRead,
+          readAt: n.readAt,
+          createdAt: n.createdAt,
+        }));
+    }),
 });
 
 // ==================== CUSTOMERS ROUTER ====================

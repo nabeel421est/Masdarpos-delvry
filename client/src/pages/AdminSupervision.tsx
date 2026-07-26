@@ -27,6 +27,13 @@ import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { playNewOrderTone } from "@/lib/newOrderSound";
 import {
+  notificationPermission,
+  requestNotificationPermission,
+  showBrowserNotification,
+} from "@/lib/browserNotify";
+import {
+  CheckCheck,
+  Clock3,
   ListChecks,
   Loader2,
   Map as MapIcon,
@@ -85,6 +92,11 @@ export default function AdminSupervision() {
     refetchIntervalInBackground: true,
     enabled: isAuthenticated,
   });
+  // سجل التعليمات المرسلة مع حالة القراءة (يُحدَّث كل 10 ثوانٍ)
+  const { data: instructionsLog } = trpc.notifications.instructionsLog.useQuery(undefined, {
+    refetchInterval: 10000,
+    enabled: isAuthenticated,
+  });
 
   // ==== التحديث اللحظي: تنبيه صوتي + toast فور دخول طلب جديد ضمن نطاق العرض ====
   const [soundEnabled, setSoundEnabled] = useState<boolean>(getSupSoundPref);
@@ -107,6 +119,10 @@ export default function AdminSupervision() {
           duration: 10000,
           icon: <Package className="h-5 w-5" />,
         });
+        showBrowserNotification(t("supNewOrderArrived"), {
+          body: `${o.orderNumber} — ${o.customerArea ?? o.customerName}`,
+          tag: `sup-order-${o.id}`,
+        });
       }
     }
     knownOrderIdsRef.current = currentIds;
@@ -124,9 +140,18 @@ export default function AdminSupervision() {
     } catch {
       /* ignore */
     }
+    if (next) void requestNotificationPermission();
     if (next) playNewOrderTone();
     toast.success(next ? t("soundOn") : t("soundOff"));
   };
+
+  // طلب إذن إشعارات المتصفح عند أول تفاعل مع الصفحة (النقر في أي مكان)
+  useEffect(() => {
+    if (notificationPermission() !== "default") return;
+    const ask = () => void requestNotificationPermission();
+    window.addEventListener("pointerdown", ask, { once: true });
+    return () => window.removeEventListener("pointerdown", ask);
+  }, []);
 
   // تعيين مندوب لطلب
   const [assignSelections, setAssignSelections] = useState<Record<number, string>>({});
@@ -572,6 +597,77 @@ export default function AdminSupervision() {
             </p>
           </TabsContent>
         </Tabs>
+
+        {/* ===== سجل التعليمات المرسلة مع حالة القراءة ===== */}
+        <Card className="border-0 shadow-sm">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <MessageSquare className="h-4 w-4 text-amber-600" />
+              {t("instructionsLogTitle")}
+              <span className="text-xs font-normal text-muted-foreground">
+                — {t("instructionsLogDesc")}
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!instructionsLog || instructionsLog.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-6">
+                {t("noInstructionsYet")}
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-80 overflow-y-auto pe-1">
+                {instructionsLog.map((n) => (
+                  <div
+                    key={n.id}
+                    className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium truncate">
+                        {n.driverName}
+                        <span className="text-xs font-normal text-muted-foreground ms-2">
+                          {n.title}
+                        </span>
+                      </p>
+                      <p className="text-muted-foreground mt-0.5 whitespace-pre-wrap break-words">
+                        {n.body}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        {new Date(n.createdAt).toLocaleString(language === "ar" ? "ar" : "en", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-end">
+                      {n.isRead ? (
+                        <>
+                          <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100 gap-1">
+                            <CheckCheck className="h-3 w-3" />
+                            {t("instructionReadStatus")}
+                          </Badge>
+                          {n.readAt && (
+                            <p className="text-[10px] text-muted-foreground mt-1">
+                              {t("instructionReadAt")}{" "}
+                              {new Date(n.readAt).toLocaleString(language === "ar" ? "ar" : "en", {
+                                dateStyle: "short",
+                                timeStyle: "short",
+                              })}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <Badge variant="outline" className="text-amber-700 border-amber-300 bg-amber-50 gap-1">
+                          <Clock3 className="h-3 w-3" />
+                          {t("instructionUnreadStatus")}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       {/* نافذة إرسال التعليمات */}

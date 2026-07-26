@@ -34,12 +34,28 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import { AlertTriangle, ArrowLeftRight, Check, CheckCircle, ChevronLeft, ChevronRight, ChevronsUpDown, Clock, History, MapPin, MessageCircle, Package, Phone, Plus, Search, User, UserPlus, XCircle } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { playNewOrderTone } from "@/lib/newOrderSound";
+import {
+  notificationPermission,
+  requestNotificationPermission,
+  showBrowserNotification,
+} from "@/lib/browserNotify";
+import { AlertTriangle, ArrowLeftRight, Check, CheckCircle, ChevronLeft, ChevronRight, ChevronsUpDown, Clock, History, MapPin, MessageCircle, Package, Phone, Plus, Search, User, UserPlus, Volume2, VolumeX, XCircle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { TranslationKey } from "@/i18n/translations";
+
+// تفضيل صوت صفحة الطلبات (مفتاح مستقل عن جرس الإشعارات وصفحة الإشراف)
+const ORDERS_SOUND_KEY = "orders_page_sound";
+function getOrdersSoundPref(): boolean {
+  try {
+    return localStorage.getItem(ORDERS_SOUND_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
 
 const statusMap: Record<string, { labelKey: TranslationKey; color: string; bar: string; chip: string }> = {
   new: { labelKey: "statusNew", color: "bg-blue-100 text-blue-700 border-blue-200", bar: "bg-blue-500", chip: "data-[active=true]:bg-blue-600 data-[active=true]:text-white data-[active=true]:border-blue-600" },
@@ -103,7 +119,67 @@ export default function AdminOrders() {
   }, [isAuthenticated, loading, navigate]);
 
   const utils = trpc.useUtils();
-  const { data: orders, isLoading } = trpc.orders.listAll.useQuery(undefined, { refetchInterval: 8000 });
+  const { data: orders, isLoading } = trpc.orders.listAll.useQuery(undefined, {
+    refetchInterval: 5000,
+    refetchIntervalInBackground: true,
+  });
+
+  // ==== التحديث اللحظي: تنبيه صوتي + toast + إشعار متصفح فور دخول طلب جديد ====
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(getOrdersSoundPref);
+  const knownOrderIdsRef = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    if (!orders) return;
+    const currentIds = new Set(orders.map((o) => o.id));
+    if (knownOrderIdsRef.current === null) {
+      // أول تحميل: حفظ المرجع فقط بدون تنبيه
+      knownOrderIdsRef.current = currentIds;
+      return;
+    }
+    const fresh = orders.filter(
+      (o) => !knownOrderIdsRef.current!.has(o.id) && o.status === "new"
+    );
+    if (fresh.length > 0) {
+      if (getOrdersSoundPref()) playNewOrderTone();
+      for (const o of fresh.slice(0, 3)) {
+        const desc = `${o.orderNumber}${o.customerName ? ` — ${o.customerName}` : ""}`;
+        toast.info(t("newOrderArrivedTitle"), {
+          description: desc,
+          duration: 10000,
+          icon: <Package className="h-5 w-5" />,
+        });
+        showBrowserNotification(t("newOrderArrivedTitle"), {
+          body: desc,
+          tag: `orders-page-${o.id}`,
+        });
+      }
+    }
+    knownOrderIdsRef.current = currentIds;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders]);
+
+  const toggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    try {
+      localStorage.setItem(ORDERS_SOUND_KEY, next ? "on" : "off");
+    } catch {
+      /* ignore */
+    }
+    if (next) {
+      void requestNotificationPermission();
+      playNewOrderTone();
+    }
+    toast.success(next ? t("soundOn") : t("soundOff"));
+  };
+
+  // طلب إذن إشعارات المتصفح عند أول تفاعل مع الصفحة
+  useEffect(() => {
+    if (notificationPermission() !== "default") return;
+    const ask = () => void requestNotificationPermission();
+    window.addEventListener("pointerdown", ask, { once: true });
+    return () => window.removeEventListener("pointerdown", ask);
+  }, []);
+
   // إحصائيات اليوم السريعة أعلى الصفحة
   const { data: todayStats } = trpc.orders.todayStats.useQuery(undefined, { refetchInterval: 30000 });
   const { data: drivers } = trpc.drivers.list.useQuery();
@@ -265,8 +341,24 @@ export default function AdminOrders() {
           <div className="relative">
             <h2 className="text-2xl font-bold">{t("orders")}</h2>
             <p className="text-sm mt-1 text-blue-100">{t("ordersHistory")}</p>
+            <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-medium">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+              </span>
+              {language === "ar" ? "تحديث لحظي كل 5 ثوانٍ" : "Live — refreshes every 5s"}
+            </span>
           </div>
           <div className="relative flex items-center gap-3">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 bg-white/15 text-white hover:bg-white/25 hover:text-white"
+              onClick={toggleSound}
+              title={soundEnabled ? t("soundOn") : t("soundOff")}
+            >
+              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </Button>
             <span className="text-sm font-medium bg-white/15 rounded-full px-3 py-1">
               {t("ordersCount").replace("{count}", String(filtered.length))}
             </span>
