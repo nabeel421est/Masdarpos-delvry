@@ -16,11 +16,92 @@ import {
   Truck,
   Users,
 } from "lucide-react";
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useIsMobile } from "@/hooks/useMobile";
 import type { TranslationKey } from "@/i18n/translations";
+import { toast } from "sonner";
+
+// نغمة تحذير للطلبات المتأخرة (Web Audio — ثلاث نبضات هابطة)
+function playDelayAlertSound() {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    const ctx = new AudioCtx();
+    const playTone = (freq: number, start: number, duration: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = "triangle";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + start);
+      gain.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + duration);
+      osc.start(ctx.currentTime + start);
+      osc.stop(ctx.currentTime + start + duration);
+    };
+    // ثلاث نبضات تحذيرية هابطة تتكرر مرتين
+    for (let r = 0; r < 2; r++) {
+      const base = r * 0.7;
+      playTone(988, base, 0.18);
+      playTone(784, base + 0.18, 0.18);
+      playTone(659, base + 0.36, 0.25);
+    }
+  } catch {
+    // Web Audio غير متاح
+  }
+}
+
+function soundPrefOn(): boolean {
+  try {
+    return localStorage.getItem("notification_sound") !== "off";
+  } catch {
+    return true;
+  }
+}
+
+// مراقبة الطلبات المتأخرة عبر كامل لوحة الإدارة: toast + صوت لكل طلب متأخر جديد
+function useDelayedOrdersAlert(t: (k: TranslationKey) => string, navigate: (p: string) => void) {
+  const notifiedIdsRef = useRef<Set<number>>(new Set());
+  const isFirstLoadRef = useRef(true);
+  const { data: delayedData } = trpc.orders.delayedOrders.useQuery(undefined, {
+    refetchInterval: 60000,
+    refetchIntervalInBackground: true,
+  });
+
+  useEffect(() => {
+    if (!delayedData) return;
+    const orders = delayedData.orders ?? [];
+
+    if (isFirstLoadRef.current) {
+      // أول تحميل: نُنبّه أيضاً عن المتأخرات الموجودة حالياً (مقصود — المشرف فتح اللوحة للتو)
+      isFirstLoadRef.current = false;
+    }
+
+    const newOnes = orders.filter((o) => !notifiedIdsRef.current.has(o.id));
+    if (newOnes.length === 0) return;
+
+    for (const o of newOnes.slice(0, 4)) {
+      notifiedIdsRef.current.add(o.id);
+      const mins = Math.floor((Date.now() - new Date(o.acceptedAt as any).getTime()) / 60000);
+      toast.error(
+        t("delayedOrderToast")
+          .replace("{order}", o.orderNumber)
+          .replace("{minutes}", String(mins)),
+        {
+          duration: 10000,
+          action: {
+            label: t("viewOrders"),
+            onClick: () => navigate("/orders"),
+          },
+        }
+      );
+    }
+    for (const o of newOnes.slice(4)) notifiedIdsRef.current.add(o.id);
+    if (soundPrefOn()) playDelayAlertSound();
+  }, [delayedData, t, navigate]);
+}
 
 const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: TranslationKey }[] = [
   { path: "/dashboard", icon: LayoutDashboard, labelKey: "dashboard" },
@@ -35,9 +116,10 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { admin: user, logout } = useAdminAuth();
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
   const { t, dir } = useLanguage();
   const isMobile = useIsMobile();
+  useDelayedOrdersAlert(t, navigate);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
       if (typeof window !== "undefined" && window.innerWidth < 768) return false;

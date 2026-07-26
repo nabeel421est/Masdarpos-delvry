@@ -614,7 +614,14 @@ const ordersRouter = router({
   delayedOrders: adminSessionProcedure
     .input(z.object({ minutes: z.number().min(1).max(240).optional() }).optional())
     .query(async ({ input }) => {
-      return db.getDelayedAcceptedOrders(input?.minutes ?? 15);
+      let minutes = input?.minutes;
+      if (!minutes) {
+        const raw = await db.getAppSetting("delay_threshold_minutes");
+        const parsed = raw ? parseInt(raw, 10) : NaN;
+        minutes = Number.isFinite(parsed) && parsed >= 1 && parsed <= 180 ? parsed : 15;
+      }
+      const orders = await db.getDelayedAcceptedOrders(minutes);
+      return { thresholdMinutes: minutes, orders };
     }),
 
   // للمندوب: الطلبات المتاحة
@@ -1077,6 +1084,21 @@ const settingsRouter = router({
     .input(storeInfoSchema)
     .mutation(async ({ input }) => {
       await db.setAppSetting("store_info", JSON.stringify(input));
+      return { success: true };
+    }),
+
+  // عام للإدارة: مدة التأخر المسموح بها قبل التنبيه (بالدقائق)
+  delayThreshold: adminSessionProcedure.query(async () => {
+    const raw = await db.getAppSetting("delay_threshold_minutes");
+    const parsed = raw ? parseInt(raw, 10) : NaN;
+    return { minutes: Number.isFinite(parsed) && parsed >= 1 && parsed <= 180 ? parsed : 15 };
+  }),
+
+  // إداري: تحديث مدة التأخر المسموح بها
+  setDelayThreshold: adminSessionProcedure
+    .input(z.object({ minutes: z.number().int().min(1).max(180) }))
+    .mutation(async ({ input }) => {
+      await db.setAppSetting("delay_threshold_minutes", String(input.minutes));
       return { success: true };
     }),
 });

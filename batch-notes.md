@@ -299,3 +299,17 @@
 - الاختبارات: 73/73 ناجحة (reassign.test.ts موسّع: سجل تحويلات، إشعار عميل×2، delayedOrders قبل/بعد/تنظيف) ✓
 - المتبقي: فتح تفاصيل طلب فيه تحويلات للتحقق من قسم "سجل تحويلات الطلب" بصرياً (طلب ORD-RSG-674396 ملغى لكن السجل يظهر بغض النظر عن الحالة)، حذف ORD-DELAY-TEST، ثم todo.md → checkpoint → رسالة نهائية.
 - ORD-DELAY-TEST id=150223 (حذف/إلغاء بعد الفحص: UPDATE orders SET status='cancelled' WHERE orderNumber='ORD-DELAY-TEST')
+
+## دفعة: مدة التأخر القابلة للتعديل + إشعارات صوتية منبثقة للإدارة (قيد التنفيذ)
+### منجز:
+- server/routers.ts: settings.delayThreshold (query) + settings.setDelayThreshold (mutation, 1-180) — تخزين في app_settings بمفتاح delay_threshold_minutes
+- server/routers.ts: orders.delayedOrders أصبح يرجع { thresholdMinutes, orders } ويقرأ المدة من الإعدادات إذا لم تمرر minutes
+- AdminOrders.tsx: يستخدم delayedData?.orders و thresholdMinutes، النص عبر delayedOrdersAlertDynamic مع .replace("{minutes}", ...)
+- translations.ts: مفاتيح جديدة AR/EN: delayedOrdersAlertDynamic, delayThresholdTitle/Desc/Label/Saved/Invalid, delayedOrderToast, viewOrders
+- AdminSettings.tsx: بطاقة DelayThresholdCard (أيقونة Timer) — حقل رقم 1-180 + حفظ
+### متبقٍ:
+- [مرحلة 2] hook إشعار صوتي منبثق في AdminLayout.tsx: استعلام trpc.orders.delayedOrders كل 60 ثانية، عند ظهور طلب متأخر جديد (id غير مُنبَّه عنه سابقاً — ref Set) => toast.error مع delayedOrderToast + نغمة تحذير (Web Audio مثل NotificationBell playNotificationSound لكن بنمط تحذيري) مع احترام localStorage notification_sound !== "off"
+- ملاحظة: AdminLayout يُستخدم في كل صفحات الإدارة => الإشعار يعمل في كل اللوحة. زر "عرض الطلبات" في التوست => navigate /orders
+- اختبار reassign.test.ts سطر 175/188/196 يستدعي delayedOrders({minutes:15}) => يجب تحديث التوقعات للبنية الجديدة {thresholdMinutes, orders}
+- اختبارات جديدة: settings.delayThreshold get/set + رفض قيم خارج النطاق + delayedOrders يعتمد الإعداد
+- tsc + pnpm test + اختبار يدوي (الإعدادات + توست التأخر) + checkpoint + تعليم todo.md

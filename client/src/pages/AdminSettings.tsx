@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { Bell, KeyRound, Loader2, Store } from "lucide-react";
+import { Bell, KeyRound, Loader2, Store, Timer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -171,6 +171,9 @@ function SettingsContent() {
 
       {/* بيانات المحل */}
       <StoreInfoCard />
+
+      {/* مدة التأخر المسموح بها */}
+      <DelayThresholdCard />
     </div>
   );
 }
@@ -250,6 +253,82 @@ function StoreInfoCard() {
               </>
             ) : (
               t("saveStoreInfo")
+            )}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function DelayThresholdCard() {
+  const { t } = useLanguage();
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.settings.delayThreshold.useQuery();
+  const [minutes, setMinutes] = useState("");
+  const [initialized, setInitialized] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading && !initialized && data) {
+      setMinutes(String(data.minutes));
+      setInitialized(true);
+    }
+  }, [isLoading, data, initialized]);
+
+  const saveMutation = trpc.settings.setDelayThreshold.useMutation({
+    onSuccess: () => {
+      toast.success(t("delayThresholdSaved"));
+      utils.settings.delayThreshold.invalidate();
+      utils.orders.delayedOrders.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = parseInt(minutes, 10);
+    if (!Number.isFinite(n) || n < 1 || n > 180) {
+      toast.error(t("delayThresholdInvalid"));
+      return;
+    }
+    saveMutation.mutate({ minutes: n });
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Timer className="w-4 h-4 text-sky-500" />
+          {t("delayThresholdTitle")}
+        </CardTitle>
+        <CardDescription className="text-xs">{t("delayThresholdDesc")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="delayMinutes">{t("delayThresholdLabel")}</Label>
+            <Input
+              id="delayMinutes"
+              type="number"
+              min={1}
+              max={180}
+              className="w-40"
+              value={minutes}
+              onChange={(e) => setMinutes(e.target.value)}
+            />
+          </div>
+          <Button
+            type="submit"
+            className="bg-sky-500 hover:bg-sky-600 text-white"
+            disabled={saveMutation.isPending}
+          >
+            {saveMutation.isPending ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin me-2" />
+                {t("saving")}
+              </>
+            ) : (
+              t("save")
             )}
           </Button>
         </form>

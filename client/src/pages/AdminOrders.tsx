@@ -50,11 +50,10 @@ export default function AdminOrders() {
   const utils = trpc.useUtils();
   const { data: orders, isLoading } = trpc.orders.listAll.useQuery(undefined, { refetchInterval: 8000 });
   const { data: drivers } = trpc.drivers.list.useQuery();
-  // الطلبات المقبولة المتأخرة عن بدء التوصيل أكثر من 15 دقيقة
-  const { data: delayedOrders } = trpc.orders.delayedOrders.useQuery(
-    { minutes: 15 },
-    { refetchInterval: 60000 }
-  );
+  // الطلبات المقبولة المتأخرة عن بدء التوصيل (المدة من الإعدادات)
+  const { data: delayedData } = trpc.orders.delayedOrders.useQuery(undefined, { refetchInterval: 60000 });
+  const delayedOrders = delayedData?.orders;
+  const delayThreshold = delayedData?.thresholdMinutes ?? 15;
   const delayedIds = new Set((delayedOrders ?? []).map((d) => d.id));
   // سجل تحويلات الطلب المفتوح
   const { data: reassignHistory } = trpc.orders.reassignmentHistory.useQuery(
@@ -120,7 +119,7 @@ export default function AdminOrders() {
             <AlertTriangle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
               <p className="font-semibold text-red-700 text-sm">
-                {t("delayedOrdersAlert")} ({delayedOrders.length})
+                {t("delayedOrdersAlertDynamic").replace("{minutes}", String(delayThreshold))} ({delayedOrders.length})
               </p>
               <div className="mt-2 space-y-1">
                 {delayedOrders.map((d) => (

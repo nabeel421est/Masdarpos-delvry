@@ -173,7 +173,8 @@ describe("إعادة إسناد الطلب لمندوب آخر من الإدار
     // الطلب الحالي مقبول للتو (acceptedAt الآن) — لا يجب أن يظهر كمتأخر
     const adminCaller = appRouter.createCaller(adminCtx as any);
     const before = await adminCaller.orders.delayedOrders({ minutes: 15 });
-    expect(before.some((d: any) => d.id === orderId)).toBe(false);
+    expect(before.orders.some((d: any) => d.id === orderId)).toBe(false);
+    expect(before.thresholdMinutes).toBe(15);
 
     // جعل acceptedAt قبل 20 دقيقة → يجب أن يظهر
     const dbi = await db.getDb();
@@ -186,7 +187,7 @@ describe("إعادة إسناد الطلب لمندوب آخر من الإدار
         .where(eq(orders.id, orderId));
     }
     const after = await adminCaller.orders.delayedOrders({ minutes: 15 });
-    const delayed = after.find((d: any) => d.id === orderId);
+    const delayed = after.orders.find((d: any) => d.id === orderId);
     expect(delayed).toBeTruthy();
     expect(delayed?.delayMinutes).toBeGreaterThanOrEqual(19);
     expect(delayed?.driverName).toContain("مندوب أ");
@@ -194,6 +195,28 @@ describe("إعادة إسناد الطلب لمندوب آخر من الإدار
     // تنظيف: إلغاء الطلب حتى لا يبقى نشطاً
     await db.updateOrderStatus(orderId, "cancelled");
     const cleaned = await adminCaller.orders.delayedOrders({ minutes: 15 });
-    expect(cleaned.some((d: any) => d.id === orderId)).toBe(false);
+    expect(cleaned.orders.some((d: any) => d.id === orderId)).toBe(false);
+  });
+
+  it("إعداد مدة التأخر: قراءة الافتراضي، حفظ قيمة جديدة، رفض القيم غير الصالحة، واعتمادها في delayedOrders", async () => {
+    const adminCaller = appRouter.createCaller(adminCtx as any);
+
+    // حفظ قيمة جديدة
+    await adminCaller.settings.setDelayThreshold({ minutes: 30 });
+    const setting = await adminCaller.settings.delayThreshold();
+    expect(setting.minutes).toBe(30);
+
+    // delayedOrders بدون input يعتمد الإعداد المحفوظ
+    const res = await adminCaller.orders.delayedOrders();
+    expect(res.thresholdMinutes).toBe(30);
+
+    // رفض القيم خارج النطاق
+    await expect(adminCaller.settings.setDelayThreshold({ minutes: 0 })).rejects.toThrow();
+    await expect(adminCaller.settings.setDelayThreshold({ minutes: 500 })).rejects.toThrow();
+
+    // إعادة الافتراضي 15
+    await adminCaller.settings.setDelayThreshold({ minutes: 15 });
+    const restored = await adminCaller.settings.delayThreshold();
+    expect(restored.minutes).toBe(15);
   });
 });
