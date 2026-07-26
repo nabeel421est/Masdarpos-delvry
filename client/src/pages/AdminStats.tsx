@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { trpc } from "@/lib/trpc";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
-import { CreditCard, Download, Medal, Package, Star, Trophy } from "lucide-react";
+import { CreditCard, Download, Medal, Package, Route, Star, Trophy } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -25,6 +25,7 @@ export default function AdminStats() {
   const { t, language } = useLanguage();
   const [yearFilter, setYearFilter] = useState<string>("all");
   const [monthFilter, setMonthFilter] = useState<string>("all");
+  const [distanceDays, setDistanceDays] = useState<number>(7);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -36,6 +37,25 @@ export default function AdminStats() {
   const { data: topDrivers } = trpc.ratings.topDrivers.useQuery(undefined, { refetchInterval: 30000 });
   const { data: paymentReport } = trpc.orders.paymentReport.useQuery(undefined, { refetchInterval: 30000 });
   const { data: fulfillmentReport } = trpc.orders.fulfillmentReport.useQuery(undefined, { refetchInterval: 30000 });
+  const { data: distanceReport } = trpc.drivers.distanceReport.useQuery(
+    { days: distanceDays },
+    { refetchInterval: 60000 }
+  );
+
+  // إجمالي المسافة لكل مندوب عبر الفترة المختارة
+  const distanceTotals = useMemo(() => {
+    if (!distanceReport) return [];
+    const totals = new Map<number, { driverName: string; distanceKm: number; days: number }>();
+    for (const r of distanceReport) {
+      const e = totals.get(r.driverId) ?? { driverName: r.driverName, distanceKm: 0, days: 0 };
+      e.distanceKm += r.distanceKm;
+      e.days += 1;
+      totals.set(r.driverId, e);
+    }
+    return Array.from(totals.entries())
+      .map(([driverId, e]) => ({ driverId, ...e, distanceKm: Math.round(e.distanceKm * 100) / 100 }))
+      .sort((a, b) => b.distanceKm - a.distanceKm);
+  }, [distanceReport]);
 
   // بيانات الرسم البياني: التوصيل مقابل الاستلام حسب الشهر (تصاعدياً للعرض)
   const fulfillmentChartData = useMemo(() => {
@@ -425,6 +445,97 @@ export default function AdminStats() {
                     )}
                   </tbody>
                 </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* تقرير المسافات اليومية للمندوبين */}
+        <Card className="border-0 shadow-md shadow-slate-200/60 rounded-2xl">
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base inline-flex items-center gap-2">
+                <span className="rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 p-1.5 shadow-sm">
+                  <Route className="h-4 w-4 text-white" />
+                </span>
+                {t("distanceReportTitle")}
+              </CardTitle>
+              <p className="text-xs text-muted-foreground mt-1">{t("distanceReportDesc")}</p>
+            </div>
+            <div className="flex items-center gap-1">
+              {[
+                { d: 7, label: t("last7Days") },
+                { d: 14, label: t("last14Days") },
+                { d: 30, label: t("last30Days") },
+              ].map((opt) => (
+                <Button
+                  key={opt.d}
+                  size="sm"
+                  variant={distanceDays === opt.d ? "default" : "outline"}
+                  className={`h-8 rounded-full px-3 text-xs ${
+                    distanceDays === opt.d
+                      ? "bg-gradient-to-l from-violet-600 to-fuchsia-600 text-white border-0"
+                      : "border-violet-200 text-violet-700 hover:bg-violet-50"
+                  }`}
+                  onClick={() => setDistanceDays(opt.d)}
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
+          </CardHeader>
+          <CardContent>
+            {!distanceReport || distanceReport.length === 0 ? (
+              <p className="text-center text-muted-foreground py-8">{t("noDistanceData")}</p>
+            ) : (
+              <div className="space-y-5">
+                {/* إجمالي لكل مندوب */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                  {distanceTotals.map((d) => (
+                    <div
+                      key={d.driverId}
+                      className="rounded-xl border border-violet-100 bg-gradient-to-br from-violet-50 to-fuchsia-50 p-3"
+                    >
+                      <p className="text-xs font-semibold truncate">{d.driverName}</p>
+                      <p className="text-xl font-bold text-violet-700 tabular-nums mt-0.5">
+                        {d.distanceKm} <span className="text-xs font-medium">{t("kmUnit")}</span>
+                      </p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">
+                        {t("totalDistance")} · {d.days} {language === "ar" ? "يوم" : "days"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                {/* تفصيل يومي */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-muted-foreground">
+                        <th className="p-2.5 text-start font-medium">{t("dayLabel")}</th>
+                        <th className="p-2.5 text-start font-medium">{t("driver")}</th>
+                        <th className="p-2.5 text-center font-medium">{t("totalDistance")}</th>
+                        <th className="p-2.5 text-center font-medium">{t("pathPoints")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {distanceReport.map((r) => (
+                        <tr key={`${r.driverId}-${r.day}`} className="border-b last:border-0 hover:bg-muted/30">
+                          <td className="p-2.5 font-medium tabular-nums" dir="ltr">
+                            {new Date(r.day + "T00:00:00").toLocaleDateString(
+                              language === "ar" ? "ar-EG" : "en-US",
+                              { day: "numeric", month: "long" }
+                            )}
+                          </td>
+                          <td className="p-2.5">{r.driverName}</td>
+                          <td className="p-2.5 text-center font-bold text-violet-700 tabular-nums">
+                            {r.distanceKm} {t("kmUnit")}
+                          </td>
+                          <td className="p-2.5 text-center text-muted-foreground tabular-nums">{r.points}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </CardContent>

@@ -415,14 +415,30 @@ const driversRouter = router({
   }),
   // مسار تحركات المندوب الأخيرة لعرضه كخط متصل على خريطة الإدارة
   getDriverPath: adminSessionProcedure
-    .input(z.object({ driverId: z.number() }))
+    .input(
+      z.object({
+        driverId: z.number(),
+        sinceHours: z.number().min(1).max(24).optional(),
+      })
+    )
     .query(async ({ input }) => {
-      const points = await db.getDriverPath(input.driverId, 8);
+      const points = await db.getDriverPath(input.driverId, input.sinceHours ?? 8);
       return points.map((p) => ({
         lat: Number(p.lat),
         lng: Number(p.lng),
         recordedAt: p.recordedAt,
       }));
+    }),
+
+  // تقرير المسافة اليومية المقطوعة لكل مندوب (محسوبة من نقاط المسار)
+  distanceReport: adminSessionProcedure
+    .input(
+      z.object({
+        days: z.number().min(1).max(30).optional(),
+      })
+    )
+    .query(async ({ input }) => {
+      return db.getDriverDistanceReport(input.days ?? 7);
     }),
 
   updatePushToken: publicProcedure

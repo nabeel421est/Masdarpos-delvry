@@ -6,7 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import { MessageCircle, Phone, RadioTower, Route } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
+import { MessageCircle, Pause, Phone, Play, RadioTower, Route, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -34,6 +36,14 @@ export default function AdminMap() {
   const [selectedDriverId, setSelectedDriverId] = useState<number | null>(null);
   const pathLineRef = useRef<google.maps.Polyline | null>(null);
   const pathStartMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
+  // الفلتر الزمني لمدة المسار (بالساعات): 1 / 4 / 24
+  const [pathHours, setPathHours] = useState<number>(8);
+  // حالة إعادة عرض المسار (Playback)
+  const [playing, setPlaying] = useState(false);
+  const [playIndex, setPlayIndex] = useState(0);
+  const [playSpeed, setPlaySpeed] = useState(1);
+  const playMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
+  const playTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // تحديث مؤشر الحداثة كل 30 ثانية
   useEffect(() => {
@@ -53,9 +63,81 @@ export default function AdminMap() {
   });
   // مسار تحركات المندوب المحدد (آخر 8 ساعات) مع تحديث دوري
   const { data: driverPath } = trpc.drivers.getDriverPath.useQuery(
-    { driverId: selectedDriverId ?? 0 },
-    { enabled: selectedDriverId != null, refetchInterval: 15000 }
+    { driverId: selectedDriverId ?? 0, sinceHours: pathHours },
+    { enabled: selectedDriverId != null, refetchInterval: playing ? false : 15000 }
   );
+
+  // إيقاف إعادة العرض وتنظيف العلامة والمؤقت
+  const stopPlayback = () => {
+    setPlaying(false);
+    setPlayIndex(0);
+    if (playTimerRef.current) {
+      clearInterval(playTimerRef.current);
+      playTimerRef.current = null;
+    }
+    if (playMarkerRef.current) {
+      playMarkerRef.current.map = null;
+      playMarkerRef.current = null;
+    }
+  };
+
+  // إيقاف إعادة العرض عند تغيير المندوب أو المدة
+  useEffect(() => {
+    stopPlayback();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDriverId, pathHours]);
+
+  // محرك إعادة العرض: تقدم متدرج على نقاط المسار
+  useEffect(() => {
+    if (!playing || !driverPath || driverPath.length < 2) return;
+    playTimerRef.current = setInterval(() => {
+      setPlayIndex((i) => {
+        if (i >= driverPath.length - 1) {
+          setPlaying(false);
+          return i;
+        }
+        return i + 1;
+      });
+    }, 900 / playSpeed);
+    return () => {
+      if (playTimerRef.current) {
+        clearInterval(playTimerRef.current);
+        playTimerRef.current = null;
+      }
+    };
+  }, [playing, playSpeed, driverPath]);
+
+  // تحريك علامة إعادة العرض على الخريطة حسب المؤشر الحالي
+  useEffect(() => {
+    if (!mapRef.current || !driverPath || driverPath.length < 2) return;
+    if (!playing && playIndex === 0) return;
+    const map = mapRef.current;
+    const p = driverPath[Math.min(playIndex, driverPath.length - 1)];
+    const pos = { lat: p.lat, lng: p.lng };
+    if (!playMarkerRef.current) {
+      const el = document.createElement("div");
+      el.innerHTML = `
+        <div style="display:flex;align-items:center;gap:4px;background:linear-gradient(135deg,#7c3aed,#c026d3);color:white;padding:5px 10px;border-radius:16px;font-size:11px;font-weight:800;box-shadow:0 4px 14px rgba(124,58,237,0.5);white-space:nowrap;font-family:Cairo,sans-serif;border:2px solid rgba(255,255,255,0.9)">
+          🛵 <span class="play-time"></span>
+        </div>`;
+      playMarkerRef.current = new google.maps.marker.AdvancedMarkerElement({
+        map,
+        position: pos,
+        content: el,
+        zIndex: 999,
+      });
+    } else {
+      playMarkerRef.current.position = pos;
+    }
+    const timeEl = (playMarkerRef.current.content as HTMLElement)?.querySelector(".play-time");
+    if (timeEl) {
+      timeEl.textContent = new Date(p.recordedAt).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+    map.panTo(pos);
+  }, [playIndex, playing, driverPath]);
 
   // رسم مسار المندوب كخط متصل على الخريطة
   useEffect(() => {
@@ -241,6 +323,101 @@ export default function AdminMap() {
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
           {/* Map */}
           <div className="lg:col-span-3">
+            {/* شريط أدوات المسار: فلتر زمني + إعادة عرض */}
+            {selectedDriverId != null && (
+              <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-blue-100 bg-white/90 p-3 shadow-sm">
+                <div className="flex items-center gap-1.5">
+                  <Route className="h-4 w-4 text-blue-700" />
+                  <span className="text-xs font-bold text-slate-700">{t("pathDuration")}</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  {[
+                    { h: 1, label: t("lastHour") },
+                    { h: 4, label: t("last4Hours") },
+                    { h: 24, label: t("fullDay") },
+                  ].map((opt) => (
+                    <Button
+                      key={opt.h}
+                      size="sm"
+                      variant={pathHours === opt.h ? "default" : "outline"}
+                      className={`h-7 rounded-full px-3 text-xs ${
+                        pathHours === opt.h
+                          ? "bg-gradient-to-l from-blue-700 to-sky-500 text-white border-0"
+                          : "border-blue-200 text-blue-700 hover:bg-blue-50"
+                      }`}
+                      onClick={() => setPathHours(opt.h)}
+                    >
+                      {opt.label}
+                    </Button>
+                  ))}
+                </div>
+                <div className="h-5 w-px bg-slate-200 hidden sm:block" />
+                <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+                  {playing ? (
+                    <Button
+                      size="sm"
+                      className="h-7 rounded-full bg-amber-500 hover:bg-amber-600 px-3 text-xs text-white"
+                      onClick={() => setPlaying(false)}
+                    >
+                      <Pause className="h-3.5 w-3.5 me-1" /> {t("pausePlayback")}
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      className="h-7 rounded-full bg-gradient-to-l from-violet-600 to-fuchsia-600 px-3 text-xs text-white disabled:opacity-50"
+                      disabled={!driverPath || driverPath.length < 2}
+                      onClick={() => {
+                        if (playIndex >= (driverPath?.length ?? 1) - 1) setPlayIndex(0);
+                        setPlaying(true);
+                      }}
+                    >
+                      <Play className="h-3.5 w-3.5 me-1" /> {t("playPath")}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 rounded-full border-slate-300 px-2.5 text-xs"
+                    disabled={!playing && playIndex === 0}
+                    onClick={stopPlayback}
+                  >
+                    <Square className="h-3 w-3" />
+                  </Button>
+                  <div className="flex items-center gap-1.5 flex-1 min-w-[100px]">
+                    <Slider
+                      value={[playIndex]}
+                      max={Math.max((driverPath?.length ?? 1) - 1, 1)}
+                      step={1}
+                      onValueChange={(v) => {
+                        setPlaying(false);
+                        setPlayIndex(v[0] ?? 0);
+                      }}
+                      className="flex-1"
+                    />
+                    <span className="text-[10px] text-muted-foreground whitespace-nowrap tabular-nums">
+                      {driverPath && driverPath.length > 0
+                        ? `${Math.min(playIndex + 1, driverPath.length)}/${driverPath.length}`
+                        : "0/0"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-0.5">
+                    {[1, 2, 4].map((s) => (
+                      <button
+                        key={s}
+                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
+                          playSpeed === s
+                            ? "bg-violet-600 text-white"
+                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                        onClick={() => setPlaySpeed(s)}
+                      >
+                        x{s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
             <Card className="border-0 shadow-sm overflow-hidden">
               <MapView
                 className="h-[500px]"

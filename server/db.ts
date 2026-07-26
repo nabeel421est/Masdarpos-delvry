@@ -226,6 +226,81 @@ export async function getDriverPath(driverId: number, sinceHours = 8) {
   return rows;
 }
 
+// حساب المسافة بين نقطتين بالكيلومتر (haversine)
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+// تقرير المسافة اليومية المقطوعة لكل مندوب خلال آخر N أيام
+export async function getDriverDistanceReport(days = 7) {
+  const db = await getDb();
+  if (!db) return [];
+  const since = new Date();
+  since.setDate(since.getDate() - (days - 1));
+  since.setHours(0, 0, 0, 0);
+  const rows = await db
+    .select({
+      driverId: driverLocationHistory.driverId,
+      lat: driverLocationHistory.lat,
+      lng: driverLocationHistory.lng,
+      recordedAt: driverLocationHistory.recordedAt,
+      driverName: drivers.name,
+    })
+    .from(driverLocationHistory)
+    .innerJoin(drivers, eq(driverLocationHistory.driverId, drivers.id))
+    .where(gte(driverLocationHistory.recordedAt, since))
+    .orderBy(driverLocationHistory.driverId, driverLocationHistory.recordedAt)
+    .limit(20000);
+
+  // تجميع: مندوب + يوم → مسافة مقطوعة
+  const map = new Map<
+    string,
+    { driverId: number; driverName: string; day: string; distanceKm: number; points: number }
+  >();
+  let prev: (typeof rows)[number] | null = null;
+  for (const r of rows) {
+    const day = new Date(r.recordedAt).toISOString().slice(0, 10);
+    const key = `${r.driverId}|${day}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        driverId: r.driverId,
+        driverName: r.driverName ?? "",
+        day,
+        distanceKm: 0,
+        points: 0,
+      });
+    }
+    const entry = map.get(key)!;
+    entry.points += 1;
+    if (
+      prev &&
+      prev.driverId === r.driverId &&
+      new Date(prev.recordedAt).toISOString().slice(0, 10) === day
+    ) {
+      const d = haversineKm(
+        Number(prev.lat),
+        Number(prev.lng),
+        Number(r.lat),
+        Number(r.lng)
+      );
+      // تجاهل القفزات غير الواقعية (> 50كم بين نقطتين متتاليتين)
+      if (d <= 50) entry.distanceKm += d;
+    }
+    prev = r;
+  }
+  return Array.from(map.values())
+    .map((e) => ({ ...e, distanceKm: Math.round(e.distanceKm * 100) / 100 }))
+    .sort((a, b) => (a.day === b.day ? b.distanceKm - a.distanceKm : b.day.localeCompare(a.day)));
+}
+
 export async function setDriverOnlineStatus(id: number, isOnline: boolean) {
   const db = await getDb();
   if (!db) return;
