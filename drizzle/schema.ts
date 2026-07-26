@@ -159,6 +159,8 @@ export const notifications = mysqlTable("notifications", {
   body: text("body").notNull(),
   isRead: boolean("isRead").default(false).notNull(),
   readAt: timestamp("readAt"),
+  reply: text("reply"),
+  repliedAt: timestamp("repliedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 

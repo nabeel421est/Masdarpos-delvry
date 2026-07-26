@@ -631,6 +631,22 @@ export default function AdminSupervision() {
                       <p className="text-muted-foreground mt-0.5 whitespace-pre-wrap break-words">
                         {n.body}
                       </p>
+                      {n.reply && (
+                        <div className="mt-1.5 rounded-md bg-sky-50 border border-sky-200 px-2.5 py-1.5">
+                          <p className="text-[11px] font-medium text-sky-700">
+                            {t("instructionReplyLabel")}
+                            {n.repliedAt && (
+                              <span className="font-normal text-sky-500 ms-1.5">
+                                {new Date(n.repliedAt).toLocaleString(language === "ar" ? "ar" : "en", {
+                                  dateStyle: "short",
+                                  timeStyle: "short",
+                                })}
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-sky-800 whitespace-pre-wrap break-words">{n.reply}</p>
+                        </div>
+                      )}
                       <p className="text-[11px] text-muted-foreground mt-1">
                         {new Date(n.createdAt).toLocaleString(language === "ar" ? "ar" : "en", {
                           dateStyle: "short",

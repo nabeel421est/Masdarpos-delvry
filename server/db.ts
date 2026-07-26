@@ -890,6 +890,29 @@ export async function getInstructionNotifications(limit = 50) {
     .limit(limit);
 }
 
+// تسجيل رد المندوب على إشعار تعليمات (يتحقق من ملكية الإشعار للمندوب)
+export async function saveDriverNotificationReply(id: number, driverId: number, reply: string) {
+  const db = await getDb();
+  if (!db) return false;
+  const rows = await db
+    .select()
+    .from(notifications)
+    .where(and(eq(notifications.id, id), eq(notifications.targetType, "driver"), eq(notifications.targetId, driverId)))
+    .limit(1);
+  if (rows.length === 0) return false;
+  await db
+    .update(notifications)
+    .set({
+      reply,
+      repliedAt: new Date(),
+      // الرد يعني القراءة ضمنياً
+      isRead: true,
+      readAt: rows[0].readAt ?? new Date(),
+    })
+    .where(eq(notifications.id, id));
+  return true;
+}
+
 // حذف إشعار (يُستخدم للتنظيف في الاختبارات وأدوات الإدارة)
 export async function deleteNotificationById(id: number) {
   const db = await getDb();

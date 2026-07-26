@@ -105,3 +105,49 @@ describe("driver notifications read flow", () => {
     expect(listB.find((n) => n.body.includes(`ج فقط ${suffix}`))).toBeUndefined();
   });
 });
+
+describe("driver instruction quick reply", () => {
+  it("saves the reply, implies read, and shows it in the instructions log", async () => {
+    const driverId = await createTestDriver(`مندوب اختبار رد ${suffix}`);
+    const notif = await createInstruction(
+      driverId,
+      "تعليمات من المشرف اختبار",
+      `توجه للعميل في المنامة ${suffix}`
+    );
+    expect(notif).toBeDefined();
+    expect(notif!.reply).toBeNull();
+
+    const ok = await db.saveDriverNotificationReply(notif!.id, driverId, `تم الاستلام، أنا في الطريق ${suffix}`);
+    expect(ok).toBe(true);
+
+    const after = await db.getNotificationsForDriver(driverId, 10);
+    const replied = after.find((n) => n.id === notif!.id);
+    expect(replied!.reply).toContain("أنا في الطريق");
+    expect(replied!.repliedAt).not.toBeNull();
+    // الرد يسجل القراءة ضمنياً
+    expect(replied!.isRead).toBe(true);
+    expect(replied!.readAt).not.toBeNull();
+
+    // يظهر الرد في سجل التعليمات للمشرف/الإدارة
+    const log = await db.getInstructionNotifications(100);
+    const entry = log.find((n) => n.id === notif!.id);
+    expect(entry!.reply).toContain("أنا في الطريق");
+  });
+
+  it("rejects a reply from a driver who does not own the notification", async () => {
+    const driverA = await createTestDriver(`مندوب اختبار رد أ ${suffix}`);
+    const driverB = await createTestDriver(`مندوب اختبار رد ب ${suffix}`);
+    const notif = await createInstruction(
+      driverA,
+      "تعليمات من الإدارة",
+      `تعليمات للمندوب أ للرد ${suffix}`
+    );
+    expect(notif).toBeDefined();
+
+    const ok = await db.saveDriverNotificationReply(notif!.id, driverB, "رد غير مصرح");
+    expect(ok).toBe(false);
+
+    const still = await db.getNotificationsForDriver(driverA, 10);
+    expect(still.find((n) => n.id === notif!.id)!.reply).toBeNull();
+  });
+});

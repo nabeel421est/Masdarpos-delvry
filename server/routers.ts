@@ -1391,6 +1391,18 @@ const notificationsRouter = router({
       if (!ok) throw new TRPCError({ code: "NOT_FOUND", message: "الإشعار غير موجود" });
       return { success: true };
     }),
+  // رد سريع من المندوب على إشعار تعليمات (يسجل القراءة ضمنياً)
+  replyToNotification: publicProcedure
+    .input(z.object({ token: z.string(), id: z.number(), reply: z.string().min(1).max(500) }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "driver") {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "جلسة غير صالحة" });
+      }
+      const ok = await db.saveDriverNotificationReply(input.id, session.userId, input.reply.trim());
+      if (!ok) throw new TRPCError({ code: "NOT_FOUND", message: "الإشعار غير موجود" });
+      return { success: true };
+    }),
   // سجل التعليمات المرسلة للمناديب مع حالة القراءة (لوحة الإدارة)
   instructionsLog: adminSessionProcedure.query(async () => {
     const rows = await db.getInstructionNotifications(50);
@@ -1403,6 +1415,8 @@ const notificationsRouter = router({
       body: n.body,
       isRead: n.isRead,
       readAt: n.readAt,
+      reply: n.reply,
+      repliedAt: n.repliedAt,
       createdAt: n.createdAt,
     }));
   }),
@@ -1423,6 +1437,8 @@ const notificationsRouter = router({
           body: n.body,
           isRead: n.isRead,
           readAt: n.readAt,
+          reply: n.reply,
+          repliedAt: n.repliedAt,
           createdAt: n.createdAt,
         }));
     }),

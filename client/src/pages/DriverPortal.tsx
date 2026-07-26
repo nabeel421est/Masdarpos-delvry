@@ -340,6 +340,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
       toast.success(t("supInstructionSent"));
       setSupInstructionOpen(false);
       setSupInstructionText("");
+      utils.notifications.supervisorInstructionsLog.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -347,6 +348,11 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   const [supInstructionOpen, setSupInstructionOpen] = useState(false);
   const [supInstructionDriverId, setSupInstructionDriverId] = useState<string>("");
   const [supInstructionText, setSupInstructionText] = useState("");
+  // سجل تعليمات المشرف مع حالة القراءة وردود المناديب
+  const { data: supInstructionsLog } = trpc.notifications.supervisorInstructionsLog.useQuery(
+    { token },
+    { enabled: isSupervisor, refetchInterval: 10000 }
+  );
 
   // ==== استقبال التعليمات من الإدارة والمشرفين (نافذة منبثقة + تسجيل القراءة) ====
   const { data: myNotifications } = trpc.notifications.listForDriver.useQuery(
@@ -382,8 +388,22 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
     onSuccess: () => utils.notifications.listForDriver.invalidate(),
     onError: (e) => toast.error(e.message),
   });
+  const [instructionReply, setInstructionReply] = useState("");
+  const replyMutation = trpc.notifications.replyToNotification.useMutation({
+    onSuccess: () => {
+      utils.notifications.listForDriver.invalidate();
+      toast.success(t("driverReplySent"));
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const acknowledgeInstruction = (id: number) => {
-    markReadMutation.mutate({ token, id });
+    const replyText = instructionReply.trim();
+    if (replyText) {
+      replyMutation.mutate({ token, id, reply: replyText });
+    } else {
+      markReadMutation.mutate({ token, id });
+    }
+    setInstructionReply("");
     setInstructionQueue((q) => q.filter((i) => i.id !== id));
   };
   const currentInstruction = instructionQueue[0] ?? null;
@@ -831,6 +851,49 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                     </CardContent>
                   </Card>
                 ))
+              )}
+
+              {/* سجل تعليماتي المرسلة مع حالة القراءة وردود المناديب */}
+              {supInstructionsLog && supInstructionsLog.length > 0 && (
+                <Card className="border-0 shadow-md bg-white/90">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                      <MessageSquare className="w-4 h-4 text-amber-600" />
+                      {t("instructionsLogTitle")}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2 max-h-72 overflow-y-auto">
+                    {supInstructionsLog.map((n) => (
+                      <div key={n.id} className="rounded-lg border p-2.5 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="font-medium truncate">{n.driverName}</p>
+                          {n.isRead ? (
+                            <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100 shrink-0">
+                              {t("instructionReadStatus")}
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-amber-700 border-amber-300 bg-amber-50 shrink-0">
+                              {t("instructionUnreadStatus")}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-muted-foreground mt-0.5 whitespace-pre-wrap break-words">{n.body}</p>
+                        {n.reply && (
+                          <div className="mt-1.5 rounded-md bg-sky-50 border border-sky-200 px-2 py-1.5">
+                            <p className="text-[11px] font-medium text-sky-700">{t("instructionReplyLabel")}</p>
+                            <p className="text-sky-800 whitespace-pre-wrap break-words">{n.reply}</p>
+                          </div>
+                        )}
+                        <p className="text-[11px] text-muted-foreground mt-1">
+                          {new Date(n.createdAt).toLocaleString(language === "ar" ? "ar" : "en", {
+                            dateStyle: "short",
+                            timeStyle: "short",
+                          })}
+                        </p>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
               )}
             </TabsContent>
           )}
@@ -1289,18 +1352,33 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
               )}
             </p>
           )}
+          {/* رد سريع اختياري على التعليمات — يظهر لدى المشرف في سجل التعليمات */}
+          <div className="space-y-1.5">
+            <Label htmlFor="instruction-reply" className="text-xs font-medium text-amber-800">
+              {t("driverReplyLabel")}
+            </Label>
+            <Textarea
+              id="instruction-reply"
+              value={instructionReply}
+              onChange={(e) => setInstructionReply(e.target.value)}
+              placeholder={t("driverReplyPlaceholder")}
+              maxLength={500}
+              rows={2}
+              className="resize-none text-sm"
+            />
+          </div>
           <DialogFooter>
             <Button
               className="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold"
-              disabled={markReadMutation.isPending}
+              disabled={markReadMutation.isPending || replyMutation.isPending}
               onClick={() => currentInstruction && acknowledgeInstruction(currentInstruction.id)}
             >
-              {markReadMutation.isPending ? (
+              {markReadMutation.isPending || replyMutation.isPending ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <>
                   <CheckCircle2 className="w-4 h-4 me-1.5" />
-                  {t("driverInstructionAck")}
+                  {instructionReply.trim() ? t("driverReplyAndAck") : t("driverInstructionAck")}
                 </>
               )}
             </Button>
