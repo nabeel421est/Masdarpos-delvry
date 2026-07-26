@@ -114,11 +114,35 @@ export default function AdminMap() {
     const map = mapRef.current;
     const p = driverPath[Math.min(playIndex, driverPath.length - 1)];
     const pos = { lat: p.lat, lng: p.lng };
+    // حساب السرعة بين النقطة الحالية والسابقة (كم/س) وحالة الحركة
+    let speedKmh: number | null = null;
+    const idx = Math.min(playIndex, driverPath.length - 1);
+    if (idx > 0) {
+      const prev = driverPath[idx - 1];
+      const distKm = haversineKm(prev.lat, prev.lng, p.lat, p.lng);
+      const dtHours =
+        (new Date(p.recordedAt).getTime() - new Date(prev.recordedAt).getTime()) / 3600000;
+      if (dtHours > 0) speedKmh = distKm / dtHours;
+    }
+    const moving = speedKmh != null && speedKmh >= 3;
+    const statusLabel =
+      speedKmh == null ? t("playbackStart") : moving ? t("playbackMoving") : t("playbackStopped");
+    const statusColor = speedKmh == null ? "#94a3b8" : moving ? "#22c55e" : "#f59e0b";
+    const speedText =
+      speedKmh == null ? "—" : `${Math.round(speedKmh)} ${t("kmPerHour")}`;
     if (!playMarkerRef.current) {
       const el = document.createElement("div");
       el.innerHTML = `
-        <div style="display:flex;align-items:center;gap:4px;background:linear-gradient(135deg,#7c3aed,#c026d3);color:white;padding:5px 10px;border-radius:16px;font-size:11px;font-weight:800;box-shadow:0 4px 14px rgba(124,58,237,0.5);white-space:nowrap;font-family:Cairo,sans-serif;border:2px solid rgba(255,255,255,0.9)">
-          🛵 <span class="play-time"></span>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:3px;font-family:Cairo,sans-serif">
+          <div class="play-info" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:rgba(15,23,42,0.92);color:white;padding:6px 12px;border-radius:12px;font-size:11px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,0.35);white-space:nowrap;border:1px solid rgba(255,255,255,0.15)">
+            <div style="display:flex;align-items:center;gap:6px">
+              <span class="play-speed" style="font-size:13px;font-weight:800"></span>
+              <span class="play-status" style="padding:1px 8px;border-radius:9999px;font-size:10px;font-weight:800"></span>
+            </div>
+            <span class="play-time" style="opacity:0.8;font-size:10px"></span>
+          </div>
+          <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid rgba(15,23,42,0.92);margin-top:-1px"></div>
+          <div style="display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#7c3aed,#c026d3);color:white;width:30px;height:30px;border-radius:9999px;font-size:15px;box-shadow:0 4px 14px rgba(124,58,237,0.5);border:2px solid rgba(255,255,255,0.9)">🛵</div>
         </div>`;
       playMarkerRef.current = new google.maps.marker.AdvancedMarkerElement({
         map,
@@ -129,15 +153,24 @@ export default function AdminMap() {
     } else {
       playMarkerRef.current.position = pos;
     }
-    const timeEl = (playMarkerRef.current.content as HTMLElement)?.querySelector(".play-time");
+    const rootEl = playMarkerRef.current.content as HTMLElement;
+    const timeEl = rootEl?.querySelector(".play-time");
     if (timeEl) {
       timeEl.textContent = new Date(p.recordedAt).toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
       });
     }
+    const speedEl = rootEl?.querySelector(".play-speed") as HTMLElement | null;
+    if (speedEl) speedEl.textContent = speedText;
+    const statusEl = rootEl?.querySelector(".play-status") as HTMLElement | null;
+    if (statusEl) {
+      statusEl.textContent = statusLabel;
+      statusEl.style.background = statusColor;
+      statusEl.style.color = "#0f172a";
+    }
     map.panTo(pos);
-  }, [playIndex, playing, driverPath]);
+  }, [playIndex, playing, driverPath, t]);
 
   // رسم مسار المندوب كخط متصل على الخريطة
   useEffect(() => {
