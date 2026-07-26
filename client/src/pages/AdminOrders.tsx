@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -19,20 +20,36 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import { AlertTriangle, ArrowLeftRight, CheckCircle, Clock, History, MessageCircle, Package, Phone, User, XCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AlertTriangle, ArrowLeftRight, CheckCircle, ChevronLeft, ChevronRight, Clock, History, MessageCircle, Package, Phone, Search, User, XCircle } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { TranslationKey } from "@/i18n/translations";
 
-const statusMap: Record<string, { labelKey: TranslationKey; color: string }> = {
-  new: { labelKey: "statusNew", color: "bg-blue-100 text-blue-700 border-blue-200" },
-  accepted: { labelKey: "statusAccepted", color: "bg-yellow-100 text-yellow-700 border-yellow-200" },
-  in_delivery: { labelKey: "statusInDelivery", color: "bg-orange-100 text-orange-700 border-orange-200" },
-  delivered: { labelKey: "statusDelivered", color: "bg-green-100 text-green-700 border-green-200" },
-  cancelled: { labelKey: "statusCancelled", color: "bg-red-100 text-red-700 border-red-200" },
+const statusMap: Record<string, { labelKey: TranslationKey; color: string; bar: string; chip: string }> = {
+  new: { labelKey: "statusNew", color: "bg-blue-100 text-blue-700 border-blue-200", bar: "bg-blue-500", chip: "data-[active=true]:bg-blue-600 data-[active=true]:text-white data-[active=true]:border-blue-600" },
+  accepted: { labelKey: "statusAccepted", color: "bg-yellow-100 text-yellow-700 border-yellow-200", bar: "bg-yellow-400", chip: "data-[active=true]:bg-yellow-500 data-[active=true]:text-white data-[active=true]:border-yellow-500" },
+  in_delivery: { labelKey: "statusInDelivery", color: "bg-orange-100 text-orange-700 border-orange-200", bar: "bg-orange-500", chip: "data-[active=true]:bg-orange-600 data-[active=true]:text-white data-[active=true]:border-orange-600" },
+  delivered: { labelKey: "statusDelivered", color: "bg-green-100 text-green-700 border-green-200", bar: "bg-green-500", chip: "data-[active=true]:bg-green-600 data-[active=true]:text-white data-[active=true]:border-green-600" },
+  cancelled: { labelKey: "statusCancelled", color: "bg-red-100 text-red-700 border-red-200", bar: "bg-red-500", chip: "data-[active=true]:bg-red-600 data-[active=true]:text-white data-[active=true]:border-red-600" },
 };
+
+const PAGE_SIZE = 20;
+const STATUS_FILTERS = ["all", "new", "accepted", "in_delivery", "delivered", "cancelled"] as const;
+
+/** يبني قائمة أرقام الصفحات المعروضة مع فواصل (...) عند كثرة الصفحات */
+function buildPageList(current: number, total: number): (number | "...")[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages: (number | "...")[] = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  if (start > 2) pages.push("...");
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (end < total - 1) pages.push("...");
+  pages.push(total);
+  return pages;
+}
 
 export default function AdminOrders() {
   const { isAuthenticated, loading } = useAdminAuth();
@@ -43,6 +60,8 @@ export default function AdminOrders() {
   const [reassignDriverId, setReassignDriverId] = useState<string>("");
   const [reassignOpen, setReassignOpen] = useState(false);
   const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -88,8 +107,46 @@ export default function AdminOrders() {
     onError: (e) => toast.error(e.message),
   });
 
-  const filtered = orders?.filter((o) => filterStatus === "all" || o.status === filterStatus) ?? [];
+  // البحث برقم الطلب أو اسم العميل + التصفية بالحالة
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return (orders ?? []).filter((o) => {
+      if (filterStatus !== "all" && o.status !== filterStatus) return false;
+      if (!q) return true;
+      return (
+        (o.orderNumber ?? "").toLowerCase().includes(q) ||
+        (o.customerName ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [orders, filterStatus, searchQuery]);
+
+  // عدادات كل حالة لأزرار التصفية السريعة (تراعي البحث الحالي دون فلتر الحالة)
+  const statusCounts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const base = (orders ?? []).filter(
+      (o) =>
+        !q ||
+        (o.orderNumber ?? "").toLowerCase().includes(q) ||
+        (o.customerName ?? "").toLowerCase().includes(q)
+    );
+    const counts: Record<string, number> = { all: base.length };
+    for (const o of base) counts[o.status] = (counts[o.status] ?? 0) + 1;
+    return counts;
+  }, [orders, searchQuery]);
+
+  // ترقيم الصفحات
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  // إعادة الضبط للصفحة الأولى عند تغيير البحث أو الفلتر
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, filterStatus]);
+
   const activeDrivers = drivers?.filter((d) => d.isActive) ?? [];
+  const PrevIcon = dir === "rtl" ? ChevronRight : ChevronLeft;
+  const NextIcon = dir === "rtl" ? ChevronLeft : ChevronRight;
 
   return (
     <AdminLayout>
@@ -100,19 +157,47 @@ export default function AdminOrders() {
             <h2 className="text-2xl font-bold">{t("orders")}</h2>
             <p className="text-sm mt-1 text-blue-100">{t("ordersHistory")}</p>
           </div>
-          <Select value={filterStatus} onValueChange={setFilterStatus}>
-            <SelectTrigger className="relative w-44 bg-white/95 text-foreground border-0 shadow-sm">
-              <SelectValue placeholder={t("allStatuses")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("allStatuses")}</SelectItem>
-              <SelectItem value="new">{t("statusNew")}</SelectItem>
-              <SelectItem value="accepted">{t("statusAccepted")}</SelectItem>
-              <SelectItem value="in_delivery">{t("statusInDelivery")}</SelectItem>
-              <SelectItem value="delivered">{t("statusDelivered")}</SelectItem>
-              <SelectItem value="cancelled">{t("statusCancelled")}</SelectItem>
-            </SelectContent>
-          </Select>
+          <span className="relative text-sm font-medium bg-white/15 rounded-full px-3 py-1">
+            {t("ordersCount").replace("{count}", String(filtered.length))}
+          </span>
+        </div>
+
+        {/* شريط البحث وأزرار التصفية السريعة حسب الحالة */}
+        <div className="rounded-xl border bg-card p-3 shadow-sm space-y-3">
+          <div className="relative">
+            <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t("searchOrdersPlaceholder")}
+              className="ps-9"
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {STATUS_FILTERS.map((s) => {
+              const isActive = filterStatus === s;
+              const chipColor = s === "all"
+                ? "data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:border-primary"
+                : statusMap[s]?.chip ?? "";
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  data-active={isActive}
+                  onClick={() => setFilterStatus(s)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-xs font-medium transition-colors hover:bg-muted active:scale-[0.97] ${chipColor}`}
+                >
+                  {s !== "all" && (
+                    <span className={`h-2 w-2 rounded-full ${statusMap[s]?.bar}`} />
+                  )}
+                  {s === "all" ? t("allFilter") : t(statusMap[s].labelKey)}
+                  <span className={`text-[10px] rounded-full px-1.5 py-px ${isActive ? "bg-white/25" : "bg-muted"}`}>
+                    {statusCounts[s] ?? 0}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* تنبيه الطلبات المتأخرة عن بدء التوصيل */}
@@ -148,13 +233,16 @@ export default function AdminOrders() {
             </CardContent>
           </Card>
         ) : (
+          <>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-            {filtered.map((order) => (
+            {paginated.map((order) => (
               <Card
                 key={order.id}
-                className="border-0 shadow-sm cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all"
+                className="border-0 shadow-sm cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all overflow-hidden p-0 gap-0"
                 onClick={() => setSelectedOrder(order)}
               >
+                {/* شريط ملون أعلى البطاقة يعكس حالة الطلب */}
+                <div className={`h-1.5 w-full flex-shrink-0 ${statusMap[order.status]?.bar ?? "bg-muted"}`} />
                 <CardContent className="p-3 flex flex-col gap-1.5 h-full">
                   <div className="flex items-center justify-between gap-1">
                     <span className="font-bold text-primary text-sm truncate">{order.orderNumber}</span>
@@ -198,6 +286,48 @@ export default function AdminOrders() {
               </Card>
             ))}
           </div>
+
+          {/* ترقيم الصفحات */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-center gap-1.5 pt-2 flex-wrap">
+              <Button
+                variant="outline"
+                size="sm"
+                className="bg-background"
+                disabled={currentPage === 1}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                <PrevIcon className="h-4 w-4 me-1" />
+                {t("previousPage")}
+              </Button>
+              {buildPageList(currentPage, totalPages).map((p, i) =>
+                p === "..." ? (
+                  <span key={`e-${i}`} className="px-1.5 text-muted-foreground text-sm select-none">…</span>
+                ) : (
+                  <Button
+                    key={p}
+                    variant={p === currentPage ? "default" : "outline"}
+                    size="sm"
+                    className={p === currentPage ? "" : "bg-background"}
+                    onClick={() => setPage(p)}
+                  >
+                    {p}
+                  </Button>
+                )
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                className="bg-background"
+                disabled={currentPage === totalPages}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                {t("nextPage")}
+                <NextIcon className="h-4 w-4 ms-1" />
+              </Button>
+            </div>
+          )}
+          </>
         )}
       </div>
 
