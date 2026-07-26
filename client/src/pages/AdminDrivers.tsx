@@ -22,6 +22,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { LocationPicker } from "@/components/LocationPicker";
@@ -40,7 +47,7 @@ import {
 } from "@/components/ui/command";
 import { COUNTRIES } from "@/lib/countries";
 import { trpc } from "@/lib/trpc";
-import { Check, ChevronsUpDown, Loader2, MapPin, MessageSquare, Pencil, Phone, Plus, Star, Trash2, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, MapPin, MessageSquare, Pencil, Phone, Plus, Star, Store, Trash2, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -102,9 +109,11 @@ export default function AdminDrivers() {
   const { t, dir, language } = useLanguage();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", phone: "", username: "", password: "", country: "", city: "" });
+  const [formBranchId, setFormBranchId] = useState<string>("none");
   const [editOpen, setEditOpen] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({ name: "", phone: "", username: "", password: "", country: "", city: "" });
+  const [editBranchId, setEditBranchId] = useState<string>("none");
   const [ratingsOpen, setRatingsOpen] = useState(false);
   const [ratingsDriver, setRatingsDriver] = useState<{ id: number; name: string } | null>(null);
   // نافذة خريطة تواجد المندوب
@@ -122,6 +131,8 @@ export default function AdminDrivers() {
 
   const utils = trpc.useUtils();
   const { data: drivers, isLoading } = trpc.drivers.list.useQuery(undefined, { refetchInterval: 15000 });
+  const { data: branches } = trpc.branches.list.useQuery();
+  const branchMap = new Map((branches ?? []).map((b) => [b.id, b.name]));
   const { data: ratingStats } = trpc.ratings.driverStats.useQuery(undefined, { refetchInterval: 30000 });
   const ratingMap = new Map((ratingStats ?? []).map((r) => [r.driverId, r]));
   const { data: driverRatings, isLoading: ratingsLoading } = trpc.ratings.driverDetails.useQuery(
@@ -134,6 +145,7 @@ export default function AdminDrivers() {
       utils.drivers.list.invalidate();
       setOpen(false);
       setForm({ name: "", phone: "", username: "", password: "", country: "", city: "" });
+      setFormBranchId("none");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -170,7 +182,7 @@ export default function AdminDrivers() {
     },
   });
 
-  const openEdit = (driver: { id: number; name: string; phone: string; username: string; country?: string | null; city?: string | null }) => {
+  const openEdit = (driver: { id: number; name: string; phone: string; username: string; country?: string | null; city?: string | null; branchId?: number | null }) => {
     setEditId(driver.id);
     setEditForm({
       name: driver.name,
@@ -180,6 +192,7 @@ export default function AdminDrivers() {
       country: driver.country ?? "",
       city: driver.city ?? "",
     });
+    setEditBranchId(driver.branchId != null ? String(driver.branchId) : "none");
     setEditOpen(true);
   };
 
@@ -243,9 +256,30 @@ export default function AdminDrivers() {
                     />
                   </div>
                 </div>
+                <div>
+                  <Label className="mb-1.5 block">{t("driverBranch")}</Label>
+                  <Select value={formBranchId} onValueChange={setFormBranchId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder={t("selectBranch")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">{t("noBranch")}</SelectItem>
+                      {(branches ?? []).map((b) => (
+                        <SelectItem key={b.id} value={String(b.id)}>
+                          {b.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
                 <Button
                   className="w-full"
-                  onClick={() => createMutation.mutate(form)}
+                  onClick={() =>
+                    createMutation.mutate({
+                      ...form,
+                      branchId: formBranchId === "none" ? null : Number(formBranchId),
+                    })
+                  }
                   disabled={createMutation.isPending || !form.name || !form.phone || !form.username || !form.password}
                 >
                   {createMutation.isPending ? t("loading") : t("addDriver")}
@@ -310,6 +344,22 @@ export default function AdminDrivers() {
                 </div>
               </div>
               <div>
+                <Label className="mb-1.5 block">{t("driverBranch")}</Label>
+                <Select value={editBranchId} onValueChange={setEditBranchId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={t("selectBranch")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">{t("noBranch")}</SelectItem>
+                    {(branches ?? []).map((b) => (
+                      <SelectItem key={b.id} value={String(b.id)}>
+                        {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
                 <Label className="mb-1.5 block">
                   {language === "ar" ? "كلمة مرور جديدة" : "New password"}
                 </Label>
@@ -328,7 +378,14 @@ export default function AdminDrivers() {
               <div className="flex gap-2 pt-2">
                 <Button
                   className="flex-1"
-                  onClick={() => editId && updateMutation.mutate({ id: editId, ...editForm })}
+                  onClick={() =>
+                    editId &&
+                    updateMutation.mutate({
+                      id: editId,
+                      ...editForm,
+                      branchId: editBranchId === "none" ? null : Number(editBranchId),
+                    })
+                  }
                   disabled={
                     updateMutation.isPending ||
                     !editForm.name ||
@@ -450,6 +507,15 @@ export default function AdminDrivers() {
                     <p className="text-sm text-muted-foreground mb-3 inline-flex items-center gap-1.5 ms-3">
                       <MapPin className="h-3.5 w-3.5" />
                       {[driver.country, driver.city].filter(Boolean).join(" - ")}
+                    </p>
+                  )}
+                  {/* الفرع الذي يعمل به المندوب */}
+                  {driver.branchId != null && branchMap.has(driver.branchId) && (
+                    <p className="text-sm mb-3 inline-flex items-center gap-1.5 ms-3">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-xs font-medium">
+                        <Store className="h-3 w-3" />
+                        {branchMap.get(driver.branchId)}
+                      </span>
                     </p>
                   )}
                   {/* متوسط تقييم المندوب */}

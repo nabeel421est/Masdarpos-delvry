@@ -13,8 +13,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trpc } from "@/lib/trpc";
-import { Archive, Download, FilterX, Loader2 } from "lucide-react";
+import { Archive, Download, FilterX, Loader2, Timer, Truck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -35,6 +36,135 @@ const paymentKeyMap: Record<string, TranslationKey> = {
   benefit: "payBenefit",
   cash: "payCash",
 };
+
+// مؤقت حي: يعيد نصاً بصيغة "ساعة:دقيقة:ثانية" منذ وقت معين ويتحدث كل ثانية عبر now الخارجي
+function formatElapsed(sinceMs: number, nowMs: number) {
+  const diff = Math.max(0, nowMs - sinceMs);
+  const totalSec = Math.floor(diff / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+function ActiveOrdersTab() {
+  const { t, language } = useLanguage();
+  const [driverFilter, setDriverFilter] = useState<string>("all");
+  const { data: drivers } = trpc.drivers.list.useQuery();
+  const queryInput = useMemo(
+    () => ({ driverId: driverFilter !== "all" ? Number(driverFilter) : undefined }),
+    [driverFilter]
+  );
+  const { data: activeOrders, isLoading } = trpc.orders.activeOrdersReport.useQuery(queryInput, {
+    refetchInterval: 15000,
+  });
+  // مؤقت حي يتحدث كل ثانية
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardContent className="pt-4">
+          <div className="flex items-end justify-between flex-wrap gap-3">
+            <div className="space-y-1 w-full sm:w-64">
+              <Label className="text-xs">{t("driver")}</Label>
+              <Select value={driverFilter} onValueChange={setDriverFilter}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("allDrivers")}</SelectItem>
+                  {(drivers ?? []).map((d) => (
+                    <SelectItem key={d.id} value={String(d.id)}>
+                      {d.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {t("resultsCount")}: <span className="font-bold text-foreground">{activeOrders?.length ?? 0}</span>
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Timer className="w-4 h-4 text-primary" />
+            {t("activeOrdersReportTitle")}
+          </CardTitle>
+          <p className="text-xs text-muted-foreground">{t("activeOrdersReportDesc")}</p>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="space-y-2">
+              {[...Array(4)].map((_, i) => (
+                <Skeleton key={i} className="h-12 w-full" />
+              ))}
+            </div>
+          ) : !activeOrders || activeOrders.length === 0 ? (
+            <div className="py-12 text-center text-muted-foreground">
+              <Truck className="w-10 h-10 mx-auto mb-3 opacity-40" />
+              <p className="text-sm">{t("noActiveOrders")}</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-muted-foreground text-xs">
+                    <th className="py-2 px-2 text-start font-medium">{t("orderNumber")}</th>
+                    <th className="py-2 px-2 text-start font-medium">{t("customer")}</th>
+                    <th className="py-2 px-2 text-start font-medium">{t("driver")}</th>
+                    <th className="py-2 px-2 text-start font-medium">{t("status")}</th>
+                    <th className="py-2 px-2 text-start font-medium">{t("orderDate")}</th>
+                    <th className="py-2 px-2 text-start font-medium">{t("sinceAccepted")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeOrders.map((o) => {
+                    const acceptedMs = o.acceptedAt ? new Date(o.acceptedAt).getTime() : null;
+                    return (
+                      <tr key={o.id} className="border-b last:border-0 hover:bg-muted/40">
+                        <td className="py-2 px-2 font-medium text-primary whitespace-nowrap">{o.orderNumber}</td>
+                        <td className="py-2 px-2">{o.customerName ?? "-"}</td>
+                        <td className="py-2 px-2">{o.driverName ?? "-"}</td>
+                        <td className="py-2 px-2">
+                          <Badge variant="outline" className={statusMap[o.status]?.color ?? ""}>
+                            {t(statusMap[o.status]?.labelKey ?? "status")}
+                          </Badge>
+                        </td>
+                        <td className="py-2 px-2 text-xs whitespace-nowrap">
+                          {o.createdAt ? new Date(o.createdAt).toLocaleString(language === "ar" ? "ar-EG" : "en-US") : "-"}
+                        </td>
+                        <td className="py-2 px-2">
+                          {acceptedMs ? (
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-mono font-medium text-xs" dir="ltr">
+                              <Timer className="w-3.5 h-3.5" />
+                              {formatElapsed(acceptedMs, now)}
+                            </span>
+                          ) : (
+                            "-"
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
 
 export default function AdminArchive() {
   const { isAuthenticated, loading } = useAdminAuth();
@@ -129,6 +259,18 @@ export default function AdminArchive() {
   return (
     <AdminLayout>
       <div className="space-y-4" dir={dir}>
+        <Tabs defaultValue="archive" className="space-y-4">
+          <TabsList>
+            <TabsTrigger value="archive" className="gap-1.5">
+              <Archive className="w-4 h-4" />
+              {t("ordersArchive")}
+            </TabsTrigger>
+            <TabsTrigger value="active" className="gap-1.5">
+              <Timer className="w-4 h-4" />
+              {t("activeOrdersReportTitle")}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="archive" className="space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
             <h1 className="text-2xl font-bold flex items-center gap-2">
@@ -285,6 +427,11 @@ export default function AdminArchive() {
             )}
           </CardContent>
         </Card>
+          </TabsContent>
+          <TabsContent value="active">
+            <ActiveOrdersTab />
+          </TabsContent>
+        </Tabs>
       </div>
     </AdminLayout>
   );

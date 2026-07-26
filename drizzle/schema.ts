@@ -49,6 +49,20 @@ export const drivers = mysqlTable("drivers", {
   pushToken: text("pushToken"),
   country: varchar("country", { length: 100 }),
   city: varchar("city", { length: 100 }),
+  branchId: int("branchId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+// جدول الفروع — بيانات ثابتة تُعدل فقط عبر أيقونة التعديل
+export const branches = mysqlTable("branches", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  address: text("address").notNull(),
+  lat: decimal("lat", { precision: 10, scale: 7 }),
+  lng: decimal("lng", { precision: 10, scale: 7 }),
+  phone: varchar("phone", { length: 20 }),
+  isMain: boolean("isMain").default(false).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -183,3 +197,5 @@ export type AppSetting = typeof appSettings.$inferSelect;
 export type InsertAppSetting = typeof appSettings.$inferInsert;
 export type OrderReassignment = typeof orderReassignments.$inferSelect;
 export type InsertOrderReassignment = typeof orderReassignments.$inferInsert;
+export type Branch = typeof branches.$inferSelect;
+export type InsertBranch = typeof branches.$inferInsert;

@@ -47,7 +47,7 @@ import {
   User,
   Wallet,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 // ==================== صوت التنبيه للمندوب ====================
@@ -246,9 +246,27 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   const isAvailable = myProfile?.isAvailable ?? true;
 
   // بيانات المحل (عنوان + موقع) لعرضها للمندوب
-  const { data: storeInfo } = trpc.settings.storeInfo.useQuery(undefined, {
+  const { data: mainStoreInfo } = trpc.settings.storeInfo.useQuery(undefined, {
     staleTime: 5 * 60 * 1000,
   });
+  // قائمة الفروع: إذا كان المندوب مرتبطاً بفرع تُعرض بيانات فرعه، وإلا الفرع الرئيسي
+  const { data: branchesList } = trpc.branches.list.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
+  const storeInfo = useMemo(() => {
+    if (myProfile?.branchId && branchesList) {
+      const myBranch = branchesList.find((b) => b.id === myProfile.branchId);
+      if (myBranch) {
+        return {
+          name: myBranch.name,
+          address: myBranch.address,
+          lat: myBranch.lat != null ? Number(myBranch.lat) : null,
+          lng: myBranch.lng != null ? Number(myBranch.lng) : null,
+        };
+      }
+    }
+    return mainStoreInfo ?? null;
+  }, [myProfile?.branchId, branchesList, mainStoreInfo]);
   const [storeOpen, setStoreOpen] = useState(false);
 
   // الطلبات النشطة الحالية (حتى 10 طلبات متزامنة)
@@ -589,7 +607,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
               >
                 <span className="flex items-center gap-2 text-sm font-medium">
                   <Store className="w-5 h-5 text-amber-600" />
-                  {t("storeInfo")}
+                  {storeInfo.name ? storeInfo.name : t("storeInfo")}
                 </span>
                 <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${storeOpen ? "rotate-180" : ""}`} />
               </button>

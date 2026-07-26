@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/mysql2";
 import {
   admins,
   appSettings,
+  branches,
   Customer,
   Driver,
   InsertCustomer,
@@ -11,6 +12,7 @@ import {
   InsertOrder,
   InsertRating,
   Order,
+  type InsertBranch,
   customers,
   drivers,
   notifications,
@@ -836,4 +838,84 @@ export async function getTopDrivers() {
       if (avgDiff !== 0) return avgDiff;
       return b.deliveredCount - a.deliveredCount;
     });
+}
+
+// ==================== BRANCHES ====================
+export async function getAllBranches() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(branches).orderBy(desc(branches.isMain), branches.id);
+}
+
+export async function getBranchById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(branches).where(eq(branches.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function getMainBranch() {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(branches).where(eq(branches.isMain, true)).limit(1);
+  if (rows[0]) return rows[0];
+  const any = await db.select().from(branches).limit(1);
+  return any[0] ?? null;
+}
+
+export async function createBranch(data: InsertBranch) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(branches).values(data);
+  return result[0].insertId;
+}
+
+export async function updateBranch(id: number, data: Partial<InsertBranch>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(branches).set(data).where(eq(branches.id, id));
+}
+
+export async function deleteBranchById(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(branches).where(eq(branches.id, id));
+  // فك ربط المناديب المرتبطين بالفرع المحذوف
+  await db.update(drivers).set({ branchId: null }).where(eq(drivers.branchId, id));
+}
+
+export async function countDriversInBranch(branchId: number) {
+  const db = await getDb();
+  if (!db) return 0;
+  const rows = await db.select({ id: drivers.id }).from(drivers).where(eq(drivers.branchId, branchId));
+  return rows.length;
+}
+
+// ==================== ACTIVE ORDERS REPORT ====================
+// الطلبات المقبولة/قيد التوصيل مع بيانات المندوب — لتقرير المدة منذ القبول
+export async function getActiveOrdersReport(driverId?: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const conditions = [inArray(orders.status, ["accepted", "in_delivery"])];
+  if (driverId) conditions.push(eq(orders.driverId, driverId));
+  const rows = await db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      status: orders.status,
+      products: orders.products,
+      acceptedAt: orders.acceptedAt,
+      pickedUpAt: orders.pickedUpAt,
+      createdAt: orders.createdAt,
+      driverId: orders.driverId,
+      driverName: drivers.name,
+      customerId: orders.customerId,
+      customerName: customers.name,
+    })
+    .from(orders)
+    .leftJoin(drivers, eq(orders.driverId, drivers.id))
+    .leftJoin(customers, eq(orders.customerId, customers.id))
+    .where(and(...conditions))
+    .orderBy(orders.acceptedAt);
+  return rows;
 }

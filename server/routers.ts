@@ -312,6 +312,7 @@ const driversRouter = router({
         password: z.string().min(6),
         country: z.string().optional(),
         city: z.string().optional(),
+        branchId: z.number().nullable().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -323,6 +324,7 @@ const driversRouter = router({
         passwordHash,
         country: input.country || null,
         city: input.city || null,
+        branchId: input.branchId ?? null,
       });
       return { id };
     }),
@@ -344,6 +346,7 @@ const driversRouter = router({
         password: z.string().min(6).optional().or(z.literal("")),
         country: z.string().optional(),
         city: z.string().optional(),
+        branchId: z.number().nullable().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -354,6 +357,9 @@ const driversRouter = router({
         country: input.country || null,
         city: input.city || null,
       };
+      if (input.branchId !== undefined) {
+        updates.branchId = input.branchId;
+      }
       if (input.password && input.password.length >= 6) {
         updates.passwordHash = await bcrypt.hash(input.password, 10);
       }
@@ -398,6 +404,7 @@ const driversRouter = router({
         name: driver.name,
         isAvailable: driver.isAvailable,
         isOnline: driver.isOnline,
+        branchId: driver.branchId ?? null,
       };
     }),
 
@@ -622,6 +629,13 @@ const ordersRouter = router({
       }
       const orders = await db.getDelayedAcceptedOrders(minutes);
       return { thresholdMinutes: minutes, orders };
+    }),
+
+  // تقرير الطلبات النشطة (مقبول/قيد التوصيل) مع المدة منذ القبول — للإدارة
+  activeOrdersReport: adminSessionProcedure
+    .input(z.object({ driverId: z.number().optional() }).optional())
+    .query(async ({ input }) => {
+      return db.getActiveOrdersReport(input?.driverId);
     }),
 
   // للمندوب: الطلبات المتاحة
@@ -1070,10 +1084,22 @@ const storeInfoSchema = z.object({
 const settingsRouter = router({
   // عام: بيانات المحل (عنوان + موقع) — تُعرض للعميل عند اختيار الاستلام من المحل
   storeInfo: publicProcedure.query(async () => {
+    // يقرأ من الفرع الرئيسي أولاً (نظام الفروع الجديد)
+    const mainBranch = await db.getMainBranch();
+    if (mainBranch) {
+      return {
+        address: mainBranch.address,
+        lat: mainBranch.lat != null ? Number(mainBranch.lat) : null,
+        lng: mainBranch.lng != null ? Number(mainBranch.lng) : null,
+        name: mainBranch.name,
+      };
+    }
+    // fallback: الإعداد القديم للتوافق
     const raw = await db.getAppSetting("store_info");
     if (!raw) return null;
     try {
-      return storeInfoSchema.parse(JSON.parse(raw));
+      const parsed = storeInfoSchema.parse(JSON.parse(raw));
+      return { ...parsed, name: null as string | null };
     } catch {
       return null;
     }
@@ -1099,6 +1125,73 @@ const settingsRouter = router({
     .input(z.object({ minutes: z.number().int().min(1).max(180) }))
     .mutation(async ({ input }) => {
       await db.setAppSetting("delay_threshold_minutes", String(input.minutes));
+      return { success: true };
+    }),
+});
+
+// ==================== BRANCHES ROUTER ====================
+const branchInputSchema = z.object({
+  name: z.string().min(1, "اسم الفرع مطلوب"),
+  address: z.string().min(1, "العنوان التفصيلي مطلوب"),
+  lat: z.number().nullable().optional(),
+  lng: z.number().nullable().optional(),
+  phone: z.string().optional(),
+  isMain: z.boolean().optional(),
+});
+
+const branchesRouter = router({
+  // عام: قائمة الفروع (تُستخدم في بوابة المندوب والعميل أيضاً)
+  list: publicProcedure.query(async () => {
+    return db.getAllBranches();
+  }),
+
+  // عام: الفرع الرئيسي (للاستلام من المحل)
+  main: publicProcedure.query(async () => {
+    return db.getMainBranch();
+  }),
+
+  // إداري: إضافة فرع
+  create: adminSessionProcedure.input(branchInputSchema).mutation(async ({ input }) => {
+    const id = await db.createBranch({
+      name: input.name,
+      address: input.address,
+      lat: input.lat != null ? String(input.lat) : null,
+      lng: input.lng != null ? String(input.lng) : null,
+      phone: input.phone || null,
+      isMain: input.isMain ?? false,
+    });
+    return { id };
+  }),
+
+  // إداري: تعديل فرع (فقط عبر أيقونة التعديل في الواجهة)
+  update: adminSessionProcedure
+    .input(branchInputSchema.extend({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const existing = await db.getBranchById(input.id);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "الفرع غير موجود" });
+      await db.updateBranch(input.id, {
+        name: input.name,
+        address: input.address,
+        lat: input.lat != null ? String(input.lat) : null,
+        lng: input.lng != null ? String(input.lng) : null,
+        phone: input.phone || null,
+        isMain: input.isMain ?? existing.isMain,
+      });
+      return { success: true };
+    }),
+
+  // إداري: حذف فرع (مع منع حذف فرع لديه مناديب)
+  delete: adminSessionProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const count = await db.countDriversInBranch(input.id);
+      if (count > 0) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `لا يمكن حذف الفرع لأن ${count} من المناديب مرتبطون به — انقل المناديب لفرع آخر أولاً`,
+        });
+      }
+      await db.deleteBranchById(input.id);
       return { success: true };
     }),
 });
@@ -1205,6 +1298,7 @@ export const appRouter = router({
   customers: customersRouter,
   settings: settingsRouter,
   ratings: ratingsRouter,
+  branches: branchesRouter,
 });
 
 export type AppRouter = typeof appRouter;

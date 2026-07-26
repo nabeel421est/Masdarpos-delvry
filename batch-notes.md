@@ -313,3 +313,27 @@
 - اختبار reassign.test.ts سطر 175/188/196 يستدعي delayedOrders({minutes:15}) => يجب تحديث التوقعات للبنية الجديدة {thresholdMinutes, orders}
 - اختبارات جديدة: settings.delayThreshold get/set + رفض قيم خارج النطاق + delayedOrders يعتمد الإعداد
 - tsc + pnpm test + اختبار يدوي (الإعدادات + توست التأخر) + checkpoint + تعليم todo.md
+
+## دفعة: الفروع + ربط المندوب بالفرع + تقارير الطلبات النشطة (بدأت)
+- schema: جدول branches (name,address,lat,lng,phone,isMain) + drivers.branchId — أُنشئا في DB ✓
+- ترحيل store_info إلى الفرع الرئيسي (id=1، isMain=true) ✓
+- متبقٍ: db helpers للفروع، branchesRouter (list عام/CRUD إداري)، تعديل drivers.add/update لقبول branchId، واجهة الإعدادات (قسم الفروع بقراءة فقط+أيقونة تعديل)، نموذج المندوب (اختيار فرع)، بوابة المندوب تعرض فرعه، تقرير الطلبات النشطة بمؤقت (صفحة أو تبويب بالأرشيف؟ -> أضفه في صفحة الطلبات كفلتر أو صفحة تقارير جديدة /reports)
+- قرار: تقرير الطلبات النشطة = قسم جديد في صفحة الأرشيف (تبويب "الطلبات النشطة") مع مؤقت حي منذ acceptedAt وفلتر مندوب
+- تم: branchesRouter (list/main عام، create/update/delete إداري)، drivers.create/update يقبلان branchId، ordersRouter.activeOrdersReport(driverId?)
+- تم: AdminSettings — BranchesCard (قائمة قراءة فقط + أيقونة تعديل Pencil + حذف مع تأكيد) وBranchFormDialog (اسم/عنوان/هاتف/isMain/خريطة). أزلت StoreInfoCard.
+- متبقٍ: مفاتيح ترجمة (branchesTitle, branchesDesc, addBranch, editBranch, deleteBranch, noBranches, mainBranch, mainBranchDesc, branchName, branchNamePlaceholder, branchAddress, branchPhone, branchPhonePlaceholder, branchSaved, branchDeleted, branchNameRequired, branchAddressRequired, deleteBranchConfirmTitle, deleteBranchConfirmDesc, driverBranch, selectBranch, noBranch, activeOrdersReport*, sinceAccepted...)
+- متبقٍ: نموذج المندوب (اختيار فرع)، بطاقة المندوب تعرض الفرع، DriverPortal بطاقة المحل تستخدم فرع المندوب أو main، CustomerPortal storeInfo -> branches.main (توافق: أبقيت settings.storeInfo يعمل)، تبويب الطلبات النشطة في الأرشيف بمؤقت حي
+- تم: AdminDrivers — حقل الفرع (Select) في نموذجي الإضافة/التعديل مع branchId، وشارة الفرع (Store icon سماوية) في البطاقة. TSC نظيف.
+- تم: AdminArchive — تبويبان (الأرشيف / الطلبات النشطة). ActiveOrdersTab: فلتر مندوب + orders.activeOrdersReport (refetch 15s) + مؤقت حي formatElapsed كل ثانية بشارة font-mono كهرمانية. TSC نظيف.
+- متبقٍ: تحويل settings.storeInfo ليقرأ من الفرع الرئيسي (getMainBranch) مع fallback لـ app_settings.store_info القديم — حتى تعرض بوابتا العميل والمندوب بيانات الفروع الجديدة. DriverPortal يفضَّل فرع المندوب نفسه إن وُجد (driver.branchId).
+- متبقٍ: اختبارات vitest (branches CRUD + activeOrdersReport + driver branchId)، اختبار يدوي، checkpoint.
+- ملاحظة: dialog تفاصيل الطلب في AdminSettings استخدم t("confirmDelete") بدل t("delete").
+
+## تحديث (26 يوليو مساءً): إكمال دفعة الفروع
+- تم: settings.storeInfo يقرأ من getMainBranch (تحويل decimal→number + name) مع fallback للإعداد القديم.
+- تم: drivers.myProfile يعيد branchId؛ DriverPortal يعرض فرع المندوب (عبر branches.list) أو الفرع الرئيسي، مع اسم الفرع كعنوان البطاقة.
+- تم: server/branches.activereport.test.ts — 7 اختبارات جديدة. الإجمالي 81/81 ناجح، TSC نظيف.
+- متبقٍ: اختبار يدوي بالمتصفح (admin/admin123) لصفحات /settings و/drivers و/archive، ثم todo.md وcheckpoint.
+- ✅ تحقق يدوي: تبويب "الطلبات النشطة" في /archive يعمل — طلب ORD-UITEST-ACTIVE (تجريبي مؤقت) ظهر بحالة مقبول ومؤقت حي 23:40 (كهرماني)، فلتر المندوب موجود. تنبيه التأخر ظهر أيضاً (23 دقيقة > 15).
+- ✅ /settings قسم الفروع يعمل: الفرع الرئيسي معروض + زر إضافة فرع. حُذف فرع الاختبار المتبقي وبياناته من DB.
+- متبقٍ: حذف الطلب التجريبي ORD-UITEST-ACTIVE، تعليم todo.md، checkpoint.
