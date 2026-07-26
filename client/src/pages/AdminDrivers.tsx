@@ -47,7 +47,7 @@ import {
 } from "@/components/ui/command";
 import { COUNTRIES } from "@/lib/countries";
 import { trpc } from "@/lib/trpc";
-import { Check, ChevronsUpDown, Loader2, MapPin, MessageSquare, Pencil, Phone, Plus, Star, Store, Trash2, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, MapPin, MessageSquare, Pencil, Phone, Plus, ShieldCheck, Star, Store, Trash2, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -166,6 +166,13 @@ export default function AdminDrivers() {
       utils.drivers.list.invalidate();
       setEditOpen(false);
       setEditId(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const supervisorMutation = trpc.drivers.setSupervisor.useMutation({
+    onSuccess: (_data, variables) => {
+      toast.success(variables.isSupervisor ? t("supervisorGranted") : t("supervisorRevoked"));
+      utils.drivers.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -560,6 +567,17 @@ export default function AdminDrivers() {
                       checked={driver.isActive}
                       disabled={toggleMutation.isPending}
                       onCheckedChange={(checked) => toggleMutation.mutate({ id: driver.id, isActive: checked })}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between mb-3 p-2.5 rounded-lg bg-amber-50 border border-amber-100">
+                    <span className="text-sm font-medium inline-flex items-center gap-2">
+                      <ShieldCheck className={`h-4 w-4 ${driver.isSupervisor ? "text-amber-600" : "text-gray-400"}`} />
+                      {t("supervisorToggle")}
+                    </span>
+                    <Switch
+                      checked={!!driver.isSupervisor}
+                      disabled={supervisorMutation.isPending}
+                      onCheckedChange={(checked) => supervisorMutation.mutate({ id: driver.id, isSupervisor: checked })}
                     />
                   </div>
                   <div className="flex gap-2">

@@ -34,7 +34,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import { AlertTriangle, ArrowLeftRight, Check, CheckCircle, ChevronLeft, ChevronRight, ChevronsUpDown, Clock, History, MessageCircle, Package, Phone, Plus, Search, User, UserPlus, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Check, CheckCircle, ChevronLeft, ChevronRight, ChevronsUpDown, Clock, History, MapPin, MessageCircle, Package, Phone, Plus, Search, User, UserPlus, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -82,6 +82,7 @@ export default function AdminOrders() {
   const [newProducts, setNewProducts] = useState("");
   const [newFulfillment, setNewFulfillment] = useState<"delivery" | "pickup">("delivery");
   const [newNotes, setNewNotes] = useState("");
+  const [newDriverId, setNewDriverId] = useState<string>("");
   // تبويب العميل في نافذة الطلب الجديد + نموذج إنشاء عميل جديد
   const [customerTab, setCustomerTab] = useState<"existing" | "new">("existing");
   const [ncName, setNcName] = useState("");
@@ -153,6 +154,7 @@ export default function AdminOrders() {
       setNewProducts("");
       setNewFulfillment("delivery");
       setNewNotes("");
+      setNewDriverId("");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -210,6 +212,7 @@ export default function AdminOrders() {
       products: newProducts.trim(),
       fulfillmentType: newFulfillment,
       notes: newNotes.trim() || undefined,
+      driverId: newDriverId ? Number(newDriverId) : undefined,
     });
   };
 
@@ -811,6 +814,42 @@ export default function AdminOrders() {
                     </SelectContent>
                   </Select>
                 </div>
+                {(() => {
+                  const sc = (customersList ?? []).find((c: any) => String(c.id) === newCustomerId);
+                  if (!sc) return null;
+                  const addrParts = [
+                    sc.flat ? `${t("flat")} ${sc.flat}` : null,
+                    sc.building ? `${t("building")} ${sc.building}` : null,
+                    sc.road ? `${t("road")} ${sc.road}` : null,
+                    sc.block ? `${t("block")} ${sc.block}` : null,
+                    sc.area || null,
+                    sc.city || null,
+                    sc.country || null,
+                  ].filter(Boolean);
+                  return (
+                    <div className="mt-2 rounded-lg border bg-muted/40 p-3 space-y-1.5 text-sm">
+                      <div className="flex items-center gap-1.5 font-medium">
+                        <User className="h-3.5 w-3.5 text-primary" />
+                        {sc.name}
+                        <span className="text-muted-foreground font-normal" dir="ltr">{sc.phone}</span>
+                      </div>
+                      {addrParts.length > 0 && (
+                        <div className="flex items-start gap-1.5 text-muted-foreground">
+                          <MapPin className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                          <span>{addrParts.join("، ")}</span>
+                        </div>
+                      )}
+                      {sc.locationLat && sc.locationLng ? (
+                        <div className="flex items-center gap-1.5 text-xs text-emerald-600">
+                          <Check className="h-3.5 w-3.5" />
+                          {t("customerHasLocation")}
+                        </div>
+                      ) : (
+                        <div className="text-xs text-amber-600">{t("customerNoLocation")}</div>
+                      )}
+                    </div>
+                  );
+                })()}
               </TabsContent>
               <TabsContent value="new" className="mt-3 space-y-3">
                 <div className="grid grid-cols-2 gap-2">
@@ -930,6 +969,25 @@ export default function AdminOrders() {
                   <SelectItem value="pickup">{t("fulfillmentPickup")}</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("assignDriverOptional")}</Label>
+              <Select value={newDriverId || "none"} onValueChange={(v) => setNewDriverId(v === "none" ? "" : v)}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t("noDriverAssigned")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">{t("noDriverAssigned")}</SelectItem>
+                  {(drivers ?? [])
+                    .filter((d: any) => d.isActive)
+                    .map((d: any) => (
+                      <SelectItem key={d.id} value={String(d.id)}>
+                        {d.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+              {newDriverId && <p className="text-xs text-muted-foreground">{t("assignDriverHint")}</p>}
             </div>
             <div className="space-y-1.5">
               <Label>{t("notes")}</Label>

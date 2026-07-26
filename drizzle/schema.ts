@@ -29,6 +29,8 @@ export const admins = mysqlTable("admins", {
   username: varchar("username", { length: 100 }).notNull().unique(),
   passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
   isActive: boolean("isActive").default(true).notNull(),
+  role: varchar("role", { length: 20 }).default("staff").notNull(),
+  permissions: text("permissions"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -43,6 +45,7 @@ export const drivers = mysqlTable("drivers", {
   isActive: boolean("isActive").default(true).notNull(),
   isOnline: boolean("isOnline").default(false).notNull(),
   isAvailable: boolean("isAvailable").default(true).notNull(),
+  isSupervisor: boolean("isSupervisor").default(false).notNull(),
   currentLat: decimal("currentLat", { precision: 10, scale: 7 }),
   currentLng: decimal("currentLng", { precision: 10, scale: 7 }),
   lastLocationUpdate: timestamp("lastLocationUpdate"),

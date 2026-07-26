@@ -107,6 +107,47 @@ export async function updateAdminPassword(id: number, passwordHash: string) {
   await db.update(admins).set({ passwordHash }).where(eq(admins.id, id));
 }
 
+// ==================== SYSTEM USERS (إدارة مستخدمي النظام والصلاحيات) ====================
+export async function listAdmins() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: admins.id,
+      name: admins.name,
+      username: admins.username,
+      isActive: admins.isActive,
+      role: admins.role,
+      permissions: admins.permissions,
+      createdAt: admins.createdAt,
+    })
+    .from(admins)
+    .orderBy(admins.id);
+}
+
+export async function updateAdminUser(
+  id: number,
+  data: Partial<Pick<InsertAdmin, "name" | "username" | "isActive" | "role" | "permissions" | "passwordHash">>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(admins).set(data).where(eq(admins.id, id));
+}
+
+export async function deleteAdminUser(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(sessions).where(and(eq(sessions.userType, "admin"), eq(sessions.userId, id)));
+  await db.delete(admins).where(eq(admins.id, id));
+}
+
+// تعيين/إلغاء منصب مشرف المناديب
+export async function setDriverSupervisor(driverId: number, isSupervisor: boolean) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(drivers).set({ isSupervisor }).where(eq(drivers.id, driverId));
+}
+
 // ==================== DRIVERS ====================
 export async function getAllDrivers() {
   const db = await getDb();

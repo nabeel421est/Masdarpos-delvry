@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -38,11 +39,13 @@ import {
   LogOut,
   MapPin,
   MessageCircle,
+  MessageSquare,
   Navigation,
   Package,
   Phone,
   RefreshCw,
   Ruler,
+  ShieldCheck,
   Store,
   Truck,
   User,
@@ -307,6 +310,35 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   );
 
   const updateLocationMutation = trpc.drivers.updateLocation.useMutation();
+
+  // ==== الإشراف: يظهر تبويب إضافي إذا كان المندوب مشرفاً ====
+  const { data: supervisorMe } = trpc.supervisor.me.useQuery({ token }, { staleTime: 60 * 1000 });
+  const isSupervisor = !!supervisorMe?.isSupervisor;
+  const { data: supActiveOrders, isLoading: supOrdersLoading, refetch: refetchSupOrders } =
+    trpc.supervisor.activeOrders.useQuery({ token }, { enabled: isSupervisor, refetchInterval: 10000 });
+  const { data: supDrivers } = trpc.supervisor.availableDrivers.useQuery(
+    { token },
+    { enabled: isSupervisor, refetchInterval: 30000 }
+  );
+  const supAssignMutation = trpc.supervisor.assignOrder.useMutation({
+    onSuccess: () => {
+      toast.success(t("supAssignSuccess"));
+      refetchSupOrders();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const supInstructionMutation = trpc.supervisor.sendInstruction.useMutation({
+    onSuccess: () => {
+      toast.success(t("supInstructionSent"));
+      setSupInstructionOpen(false);
+      setSupInstructionText("");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  // نافذة إرسال تعليمات لمندوب
+  const [supInstructionOpen, setSupInstructionOpen] = useState(false);
+  const [supInstructionDriverId, setSupInstructionDriverId] = useState<string>("");
+  const [supInstructionText, setSupInstructionText] = useState("");
 
   // تنبيه صوتي + toast عند ظهور طلب جديد متاح
   useEffect(() => {
@@ -655,7 +687,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
         )}
 
         <Tabs defaultValue={myOrder ? "current" : "available"} className="w-full">
-          <TabsList className="w-full grid grid-cols-2 bg-sky-100">
+          <TabsList className={`w-full grid ${isSupervisor ? "grid-cols-3" : "grid-cols-2"} bg-sky-100`}>
             <TabsTrigger value="available" className="data-[state=active]:bg-white">
               <Package className="w-4 h-4 me-1" />
               {t("availableOrders")}
@@ -670,7 +702,90 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                 <Badge className="ms-1 bg-orange-500 text-white border-0 h-5 min-w-5 px-1">{myOrders.length}</Badge>
               )}
             </TabsTrigger>
+            {isSupervisor && (
+              <TabsTrigger value="supervision" className="data-[state=active]:bg-white">
+                <ShieldCheck className="w-4 h-4 me-1" />
+                {t("supervisionTab")}
+                {supActiveOrders && supActiveOrders.length > 0 && (
+                  <Badge className="ms-1 bg-amber-500 text-white border-0 h-5 min-w-5 px-1">{supActiveOrders.length}</Badge>
+                )}
+              </TabsTrigger>
+            )}
           </TabsList>
+
+          {/* تبويب الإشراف (للمشرف فقط) */}
+          {isSupervisor && (
+            <TabsContent value="supervision" className="mt-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-bold text-amber-700 inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4" />
+                  {t("supActiveOrdersTitle")}
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="border-amber-300 text-amber-700 hover:bg-amber-50"
+                    onClick={() => setSupInstructionOpen(true)}
+                  >
+                    <MessageSquare className="w-4 h-4 me-1" />
+                    {t("supSendInstruction")}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => refetchSupOrders()}>
+                    <RefreshCw className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+              {supOrdersLoading ? (
+                <div className="flex justify-center py-10">
+                  <Loader2 className="w-6 h-6 animate-spin text-amber-500" />
+                </div>
+              ) : !supActiveOrders || supActiveOrders.length === 0 ? (
+                <Card className="border-0 shadow-sm">
+                  <CardContent className="py-12 text-center text-muted-foreground">
+                    <Package className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                    <p className="text-sm">{t("supNoActiveOrders")}</p>
+                  </CardContent>
+                </Card>
+              ) : (
+                supActiveOrders.map((order) => (
+                  <Card key={order.id} className="border-0 shadow-sm border-s-4 border-s-amber-400">
+                    <CardContent className="p-4 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <p className="font-bold text-amber-700">{order.orderNumber}</p>
+                        {statusBadge(order.status)}
+                      </div>
+                      <div className="text-xs text-muted-foreground space-y-1">
+                        <p>👤 {order.customerName}{order.customerPhone ? ` — ${order.customerPhone}` : ""}</p>
+                        <p>
+                          🚚 {t("supCurrentDriver")}: {order.driverName ?? t("supNoDriver")}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Select
+                          value=""
+                          onValueChange={(v) =>
+                            supAssignMutation.mutate({ token, orderId: order.id, driverId: Number(v) })
+                          }
+                        >
+                          <SelectTrigger className="flex-1 h-9">
+                            <SelectValue placeholder={t("supAssignToDriver")} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {(supDrivers ?? []).map((d) => (
+                              <SelectItem key={d.id} value={String(d.id)}>
+                                {d.name} {d.isOnline ? `(${t("supOnline")})` : `(${t("supOffline")})`}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </TabsContent>
+          )}
 
           {/* الطلبات المتاحة */}
           <TabsContent value="available" className="mt-4 space-y-3">
@@ -1028,6 +1143,73 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* نافذة إرسال تعليمات المشرف لمندوب */}
+      {isSupervisor && (
+        <Dialog open={supInstructionOpen} onOpenChange={setSupInstructionOpen}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <MessageSquare className="w-5 h-5 text-amber-600" />
+                {t("supInstructionTitle")}
+              </DialogTitle>
+              <DialogDescription>{t("supervisorToggleDesc")}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <Label>{t("supSelectDriver")} *</Label>
+                <Select value={supInstructionDriverId} onValueChange={setSupInstructionDriverId}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={t("supSelectDriver")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(supDrivers ?? [])
+                      .filter((d) => d.id !== driverId)
+                      .map((d) => (
+                        <SelectItem key={d.id} value={String(d.id)}>
+                          {d.name} {d.isOnline ? `(${t("supOnline")})` : `(${t("supOffline")})`}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>{t("supSendInstruction")} *</Label>
+                <Textarea
+                  value={supInstructionText}
+                  onChange={(e) => setSupInstructionText(e.target.value)}
+                  placeholder={t("supInstructionPlaceholder")}
+                  rows={3}
+                />
+              </div>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button variant="outline" onClick={() => setSupInstructionOpen(false)}>
+                {t("close")}
+              </Button>
+              <Button
+                className="bg-amber-500 hover:bg-amber-600 text-white"
+                disabled={
+                  supInstructionMutation.isPending || !supInstructionDriverId || !supInstructionText.trim()
+                }
+                onClick={() =>
+                  supInstructionMutation.mutate({
+                    token,
+                    driverId: Number(supInstructionDriverId),
+                    message: supInstructionText.trim(),
+                  })
+                }
+              >
+                {supInstructionMutation.isPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  t("supSendInstruction")
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

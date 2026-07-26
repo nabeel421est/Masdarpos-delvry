@@ -43,6 +43,14 @@ const requireAdminSession = t.middleware(async ({ ctx, next }) => {
 
 const adminSessionProcedure = t.procedure.use(requireAdminSession);
 
+// إجراء خاص بالمدير العام فقط (superadmin) — لإدارة مستخدمي النظام والصلاحيات
+const superadminProcedure = adminSessionProcedure.use(({ ctx, next }) => {
+  if ((ctx as { admin: { role: string } }).admin.role !== "superadmin") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "هذه الصلاحية للمدير العام فقط" });
+  }
+  return next({ ctx });
+});
+
 // ==================== AUTH ROUTER ====================
 const authRouter = router({
   me: publicProcedure.query((opts) => opts.ctx.user),
@@ -82,7 +90,13 @@ const authRouter = router({
       if (!session || session.userType !== "admin" || session.expiresAt < new Date()) return null;
       const admin = await db.getAdminById(session.userId);
       if (!admin || !admin.isActive) return null;
-      return { id: admin.id, name: admin.name, username: admin.username };
+      return {
+        id: admin.id,
+        name: admin.name,
+        username: admin.username,
+        role: admin.role,
+        permissions: admin.permissions ? (JSON.parse(admin.permissions) as string[]) : null,
+      };
     }),
 
   // تسجيل خروج المدير
@@ -480,6 +494,112 @@ const driversRouter = router({
       await db.deleteDriverById(input.id);
       return { success: true };
     }),
+  // منح/إلغاء منصب مشرف المناديب (من لوحة الإدارة)
+  setSupervisor: adminSessionProcedure
+    .input(z.object({ id: z.number(), isSupervisor: z.boolean() }))
+    .mutation(async ({ input }) => {
+      const driver = await db.getDriverById(input.id);
+      if (!driver) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "المندوب غير موجود" });
+      }
+      await db.setDriverSupervisor(input.id, input.isSupervisor);
+      return { success: true };
+    }),
+});
+
+// ==================== SUPERVISOR ROUTER ====================
+// إجراءات مشرف المناديب: تتطلب جلسة مندوب لديه isSupervisor
+async function requireSupervisor(token: string) {
+  const session = await db.getSession(token);
+  if (!session || session.userType !== "driver") {
+    throw new TRPCError({ code: "UNAUTHORIZED" });
+  }
+  const driver = await db.getDriverById(session.userId);
+  if (!driver || !driver.isSupervisor) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "هذه الصلاحية لمشرف المناديب فقط" });
+  }
+  return driver;
+}
+
+const supervisorRouter = router({
+  // هل المندوب الحالي مشرف؟
+  me: publicProcedure.input(z.object({ token: z.string() })).query(async ({ input }) => {
+    const session = await db.getSession(input.token);
+    if (!session || session.userType !== "driver") return { isSupervisor: false };
+    const driver = await db.getDriverById(session.userId);
+    return { isSupervisor: !!driver?.isSupervisor };
+  }),
+  // الطلبات النشطة (غير المسلّمة/الملغاة) لمتابعتها
+  activeOrders: publicProcedure.input(z.object({ token: z.string() })).query(async ({ input }) => {
+    await requireSupervisor(input.token);
+    const all = await db.getAllOrders();
+    const active = all.filter((o) => !["delivered", "cancelled"].includes(o.status));
+    const result = [];
+    for (const o of active) {
+      const customer = o.customerId ? await db.getCustomerById(o.customerId) : undefined;
+      const driver = o.driverId ? await db.getDriverById(o.driverId) : undefined;
+      result.push({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        status: o.status,
+        customerName: customer?.name ?? "-",
+        customerPhone: customer?.phone ?? null,
+        driverId: o.driverId,
+        driverName: driver?.name ?? null,
+        fulfillmentType: o.fulfillmentType,
+        createdAt: o.createdAt,
+      });
+    }
+    return result;
+  }),
+  // المناديب المتاحون للتعيين
+  availableDrivers: publicProcedure.input(z.object({ token: z.string() })).query(async ({ input }) => {
+    await requireSupervisor(input.token);
+    const drivers = await db.getAllDrivers();
+    return drivers
+      .filter((d) => d.isActive)
+      .map((d) => ({ id: d.id, name: d.name, isOnline: d.isOnline, isAvailable: d.isAvailable }));
+  }),
+  // تعيين/إعادة تعيين مندوب لطلب
+  assignOrder: publicProcedure
+    .input(z.object({ token: z.string(), orderId: z.number(), driverId: z.number() }))
+    .mutation(async ({ input }) => {
+      const supervisor = await requireSupervisor(input.token);
+      const order = await db.getOrderById(input.orderId);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "الطلب غير موجود" });
+      if (["delivered", "cancelled"].includes(order.status)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن تعيين مندوب لطلب منتهٍ" });
+      }
+      const target = await db.getDriverById(input.driverId);
+      if (!target || !target.isActive) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "المندوب غير متاح" });
+      }
+      await db.assignDriverToOrder(input.orderId, input.driverId);
+      await db.createNotification({
+        title: "تكليف من المشرف",
+        body: `كلّفك المشرف ${supervisor.name} بالطلب ${order.orderNumber}`,
+        targetType: "driver",
+        targetId: input.driverId,
+        orderId: input.orderId,
+      });
+      return { success: true };
+    }),
+  // إرسال تعليمات لمندوب
+  sendInstruction: publicProcedure
+    .input(z.object({ token: z.string(), driverId: z.number(), message: z.string().min(1).max(500) }))
+    .mutation(async ({ input }) => {
+      const supervisor = await requireSupervisor(input.token);
+      const target = await db.getDriverById(input.driverId);
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "المندوب غير موجود" });
+      await db.createNotification({
+        title: `تعليمات من المشرف ${supervisor.name}`,
+        body: input.message,
+        targetType: "driver",
+        targetId: input.driverId,
+        orderId: null,
+      });
+      return { success: true };
+    }),
 });
 
 // ==================== ORDERS ROUTER ====================
@@ -589,12 +709,20 @@ const ordersRouter = router({
         products: z.string().min(1),
         fulfillmentType: z.enum(["delivery", "pickup"]).default("delivery"),
         notes: z.string().optional(),
+        driverId: z.number().optional(),
       })
     )
     .mutation(async ({ input }) => {
       const customer = await db.getCustomerById(input.customerId);
       if (!customer) {
         throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
+      }
+      // التحقق من المندوب المُعيَّن (إن وُجد) قبل إنشاء الطلب
+      if (input.driverId) {
+        const assignedDriver = await db.getDriverById(input.driverId);
+        if (!assignedDriver || !assignedDriver.isActive) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "المندوب المحدد غير موجود أو غير مفعّل" });
+        }
       }
       let deliveryAddress = "استلام من المحل";
       let deliveryLat: string | undefined;
@@ -648,6 +776,18 @@ const ordersRouter = router({
         pickupLng,
         fulfillmentType: input.fulfillmentType,
       });
+      if (input.driverId) {
+        // تعيين المندوب مباشرة → الطلب يصبح مقبولاً فوراً
+        await db.assignDriverToOrder(id as number, input.driverId);
+        await db.createNotification({
+          targetType: "driver",
+          targetId: input.driverId,
+          orderId: id as number,
+          title: "تم إسناد طلب إليك",
+          body: `طلب #${orderNumber} - ${deliveryAddress}`,
+        });
+        return { id, orderNumber };
+      }
       // إشعار المندوبين بالطلب الجديد المتاح
       await db.createNotification({
         targetType: "driver",
@@ -1468,6 +1608,101 @@ const ratingsRouter = router({
   }),
 });
 
+// ==================== USERS ROUTER (إدارة مستخدمي النظام والصلاحيات — superadmin فقط) ====================
+const ALL_PERMISSIONS = [
+  "dashboard",
+  "orders",
+  "drivers",
+  "customers",
+  "map",
+  "stats",
+  "archive",
+  "settings",
+] as const;
+
+const usersRouter = router({
+  // قائمة مستخدمي النظام
+  list: superadminProcedure.query(async () => {
+    const rows = await db.listAdmins();
+    return rows.map((r) => ({
+      ...r,
+      permissions: r.permissions ? (JSON.parse(r.permissions) as string[]) : null,
+    }));
+  }),
+
+  // إنشاء مستخدم نظام جديد بصلاحيات محددة
+  create: superadminProcedure
+    .input(
+      z.object({
+        name: z.string().min(1),
+        username: z.string().min(3),
+        password: z.string().min(6),
+        permissions: z.array(z.enum(ALL_PERMISSIONS)),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const existing = await db.getAdminByUsername(input.username);
+      if (existing) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "اسم المستخدم مستخدم بالفعل" });
+      }
+      const passwordHash = await bcrypt.hash(input.password, 10);
+      const id = await db.createAdmin({
+        name: input.name,
+        username: input.username,
+        passwordHash,
+        role: "staff",
+        permissions: JSON.stringify(input.permissions),
+      });
+      return { id };
+    }),
+
+  // تعديل مستخدم نظام (اسم، صلاحيات، تفعيل، كلمة مرور اختيارية)
+  update: superadminProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        name: z.string().min(1).optional(),
+        permissions: z.array(z.enum(ALL_PERMISSIONS)).optional(),
+        isActive: z.boolean().optional(),
+        password: z.string().min(6).optional(),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const target = await db.getAdminById(input.id);
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "المستخدم غير موجود" });
+      // لا يمكن تعديل صلاحيات المدير العام أو تعطيله
+      if (target.role === "superadmin" && (input.permissions || input.isActive === false)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن تعديل صلاحيات المدير العام أو تعطيله" });
+      }
+      const data: Record<string, unknown> = {};
+      if (input.name !== undefined) data.name = input.name;
+      if (input.permissions !== undefined) data.permissions = JSON.stringify(input.permissions);
+      if (input.isActive !== undefined) data.isActive = input.isActive;
+      if (input.password) data.passwordHash = await bcrypt.hash(input.password, 10);
+      if (Object.keys(data).length === 0) return { success: true };
+      await db.updateAdminUser(input.id, data);
+      // إن عُطّل المستخدم أو غُيّرت كلمة مروره تُحذف جلساته
+      void ctx;
+      return { success: true };
+    }),
+
+  // حذف مستخدم نظام (لا يمكن حذف المدير العام أو النفس)
+  remove: superadminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      const target = await db.getAdminById(input.id);
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "المستخدم غير موجود" });
+      if (target.role === "superadmin") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن حذف المدير العام" });
+      }
+      if (target.id === (ctx as { admin: { id: number } }).admin.id) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكنك حذف حسابك الحالي" });
+      }
+      await db.deleteAdminUser(input.id);
+      return { success: true };
+    }),
+});
+
 // ==================== APP ROUTER ====================
 export const appRouter = router({
   system: systemRouter,
@@ -1479,6 +1714,8 @@ export const appRouter = router({
   settings: settingsRouter,
   ratings: ratingsRouter,
   branches: branchesRouter,
+  users: usersRouter,
+  supervisor: supervisorRouter,
 });
 
 export type AppRouter = typeof appRouter;

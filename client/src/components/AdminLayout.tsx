@@ -114,12 +114,37 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/settings", icon: Settings, labelKey: "settings" },
 ];
 
+// استخراج مفتاح الصلاحية من المسار: /dashboard → dashboard، /archive → archive...
+const pathToPermission = (path: string) => path.replace("/", "");
+
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { admin: user, logout } = useAdminAuth();
   const [location, navigate] = useLocation();
   const { t, dir } = useLanguage();
   const isMobile = useIsMobile();
   useDelayedOrdersAlert(t, navigate);
+
+  // صلاحيات المستخدم الحالي: superadmin يرى كل الأقسام؛ الموظف يرى المسموح له فقط
+  const adminUser = user as ({ role?: string; permissions?: string[] | null } & typeof user) | null;
+  const isSuperadmin = adminUser?.role === "superadmin";
+  const allowedPerms = isSuperadmin ? null : (adminUser?.permissions ?? []);
+  const visibleNavItems = navItems.filter(
+    (item) => isSuperadmin || (allowedPerms ?? []).includes(pathToPermission(item.path))
+  );
+
+  // حماية الوصول المباشر عبر الرابط لقسم غير مسموح: توجيه لأول قسم مسموح
+  useEffect(() => {
+    if (!adminUser || isSuperadmin) return;
+    const perm = pathToPermission(location);
+    const knownPerms = navItems.map((i) => pathToPermission(i.path));
+    if (perm && knownPerms.includes(perm) && !(allowedPerms ?? []).includes(perm)) {
+      toast.error(t("noAccessPermission"));
+      const first = visibleNavItems[0]?.path;
+      navigate(first ?? "/");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location, adminUser]);
+
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
       if (typeof window !== "undefined" && window.innerWidth < 768) return false;
@@ -191,7 +216,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
         {/* Navigation */}
         <nav className="flex-1 p-4 space-y-1">
-          {navItems.map(({ path, icon: Icon, labelKey }) => {
+          {visibleNavItems.map(({ path, icon: Icon, labelKey }) => {
             const isActive = location === path;
             return (
               <Link key={path} href={path} onClick={closeSidebarOnMobile}>

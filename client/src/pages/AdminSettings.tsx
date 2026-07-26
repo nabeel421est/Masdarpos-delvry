@@ -25,7 +25,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { Archive, Bell, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, ShieldAlert, Store, Timer, Trash2 } from "lucide-react";
+import { Archive, Bell, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, ShieldAlert, ShieldCheck, Store, Timer, Trash2, UserCog } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -190,6 +191,9 @@ function SettingsContent() {
       {/* الفروع */}
       <BranchesCard />
 
+      {/* إدارة مستخدمي النظام والصلاحيات — للمدير العام فقط */}
+      <SystemUsersCard />
+
       {/* مدة التأخر المسموح بها */}
       <DelayThresholdCard />
 
@@ -217,6 +221,7 @@ function SettingsContent() {
 
 // بطاقة منطقة الخطر: حذف بيانات الطلبات التجريبية بتأكيد كلمة مرور المدير
 function DangerZoneCard() {
+  // (كما هي)
   const { t } = useLanguage();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [purgePassword, setPurgePassword] = useState("");
@@ -675,6 +680,245 @@ function DelayThresholdCard() {
           </Button>
         </form>
       </CardContent>
+    </Card>
+  );
+}
+
+// ==================== إدارة مستخدمي النظام والصلاحيات (superadmin فقط) ====================
+const PERMISSION_KEYS = ["dashboard", "orders", "drivers", "customers", "map", "stats", "archive", "settings"] as const;
+type PermissionKey = (typeof PERMISSION_KEYS)[number];
+
+function SystemUsersCard() {
+  const { t } = useLanguage();
+  const { admin } = useAdminAuth();
+  const utils = trpc.useUtils();
+  const isSuperadmin = (admin as { role?: string } | null)?.role === "superadmin";
+
+  const { data: users, isLoading } = trpc.users.list.useQuery(undefined, { enabled: isSuperadmin });
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [uName, setUName] = useState("");
+  const [uUsername, setUUsername] = useState("");
+  const [uPassword, setUPassword] = useState("");
+  const [uPerms, setUPerms] = useState<PermissionKey[]>([]);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setUName("");
+    setUUsername("");
+    setUPassword("");
+    setUPerms([]);
+  };
+
+  const createMutation = trpc.users.create.useMutation({
+    onSuccess: () => {
+      toast.success(t("userCreated"));
+      utils.users.list.invalidate();
+      setFormOpen(false);
+      resetForm();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const updateMutation = trpc.users.update.useMutation({
+    onSuccess: () => {
+      toast.success(t("userUpdated"));
+      utils.users.list.invalidate();
+      setFormOpen(false);
+      resetForm();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const removeMutation = trpc.users.remove.useMutation({
+    onSuccess: () => {
+      toast.success(t("userDeleted"));
+      utils.users.list.invalidate();
+      setDeleteTarget(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  if (!isSuperadmin) return null;
+
+  const openCreate = () => {
+    resetForm();
+    setFormOpen(true);
+  };
+
+  const openEdit = (u: { id: number; name: string; username: string; permissions: string[] | null }) => {
+    setEditingId(u.id);
+    setUName(u.name);
+    setUUsername(u.username);
+    setUPassword("");
+    setUPerms((u.permissions ?? []) as PermissionKey[]);
+    setFormOpen(true);
+  };
+
+  const togglePerm = (p: PermissionKey, checked: boolean) => {
+    setUPerms((prev) => (checked ? [...prev, p] : prev.filter((x) => x !== p)));
+  };
+
+  const handleSubmit = () => {
+    if (!uName.trim()) {
+      toast.error(t("fillAllFields"));
+      return;
+    }
+    if (editingId === null) {
+      if (uUsername.trim().length < 3 || uPassword.length < 6) {
+        toast.error(t("userFormInvalid"));
+        return;
+      }
+      createMutation.mutate({ name: uName.trim(), username: uUsername.trim(), password: uPassword, permissions: uPerms });
+    } else {
+      updateMutation.mutate({
+        id: editingId,
+        name: uName.trim(),
+        permissions: uPerms,
+        ...(uPassword ? { password: uPassword } : {}),
+      });
+    }
+  };
+
+  const permLabel = (p: PermissionKey) => t(p === "archive" ? "ordersArchive" : (p as PermissionKey & Parameters<typeof t>[0]));
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <UserCog className="w-4 h-4 text-sky-500" />
+              {t("systemUsersTitle")}
+            </CardTitle>
+            <CardDescription className="text-xs mt-1">{t("systemUsersDesc")}</CardDescription>
+          </div>
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="w-4 h-4 me-1" />
+            {t("addSystemUser")}
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="flex justify-center py-6">
+            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {(users ?? []).map((u) => (
+              <div key={u.id} className="flex items-center justify-between gap-2 rounded-lg border p-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium text-sm">{u.name}</span>
+                    <span className="text-xs text-muted-foreground" dir="ltr">@{u.username}</span>
+                    {u.role === "superadmin" ? (
+                      <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100 text-[10px]">
+                        <ShieldCheck className="w-3 h-3 me-0.5" />
+                        {t("superadminRole")}
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary" className="text-[10px]">{t("staffRole")}</Badge>
+                    )}
+                    {!u.isActive && <Badge variant="destructive" className="text-[10px]">{t("inactive")}</Badge>}
+                  </div>
+                  {u.role !== "superadmin" && (
+                    <p className="text-xs text-muted-foreground mt-1 truncate">
+                      {(u.permissions ?? []).length > 0
+                        ? (u.permissions ?? []).map((p) => permLabel(p as PermissionKey)).join("، ")
+                        : t("noPermissions")}
+                    </p>
+                  )}
+                </div>
+                {u.role !== "superadmin" && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Switch
+                      checked={!!u.isActive}
+                      onCheckedChange={(checked) => updateMutation.mutate({ id: u.id, isActive: checked })}
+                    />
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(u)}>
+                      <Pencil className="w-3.5 h-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-red-600 hover:text-red-700"
+                      onClick={() => setDeleteTarget({ id: u.id, name: u.name })}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+
+      {/* نافذة إنشاء/تعديل مستخدم */}
+      <Dialog open={formOpen} onOpenChange={(o) => { setFormOpen(o); if (!o) resetForm(); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingId === null ? t("addSystemUser") : t("editSystemUser")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>{t("fullName")} *</Label>
+              <Input value={uName} onChange={(e) => setUName(e.target.value)} />
+            </div>
+            {editingId === null && (
+              <div className="space-y-1.5">
+                <Label>{t("username")} *</Label>
+                <Input value={uUsername} onChange={(e) => setUUsername(e.target.value)} dir="ltr" />
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label>{editingId === null ? `${t("password")} *` : t("newPasswordOptional")}</Label>
+              <Input type="password" value={uPassword} onChange={(e) => setUPassword(e.target.value)} dir="ltr" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("permissionsLabel")}</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {PERMISSION_KEYS.map((p) => (
+                  <label key={p} className="flex items-center gap-2 rounded-md border p-2 text-sm cursor-pointer hover:bg-muted/50">
+                    <Checkbox checked={uPerms.includes(p)} onCheckedChange={(c) => togglePerm(p, c === true)} />
+                    {permLabel(p)}
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">{t("permissionsHint")}</p>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="outline" onClick={() => setFormOpen(false)}>{t("cancel")}</Button>
+              <Button onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
+                {(createMutation.isPending || updateMutation.isPending) && <Loader2 className="w-4 h-4 me-1 animate-spin" />}
+                {t("save")}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* تأكيد الحذف */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("deleteSystemUserTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("deleteSystemUserDesc")} <strong>{deleteTarget?.name}</strong>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 hover:bg-red-700"
+              onClick={() => deleteTarget && removeMutation.mutate({ id: deleteTarget.id })}
+            >
+              {t("confirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }
