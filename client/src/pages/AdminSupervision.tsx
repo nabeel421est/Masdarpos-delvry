@@ -1,0 +1,542 @@
+// صفحة مشرف المناديب داخل لوحة الإدارة: متابعة الطلبات النشطة وحالة المناديب مع خريطة وتعيين وتوجيه
+import { useAdminAuth } from "@/hooks/useAdminAuth";
+import AdminLayout from "@/components/AdminLayout";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { MapView } from "@/components/Map";
+import { trpc } from "@/lib/trpc";
+import { useLanguage } from "@/contexts/LanguageContext";
+import {
+  ListChecks,
+  Loader2,
+  Map as MapIcon,
+  MapPin,
+  MessageSquare,
+  Package,
+  Search,
+  ShieldCheck,
+  Truck,
+  UserCheck,
+  Wifi,
+  WifiOff,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "wouter";
+import { toast } from "sonner";
+
+const STATUS_COLORS: Record<string, string> = {
+  new: "bg-blue-100 text-blue-700",
+  accepted: "bg-amber-100 text-amber-700",
+  in_delivery: "bg-violet-100 text-violet-700",
+};
+
+export default function AdminSupervision() {
+  const { isAuthenticated, loading } = useAdminAuth();
+  const [, navigate] = useLocation();
+  const { t, dir, language } = useLanguage();
+
+  useEffect(() => {
+    if (!loading && !isAuthenticated) navigate("/");
+  }, [isAuthenticated, loading, navigate]);
+
+  // فلتر المنطقة (يُطبق عند الضغط على زر التصفية)
+  const [areaInput, setAreaInput] = useState("");
+  const [appliedArea, setAppliedArea] = useState<string | undefined>(undefined);
+  const queryInput = useMemo(
+    () => (appliedArea ? { area: appliedArea } : undefined),
+    [appliedArea]
+  );
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.supervisor.adminOverview.useQuery(queryInput, {
+    refetchInterval: 15000,
+    enabled: isAuthenticated,
+  });
+
+  // تعيين مندوب لطلب
+  const [assignSelections, setAssignSelections] = useState<Record<number, string>>({});
+  const assignMutation = trpc.orders.adminAccept.useMutation({
+    onSuccess: () => {
+      toast.success(t("supAssignSuccess"));
+      utils.supervisor.adminOverview.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // إرسال تعليمات لمندوب
+  const [instructionTarget, setInstructionTarget] = useState<{ id: number; name: string } | null>(null);
+  const [instructionText, setInstructionText] = useState("");
+  const instructionMutation = trpc.supervisor.adminSendInstruction.useMutation({
+    onSuccess: () => {
+      toast.success(t("supInstructionSent"));
+      setInstructionTarget(null);
+      setInstructionText("");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const orders = data?.orders ?? [];
+  const drivers = data?.drivers ?? [];
+  const availableDrivers = drivers.filter((d) => d.isOnline);
+
+  const statusLabel = (s: string) => {
+    if (s === "new") return t("statusNew");
+    if (s === "accepted") return t("statusAccepted");
+    if (s === "in_delivery") return t("statusInDelivery");
+    return s;
+  };
+
+  // ===== الخريطة =====
+  const mapRef = useRef<google.maps.Map | null>(null);
+  const markersRef = useRef<google.maps.Marker[]>([]);
+  const infoRef = useRef<google.maps.InfoWindow | null>(null);
+  const [mapReady, setMapReady] = useState(false);
+
+  useEffect(() => {
+    if (!mapReady || !mapRef.current) return;
+    // تنظيف العلامات السابقة
+    markersRef.current.forEach((m) => m.setMap(null));
+    markersRef.current = [];
+    if (!infoRef.current) infoRef.current = new google.maps.InfoWindow();
+    const bounds = new google.maps.LatLngBounds();
+    let hasPoint = false;
+
+    // علامات المناديب
+    drivers.forEach((d) => {
+      if (d.currentLat == null || d.currentLng == null) return;
+      const pos = { lat: d.currentLat, lng: d.currentLng };
+      const marker = new google.maps.Marker({
+        map: mapRef.current!,
+        position: pos,
+        title: d.name,
+        label: { text: "🛵", fontSize: "20px" },
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 16,
+          fillColor: d.isOnline ? "#16a34a" : "#94a3b8",
+          fillOpacity: 0.9,
+          strokeColor: "#ffffff",
+          strokeWeight: 2,
+        },
+      });
+      marker.addListener("click", () => {
+        infoRef.current?.setContent(
+          `<div dir="${dir}" style="font-family:inherit;min-width:150px">
+            <strong>${d.name}</strong><br/>
+            ${d.isOnline ? t("supOnline") : t("supOffline")} · ${
+              language === "ar" ? "طلبات نشطة" : "Active orders"
+            }: ${d.activeOrdersCount}
+            ${d.supervisorArea ? `<br/>${t("supervisorAreaLabel")}: ${d.supervisorArea}` : ""}
+          </div>`
+        );
+        infoRef.current?.open({ map: mapRef.current!, anchor: marker });
+      });
+      markersRef.current.push(marker);
+      bounds.extend(pos);
+      hasPoint = true;
+    });
+
+    // علامات الطلبات النشطة (موقع العميل)
+    orders.forEach((o) => {
+      if (o.customerLat == null || o.customerLng == null) return;
+      const pos = { lat: o.customerLat, lng: o.customerLng };
+      const marker = new google.maps.Marker({
+        map: mapRef.current!,
+        position: pos,
+        title: o.orderNumber,
+        label: { text: "📦", fontSize: "18px" },
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 14,
+          fillColor: o.status === "new" ? "#2563eb" : o.status === "accepted" ? "#d97706" : "#7c3aed",
+          fillOpacity: 0.85,
+          strokeColor: "#ffffff",
+          strokeWeight: 2,
+        },
+      });
+      marker.addListener("click", () => {
+        infoRef.current?.setContent(
+          `<div dir="${dir}" style="font-family:inherit;min-width:160px">
+            <strong>${o.orderNumber}</strong> · ${statusLabel(o.status)}<br/>
+            ${t("customer")}: ${o.customerName}<br/>
+            ${t("driver")}: ${o.driverName ?? t("supNoDriver")}
+          </div>`
+        );
+        infoRef.current?.open({ map: mapRef.current!, anchor: marker });
+      });
+      markersRef.current.push(marker);
+      bounds.extend(pos);
+      hasPoint = true;
+    });
+
+    if (hasPoint) {
+      mapRef.current.fitBounds(bounds, 60);
+      const listener = google.maps.event.addListenerOnce(mapRef.current, "bounds_changed", () => {
+        if ((mapRef.current?.getZoom() ?? 0) > 15) mapRef.current?.setZoom(15);
+      });
+      return () => google.maps.event.removeListener(listener);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapReady, drivers, orders, dir, language]);
+
+  if (loading || !isAuthenticated) {
+    return (
+      <AdminLayout>
+        <div className="p-6 space-y-4">
+          <Skeleton className="h-24 w-full rounded-2xl" />
+          <Skeleton className="h-64 w-full rounded-2xl" />
+        </div>
+      </AdminLayout>
+    );
+  }
+
+  return (
+    <AdminLayout>
+      <div className="p-6 space-y-6">
+        {/* البانر */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-amber-600 via-amber-500 to-orange-400 p-6 text-white shadow-lg shadow-amber-200/60 flex items-center justify-between flex-wrap gap-3">
+          <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+          <div className="relative">
+            <h2 className="text-2xl font-bold inline-flex items-center gap-2">
+              <ShieldCheck className="h-6 w-6" />
+              {t("supervision")}
+            </h2>
+            <p className="text-sm mt-1 text-amber-100">
+              {language === "ar"
+                ? "متابعة الطلبات النشطة وحالة المناديب وتوجيههم"
+                : "Monitor active orders, driver status, and send instructions"}
+            </p>
+          </div>
+          {/* فلتر المنطقة */}
+          <div className="relative flex items-center gap-2 flex-wrap">
+            <div className="relative">
+              <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-amber-700" />
+              <Input
+                className="h-9 w-56 ps-8 bg-white text-foreground"
+                placeholder={t("supervisorAreaPlaceholder")}
+                value={areaInput}
+                onChange={(e) => setAreaInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") setAppliedArea(areaInput.trim() || undefined);
+                }}
+              />
+            </div>
+            <Button
+              size="sm"
+              className="h-9 bg-white text-amber-700 hover:bg-amber-50"
+              onClick={() => setAppliedArea(areaInput.trim() || undefined)}
+            >
+              {t("search")}
+            </Button>
+            {appliedArea && (
+              <Badge
+                className="bg-amber-800/40 text-white border-0 cursor-pointer inline-flex items-center gap-1"
+                onClick={() => {
+                  setAppliedArea(undefined);
+                  setAreaInput("");
+                }}
+              >
+                <MapPin className="h-3 w-3" />
+                {appliedArea}
+                <X className="h-3 w-3" />
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        {/* بطاقات ملخص */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {[
+            {
+              label: t("supActiveOrdersTitle"),
+              value: orders.length,
+              icon: Package,
+              color: "text-blue-600 bg-blue-50",
+            },
+            {
+              label: t("supOnline"),
+              value: drivers.filter((d) => d.isOnline).length,
+              icon: Wifi,
+              color: "text-green-600 bg-green-50",
+            },
+            {
+              label: language === "ar" ? "مناديب متاحون" : "Available drivers",
+              value: drivers.filter((d) => d.isOnline && d.isAvailable).length,
+              icon: UserCheck,
+              color: "text-emerald-600 bg-emerald-50",
+            },
+            {
+              label: language === "ar" ? "إجمالي المناديب" : "Total drivers",
+              value: drivers.length,
+              icon: Truck,
+              color: "text-slate-600 bg-slate-100",
+            },
+          ].map(({ label, value, icon: Icon, color }) => (
+            <Card key={label} className="border-0 shadow-sm">
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className={`h-10 w-10 rounded-xl flex items-center justify-center ${color}`}>
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold leading-none">{value}</p>
+                  <p className="text-xs text-muted-foreground mt-1">{label}</p>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        <Tabs defaultValue="list" dir={dir as "ltr" | "rtl"}>
+          <TabsList>
+            <TabsTrigger value="list" className="inline-flex items-center gap-1.5">
+              <ListChecks className="h-4 w-4" />
+              {language === "ar" ? "القائمة التفصيلية" : "Detailed List"}
+            </TabsTrigger>
+            <TabsTrigger value="map" className="inline-flex items-center gap-1.5">
+              <MapIcon className="h-4 w-4" />
+              {t("map")}
+            </TabsTrigger>
+          </TabsList>
+
+          {/* ===== تبويب القائمة ===== */}
+          <TabsContent value="list" className="mt-4 grid gap-6 lg:grid-cols-3">
+            {/* الطلبات النشطة */}
+            <div className="lg:col-span-2 space-y-3">
+              <h3 className="font-semibold inline-flex items-center gap-2">
+                <Package className="h-4 w-4 text-blue-600" />
+                {t("supActiveOrdersTitle")}
+                <Badge variant="secondary">{orders.length}</Badge>
+              </h3>
+              {isLoading ? (
+                <Skeleton className="h-40 w-full rounded-xl" />
+              ) : orders.length === 0 ? (
+                <Card className="border-dashed">
+                  <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                    {t("supNoActiveOrders")}
+                  </CardContent>
+                </Card>
+              ) : (
+                orders.map((o) => (
+                  <Card key={o.id} className="border-0 shadow-sm">
+                    <CardContent className="p-4">
+                      <div className="flex items-start justify-between flex-wrap gap-2">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold">{o.orderNumber}</span>
+                            <Badge className={`${STATUS_COLORS[o.status] ?? "bg-slate-100 text-slate-700"} border-0`}>
+                              {statusLabel(o.status)}
+                            </Badge>
+                            {(o.customerArea || o.customerCity) && (
+                              <span className="text-xs text-muted-foreground inline-flex items-center gap-1">
+                                <MapPin className="h-3 w-3" />
+                                {[o.customerArea, o.customerCity].filter(Boolean).join("، ")}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm mt-1">
+                            {t("customer")}: <span className="font-medium">{o.customerName}</span>
+                            {o.customerPhone && (
+                              <span className="text-muted-foreground ms-2" dir="ltr">{o.customerPhone}</span>
+                            )}
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            {t("supCurrentDriver")}: {o.driverName ?? t("supNoDriver")}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Select
+                            value={assignSelections[o.id] ?? ""}
+                            onValueChange={(v) =>
+                              setAssignSelections((prev) => ({ ...prev, [o.id]: v }))
+                            }
+                          >
+                            <SelectTrigger className="h-8 w-40 text-xs">
+                              <SelectValue placeholder={t("supSelectDriver")} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {availableDrivers.length === 0 ? (
+                                <SelectItem value="__none" disabled>
+                                  {t("noOnlineDrivers")}
+                                </SelectItem>
+                              ) : (
+                                availableDrivers.map((d) => (
+                                  <SelectItem key={d.id} value={String(d.id)}>
+                                    {d.name}
+                                  </SelectItem>
+                                ))
+                              )}
+                            </SelectContent>
+                          </Select>
+                          <Button
+                            size="sm"
+                            className="h-8"
+                            disabled={
+                              !assignSelections[o.id] ||
+                              assignSelections[o.id] === "__none" ||
+                              Number(assignSelections[o.id]) === o.driverId ||
+                              assignMutation.isPending
+                            }
+                            onClick={() =>
+                              assignMutation.mutate({
+                                orderId: o.id,
+                                driverId: Number(assignSelections[o.id]),
+                              })
+                            }
+                          >
+                            {assignMutation.isPending ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              t("supAssignToDriver")
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+
+            {/* حالة المناديب */}
+            <div className="space-y-3">
+              <h3 className="font-semibold inline-flex items-center gap-2">
+                <Truck className="h-4 w-4 text-amber-600" />
+                {t("drivers")}
+                <Badge variant="secondary">{drivers.length}</Badge>
+              </h3>
+              {isLoading ? (
+                <Skeleton className="h-40 w-full rounded-xl" />
+              ) : drivers.length === 0 ? (
+                <Card className="border-dashed">
+                  <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                    {t("noData")}
+                  </CardContent>
+                </Card>
+              ) : (
+                drivers.map((d) => (
+                  <Card key={d.id} className="border-0 shadow-sm">
+                    <CardContent className="p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-medium text-sm">{d.name}</span>
+                            {d.isSupervisor && (
+                              <ShieldCheck className="h-3.5 w-3.5 text-amber-600" />
+                            )}
+                            {d.isOnline ? (
+                              <Badge className="bg-green-100 text-green-700 border-0 text-[10px] inline-flex items-center gap-1">
+                                <Wifi className="h-3 w-3" />
+                                {t("supOnline")}
+                              </Badge>
+                            ) : (
+                              <Badge className="bg-slate-100 text-slate-600 border-0 text-[10px] inline-flex items-center gap-1">
+                                <WifiOff className="h-3 w-3" />
+                                {t("supOffline")}
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {d.isAvailable
+                              ? language === "ar" ? "متاح" : "Available"
+                              : language === "ar" ? "غير متاح" : "Unavailable"}
+                            {" · "}
+                            {language === "ar" ? "طلبات نشطة" : "Active orders"}: {d.activeOrdersCount}
+                            {d.city ? ` · ${d.city}` : ""}
+                          </p>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 shrink-0"
+                          onClick={() => setInstructionTarget({ id: d.id, name: d.name })}
+                        >
+                          <MessageSquare className="h-3.5 w-3.5 me-1.5 text-amber-600" />
+                          {t("supSendInstruction")}
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+          </TabsContent>
+
+          {/* ===== تبويب الخريطة ===== */}
+          <TabsContent value="map" className="mt-4">
+            <Card className="border-0 shadow-sm overflow-hidden">
+              <MapView
+                className="h-[560px]"
+                initialCenter={{ lat: 26.2285, lng: 50.586 }}
+                initialZoom={12}
+                onMapReady={(map) => {
+                  mapRef.current = map;
+                  setMapReady(true);
+                }}
+              />
+            </Card>
+            <p className="text-xs text-muted-foreground mt-2">
+              {language === "ar"
+                ? "🛵 المناديب (أخضر = متصل) · 📦 الطلبات النشطة (أزرق = جديد، برتقالي = مقبول، بنفسجي = قيد التوصيل)"
+                : "🛵 Drivers (green = online) · 📦 Active orders (blue = new, orange = accepted, purple = in delivery)"}
+            </p>
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* نافذة إرسال التعليمات */}
+      <Dialog open={!!instructionTarget} onOpenChange={(v) => !v && setInstructionTarget(null)}>
+        <DialogContent dir={dir} className="max-w-md">
+          <DialogHeader className={dir === "rtl" ? "text-right sm:text-right" : "text-left sm:text-left"}>
+            <DialogTitle className="flex items-center gap-2">
+              <MessageSquare className="h-4 w-4 text-amber-600" />
+              {t("supInstructionTitle")}
+            </DialogTitle>
+            <DialogDescription>{instructionTarget?.name}</DialogDescription>
+          </DialogHeader>
+          <Textarea
+            rows={4}
+            placeholder={t("supInstructionPlaceholder")}
+            value={instructionText}
+            onChange={(e) => setInstructionText(e.target.value)}
+          />
+          <Button
+            className="w-full"
+            disabled={!instructionText.trim() || instructionMutation.isPending}
+            onClick={() =>
+              instructionTarget &&
+              instructionMutation.mutate({
+                driverId: instructionTarget.id,
+                message: instructionText.trim(),
+              })
+            }
+          >
+            {instructionMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              t("supSendInstruction")
+            )}
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </AdminLayout>
+  );
+}

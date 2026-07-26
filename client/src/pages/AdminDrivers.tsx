@@ -176,6 +176,14 @@ export default function AdminDrivers() {
     },
     onError: (e) => toast.error(e.message),
   });
+  const [areaDrafts, setAreaDrafts] = useState<Record<number, string>>({});
+  const supervisorAreaMutation = trpc.drivers.setSupervisorArea.useMutation({
+    onSuccess: () => {
+      toast.success(t("supervisorAreaSaved"));
+      utils.drivers.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const deleteMutation = trpc.drivers.delete.useMutation({
     onSuccess: () => {
@@ -580,6 +588,42 @@ export default function AdminDrivers() {
                       onCheckedChange={(checked) => supervisorMutation.mutate({ id: driver.id, isSupervisor: checked })}
                     />
                   </div>
+                  {driver.isSupervisor && (
+                    <div className="mb-3 p-2.5 rounded-lg bg-amber-50/60 border border-amber-100">
+                      <div className="text-xs font-medium text-amber-800 mb-1.5 inline-flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5" />
+                        {t("supervisorAreaLabel")}
+                      </div>
+                      <div className="flex gap-2">
+                        <Input
+                          className="h-8 text-sm bg-white"
+                          placeholder={t("supervisorAreaPlaceholder")}
+                          value={areaDrafts[driver.id] ?? driver.supervisorArea ?? ""}
+                          onChange={(e) =>
+                            setAreaDrafts((prev) => ({ ...prev, [driver.id]: e.target.value }))
+                          }
+                        />
+                        <Button
+                          size="sm"
+                          className="h-8"
+                          disabled={
+                            supervisorAreaMutation.isPending ||
+                            areaDrafts[driver.id] === undefined ||
+                            (areaDrafts[driver.id] ?? "") === (driver.supervisorArea ?? "")
+                          }
+                          onClick={() =>
+                            supervisorAreaMutation.mutate({
+                              id: driver.id,
+                              area: (areaDrafts[driver.id] ?? "").trim() || null,
+                            })
+                          }
+                        >
+                          {t("save")}
+                        </Button>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-1">{t("supervisorAreaHint")}</p>
+                    </div>
+                  )}
                   <div className="flex gap-2">
                     <Button
                       variant="outline"

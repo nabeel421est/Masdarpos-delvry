@@ -13,6 +13,7 @@ import AdminMap from "./pages/AdminMap";
 import AdminOrders from "./pages/AdminOrders";
 import AdminSettings from "./pages/AdminSettings";
 import AdminStats from "./pages/AdminStats";
+import AdminSupervision from "./pages/AdminSupervision";
 import CustomerPortal from "./pages/CustomerPortal";
 import DriverPortal from "./pages/DriverPortal";
 import Home from "./pages/Home";
@@ -28,6 +29,7 @@ function Router() {
       <Route path="/drivers" component={AdminDrivers} />
       <Route path="/customers" component={AdminCustomers} />
       <Route path="/map" component={AdminMap} />
+      <Route path="/supervision" component={AdminSupervision} />
       <Route path="/stats" component={AdminStats} />
       <Route path="/archive" component={AdminArchive} />
       <Route path="/settings" component={AdminSettings} />

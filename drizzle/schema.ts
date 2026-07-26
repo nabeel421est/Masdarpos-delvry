@@ -46,6 +46,7 @@ export const drivers = mysqlTable("drivers", {
   isOnline: boolean("isOnline").default(false).notNull(),
   isAvailable: boolean("isAvailable").default(true).notNull(),
   isSupervisor: boolean("isSupervisor").default(false).notNull(),
+  supervisorArea: varchar("supervisorArea", { length: 100 }),
   currentLat: decimal("currentLat", { precision: 10, scale: 7 }),
   currentLng: decimal("currentLng", { precision: 10, scale: 7 }),
   lastLocationUpdate: timestamp("lastLocationUpdate"),

@@ -78,6 +78,13 @@
       "when": 1785099071345,
       "tag": "0010_marvelous_wrecking_crew",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1785101404285,
+      "tag": "0011_magical_warstar",
+      "breakpoints": true
     }
   ]
 }

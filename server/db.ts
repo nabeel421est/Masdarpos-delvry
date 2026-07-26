@@ -145,7 +145,17 @@ export async function deleteAdminUser(id: number) {
 export async function setDriverSupervisor(driverId: number, isSupervisor: boolean) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.update(drivers).set({ isSupervisor }).where(eq(drivers.id, driverId));
+  // عند إلغاء المنصب تُمسح منطقة الإشراف أيضاً
+  await db
+    .update(drivers)
+    .set(isSupervisor ? { isSupervisor } : { isSupervisor, supervisorArea: null })
+    .where(eq(drivers.id, driverId));
+}
+
+export async function setDriverSupervisorArea(driverId: number, area: string | null) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(drivers).set({ supervisorArea: area }).where(eq(drivers.id, driverId));
 }
 
 // ==================== DRIVERS ====================

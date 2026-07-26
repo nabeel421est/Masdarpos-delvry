@@ -13,6 +13,7 @@ import {
   Menu,
   Package,
   Settings,
+  ShieldCheck,
   Truck,
   Users,
 } from "lucide-react";
@@ -109,6 +110,7 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/drivers", icon: Truck, labelKey: "drivers" },
   { path: "/customers", icon: Users, labelKey: "customers" },
   { path: "/map", icon: Map, labelKey: "map" },
+  { path: "/supervision", icon: ShieldCheck, labelKey: "supervision" },
   { path: "/stats", icon: BarChart3, labelKey: "stats" },
   { path: "/archive", icon: Archive, labelKey: "ordersArchive" },
   { path: "/settings", icon: Settings, labelKey: "settings" },

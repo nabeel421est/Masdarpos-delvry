@@ -505,6 +505,21 @@ const driversRouter = router({
       await db.setDriverSupervisor(input.id, input.isSupervisor);
       return { success: true };
     }),
+  // تحديد/تعديل منطقة نطاق الإشراف للمشرف (فارغة = إشراف عام)
+  setSupervisorArea: adminSessionProcedure
+    .input(z.object({ id: z.number(), area: z.string().max(100).nullable() }))
+    .mutation(async ({ input }) => {
+      const driver = await db.getDriverById(input.id);
+      if (!driver) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "المندوب غير موجود" });
+      }
+      if (!driver.isSupervisor) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "المندوب ليس مشرفاً" });
+      }
+      const area = input.area && input.area.trim() ? input.area.trim() : null;
+      await db.setDriverSupervisorArea(input.id, area);
+      return { success: true };
+    }),
 });
 
 // ==================== SUPERVISOR ROUTER ====================
@@ -520,30 +535,55 @@ async function requireSupervisor(token: string) {
   }
   return driver;
 }
+// مطابقة نصية غير حساسة لحالة الأحرف بين منطقة الإشراف وحقول المنطقة/المدينة
+function areaMatches(supervisorArea: string, ...fields: (string | null | undefined)[]) {
+  const target = supervisorArea.trim().toLowerCase();
+  if (!target) return true;
+  return fields.some((f) => {
+    if (!f) return false;
+    const v = f.trim().toLowerCase();
+    return v.includes(target) || target.includes(v);
+  });
+}
+// تصدير للاختبارات فقط
+export const areaMatchesForTest = areaMatches;
 
 const supervisorRouter = router({
   // هل المندوب الحالي مشرف؟
   me: publicProcedure.input(z.object({ token: z.string() })).query(async ({ input }) => {
     const session = await db.getSession(input.token);
-    if (!session || session.userType !== "driver") return { isSupervisor: false };
+    if (!session || session.userType !== "driver")
+      return { isSupervisor: false, supervisorArea: null as string | null };
     const driver = await db.getDriverById(session.userId);
-    return { isSupervisor: !!driver?.isSupervisor };
+    return {
+      isSupervisor: !!driver?.isSupervisor,
+      supervisorArea: driver?.supervisorArea ?? null,
+    };
   }),
   // الطلبات النشطة (غير المسلّمة/الملغاة) لمتابعتها
   activeOrders: publicProcedure.input(z.object({ token: z.string() })).query(async ({ input }) => {
-    await requireSupervisor(input.token);
+    const supervisor = await requireSupervisor(input.token);
     const all = await db.getAllOrders();
     const active = all.filter((o) => !["delivered", "cancelled"].includes(o.status));
     const result = [];
     for (const o of active) {
       const customer = o.customerId ? await db.getCustomerById(o.customerId) : undefined;
       const driver = o.driverId ? await db.getDriverById(o.driverId) : undefined;
+      // تقييد نطاق الإشراف: طلبات عملاء منطقته أو المعينة لمناديب منطقته فقط
+      if (supervisor.supervisorArea) {
+        const inArea =
+          areaMatches(supervisor.supervisorArea, customer?.area, customer?.city) ||
+          (driver ? areaMatches(supervisor.supervisorArea, driver.city, driver.supervisorArea) : false);
+        if (!inArea) continue;
+      }
       result.push({
         id: o.id,
         orderNumber: o.orderNumber,
         status: o.status,
         customerName: customer?.name ?? "-",
         customerPhone: customer?.phone ?? null,
+        customerArea: customer?.area ?? null,
+        customerCity: customer?.city ?? null,
         driverId: o.driverId,
         driverName: driver?.name ?? null,
         fulfillmentType: o.fulfillmentType,
@@ -554,10 +594,16 @@ const supervisorRouter = router({
   }),
   // المناديب المتاحون للتعيين
   availableDrivers: publicProcedure.input(z.object({ token: z.string() })).query(async ({ input }) => {
-    await requireSupervisor(input.token);
+    const supervisor = await requireSupervisor(input.token);
     const drivers = await db.getAllDrivers();
     return drivers
       .filter((d) => d.isActive)
+      .filter((d) => {
+        if (!supervisor.supervisorArea) return true;
+        // مندوب بلا مدينة/منطقة محددة يبقى ظاهراً حتى لا يُحجب الجميع
+        if (!d.city && !d.supervisorArea) return true;
+        return areaMatches(supervisor.supervisorArea, d.city, d.supervisorArea);
+      })
       .map((d) => ({ id: d.id, name: d.name, isOnline: d.isOnline, isAvailable: d.isAvailable }));
   }),
   // تعيين/إعادة تعيين مندوب لطلب
@@ -593,6 +639,79 @@ const supervisorRouter = router({
       if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "المندوب غير موجود" });
       await db.createNotification({
         title: `تعليمات من المشرف ${supervisor.name}`,
+        body: input.message,
+        targetType: "driver",
+        targetId: input.driverId,
+        orderId: null,
+      });
+      return { success: true };
+    }),
+  // ===== إجراءات صفحة الإشراف داخل لوحة الإدارة (جلسة إدارة) =====
+  // نظرة شاملة: الطلبات النشطة + المناديب بحالاتهم ومواقعهم (مع فلترة اختيارية بالمنطقة)
+  adminOverview: adminSessionProcedure
+    .input(z.object({ area: z.string().max(100).optional() }).optional())
+    .query(async ({ input }) => {
+      const area = input?.area?.trim() || null;
+      const all = await db.getAllOrders();
+      const allDrivers = await db.getAllDrivers();
+      const active = all.filter((o) => !["delivered", "cancelled"].includes(o.status));
+      const orders = [];
+      for (const o of active) {
+        const customer = o.customerId ? await db.getCustomerById(o.customerId) : undefined;
+        const driver = o.driverId ? allDrivers.find((d) => d.id === o.driverId) : undefined;
+        if (area) {
+          const inArea =
+            areaMatches(area, customer?.area, customer?.city) ||
+            (driver ? areaMatches(area, driver.city, driver.supervisorArea) : false);
+          if (!inArea) continue;
+        }
+        orders.push({
+          id: o.id,
+          orderNumber: o.orderNumber,
+          status: o.status,
+          customerName: customer?.name ?? "-",
+          customerPhone: customer?.phone ?? null,
+          customerArea: customer?.area ?? null,
+          customerCity: customer?.city ?? null,
+          customerLat: customer?.locationLat ? Number(customer.locationLat) : null,
+          customerLng: customer?.locationLng ? Number(customer.locationLng) : null,
+          driverId: o.driverId,
+          driverName: driver?.name ?? null,
+          fulfillmentType: o.fulfillmentType,
+          createdAt: o.createdAt,
+        });
+      }
+      const driversList = allDrivers
+        .filter((d) => d.isActive)
+        .filter((d) => {
+          if (!area) return true;
+          if (!d.city && !d.supervisorArea) return true;
+          return areaMatches(area, d.city, d.supervisorArea);
+        })
+        .map((d) => ({
+          id: d.id,
+          name: d.name,
+          phone: d.phone,
+          city: d.city,
+          isOnline: d.isOnline,
+          isAvailable: d.isAvailable,
+          isSupervisor: d.isSupervisor,
+          supervisorArea: d.supervisorArea,
+          currentLat: d.currentLat ? Number(d.currentLat) : null,
+          currentLng: d.currentLng ? Number(d.currentLng) : null,
+          lastLocationUpdate: d.lastLocationUpdate,
+          activeOrdersCount: active.filter((o) => o.driverId === d.id).length,
+        }));
+      return { orders, drivers: driversList };
+    }),
+  // إرسال تعليمات لمندوب من لوحة الإدارة
+  adminSendInstruction: adminSessionProcedure
+    .input(z.object({ driverId: z.number(), message: z.string().min(1).max(500) }))
+    .mutation(async ({ input, ctx }) => {
+      const target = await db.getDriverById(input.driverId);
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "المندوب غير موجود" });
+      await db.createNotification({
+        title: `تعليمات من الإدارة`,
         body: input.message,
         targetType: "driver",
         targetId: input.driverId,

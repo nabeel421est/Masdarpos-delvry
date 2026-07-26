@@ -480,6 +480,11 @@ export const translations = {
     supervisorToggleDesc: "يمكنه متابعة طلبات العملاء وتوجيه أوامر للمناديب من بوابة المندوب",
     supervisorGranted: "تم منح منصب مشرف المناديب",
     supervisorRevoked: "تم إلغاء منصب مشرف المناديب",
+    supervisorAreaSaved: "تم حفظ منطقة الإشراف",
+    supervisorAreaLabel: "منطقة الإشراف الجغرافية",
+    supervisorAreaPlaceholder: "مثال: الرياض، حي النزهة",
+    supervisorAreaHint: "سيرى المشرف فقط الطلبات والمناديب ضمن هذه المنطقة، اتركه فارغاً ليرى الجميع",
+    supervision: "مشرف المناديب",
     // تبويب الإشراف في بوابة المندوب
     supervisionTab: "الإشراف",
     supActiveOrdersTitle: "الطلبات النشطة",
@@ -997,6 +1002,11 @@ export const translations = {
     supervisorToggleDesc: "Can monitor customer orders and direct drivers from the driver portal",
     supervisorGranted: "Supervisor role granted",
     supervisorRevoked: "Supervisor role revoked",
+    supervisorAreaSaved: "Supervisor area saved",
+    supervisorAreaLabel: "Supervision geographic area",
+    supervisorAreaPlaceholder: "e.g. Riyadh, Al-Nuzha district",
+    supervisorAreaHint: "Supervisor will only see orders and drivers within this area; leave empty to see all",
+    supervision: "Supervisor Panel",
     // Supervision tab in driver portal
     supervisionTab: "Supervision",
     supActiveOrdersTitle: "Active Orders",
