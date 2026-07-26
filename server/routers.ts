@@ -568,6 +568,13 @@ const ordersRouter = router({
       }
       const oldDriverId = order.driverId;
       await db.reassignOrderToDriver(input.orderId, input.newDriverId);
+      // تسجيل التحويل في سجل التحويلات
+      await db.logOrderReassignment({
+        orderId: input.orderId,
+        fromDriverId: oldDriverId ?? null,
+        toDriverId: input.newDriverId,
+        reassignedBy: "الإدارة",
+      });
       // إشعار المندوب الجديد والمندوب السابق
       await db.createNotification({
         targetType: "driver",
@@ -585,7 +592,29 @@ const ordersRouter = router({
           body: `قامت الإدارة بتحويل الطلب ${order.orderNumber} إلى مندوب آخر`,
         });
       }
+      // إشعار العميل ببيانات المندوب الجديد
+      await db.createNotification({
+        targetType: "customer",
+        targetId: order.customerId,
+        orderId: input.orderId,
+        title: "تغيير مندوب التوصيل",
+        body: `تم تحويل طلبك ${order.orderNumber} إلى المندوب ${newDriver.name} لإكمال التوصيل`,
+      });
       return { success: true };
+    }),
+
+  // سجل تحويلات طلب معيّن (للإدارة)
+  reassignmentHistory: adminSessionProcedure
+    .input(z.object({ orderId: z.number() }))
+    .query(async ({ input }) => {
+      return db.getOrderReassignments(input.orderId);
+    }),
+
+  // الطلبات المقبولة المتأخرة عن بدء التوصيل (للإدارة)
+  delayedOrders: adminSessionProcedure
+    .input(z.object({ minutes: z.number().min(1).max(240).optional() }).optional())
+    .query(async ({ input }) => {
+      return db.getDelayedAcceptedOrders(input?.minutes ?? 15);
     }),
 
   // للمندوب: الطلبات المتاحة

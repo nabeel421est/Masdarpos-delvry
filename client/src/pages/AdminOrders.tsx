@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
-import { ArrowLeftRight, CheckCircle, Package, Phone, User, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, CheckCircle, Clock, History, Package, Phone, User, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -50,6 +50,17 @@ export default function AdminOrders() {
   const utils = trpc.useUtils();
   const { data: orders, isLoading } = trpc.orders.listAll.useQuery(undefined, { refetchInterval: 8000 });
   const { data: drivers } = trpc.drivers.list.useQuery();
+  // الطلبات المقبولة المتأخرة عن بدء التوصيل أكثر من 15 دقيقة
+  const { data: delayedOrders } = trpc.orders.delayedOrders.useQuery(
+    { minutes: 15 },
+    { refetchInterval: 60000 }
+  );
+  const delayedIds = new Set((delayedOrders ?? []).map((d) => d.id));
+  // سجل تحويلات الطلب المفتوح
+  const { data: reassignHistory } = trpc.orders.reassignmentHistory.useQuery(
+    { orderId: selectedOrder?.id ?? 0 },
+    { enabled: !!selectedOrder }
+  );
   const acceptMutation = trpc.orders.adminAccept.useMutation({
     onSuccess: () => {
       toast.success(t("orderAccepted"));
@@ -103,6 +114,27 @@ export default function AdminOrders() {
           </Select>
         </div>
 
+        {/* تنبيه الطلبات المتأخرة عن بدء التوصيل */}
+        {delayedOrders && delayedOrders.length > 0 && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-red-700 text-sm">
+                {t("delayedOrdersAlert")} ({delayedOrders.length})
+              </p>
+              <div className="mt-2 space-y-1">
+                {delayedOrders.map((d) => (
+                  <p key={d.id} className="text-xs text-red-600">
+                    <span className="font-bold">{d.orderNumber}</span>
+                    {d.driverName ? ` — ${t("driver")}: ${d.driverName}` : ""}
+                    {d.delayMinutes != null ? ` — ${t("delayedSince")} ${d.delayMinutes} ${t("minutesUnit")}` : ""}
+                  </p>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
         {isLoading ? (
           <div className="space-y-3">
             {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}
@@ -130,6 +162,12 @@ export default function AdminOrders() {
                         <span className={`text-xs px-2 py-0.5 rounded-full border font-medium ${statusMap[order.status]?.color}`}>
                           {statusMap[order.status] ? t(statusMap[order.status].labelKey) : order.status}
                         </span>
+                        {delayedIds.has(order.id) && (
+                          <span className="text-xs px-2 py-0.5 rounded-full border font-medium bg-red-100 text-red-700 border-red-200 inline-flex items-center gap-1 animate-pulse">
+                            <Clock className="h-3 w-3" />
+                            {t("delayedBadge")}
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-sm font-medium flex items-center gap-1">
@@ -266,6 +304,34 @@ export default function AdminOrders() {
                   </div>
                 )}
               </div>
+
+              {/* سجل تحويلات الطلب بين المناديب */}
+              {reassignHistory && reassignHistory.length > 0 && (
+                <div className="pt-2 border-t">
+                  <p className="text-sm font-medium inline-flex items-center gap-2 mb-2">
+                    <History className="h-4 w-4 text-amber-600" />
+                    {t("transferHistory")}
+                  </p>
+                  <div className="space-y-2">
+                    {reassignHistory.map((r) => (
+                      <div key={r.id} className="rounded-lg bg-amber-50 border border-amber-100 p-2.5 text-xs">
+                        <p className="font-medium text-amber-800">
+                          {r.fromDriverName ?? t("noDriver")} ← {r.toDriverName ?? "—"}
+                        </p>
+                        <p className="text-muted-foreground mt-0.5" dir="ltr" style={{ textAlign: dir === "rtl" ? "right" : "left" }}>
+                          {new Date(r.createdAt).toLocaleString(language, {
+                            year: "numeric",
+                            month: "2-digit",
+                            day: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {selectedOrder.status === "new" && (
                 <div className="space-y-3 pt-2 border-t">

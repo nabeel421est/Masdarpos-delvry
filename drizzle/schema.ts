@@ -155,6 +155,16 @@ export const appSettings = mysqlTable("appSettings", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
+// جدول سجل تحويلات الطلبات بين المناديب
+export const orderReassignments = mysqlTable("orderReassignments", {
+  id: int("id").autoincrement().primaryKey(),
+  orderId: int("orderId").notNull(),
+  fromDriverId: int("fromDriverId"),
+  toDriverId: int("toDriverId").notNull(),
+  reassignedBy: varchar("reassignedBy", { length: 255 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;
@@ -171,3 +181,5 @@ export type Rating = typeof ratings.$inferSelect;
 export type InsertRating = typeof ratings.$inferInsert;
 export type AppSetting = typeof appSettings.$inferSelect;
 export type InsertAppSetting = typeof appSettings.$inferInsert;
+export type OrderReassignment = typeof orderReassignments.$inferSelect;
+export type InsertOrderReassignment = typeof orderReassignments.$inferInsert;

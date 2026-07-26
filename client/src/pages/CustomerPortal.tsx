@@ -503,7 +503,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
   );
 
   // رصد تغيّر حالة الطلب النشط: toast مرئي + صوت دون تحديث الصفحة
-  const lastStatusRef = useRef<{ orderId: number; status: string } | null>(null);
+  const lastStatusRef = useRef<{ orderId: number; status: string; driverId: number | null } | null>(null);
   const activeLoadedRef = useRef(false);
   useEffect(() => {
     if (activeLoading) return;
@@ -512,7 +512,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
     if (activeOrder) {
       if (!activeLoadedRef.current) {
         // أول تحميل: حفظ المرجع فقط دون تنبيه
-        lastStatusRef.current = { orderId: activeOrder.id, status: activeOrder.status };
+        lastStatusRef.current = { orderId: activeOrder.id, status: activeOrder.status, driverId: activeOrder.driverId ?? null };
         activeLoadedRef.current = true;
         return;
       }
@@ -532,7 +532,21 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
           }
         }
       }
-      lastStatusRef.current = { orderId: activeOrder.id, status: activeOrder.status };
+      // رصد تحويل الطلب لمندوب آخر (نفس الطلب، تغيّر المندوب وهو مسند مسبقاً)
+      if (
+        prev &&
+        prev.orderId === activeOrder.id &&
+        prev.driverId !== null &&
+        activeOrder.driverId !== null &&
+        prev.driverId !== activeOrder.driverId
+      ) {
+        toast.info(t("orderStatusUpdated"), {
+          description: `${t("driverChangedNotif")}: ${activeOrder.driverName ?? ""}`,
+          duration: 10000,
+        });
+        if (getCustomerSoundPref()) playAcceptedSound();
+      }
+      lastStatusRef.current = { orderId: activeOrder.id, status: activeOrder.status, driverId: activeOrder.driverId ?? null };
     } else {
       // لا يوجد طلب نشط الآن — إن كان هناك طلب سابق فقد سُلّم أو أُلغي
       if (activeLoadedRef.current && prev) {

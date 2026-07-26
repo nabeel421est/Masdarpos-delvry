@@ -277,3 +277,25 @@
 ## نتائج (12:38):
 - ملأت الحقول الستة + المنتجات ✓، لكن النقر على خريطة العنوان المخصص (نقرتين على إحداثيات مختلفة) لم يُسجل موقعاً — عند الإرسال ظهر توست "يرجى إدخال تفاصيل العنوان المخصص وتحديد الموقع على الخريطة"
 - محتمل: الخريطة لم تربط حدث النقر (LocationPicker داخل NewOrderForm عند تفعيل checkbox) أو النقرة صادفت عنصر tile فوق الخريطة. يجب فحص استخدام LocationPicker في NewOrderForm بـ CustomerPortal.tsx (prop onLocationChange/onChange? readOnly خطأً؟)
+
+## دفعة (26 يوليو مساءً): سجل التحويلات + تنبيه تأخر البدء + إشعار العميل بالتحويل
+### أُنجز (الخادم):
+- schema: جدول orderReassignments (orderId, fromDriverId, toDriverId, reassignedBy, createdAt) + CREATE TABLE مطبق.
+- db.ts: logOrderReassignment، getOrderReassignments (مع أسماء المناديب)، getDelayedAcceptedOrders(delayMinutes=15).
+- routers.ts: reassign يسجل التحويل + إشعار للعميل (targetType customer، عنوان "تغيير مندوب التوصيل" يتضمن اسم المندوب الجديد)؛ إجراءان جديدان adminSessionProcedure: orders.reassignmentHistory({orderId}) وorders.delayedOrders({minutes?}).
+- tsc نظيف.
+### المتبقي:
+1. AdminOrders.tsx: قسم سجل التحويلات في Dialog تفاصيل الطلب (Dialog يبدأ ~178، selectedOrder ~40) — query reassignmentHistory enabled عند فتح طلب.
+2. AdminOrders.tsx: تنبيه الطلبات المتأخرة >15د — polling delayedOrders (refetchInterval 60s) + شريط تحذير أعلى الصفحة + شارة "متأخر" على بطاقات الطلبات المتأخرة.
+3. CustomerPortal.tsx: في hook رصد الحالة الموجود (CustomerHome، يرصد activeOrder) أضف رصد تغير driverId مع بقاء الحالة نشطة → toast + نغمة "تغيّر مندوب التوصيل: {driverName}". تحقق أن customerActiveOrder يرجع driverName/driverId (يرجعها). الخريطة DriverLiveMap تقرأ driverLat/Lng من نفس polling فتتحدث تلقائياً.
+4. ترجمات AR/EN: transferHistory، transferredFrom/To، delayedOrdersAlert، delayedBadge، driverChangedNotif...
+5. اختبارات vitest: reassign يسجل في السجل وreassignmentHistory يرجعها؛ delayedOrders يرجع المتأخر فقط.
+6. todo.md → checkpoint → رسالة نهائية.
+### بيانات اختبار: admin/admin123، مناديب: جاويد (delvry1)، مندوب فاتورة 077921.
+
+### تحقق يدوي (دفعة السجل/التأخر/إشعار التحويل):
+- تنبيه الطلبات المتأخرة يظهر أعلى /orders: "طلبات متأخرة... (1) — ORD-DELAY-TEST — المندوب — منذ 25 دقيقة" ✓
+- شارة "متأخر" حمراء نابضة على بطاقة ORD-DELAY-TEST ✓
+- الاختبارات: 73/73 ناجحة (reassign.test.ts موسّع: سجل تحويلات، إشعار عميل×2، delayedOrders قبل/بعد/تنظيف) ✓
+- المتبقي: فتح تفاصيل طلب فيه تحويلات للتحقق من قسم "سجل تحويلات الطلب" بصرياً (طلب ORD-RSG-674396 ملغى لكن السجل يظهر بغض النظر عن الحالة)، حذف ORD-DELAY-TEST، ثم todo.md → checkpoint → رسالة نهائية.
+- ORD-DELAY-TEST id=150223 (حذف/إلغاء بعد الفحص: UPDATE orders SET status='cancelled' WHERE orderNumber='ORD-DELAY-TEST')

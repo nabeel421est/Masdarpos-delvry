@@ -14,6 +14,7 @@ import {
   customers,
   drivers,
   notifications,
+  orderReassignments,
   orders,
   ratings,
   sessions,
@@ -454,6 +455,83 @@ export async function reassignOrderToDriver(orderId: number, newDriverId: number
     .update(orders)
     .set({ driverId: newDriverId, status: "accepted", acceptedAt: new Date() })
     .where(eq(orders.id, orderId));
+}
+
+// تسجيل عملية تحويل في سجل التحويلات
+export async function logOrderReassignment(data: {
+  orderId: number;
+  fromDriverId: number | null;
+  toDriverId: number;
+  reassignedBy?: string | null;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(orderReassignments).values({
+    orderId: data.orderId,
+    fromDriverId: data.fromDriverId,
+    toDriverId: data.toDriverId,
+    reassignedBy: data.reassignedBy ?? null,
+  });
+}
+
+// جلب سجل تحويلات طلب معيّن مع أسماء المناديب
+export async function getOrderReassignments(orderId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select()
+    .from(orderReassignments)
+    .where(eq(orderReassignments.orderId, orderId))
+    .orderBy(desc(orderReassignments.createdAt));
+  if (rows.length === 0) return [];
+  const driverIds = Array.from(
+    new Set(
+      rows.flatMap((r) => [r.fromDriverId, r.toDriverId]).filter((v): v is number => v !== null)
+    )
+  );
+  const driverRows = driverIds.length
+    ? await db.select({ id: drivers.id, name: drivers.name }).from(drivers).where(inArray(drivers.id, driverIds))
+    : [];
+  const nameMap = new Map(driverRows.map((d) => [d.id, d.name]));
+  return rows.map((r) => ({
+    id: r.id,
+    orderId: r.orderId,
+    fromDriverId: r.fromDriverId,
+    toDriverId: r.toDriverId,
+    fromDriverName: r.fromDriverId ? (nameMap.get(r.fromDriverId) ?? null) : null,
+    toDriverName: nameMap.get(r.toDriverId) ?? null,
+    reassignedBy: r.reassignedBy,
+    createdAt: r.createdAt,
+  }));
+}
+
+// الطلبات المقبولة المتأخرة: مضى عليها أكثر من delayMinutes دون بدء التوصيل
+export async function getDelayedAcceptedOrders(delayMinutes = 15) {
+  const db = await getDb();
+  if (!db) return [];
+  const threshold = new Date(Date.now() - delayMinutes * 60 * 1000);
+  const rows = await db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      driverId: orders.driverId,
+      acceptedAt: orders.acceptedAt,
+      customerId: orders.customerId,
+    })
+    .from(orders)
+    .where(and(eq(orders.status, "accepted"), lte(orders.acceptedAt, threshold)))
+    .orderBy(orders.acceptedAt);
+  if (rows.length === 0) return [];
+  const driverIds = Array.from(new Set(rows.map((r) => r.driverId).filter((v): v is number => v !== null)));
+  const driverRows = driverIds.length
+    ? await db.select({ id: drivers.id, name: drivers.name }).from(drivers).where(inArray(drivers.id, driverIds))
+    : [];
+  const nameMap = new Map(driverRows.map((d) => [d.id, d.name]));
+  return rows.map((r) => ({
+    ...r,
+    driverName: r.driverId ? (nameMap.get(r.driverId) ?? null) : null,
+    delayMinutes: r.acceptedAt ? Math.floor((Date.now() - r.acceptedAt.getTime()) / 60000) : null,
+  }));
 }
 
 // ==================== NOTIFICATIONS ====================
