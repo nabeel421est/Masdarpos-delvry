@@ -37,6 +37,7 @@ import {
   Loader2,
   LogOut,
   MapPin,
+  MessageCircle,
   Navigation,
   Package,
   Phone,
@@ -49,6 +50,22 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+
+// تحويل رقم الهاتف إلى صيغة واتساب الدولية (أرقام فقط بدون + أو أصفار بادئة)
+// الأرقام المحلية البحرينية (8 خانات) تُسبق بكود البحرين 973 تلقائياً
+function toWhatsAppNumber(phone: string): string {
+  let digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  else if (digits.startsWith("0")) digits = digits.slice(1);
+  if (digits.length === 8) digits = "973" + digits;
+  return digits;
+}
+
+// رابط محادثة واتساب مع العميل (مع رسالة مسبقة اختيارية)
+function buildWhatsAppUrl(phone: string, message?: string): string {
+  const base = `https://wa.me/${toWhatsAppNumber(phone)}`;
+  return message ? `${base}?text=${encodeURIComponent(message)}` : base;
+}
 
 // ==================== صوت التنبيه للمندوب ====================
 const DRIVER_SOUND_KEY = "driver_notification_sound";
@@ -794,12 +811,49 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                   </div>
 
                   {order.customerPhone && (
-                    <a href={`tel:${order.customerPhone}`}>
-                      <Button variant="outline" className="w-full border-sky-200 text-sky-700">
-                        <Phone className="w-4 h-4 me-1" />
-                        {t("callCustomer")} ({order.customerPhone})
-                      </Button>
-                    </a>
+                    <div className="space-y-1.5">
+                      <a href={`tel:${order.customerPhone}`} className="block">
+                        <Button variant="outline" className="w-full border-sky-200 text-sky-700">
+                          <Phone className="w-4 h-4 me-1" />
+                          {t("callCustomer")} ({order.customerPhone})
+                        </Button>
+                      </a>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <a
+                          href={buildWhatsAppUrl(order.customerPhone)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-w-0"
+                        >
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="w-full px-1.5 bg-green-50 border-green-300 text-green-700 hover:bg-green-100 hover:text-green-800"
+                          >
+                            <Phone className="w-3.5 h-3.5 me-1 shrink-0" />
+                            <span className="truncate text-xs">{t("whatsappCallCustomer")}</span>
+                          </Button>
+                        </a>
+                        <a
+                          href={buildWhatsAppUrl(
+                            order.customerPhone,
+                            t("whatsappPrefillCustomer").replace("{orderNumber}", order.orderNumber)
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-w-0"
+                        >
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="w-full px-1.5 bg-green-50 border-green-300 text-green-700 hover:bg-green-100 hover:text-green-800"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5 me-1 shrink-0" />
+                            <span className="truncate text-xs">{t("whatsappMessageCustomer")}</span>
+                          </Button>
+                        </a>
+                      </div>
+                    </div>
                   )}
 
                   {/* خريطة موقع العميل والمندوب مع المسافة */}

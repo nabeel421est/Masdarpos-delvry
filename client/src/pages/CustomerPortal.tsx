@@ -60,6 +60,7 @@ import {
   PackageCheck,
   Phone,
   Receipt,
+  Share2,
   ShoppingBag,
   Star,
   Store,
@@ -160,8 +161,14 @@ function toWhatsAppNumber(phone: string): string {
 }
 
 // رابط محادثة واتساب مع المندوب (يفتح المحادثة، ومنها يمكن الاتصال الصوتي أيضاً)
-function buildWhatsAppUrl(phone: string): string {
-  return `https://wa.me/${toWhatsAppNumber(phone)}`;
+function buildWhatsAppUrl(phone: string, message?: string): string {
+  const base = `https://wa.me/${toWhatsAppNumber(phone)}`;
+  return message ? `${base}?text=${encodeURIComponent(message)}` : base;
+}
+
+// رابط مشاركة نص عبر واتساب بدون رقم محدد (يختار المستخدم جهة الإرسال بنفسه)
+function buildWhatsAppShareUrl(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
 export default function CustomerPortal() {
@@ -1540,7 +1547,7 @@ function TrackingCard({
                   </Button>
                 </a>
                 <a
-                  href={buildWhatsAppUrl(order.driverPhone)}
+                  href={buildWhatsAppUrl(order.driverPhone, t("whatsappPrefillDriver").replace("{orderNumber}", order.orderNumber))}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="min-w-0"
@@ -1558,6 +1565,36 @@ function TrackingCard({
             )}
           </div>
         )}
+
+        {/* زر مشاركة تفاصيل الطلب ورابط التتبع عبر واتساب */}
+        <a
+          href={buildWhatsAppShareUrl(
+            [
+              t("shareOrderIntro"),
+              `${t("shareOrderNumber")}: ${order.orderNumber}`,
+              `${t("shareOrderStatus")}: ${stepLabels[order.status] ?? order.status}`,
+              `${t("shareOrderProducts")}: ${order.products}`,
+              `${t("pickupFrom")}: ${order.pickupAddress}`,
+              `${t("deliverTo")}: ${order.deliveryAddress}`,
+              order.driverName ? `${t("yourDriver")}: ${order.driverName}` : "",
+              "",
+              `${t("shareTrackingLink")}: ${window.location.origin}/customer`,
+            ]
+              .filter(Boolean)
+              .join("\n")
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block"
+        >
+          <Button
+            variant="outline"
+            className="w-full bg-green-50 border-green-300 text-green-700 hover:bg-green-100 hover:text-green-800"
+          >
+            <Share2 className="w-4 h-4 me-1" />
+            {t("shareOrderWhatsapp")}
+          </Button>
+        </a>
 
         {/* خريطة تتبع المندوب أثناء التوصيل */}
         {order.status === "in_delivery" &&
