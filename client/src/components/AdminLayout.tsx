@@ -5,6 +5,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
+  Archive,
   BarChart3,
   LayoutDashboard,
   LogOut,
@@ -28,6 +29,7 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/customers", icon: Users, labelKey: "customers" },
   { path: "/map", icon: Map, labelKey: "map" },
   { path: "/stats", icon: BarChart3, labelKey: "stats" },
+  { path: "/archive", icon: Archive, labelKey: "ordersArchive" },
   { path: "/settings", icon: Settings, labelKey: "settings" },
 ];
 

@@ -46,6 +46,8 @@ export const drivers = mysqlTable("drivers", {
   currentLng: decimal("currentLng", { precision: 10, scale: 7 }),
   lastLocationUpdate: timestamp("lastLocationUpdate"),
   pushToken: text("pushToken"),
+  country: varchar("country", { length: 100 }),
+  city: varchar("city", { length: 100 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

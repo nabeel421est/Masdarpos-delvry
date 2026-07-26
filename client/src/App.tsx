@@ -6,6 +6,7 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import AdminDashboard from "./pages/AdminDashboard";
+import AdminArchive from "./pages/AdminArchive";
 import AdminDrivers from "./pages/AdminDrivers";
 import AdminCustomers from "./pages/AdminCustomers";
 import AdminMap from "./pages/AdminMap";
@@ -28,6 +29,7 @@ function Router() {
       <Route path="/customers" component={AdminCustomers} />
       <Route path="/map" component={AdminMap} />
       <Route path="/stats" component={AdminStats} />
+      <Route path="/archive" component={AdminArchive} />
       <Route path="/settings" component={AdminSettings} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />

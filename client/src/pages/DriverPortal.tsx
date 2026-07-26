@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/select";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { MapView } from "@/components/Map";
+import { LocationPicker } from "@/components/LocationPicker";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useDriverAuth } from "@/hooks/useDriverAuth";
@@ -30,6 +31,8 @@ import {
   BellRing,
   BellOff,
   CheckCircle2,
+  ChevronDown,
+  ExternalLink,
   FileText,
   Loader2,
   LogOut,
@@ -39,6 +42,7 @@ import {
   Phone,
   RefreshCw,
   Ruler,
+  Store,
   Truck,
   User,
   Wallet,
@@ -62,27 +66,32 @@ function playDriverAlertSound() {
     const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    // نغمة تنبيه مزدوجة صاعدة لجذب انتباه المندوب
-    const notes = [
-      { freq: 880, start: 0, dur: 0.15 },
-      { freq: 1174.66, start: 0.18, dur: 0.15 },
-      { freq: 880, start: 0.4, dur: 0.15 },
-      { freq: 1174.66, start: 0.58, dur: 0.22 },
-    ];
-    for (const n of notes) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = n.freq;
-      gain.gain.setValueAtTime(0.001, ctx.currentTime + n.start);
-      gain.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + n.start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + n.start + n.dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + n.start);
-      osc.stop(ctx.currentTime + n.start + n.dur + 0.05);
-    }
-    setTimeout(() => ctx.close(), 1500);
+    // نغمة جرس مرتفعة متكررة (3 ضربات جرس): أساسية + توافقية لطابع الجرس المعدني
+    const bellStrike = (start: number) => {
+      const partials = [
+        { freq: 1568, gainPeak: 0.5, dur: 0.55 }, // الأساسية G6
+        { freq: 2349, gainPeak: 0.25, dur: 0.4 }, // توافقية D7
+        { freq: 3136, gainPeak: 0.12, dur: 0.3 }, // توافقية G7
+      ];
+      for (const p of partials) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.value = p.freq;
+        gain.gain.setValueAtTime(0.001, ctx.currentTime + start);
+        gain.gain.exponentialRampToValueAtTime(p.gainPeak, ctx.currentTime + start + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + p.dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + start);
+        osc.stop(ctx.currentTime + start + p.dur + 0.05);
+      }
+    };
+    // ثلاث ضربات جرس متتابعة بصوت مرتفع
+    bellStrike(0);
+    bellStrike(0.45);
+    bellStrike(0.9);
+    setTimeout(() => ctx.close(), 2000);
   } catch {
     // Web Audio غير متاح
   }
@@ -222,6 +231,12 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   const mapRef = useRef<google.maps.Map | null>(null);
 
   const logoutMutation = trpc.auth.driverLogout.useMutation();
+
+  // بيانات المحل (عنوان + موقع) لعرضها للمندوب
+  const { data: storeInfo } = trpc.settings.storeInfo.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
+  const [storeOpen, setStoreOpen] = useState(false);
 
   // الطلبات النشطة الحالية (حتى 10 طلبات متزامنة)
   const { data: myOrders, isLoading: myOrderLoading } = trpc.orders.myActiveOrders.useQuery(
@@ -497,6 +512,47 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
             </Button>
           </CardContent>
         </Card>
+
+        {/* بطاقة عنوان وموقع المحل */}
+        {storeInfo && storeInfo.address && (
+          <Card className="border-0 shadow-sm mb-4 bg-white">
+            <CardContent className="p-4">
+              <button
+                type="button"
+                className="w-full flex items-center justify-between gap-2"
+                onClick={() => setStoreOpen((v) => !v)}
+              >
+                <span className="flex items-center gap-2 text-sm font-medium">
+                  <Store className="w-5 h-5 text-amber-600" />
+                  {t("storeInfo")}
+                </span>
+                <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${storeOpen ? "rotate-180" : ""}`} />
+              </button>
+              <p className="text-sm text-muted-foreground mt-2 flex items-start gap-1.5">
+                <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-500" />
+                {storeInfo.address}
+              </p>
+              {storeOpen && storeInfo.lat != null && storeInfo.lng != null && (
+                <div className="mt-3 space-y-2">
+                  <LocationPicker
+                    value={{ lat: storeInfo.lat, lng: storeInfo.lng }}
+                    onChange={() => {}}
+                    readOnly
+                  />
+                  <a
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${storeInfo.lat},${storeInfo.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs text-sky-600 hover:underline"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    {t("openInMaps")}
+                  </a>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         <Tabs defaultValue={myOrder ? "current" : "available"} className="w-full">
           <TabsList className="w-full grid grid-cols-2 bg-sky-100">

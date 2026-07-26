@@ -310,6 +310,8 @@ const driversRouter = router({
         phone: z.string().min(9),
         username: z.string().min(3),
         password: z.string().min(6),
+        country: z.string().optional(),
+        city: z.string().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -319,6 +321,8 @@ const driversRouter = router({
         phone: input.phone,
         username: input.username,
         passwordHash,
+        country: input.country || null,
+        city: input.city || null,
       });
       return { id };
     }),
@@ -338,6 +342,8 @@ const driversRouter = router({
         phone: z.string().min(9),
         username: z.string().min(3),
         password: z.string().min(6).optional().or(z.literal("")),
+        country: z.string().optional(),
+        city: z.string().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -345,6 +351,8 @@ const driversRouter = router({
         name: input.name,
         phone: input.phone,
         username: input.username,
+        country: input.country || null,
+        city: input.city || null,
       };
       if (input.password && input.password.length >= 6) {
         updates.passwordHash = await bcrypt.hash(input.password, 10);
@@ -439,6 +447,43 @@ const ordersRouter = router({
   fulfillmentReport: adminSessionProcedure.query(async () => {
     return db.getFulfillmentReport();
   }),
+
+  // للإدارة: أرشيف الطلبات مع تصفية بالتاريخ والمندوب والحالة ونوع الاستلام
+  archive: adminSessionProcedure
+    .input(
+      z.object({
+        from: z.string().optional(), // ISO date (yyyy-mm-dd)
+        to: z.string().optional(),
+        driverId: z.number().optional(),
+        status: z.enum(["new", "accepted", "in_delivery", "delivered", "cancelled"]).optional(),
+        fulfillmentType: z.enum(["delivery", "pickup"]).optional(),
+      })
+    )
+    .query(async ({ input }) => {
+      let from: Date | undefined;
+      let to: Date | undefined;
+      if (input.from) {
+        const d = new Date(input.from);
+        if (!isNaN(d.getTime())) {
+          d.setHours(0, 0, 0, 0);
+          from = d;
+        }
+      }
+      if (input.to) {
+        const d = new Date(input.to);
+        if (!isNaN(d.getTime())) {
+          d.setHours(23, 59, 59, 999);
+          to = d;
+        }
+      }
+      return db.getOrdersArchive({
+        from,
+        to,
+        driverId: input.driverId,
+        status: input.status,
+        fulfillmentType: input.fulfillmentType,
+      });
+    }),
 
   // قبول الطلب من الإدارة وتعيين مندوب
   adminAccept: adminSessionProcedure

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   admins,
@@ -322,6 +322,48 @@ export async function getActiveOrderByCustomer(customerId: number) {
     .orderBy(desc(orders.createdAt))
     .limit(1);
   return result[0];
+}
+
+// أرشيف الطلبات للإدارة: تصفية بنطاق التاريخ والمندوب والحالة ونوع الاستلام
+export async function getOrdersArchive(filters: {
+  from?: Date;
+  to?: Date;
+  driverId?: number;
+  status?: string;
+  fulfillmentType?: string;
+}) {
+  const db = await getDb();
+  if (!db) return [];
+  const conditions = [] as ReturnType<typeof eq>[];
+  if (filters.from) conditions.push(gte(orders.createdAt, filters.from) as any);
+  if (filters.to) conditions.push(lte(orders.createdAt, filters.to) as any);
+  if (filters.driverId) conditions.push(eq(orders.driverId, filters.driverId));
+  if (filters.status) conditions.push(eq(orders.status, filters.status as any));
+  if (filters.fulfillmentType) conditions.push(eq(orders.fulfillmentType, filters.fulfillmentType as any));
+  const base = db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      products: orders.products,
+      deliveryAddress: orders.deliveryAddress,
+      status: orders.status,
+      fulfillmentType: orders.fulfillmentType,
+      invoiceNumber: orders.invoiceNumber,
+      paymentMethod: orders.paymentMethod,
+      notes: orders.notes,
+      createdAt: orders.createdAt,
+      acceptedAt: orders.acceptedAt,
+      deliveredAt: orders.deliveredAt,
+      driverId: orders.driverId,
+      driverName: drivers.name,
+      customerName: customers.name,
+      customerPhone: customers.phone,
+    })
+    .from(orders)
+    .leftJoin(drivers, eq(orders.driverId, drivers.id))
+    .leftJoin(customers, eq(orders.customerId, customers.id));
+  const query = conditions.length > 0 ? base.where(and(...conditions)) : base;
+  return query.orderBy(desc(orders.createdAt));
 }
 
 // الطلبات المتاحة للمندوبين (جديدة وغير مسندة)

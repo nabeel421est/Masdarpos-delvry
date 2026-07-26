@@ -24,24 +24,97 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { LocationPicker } from "@/components/LocationPicker";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { COUNTRIES } from "@/lib/countries";
 import { trpc } from "@/lib/trpc";
-import { Loader2, MessageSquare, Pencil, Phone, Plus, Star, Trash2, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, MapPin, MessageSquare, Pencil, Phone, Plus, Star, Trash2, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
+
+// حقل اختيار الدولة مع بحث (نفس نمط تسجيل العميل)
+function CountrySelect({
+  value,
+  onChange,
+  dir,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  dir: string;
+}) {
+  const { t, language } = useLanguage();
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" role="combobox" className="w-full justify-between bg-white font-normal">
+          {value || t("selectCountry")}
+          <ChevronsUpDown className="h-4 w-4 opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[--radix-popover-trigger-width] p-0" dir={dir}>
+        <Command>
+          <CommandInput placeholder={t("searchCountry")} />
+          <CommandList>
+            <CommandEmpty>{t("noCountryFound")}</CommandEmpty>
+            <CommandGroup>
+              {COUNTRIES.map((c) => {
+                const label = language === "ar" ? c.ar : c.en;
+                return (
+                  <CommandItem
+                    key={c.code}
+                    value={`${c.ar} ${c.en}`}
+                    onSelect={() => {
+                      onChange(label);
+                      setOpen(false);
+                    }}
+                  >
+                    <Check className={`h-4 w-4 ${value === label ? "opacity-100" : "opacity-0"}`} />
+                    {label}
+                  </CommandItem>
+                );
+              })}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 export default function AdminDrivers() {
   const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
   const { t, dir, language } = useLanguage();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", phone: "", username: "", password: "" });
+  const [form, setForm] = useState({ name: "", phone: "", username: "", password: "", country: "", city: "" });
   const [editOpen, setEditOpen] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
-  const [editForm, setEditForm] = useState({ name: "", phone: "", username: "", password: "" });
+  const [editForm, setEditForm] = useState({ name: "", phone: "", username: "", password: "", country: "", city: "" });
   const [ratingsOpen, setRatingsOpen] = useState(false);
   const [ratingsDriver, setRatingsDriver] = useState<{ id: number; name: string } | null>(null);
+  // نافذة خريطة تواجد المندوب
+  const [locationDriver, setLocationDriver] = useState<{
+    id: number;
+    name: string;
+    lat: number;
+    lng: number;
+    lastUpdate: Date | string | null;
+  } | null>(null);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -60,7 +133,7 @@ export default function AdminDrivers() {
       toast.success(t("driverAdded"));
       utils.drivers.list.invalidate();
       setOpen(false);
-      setForm({ name: "", phone: "", username: "", password: "" });
+      setForm({ name: "", phone: "", username: "", password: "", country: "", city: "" });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -97,9 +170,16 @@ export default function AdminDrivers() {
     },
   });
 
-  const openEdit = (driver: { id: number; name: string; phone: string; username: string }) => {
+  const openEdit = (driver: { id: number; name: string; phone: string; username: string; country?: string | null; city?: string | null }) => {
     setEditId(driver.id);
-    setEditForm({ name: driver.name, phone: driver.phone, username: driver.username, password: "" });
+    setEditForm({
+      name: driver.name,
+      phone: driver.phone,
+      username: driver.username,
+      password: "",
+      country: driver.country ?? "",
+      city: driver.city ?? "",
+    });
     setEditOpen(true);
   };
 
@@ -149,6 +229,20 @@ export default function AdminDrivers() {
                     />
                   </div>
                 ))}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="mb-1.5 block">{t("country")}</Label>
+                    <CountrySelect value={form.country} onChange={(v) => setForm({ ...form, country: v })} dir={dir} />
+                  </div>
+                  <div>
+                    <Label className="mb-1.5 block">{t("city")}</Label>
+                    <Input
+                      placeholder={t("enterCity")}
+                      value={form.city}
+                      onChange={(e) => setForm({ ...form, city: e.target.value })}
+                    />
+                  </div>
+                </div>
                 <Button
                   className="w-full"
                   onClick={() => createMutation.mutate(form)}
@@ -200,6 +294,20 @@ export default function AdminDrivers() {
                   value={editForm.username}
                   onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
                 />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="mb-1.5 block">{t("country")}</Label>
+                  <CountrySelect value={editForm.country} onChange={(v) => setEditForm({ ...editForm, country: v })} dir={dir} />
+                </div>
+                <div>
+                  <Label className="mb-1.5 block">{t("city")}</Label>
+                  <Input
+                    placeholder={t("enterCity")}
+                    value={editForm.city}
+                    onChange={(e) => setEditForm({ ...editForm, city: e.target.value })}
+                  />
+                </div>
               </div>
               <div>
                 <Label className="mb-1.5 block">
@@ -333,6 +441,13 @@ export default function AdminDrivers() {
                     <Phone className="h-3.5 w-3.5" />
                     <span dir="ltr">{driver.phone}</span>
                   </p>
+                  {/* الدولة والمدينة */}
+                  {(driver.country || driver.city) && (
+                    <p className="text-sm text-muted-foreground mb-3 inline-flex items-center gap-1.5 ms-3">
+                      <MapPin className="h-3.5 w-3.5" />
+                      {[driver.country, driver.city].filter(Boolean).join(" - ")}
+                    </p>
+                  )}
                   {/* متوسط تقييم المندوب */}
                   <div className="flex items-center gap-1.5 mb-3 text-sm">
                     {ratingMap.has(driver.id) ? (
@@ -389,6 +504,29 @@ export default function AdminDrivers() {
                     <Button
                       variant="outline"
                       size="sm"
+                      disabled={!driver.currentLat || !driver.currentLng}
+                      title={
+                        driver.currentLat && driver.currentLng
+                          ? (language === "ar" ? "عرض موقع المندوب على الخريطة" : "View driver location on map")
+                          : t("locationUnavailable")
+                      }
+                      onClick={() =>
+                        driver.currentLat &&
+                        driver.currentLng &&
+                        setLocationDriver({
+                          id: driver.id,
+                          name: driver.name,
+                          lat: Number(driver.currentLat),
+                          lng: Number(driver.currentLng),
+                          lastUpdate: driver.lastLocationUpdate,
+                        })
+                      }
+                    >
+                      <MapPin className="h-4 w-4 text-emerald-600" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
                       className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
                       onClick={() => setDeleteTarget({ id: driver.id, name: driver.name })}
                     >
@@ -402,6 +540,30 @@ export default function AdminDrivers() {
         )}
 
         {/* نافذة تأكيد حذف المندوب */}
+        {/* نافذة خريطة تواجد المندوب */}
+        <Dialog open={!!locationDriver} onOpenChange={(o) => !o && setLocationDriver(null)}>
+          <DialogContent dir={dir} className="max-w-lg">
+            <DialogHeader className={dir === "rtl" ? "text-right sm:text-right" : "text-left sm:text-left"}>
+              <DialogTitle className="flex items-center gap-2">
+                <MapPin className="h-4 w-4 text-emerald-600" />
+                {language === "ar" ? `موقع ${locationDriver?.name ?? ""}` : `${locationDriver?.name ?? ""}'s location`}
+              </DialogTitle>
+              <DialogDescription>
+                {locationDriver?.lastUpdate
+                  ? `${t("lastUpdate")}: ${new Date(locationDriver.lastUpdate).toLocaleString(language === "ar" ? "ar-EG" : "en-US")}`
+                  : t("locationUnavailable")}
+              </DialogDescription>
+            </DialogHeader>
+            {locationDriver && (
+              <LocationPicker
+                value={{ lat: locationDriver.lat, lng: locationDriver.lng }}
+                onChange={() => {}}
+                readOnly
+              />
+            )}
+          </DialogContent>
+        </Dialog>
+
         <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
           <AlertDialogContent dir={dir}>
             <AlertDialogHeader className={dir === "rtl" ? "text-right sm:text-right" : "text-left sm:text-left"}>

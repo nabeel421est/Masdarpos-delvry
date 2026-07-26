@@ -89,6 +89,34 @@
 - الحل: (1) LocationPicker: بعد onMapReady استدعاء google.maps.event.trigger(map,'resize') + setCenter داخل setTimeout(0)، (2) NewOrderForm: key فريد للـ LocationPicker يعتمد على fulfillmentType/useCustom لإعادة التهيئة عند التبديل.
 - التحقق يدوياً: النقر سجّل 26.228500, 50.585657 وظهر marker، أُرسل طلب ORD-MS1SICQ7 بنجاح بعنوان "شقة 5، مبنى 20، طريق 10، مجمع 111، السيف، المنامة" مع الإحداثيات، وعنوان العميلة الأساسي (شقة 33 الجفير) لم يتغير — ثم أُلغي الطلب التجريبي.
 - pnpm test: 55/55 ناجح. جاهز للـ checkpoint.
+
+## دفعة (26 يوليو عصراً): إشعارات فورية + أرشيف + بيانات مندوب موسعة + نغمات + تتبع حي
+### أُنجز:
+- إشعارات العميل الفورية: hook في CustomerHome (CustomerPortal.tsx) يرصد تغير حالة activeOrder ويعرض toast + صوت. مفتاح كتم بجانب LanguageSwitcher، localStorage: customer_notification_sound. عند اختفاء activeOrder يفحص myHistory: delivered → toast نجاح، cancelled → toast خطأ.
+- orders.archive procedure (adminSessionProcedure، routers.ts ~451) + db.getOrdersArchive (db.ts ~331) بفلاتر from/to/driverId/status/fulfillmentType، leftJoin drivers+customers.
+- AdminArchive.tsx كاملة: فلاتر + جدول + تصدير xlsx (dynamic import "xlsx" v0.18.5). مسار /archive في App.tsx + رابط AdminLayout (أيقونة Archive، labelKey: ordersArchive).
+- ترجمات جديدة AR/EN: ordersArchive, archiveDesc, dateFrom, dateTo, allDrivers, allTypes, exportExcel, resultsCount, clearFilters, noArchiveResults, orderDate, deliveredDate, orderStatusUpdated, orderAcceptedNotif, orderInDeliveryNotif, orderDeliveredNotif, orderCancelledNotif.
+- schema: drivers.country + drivers.city (varchar100) + ALTER TABLE نُفذ.
+- routers: drivers.create/update يقبلان country/city اختياريين.
+- AdminDrivers.tsx: CountrySelect (COUNTRIES من @/lib/countries)، حقلا دولة/مدينة بنموذجي الإضافة/التعديل، عرضهما بالبطاقة، زر MapPin يفتح Dialog خريطة موقع المندوب (LocationPicker readOnly، currentLat/currentLng + lastLocationUpdate).
+- DriverPortal.tsx: نغمة جرس مرتفعة جديدة (3 ضربات triangle بتوافقيات 1568/2349/3136 Hz).
+- tsc نظيف حتى الآن.
+### متبقٍ:
+1. بوابة المندوب: بطاقة عنوان/موقع المحل (trpc.settings.storeInfo publicProcedure جاهز — نمط العرض موجود بCustomerPortal ~920-1070: عنوان + LocationPicker readOnly + رابط اتجاهات جوجل).
+2. بوابة العميل: نغمة قبول مميزة (طبقة أصوات مختلفة حسب الحالة) + إشعار "طلبك على وشك الوصول" عند in_delivery + خريطة تتبع حي للمندوب في TrackingCard (customerActiveOrder يرجع driverLat/driverLng بالفعل — routers ~781-802؛ refetchInterval موجود).
+3. اختبارات vitest: orders.archive (admin only + فلاتر) + drivers create/update بcountry/city. ثم pnpm test + tsc + اختبار متصفح + checkpoint واحد.
+
+### اكتمل كل المتبقي (13:25):
+- بطاقة المحل ببوابة المندوب: Store قابلة للطي + LocationPicker readOnly + openInMaps.
+- نغمات مميزة بالعميل: playAcceptedSound (C5-E5-G5)، playArrivingSound (B5/E6 مكررة)، playDeliveredSound (هابطة). نص orderInDeliveryNotif أصبح "على وشك الوصول + تابع الخريطة".
+- DriverLiveMap في TrackingCard: تظهر عند in_delivery مع driverLat/Lng، marker 🛵 يتحدث مع polling 10s + 🏠 للعميل + fitBounds + المسافة منك (مفاتيح driverLiveLocation/distanceFromYou).
+- server/archive.driverinfo.test.ts: 6 اختبارات (حماية admin، بنية الأرشيف، فلتر حالة، فلتر تاريخ، country/city إنشاء+تحديث، فلتر مندوب).
+- vitest.config.ts: testTimeout 20s + hookTimeout 60s (كان فشل عابر بمهلة 5s تحت التوازي).
+- الاختبارات: 61/61 ناجحة. tsc نظيف. تصدير إكسيل مجرَّب فعلياً: orders-archive-2026-07-26.xlsx (204 صف × 13 عمود بعناوين عربية).
+### حقائق:
+- auth.driverLogin يرجع {id,name,phone,username} فقط.
+- DriverHome: myPos/mapRef/GPS watch جاهزة، بطاقات الطلبات تعرض خريطة بمسافة (~663-715). TabsContent available/current.
+- بيانات اختبار: admin/admin123، مندوب delvry1، عميلة سارة 07711223344/test123456.
 - [x] الخادم: customersRouter.orders + db.getOrdersByCustomerDetailed (leftJoin drivers)
 - [x] AdminCustomers: Select ترتيب (newest/oldest/mostOrders/leastOrders) + Select تصفية (all/withOrders/withoutOrders) + عدّاد نتائج + زر "سجل الطلبات" في الجدول وداخل نافذة التعديل + Dialog سجل مفصل (CustomerOrdersHistory: حالة/نوع استلام/منتجات/مندوب/فاتورة/دفع/تواريخ/عنوان)
 - [x] CustomerPortal NewOrderForm: Select طريقة الاستلام + بطاقة العنوان المسجل (customerProfile) + إزالة حقلي العنوان اليدويين + رسالة productsRequired — هذا يعالج بلاغ "يرجى إدخال اسم المستخدم وكلمة المرور"

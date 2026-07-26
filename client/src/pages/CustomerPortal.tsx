@@ -38,6 +38,8 @@ import {
 } from "@/components/ui/popover";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { LocationPicker } from "@/components/LocationPicker";
+import { MapView } from "@/components/Map";
+import { haversineKm, formatDistance } from "@/lib/geo";
 import { COUNTRIES } from "@/lib/countries";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
@@ -63,9 +65,85 @@ import {
   Timer,
   Truck,
   User,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useRef } from "react";
+
+// ==================== إشعارات العميل الفورية ====================
+// صوت تنبيه قصير عبر Web Audio API (نفس نمط بوابتي الإدارة والمندوب)
+function playTones(notes: { freq: number; start: number; dur: number; peak?: number }[], closeAfterMs = 1500) {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    const ctx = new AudioCtx();
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = "sine";
+      osc.frequency.value = n.freq;
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + n.start);
+      gain.gain.exponentialRampToValueAtTime(n.peak ?? 0.25, ctx.currentTime + n.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + n.start + n.dur);
+      osc.start(ctx.currentTime + n.start);
+      osc.stop(ctx.currentTime + n.start + n.dur + 0.05);
+    }
+    setTimeout(() => ctx.close(), closeAfterMs);
+  } catch {
+    // Web Audio غير متاح
+  }
+}
+
+// نغمة عامة (تُستخدم لاختبار مفتاح الصوت والإلغاء)
+function playStatusSound() {
+  playTones([
+    { freq: 659.25, start: 0, dur: 0.2 },
+    { freq: 830.61, start: 0.15, dur: 0.2 },
+    { freq: 1046.5, start: 0.3, dur: 0.35 },
+  ]);
+}
+
+// نغمة "تم قبول الطلب": لحن مبهج قصير يوحي بالتأكيد
+function playAcceptedSound() {
+  playTones([
+    { freq: 523.25, start: 0, dur: 0.16 },   // C5
+    { freq: 659.25, start: 0.14, dur: 0.16 }, // E5
+    { freq: 783.99, start: 0.28, dur: 0.3, peak: 0.3 }, // G5
+  ]);
+}
+
+// نغمة "الطلب على وشك الوصول": نغمتان متكررتان لجذب الانتباه
+function playArrivingSound() {
+  playTones(
+    [
+      { freq: 987.77, start: 0, dur: 0.18, peak: 0.3 },  // B5
+      { freq: 1318.5, start: 0.2, dur: 0.22, peak: 0.3 }, // E6
+      { freq: 987.77, start: 0.5, dur: 0.18, peak: 0.3 },
+      { freq: 1318.5, start: 0.7, dur: 0.3, peak: 0.3 },
+    ],
+    1800
+  );
+}
+
+// نغمة "تم التسليم": لحن ختامي هابط هادئ
+function playDeliveredSound() {
+  playTones([
+    { freq: 1046.5, start: 0, dur: 0.2 },   // C6
+    { freq: 783.99, start: 0.18, dur: 0.2 }, // G5
+    { freq: 523.25, start: 0.36, dur: 0.4 }, // C5
+  ]);
+}
+
+function getCustomerSoundPref(): boolean {
+  try {
+    return localStorage.getItem("customer_notification_sound") !== "off";
+  } catch {
+    return true;
+  }
+}
 
 export default function CustomerPortal() {
   const { token, customer, isAuthenticated, loading, saveSession, clearSession } = useCustomerAuth();
@@ -408,6 +486,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
   const { t } = useLanguage();
   const utils = trpc.useUtils();
   const [tab, setTab] = useState<string>("track");
+  const [soundEnabled, setSoundEnabled] = useState(getCustomerSoundPref);
 
   const logoutMutation = trpc.auth.customerLogout.useMutation();
 
@@ -422,6 +501,72 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
     { token },
     { refetchInterval: 15000 }
   );
+
+  // رصد تغيّر حالة الطلب النشط: toast مرئي + صوت دون تحديث الصفحة
+  const lastStatusRef = useRef<{ orderId: number; status: string } | null>(null);
+  const activeLoadedRef = useRef(false);
+  useEffect(() => {
+    if (activeLoading) return;
+    const prev = lastStatusRef.current;
+
+    if (activeOrder) {
+      if (!activeLoadedRef.current) {
+        // أول تحميل: حفظ المرجع فقط دون تنبيه
+        lastStatusRef.current = { orderId: activeOrder.id, status: activeOrder.status };
+        activeLoadedRef.current = true;
+        return;
+      }
+      if (prev && prev.orderId === activeOrder.id && prev.status !== activeOrder.status) {
+        // تغيّرت حالة الطلب نفسه
+        const msg =
+          activeOrder.status === "accepted"
+            ? t("orderAcceptedNotif")
+            : activeOrder.status === "in_delivery"
+              ? t("orderInDeliveryNotif")
+              : null;
+        if (msg) {
+          toast.success(t("orderStatusUpdated"), { description: msg, duration: 8000 });
+          if (getCustomerSoundPref()) {
+            if (activeOrder.status === "accepted") playAcceptedSound();
+            else playArrivingSound();
+          }
+        }
+      }
+      lastStatusRef.current = { orderId: activeOrder.id, status: activeOrder.status };
+    } else {
+      // لا يوجد طلب نشط الآن — إن كان هناك طلب سابق فقد سُلّم أو أُلغي
+      if (activeLoadedRef.current && prev) {
+        utils.orders.myHistory
+          .fetch({ token })
+          .then((hist) => {
+            const finished = hist?.find((o) => o.id === prev.orderId);
+            if (!finished) return;
+            if (finished.status === "delivered") {
+              toast.success(t("orderStatusUpdated"), { description: t("orderDeliveredNotif"), duration: 10000 });
+              if (getCustomerSoundPref()) playDeliveredSound();
+            } else if (finished.status === "cancelled" && prev.status !== "new") {
+              // الإلغاء من الإدارة (إلغاء العميل نفسه يعرض toast خاصاً به)
+              toast.error(t("orderStatusUpdated"), { description: t("orderCancelledNotif"), duration: 8000 });
+              if (getCustomerSoundPref()) playStatusSound();
+            }
+            utils.orders.myHistory.invalidate();
+            utils.ratings.pendingForCustomer.invalidate();
+          })
+          .catch(() => {});
+      }
+      lastStatusRef.current = null;
+      activeLoadedRef.current = true;
+    }
+  }, [activeOrder, activeLoading, t, token, utils]);
+
+  const toggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    try {
+      localStorage.setItem("customer_notification_sound", next ? "on" : "off");
+    } catch {}
+    if (next) playStatusSound();
+  };
 
   const handleLogout = () => {
     logoutMutation.mutate({ token });
@@ -444,6 +589,18 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
           </div>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleSound}
+              title={soundEnabled ? t("soundOn") : t("soundOff")}
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4 text-sky-600" />
+              ) : (
+                <VolumeX className="w-4 h-4 text-muted-foreground" />
+              )}
+            </Button>
             <Button variant="ghost" size="icon" onClick={handleLogout} title={t("logout")}>
               <LogOut className="w-4 h-4 text-red-500" />
             </Button>
@@ -1067,6 +1224,88 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
 // ==================== بطاقة التتبع مع العداد ====================
 const STATUS_STEPS = ["new", "accepted", "in_delivery", "delivered"] as const;
 
+// خريطة تتبع حي لموقع المندوب أثناء التوصيل (marker مندوب 🛵 + منزل العميل 🏠)
+function DriverLiveMap({
+  driverPos,
+  customerPos,
+  driverName,
+}: {
+  driverPos: { lat: number; lng: number };
+  customerPos: { lat: number; lng: number } | null;
+  driverName: string | null;
+}) {
+  const { t, language } = useLanguage();
+  const mapRef = useRef<google.maps.Map | null>(null);
+  const driverMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
+  const homeMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
+
+  // تحديث marker المندوب عند كل تغيّر بالموقع (polling كل 10 ثوانٍ)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !window.google?.maps?.marker) return;
+    if (driverMarkerRef.current) {
+      driverMarkerRef.current.position = driverPos;
+    } else {
+      const pin = document.createElement("div");
+      pin.textContent = "🛵";
+      pin.style.fontSize = "26px";
+      driverMarkerRef.current = new google.maps.marker.AdvancedMarkerElement({
+        map,
+        position: driverPos,
+        content: pin,
+        title: driverName ?? "",
+      });
+    }
+    if (customerPos && !homeMarkerRef.current) {
+      const pin = document.createElement("div");
+      pin.textContent = "🏠";
+      pin.style.fontSize = "26px";
+      homeMarkerRef.current = new google.maps.marker.AdvancedMarkerElement({
+        map,
+        position: customerPos,
+      });
+    }
+  }, [driverPos.lat, driverPos.lng, customerPos?.lat, customerPos?.lng, driverName]);
+
+  const distKm = customerPos
+    ? haversineKm(driverPos.lat, driverPos.lng, customerPos.lat, customerPos.lng)
+    : null;
+
+  return (
+    <div>
+      <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1.5">
+        <Truck className="w-3.5 h-3.5 text-sky-500" />
+        {t("driverLiveLocation")}
+      </p>
+      <MapView
+        className="h-56 rounded-xl border overflow-hidden"
+        initialCenter={driverPos}
+        initialZoom={13}
+        onMapReady={(map: google.maps.Map) => {
+          mapRef.current = map;
+          setTimeout(() => {
+            google.maps.event.trigger(map, "resize");
+            if (customerPos) {
+              const bounds = new google.maps.LatLngBounds();
+              bounds.extend(driverPos);
+              bounds.extend(customerPos);
+              map.fitBounds(bounds, 50);
+            } else {
+              map.setCenter(driverPos);
+            }
+          }, 0);
+        }}
+      />
+      {distKm != null && (
+        <p className="mt-1.5 text-xs text-muted-foreground flex items-center gap-1.5">
+          <MapPin className="w-3.5 h-3.5 text-orange-500" />
+          {t("distanceFromYou")}: <span className="font-semibold text-foreground" dir="ltr">{formatDistance(distKm, language)}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function TrackingCard({
   order,
   token,
@@ -1193,6 +1432,21 @@ function TrackingCard({
             )}
           </div>
         )}
+
+        {/* خريطة تتبع المندوب أثناء التوصيل */}
+        {order.status === "in_delivery" &&
+          order.driverLat != null &&
+          order.driverLng != null && (
+            <DriverLiveMap
+              driverPos={{ lat: Number(order.driverLat), lng: Number(order.driverLng) }}
+              customerPos={
+                order.deliveryLat != null && order.deliveryLng != null
+                  ? { lat: Number(order.deliveryLat), lng: Number(order.deliveryLng) }
+                  : null
+              }
+              driverName={order.driverName}
+            />
+          )}
 
         {/* زر إلغاء الطلب - متاح فقط بحالة جديد قبل قبول أي مندوب */}
         {order.status === "new" && (
