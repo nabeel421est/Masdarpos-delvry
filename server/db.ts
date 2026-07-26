@@ -6,6 +6,7 @@ import {
   branches,
   Customer,
   Driver,
+  driverLocationHistory,
   InsertCustomer,
   InsertDriver,
   InsertNotification,
@@ -162,6 +163,67 @@ export async function updateDriverLocation(
       isOnline: true,
     })
     .where(eq(drivers.id, id));
+}
+
+// حفظ نقطة في سجل تحركات المندوب (مع تباعد زمني لتفادي التضخم) وتنظيف النقاط الأقدم من 24 ساعة
+export async function recordDriverLocationPoint(
+  driverId: number,
+  lat: number,
+  lng: number
+) {
+  const db = await getDb();
+  if (!db) return;
+  // آخر نقطة مسجلة لهذا المندوب
+  const last = await db
+    .select()
+    .from(driverLocationHistory)
+    .where(eq(driverLocationHistory.driverId, driverId))
+    .orderBy(desc(driverLocationHistory.recordedAt))
+    .limit(1);
+  const now = Date.now();
+  if (last.length > 0) {
+    const lastPoint = last[0];
+    const elapsedMs = now - new Date(lastPoint.recordedAt).getTime();
+    const latDiff = Math.abs(Number(lastPoint.lat) - lat);
+    const lngDiff = Math.abs(Number(lastPoint.lng) - lng);
+    const moved = latDiff > 0.0001 || lngDiff > 0.0001; // ~11 متر
+    // نسجل فقط إذا مرّت 20 ثانية على الأقل، أو تحرك المندوب مسافة ملموسة
+    if (elapsedMs < 20_000 && !moved) return;
+  }
+  await db.insert(driverLocationHistory).values({
+    driverId,
+    lat: String(lat),
+    lng: String(lng),
+  });
+  // تنظيف النقاط الأقدم من 24 ساعة لهذا المندوب
+  const cutoff = new Date(now - 24 * 60 * 60 * 1000);
+  await db
+    .delete(driverLocationHistory)
+    .where(
+      and(
+        eq(driverLocationHistory.driverId, driverId),
+        lte(driverLocationHistory.recordedAt, cutoff)
+      )
+    );
+}
+
+// جلب نقاط مسار المندوب خلال الساعات الأخيرة مرتبة تصاعدياً
+export async function getDriverPath(driverId: number, sinceHours = 8) {
+  const db = await getDb();
+  if (!db) return [];
+  const since = new Date(Date.now() - sinceHours * 60 * 60 * 1000);
+  const rows = await db
+    .select()
+    .from(driverLocationHistory)
+    .where(
+      and(
+        eq(driverLocationHistory.driverId, driverId),
+        gte(driverLocationHistory.recordedAt, since)
+      )
+    )
+    .orderBy(driverLocationHistory.recordedAt)
+    .limit(500);
+  return rows;
 }
 
 export async function setDriverOnlineStatus(id: number, isOnline: boolean) {

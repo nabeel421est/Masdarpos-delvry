@@ -373,6 +373,7 @@ const driversRouter = router({
       const session = await db.getSession(input.token);
       if (!session || session.userType !== "driver") return { success: false };
       await db.updateDriverLocation(session.userId, input.lat, input.lng);
+      await db.recordDriverLocationPoint(session.userId, input.lat, input.lng);
       return { success: true };
     }),
 
@@ -412,6 +413,17 @@ const driversRouter = router({
     const allDrivers = await db.getAllDrivers();
     return allDrivers.filter((d) => d.isOnline && d.currentLat && d.currentLng);
   }),
+  // مسار تحركات المندوب الأخيرة لعرضه كخط متصل على خريطة الإدارة
+  getDriverPath: adminSessionProcedure
+    .input(z.object({ driverId: z.number() }))
+    .query(async ({ input }) => {
+      const points = await db.getDriverPath(input.driverId, 8);
+      return points.map((p) => ({
+        lat: Number(p.lat),
+        lng: Number(p.lng),
+        recordedAt: p.recordedAt,
+      }));
+    }),
 
   updatePushToken: publicProcedure
     .input(z.object({ token: z.string(), pushToken: z.string() }))

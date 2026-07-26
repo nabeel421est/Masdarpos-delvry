@@ -152,6 +152,8 @@ export const translations = {
     liveTracking: "التتبع المباشر",
     lastUpdate: "آخر تحديث",
     noOnlineDrivers: "لا يوجد مندوبون متصلون حالياً",
+    driverPathShown: "مسار التحركات معروض ({n} نقطة)",
+    noPathData: "لا توجد بيانات مسار كافية بعد",
 
     // الإحصائيات
     ordersHistory: "سجل الطلبات",
@@ -553,6 +555,8 @@ export const translations = {
     liveTracking: "Live Tracking",
     lastUpdate: "Last update",
     noOnlineDrivers: "No drivers online right now",
+    driverPathShown: "Movement path shown ({n} points)",
+    noPathData: "Not enough path data yet",
 
     // Statistics
     ordersHistory: "Orders History",

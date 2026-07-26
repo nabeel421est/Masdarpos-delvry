@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import { MessageCircle, Phone, RadioTower } from "lucide-react";
+import { MessageCircle, Phone, RadioTower, Route } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -31,6 +31,9 @@ export default function AdminMap() {
   const customerMarkersRef = useRef<Map<number, google.maps.marker.AdvancedMarkerElement>>(new Map());
   const didFitRef = useRef(false);
   const [, forceTick] = useState(0);
+  const [selectedDriverId, setSelectedDriverId] = useState<number | null>(null);
+  const pathLineRef = useRef<google.maps.Polyline | null>(null);
+  const pathStartMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
 
   // تحديث مؤشر الحداثة كل 30 ثانية
   useEffect(() => {
@@ -48,6 +51,71 @@ export default function AdminMap() {
   const { data: orders } = trpc.orders.listAll.useQuery(undefined, {
     refetchInterval: 10000,
   });
+  // مسار تحركات المندوب المحدد (آخر 8 ساعات) مع تحديث دوري
+  const { data: driverPath } = trpc.drivers.getDriverPath.useQuery(
+    { driverId: selectedDriverId ?? 0 },
+    { enabled: selectedDriverId != null, refetchInterval: 15000 }
+  );
+
+  // رسم مسار المندوب كخط متصل على الخريطة
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const map = mapRef.current;
+
+    // إزالة الخط والعلامة السابقين
+    if (pathLineRef.current) {
+      pathLineRef.current.setMap(null);
+      pathLineRef.current = null;
+    }
+    if (pathStartMarkerRef.current) {
+      pathStartMarkerRef.current.map = null;
+      pathStartMarkerRef.current = null;
+    }
+
+    if (selectedDriverId == null || !driverPath || driverPath.length < 2) return;
+
+    const coords = driverPath.map((p) => ({ lat: p.lat, lng: p.lng }));
+
+    pathLineRef.current = new google.maps.Polyline({
+      map,
+      path: coords,
+      geodesic: true,
+      strokeColor: "#1d4ed8",
+      strokeOpacity: 0.85,
+      strokeWeight: 4,
+      icons: [
+        {
+          icon: {
+            path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+            scale: 2.5,
+            strokeColor: "#ffffff",
+            strokeWeight: 1,
+            fillColor: "#1d4ed8",
+            fillOpacity: 1,
+          },
+          offset: "50%",
+          repeat: "80px",
+        },
+      ],
+    });
+
+    // علامة بداية المسار
+    const startEl = document.createElement("div");
+    startEl.innerHTML = `
+      <div style="display:flex;align-items:center;gap:4px;background:#0f766e;color:white;padding:3px 8px;border-radius:12px;font-size:10px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,0.3);white-space:nowrap;font-family:Cairo,sans-serif;border:1.5px solid rgba(255,255,255,0.85)">
+        ▶ ${new Date(driverPath[0].recordedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+      </div>`;
+    pathStartMarkerRef.current = new google.maps.marker.AdvancedMarkerElement({
+      map,
+      position: coords[0],
+      content: startEl,
+    });
+
+    // ملاءمة النطاق على المسار كاملاً
+    const bounds = new google.maps.LatLngBounds();
+    coords.forEach((c) => bounds.extend(c));
+    map.fitBounds(bounds, 60);
+  }, [driverPath, selectedDriverId]);
 
   // تحديث markers المندوبين على الخريطة
   useEffect(() => {
@@ -203,12 +271,19 @@ export default function AdminMap() {
                 ) : (
                   drivers.map((driver) => {
                     const { minutes, live } = freshnessInfo(driver.lastLocationUpdate);
+                    const isSelected = selectedDriverId === driver.id;
                     return (
                       <div
                         key={driver.id}
-                        className="p-2.5 bg-gradient-to-l from-blue-50 to-sky-50 rounded-xl border border-blue-100 cursor-pointer hover:border-blue-300 transition-colors"
+                        className={`p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                          isSelected
+                            ? "bg-gradient-to-l from-blue-100 to-sky-100 border-blue-400 ring-1 ring-blue-300"
+                            : "bg-gradient-to-l from-blue-50 to-sky-50 border-blue-100 hover:border-blue-300"
+                        }`}
                         onClick={() => {
-                          if (mapRef.current && driver.currentLat && driver.currentLng) {
+                          const willSelect = selectedDriverId !== driver.id;
+                          setSelectedDriverId(willSelect ? driver.id : null);
+                          if (willSelect && mapRef.current && driver.currentLat && driver.currentLng) {
                             mapRef.current.panTo({
                               lat: Number(driver.currentLat),
                               lng: Number(driver.currentLng),
@@ -222,7 +297,15 @@ export default function AdminMap() {
                             className={`w-2 h-2 rounded-full flex-shrink-0 ${live ? "bg-green-500 animate-pulse" : "bg-slate-400"}`}
                           />
                           <span className="text-sm font-semibold flex-1 truncate">{driver.name}</span>
+                          {isSelected && <Route className="h-3.5 w-3.5 text-blue-700 flex-shrink-0" />}
                         </div>
+                        {isSelected && (
+                          <p className="text-[10px] text-blue-700 mt-1 font-medium">
+                            {driverPath && driverPath.length >= 2
+                              ? t("driverPathShown").replace("{n}", String(driverPath.length))
+                              : t("noPathData")}
+                          </p>
+                        )}
                         <div className="flex items-center justify-between mt-1.5">
                           <span className="text-[10px] text-muted-foreground">
                             {minutes == null

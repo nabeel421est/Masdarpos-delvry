@@ -67,6 +67,15 @@ export const branches = mysqlTable("branches", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
+// سجل تحركات المندوبين — نقاط المسار الأخيرة لعرضها كخط متصل على خريطة الإدارة
+export const driverLocationHistory = mysqlTable("driver_location_history", {
+  id: int("id").autoincrement().primaryKey(),
+  driverId: int("driverId").notNull(),
+  lat: decimal("lat", { precision: 10, scale: 7 }).notNull(),
+  lng: decimal("lng", { precision: 10, scale: 7 }).notNull(),
+  recordedAt: timestamp("recordedAt").defaultNow().notNull(),
+});
+
 // جدول العملاء
 export const customers = mysqlTable("customers", {
   id: int("id").autoincrement().primaryKey(),
@@ -199,3 +208,5 @@ export type OrderReassignment = typeof orderReassignments.$inferSelect;
 export type InsertOrderReassignment = typeof orderReassignments.$inferInsert;
 export type Branch = typeof branches.$inferSelect;
 export type InsertBranch = typeof branches.$inferInsert;
+export type DriverLocationPoint = typeof driverLocationHistory.$inferSelect;
+export type InsertDriverLocationPoint = typeof driverLocationHistory.$inferInsert;
