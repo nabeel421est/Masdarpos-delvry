@@ -79,6 +79,9 @@ afterAll(async () => {
 describe("إعدادات المحل", () => {
   it("الإدارة تحفظ بيانات المحل وتُقرأ عبر الإجراء العام", { timeout: 30000 }, async () => {
     const adminCaller = appRouter.createCaller(adminCtx as any);
+    // حفظ البيانات الأصلية لاستعادتها بعد الاختبار (حتى لا تتغير بيانات المحل الحقيقية)
+    const pub0 = appRouter.createCaller(makeCtx() as any);
+    const original = await pub0.settings.storeInfo();
     await adminCaller.settings.setStoreInfo({
       address: "مجمع 333، طريق 12، المنامة",
       lat: 26.23,
@@ -89,6 +92,14 @@ describe("إعدادات المحل", () => {
     expect(info?.address).toBe("مجمع 333، طريق 12، المنامة");
     expect(info?.lat).toBeCloseTo(26.23);
     expect(info?.lng).toBeCloseTo(50.59);
+    // استعادة البيانات الأصلية
+    if (original?.address && original.lat != null && original.lng != null) {
+      await adminCaller.settings.setStoreInfo({
+        address: original.address,
+        lat: original.lat,
+        lng: original.lng,
+      });
+    }
   });
 
   it("طلب استلام من المحل يسجل عنوان المحل كنقطة استلام", { timeout: 30000 }, async () => {
@@ -100,7 +111,10 @@ describe("إعدادات المحل", () => {
     });
     createdOrderIds.push(created.id as number);
     const order = await db.getOrderById(created.id as number);
-    expect(order?.pickupAddress).toBe("مجمع 333، طريق 12، المنامة");
+    // عنوان الاستلام يطابق عنوان المحل الحالي (الفرع الرئيسي)
+    const pub = appRouter.createCaller(makeCtx() as any);
+    const store = await pub.settings.storeInfo();
+    expect(order?.pickupAddress).toBe(store?.address);
     expect(order?.pickupLat).toBeTruthy();
     await caller.orders.customerCancel({ token: customerToken, orderId: created.id as number });
   });

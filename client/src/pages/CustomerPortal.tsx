@@ -55,6 +55,7 @@ import {
   Loader2,
   LogOut,
   MapPin,
+  MessageCircle,
   Package,
   PackageCheck,
   Phone,
@@ -143,6 +144,24 @@ function getCustomerSoundPref(): boolean {
   } catch {
     return true;
   }
+}
+
+// تحويل رقم الهاتف إلى صيغة واتساب الدولية (أرقام فقط بدون + أو أصفار بادئة)
+// الأرقام المحلية البحرينية (8 خانات) تُسبق بكود البحرين 973 تلقائياً
+function toWhatsAppNumber(phone: string): string {
+  let digits = phone.replace(/\D/g, "");
+  // إزالة 00 الدولية البادئة
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  // إزالة الصفر المحلي البادئ (مثل 07xxxxxxx)
+  else if (digits.startsWith("0")) digits = digits.slice(1);
+  // رقم محلي بحريني من 8 خانات بدون كود دولة
+  if (digits.length === 8) digits = "973" + digits;
+  return digits;
+}
+
+// رابط محادثة واتساب مع المندوب (يفتح المحادثة، ومنها يمكن الاتصال الصوتي أيضاً)
+function buildWhatsAppUrl(phone: string): string {
+  return `https://wa.me/${toWhatsAppNumber(phone)}`;
 }
 
 export default function CustomerPortal() {
@@ -1479,7 +1498,7 @@ function TrackingCard({
 
         {/* بيانات المندوب */}
         {order.driverName && (
-          <div className="flex items-center justify-between bg-sky-50 rounded-xl p-3">
+          <div className="bg-sky-50 rounded-xl p-3 space-y-2.5">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-full bg-sky-500 flex items-center justify-center text-white text-xs font-bold">
                 {order.driverName.charAt(0)}
@@ -1498,12 +1517,44 @@ function TrackingCard({
               </div>
             </div>
             {order.driverPhone && (
-              <a href={`tel:${order.driverPhone}`}>
-                <Button size="sm" variant="outline" className="bg-white">
-                  <Phone className="w-3.5 h-3.5 me-1" />
-                  {t("callDriver")}
-                </Button>
-              </a>
+              <div className="grid grid-cols-3 gap-1.5">
+                <a href={`tel:${order.driverPhone}`} className="min-w-0">
+                  <Button size="sm" variant="outline" className="bg-white w-full px-1.5">
+                    <Phone className="w-3.5 h-3.5 me-1 shrink-0" />
+                    <span className="truncate text-xs">{t("callDriver")}</span>
+                  </Button>
+                </a>
+                <a
+                  href={buildWhatsAppUrl(order.driverPhone)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-w-0"
+                >
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full px-1.5 bg-green-50 border-green-300 text-green-700 hover:bg-green-100 hover:text-green-800"
+                  >
+                    <Phone className="w-3.5 h-3.5 me-1 shrink-0" />
+                    <span className="truncate text-xs">{t("whatsappCallDriver")}</span>
+                  </Button>
+                </a>
+                <a
+                  href={buildWhatsAppUrl(order.driverPhone)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-w-0"
+                >
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full px-1.5 bg-green-50 border-green-300 text-green-700 hover:bg-green-100 hover:text-green-800"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 me-1 shrink-0" />
+                    <span className="truncate text-xs">{t("whatsappMessageDriver")}</span>
+                  </Button>
+                </a>
+              </div>
             )}
           </div>
         )}

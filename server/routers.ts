@@ -1110,6 +1110,15 @@ const settingsRouter = router({
     .input(storeInfoSchema)
     .mutation(async ({ input }) => {
       await db.setAppSetting("store_info", JSON.stringify(input));
+      // مزامنة الفرع الرئيسي (نظام الفروع الجديد) حتى يعكس storeInfo نفس البيانات
+      const mainBranch = await db.getMainBranch();
+      if (mainBranch) {
+        await db.updateBranch(mainBranch.id, {
+          address: input.address,
+          lat: input.lat != null ? String(input.lat) : null,
+          lng: input.lng != null ? String(input.lng) : null,
+        });
+      }
       return { success: true };
     }),
 
