@@ -1,5 +1,6 @@
 import AdminLayout from "@/components/AdminLayout";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
+import { LocationPicker } from "@/components/LocationPicker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -7,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { Bell, KeyRound, Loader2 } from "lucide-react";
+import { Bell, KeyRound, Loader2, Store } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -167,6 +168,92 @@ function SettingsContent() {
           </div>
         </CardContent>
       </Card>
+
+      {/* بيانات المحل */}
+      <StoreInfoCard />
     </div>
+  );
+}
+
+function StoreInfoCard() {
+  const { t } = useLanguage();
+  const utils = trpc.useUtils();
+  const { data: storeInfo, isLoading } = trpc.settings.storeInfo.useQuery();
+  const [address, setAddress] = useState("");
+  const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [initialized, setInitialized] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading && !initialized) {
+      if (storeInfo) {
+        setAddress(storeInfo.address);
+        setLocation({ lat: storeInfo.lat, lng: storeInfo.lng });
+      }
+      setInitialized(true);
+    }
+  }, [isLoading, storeInfo, initialized]);
+
+  const saveMutation = trpc.settings.setStoreInfo.useMutation({
+    onSuccess: () => {
+      toast.success(t("storeInfoSaved"));
+      utils.settings.storeInfo.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!address.trim()) {
+      toast.error(t("enterStoreAddress"));
+      return;
+    }
+    if (!location) {
+      toast.error(t("pickStoreLocation"));
+      return;
+    }
+    saveMutation.mutate({ address: address.trim(), lat: location.lat, lng: location.lng });
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Store className="w-4 h-4 text-sky-500" />
+          {t("storeInfo")}
+        </CardTitle>
+        <CardDescription className="text-xs">{t("storeInfoDesc")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="storeAddress">{t("storeAddress")}</Label>
+            <Input
+              id="storeAddress"
+              placeholder={t("storeAddressPlaceholder")}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>{t("storeLocation")}</Label>
+            <LocationPicker value={location} onChange={setLocation} hint={t("tapMapToPick")} />
+          </div>
+          <Button
+            type="submit"
+            className="bg-sky-500 hover:bg-sky-600 text-white"
+            disabled={saveMutation.isPending}
+          >
+            {saveMutation.isPending ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin me-2" />
+                {t("saving")}
+              </>
+            ) : (
+              t("saveStoreInfo")
+            )}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
   );
 }

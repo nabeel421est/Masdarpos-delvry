@@ -83,6 +83,12 @@
 - db.getCustomerById موجودة (سطر 177 db.ts).
 ### تقدم (11:05):
 - [x] الخادم: orders.create معدّل (fulfillmentType + عنوان تلقائي من بيانات العميل + إشعارات محدثة)
+
+## الإصلاح النهائي لخريطة العنوان المخصص (26 يوليو 12:44) — تم ✔
+- السبب: MapView يتهيأ مرة واحدة عند mount؛ عند ظهور الخريطة داخل قسم شرطي (checkbox العنوان المخصص) تكون إسقاطات الخريطة غير مضبوطة فلا تُسجَّل النقرات.
+- الحل: (1) LocationPicker: بعد onMapReady استدعاء google.maps.event.trigger(map,'resize') + setCenter داخل setTimeout(0)، (2) NewOrderForm: key فريد للـ LocationPicker يعتمد على fulfillmentType/useCustom لإعادة التهيئة عند التبديل.
+- التحقق يدوياً: النقر سجّل 26.228500, 50.585657 وظهر marker، أُرسل طلب ORD-MS1SICQ7 بنجاح بعنوان "شقة 5، مبنى 20، طريق 10، مجمع 111، السيف، المنامة" مع الإحداثيات، وعنوان العميلة الأساسي (شقة 33 الجفير) لم يتغير — ثم أُلغي الطلب التجريبي.
+- pnpm test: 55/55 ناجح. جاهز للـ checkpoint.
 - [x] الخادم: customersRouter.orders + db.getOrdersByCustomerDetailed (leftJoin drivers)
 - [x] AdminCustomers: Select ترتيب (newest/oldest/mostOrders/leastOrders) + Select تصفية (all/withOrders/withoutOrders) + عدّاد نتائج + زر "سجل الطلبات" في الجدول وداخل نافذة التعديل + Dialog سجل مفصل (CustomerOrdersHistory: حالة/نوع استلام/منتجات/مندوب/فاتورة/دفع/تواريخ/عنوان)
 - [x] CustomerPortal NewOrderForm: Select طريقة الاستلام + بطاقة العنوان المسجل (customerProfile) + إزالة حقلي العنوان اليدويين + رسالة productsRequired — هذا يعالج بلاغ "يرجى إدخال اسم المستخدم وكلمة المرور"
@@ -119,3 +125,104 @@
 - [x] tsc نظيف + vitest: 9 ملفات، 45/45 اختبار ناجح (11:19)
 - getAllOrders/getAvailableOrders/getActiveOrderByDriver تستخدم select() كامل فترجع fulfillmentType تلقائياً ✓
 - المتبقي: checkpoint + تسليم
+
+---
+# دفعة جديدة (26 يوليو ~11:30): عنوان المحل + رسم بياني + عنوان مخصص + حذف عميل/مندوب
+
+## المطلوب (5 ميزات):
+1. عند "استلام من المحل": عرض عنوان المحل وموقعه على خريطة للعميل
+2. رسم بياني بالإحصائيات: نسبة توصيل مقابل استلام من المحل شهرياً
+3. عند "توصيل": خيار تعديل عنوان التوصيل لهذا الطلب فقط (دون تغيير الأساسي)
+4. أيقونة حذف عميل في صفحة العملاء (مع AlertDialog)
+5. أيقونة حذف مندوب في صفحة المندوبين (مع AlertDialog)
+
+## ما أُنجز حتى الآن (خادم):
+- [x] schema: جدول appSettings (settingKey unique, settingValue text) + migration 0006 مطبّقة على DB
+- [x] db.ts: getAppSetting/setAppSetting، getFulfillmentReport (شهري delivery/pickup/total بدون الملغاة)، customerHasActiveOrder/deleteCustomerById، driverHasActiveOrder/deleteDriverById (+inArray import)
+- [x] routers.ts: ordersRouter.fulfillmentReport (adminSession)؛ orders.create يقبل customAddress اختياري (خانات+lat/lng للطلب فقط) ويقرأ store_info من الإعدادات لتسجيل pickupAddress/pickupLat/pickupLng
+
+## المتبقي:
+- [ ] routers.ts: settings router — إجراء عام getStoreInfo (للعميل) + إداري setStoreInfo (JSON: {address, lat, lng})
+- [ ] الإدارة: صفحة/قسم الإعدادات — نموذج بيانات المحل (عنوان + LocationPicker خريطة)
+- [ ] الإدارة: AdminStats — رسم بياني (recharts موجود بالقالب عبر chart.tsx) توصيل مقابل استلام شهرياً من fulfillmentReport
+- [ ] الإدارة: AdminCustomers أيقونة حذف + AlertDialog → customers.delete (منع لو طلب نشط)
+- [ ] الإدارة: AdminDrivers أيقونة حذف + AlertDialog → drivers.delete (منع لو طلب نشط)
+- [ ] routers: customers.delete وdrivers.delete (adminSession/adminSessionProcedure)
+- [ ] بوابة العميل NewOrderForm: عند pickup اعرض عنوان المحل + خريطة MapView من getStoreInfo؛ عند delivery خيار Switch "توصيل لعنوان آخر لهذا الطلب" يفتح خانات + LocationPicker ويرسل customAddress
+- [ ] ترجمات AR/EN، اختبارات vitest، اختبار متصفح، checkpoint
+
+## معلومات مهمة:
+- بيانات دخول إدارة (متصفح): admin/admin123 على /  — عميلة تجريبية: هاتف 07711223344 كلمة مرور test123456 على /customer
+- صفحات: AdminCustomers.tsx، AdminDrivers.tsx، AdminStats.tsx، AdminSettings موجودة؟ تحقق: صفحة /settings موجودة بالقائمة الجانبية
+- LocationPicker مكوّن موجود (مستخدم في AdminCustomers وCustomerPortal)
+- session admin في الاختبارات: db.createSession + header AdminToken (انظر admin.customers.test.ts)
+
+## تقدم (11:40) — طلب جديد أُضيف: المندوب يقبل حتى 10 طلبات متزامنة
+### حالة الخادم (مكتمل):
+- [x] settingsRouter (storeInfo عام + setStoreInfo إداري) — routers.ts:861، مسجل في appRouter:982
+- [x] customers.delete (routers.ts:835) وdrivers.delete (routers.ts:380) مع منع الحذف عند طلب نشط
+- [x] db.getActiveOrdersByDriver (جمع) — db.ts:356
+- [x] driverAccept: يسمح حتى 10 طلبات نشطة + قفل حصري (يرفض إن الطلب لم يعد new أو له driverId)
+- [x] orders.myActiveOrders (قائمة مع بيانات العميل) أُضيف بعد myActiveOrder (أبقيت القديم للتوافق)
+- [x] AdminSettings.tsx: قسم بيانات المحل (address + LocationPicker) يستخدم trpc.settings.storeInfo/setStoreInfo
+- [x] AdminStats.tsx: رسم أعمدة شهري (delivery/pickup) + دائرة نسبة، من trpc.orders.fulfillmentReport
+- [x] ترجمات AR/EN كاملة (storeInfo*, useCustomAddress*, deleteCustomer*, deleteDriver*, fulfillmentChart*, deliveryOrders, pickupOrders, confirmDelete, saving)
+### المتبقي (واجهات):
+1. AdminCustomers.tsx: زر حذف (Trash2 أحمر) بجانب "سجل الطلبات" (سطر ~294-305) + AlertDialog تأكيد → trpc.customers.delete + invalidate. استورد AlertDialog من ui وTrash2.
+2. AdminDrivers.tsx: نفس النمط → trpc.drivers.delete.
+3. DriverPortal.tsx (786 سطراً): تبويب current يستخدم myActiveOrder (سطر 227) وTabsContent current عند 573-699 يعرض طلباً واحداً (myOrder). التحويل: استعلام myActiveOrders (قائمة)، والتبويب يعرض بطاقات متعددة عبر map (استخرج JSX البطاقة 573-699 إلى مكوّن/دالة). عدّاد التبويب: عدد الطلبات النشطة. invalidate عند 312/324 حدّثها إلى myActiveOrders أيضاً. الطلبات المتاحة تبقى ظاهرة دائماً (لم تعد مخفية عند وجود طلب نشط، إن كان هناك إخفاء).
+4. CustomerPortal NewOrderForm: (أ) عند pickup: بطاقة عنوان المحل + MapView ثابتة من trpc.settings.storeInfo (إن null اعرض storeInfoNotSet). (ب) عند delivery: Checkbox/Switch useCustomAddress يفتح 5 خانات + city + LocationPicker ويرسل customAddress {flat,building,road,block,area,city,lat,lng} إلى orders.create (الخادم يدعمها مسبقاً).
+5. اختبارات vitest: store settings (set/get)، حذف عميل/مندوب (نجاح + منع بطلب نشط)، driverAccept حد 10 وقفل حصري، create بcustomAddress. أنماط الجلسات في admin.customers.test.ts وfulfillment.orders.test.ts.
+6. يدوي متصفح ثم todo.md ثم checkpoint واحد ثم تسليم.
+### ملاحظة orders.create: يقبل customAddress اختياري ويقرأ store_info لpickupAddress (منفذ مسبقاً حسب الملاحظات أعلاه — تحقق سريعاً قبل الاختبار).
+### تنبيه (11:42): المرحلة 2 اكتملت للإعدادات والرسم البياني فقط؛ أزرار الحذف في AdminCustomers/AdminDrivers لم تُنجز بعد — تُنفذ الآن مع مرحلة المندوب.
+
+## تقدم (11:45):
+- [x] AdminCustomers: زر Trash2 أحمر بجانب سجل الطلبات + AlertDialog تأكيد + deleteMutation (trpc.customers.delete) ✓ tsc نظيف
+- [x] AdminDrivers: زر Trash2 + AlertDialog + trpc.drivers.delete ✓ tsc نظيف
+- [x] DriverPortal (جزء المنطق): myActiveOrders قائمة، actionOrderId/mapOrderId state، myOrder = المحدد أو الأول، actionOrder للنوافذ، mutations محدثة، handleStart/Confirm يستخدمان actionOrder
+### المتبقي في DriverPortal (JSX):
+- تبويب current (سطر ~573-699): حالياً يعرض بطاقة myOrder واحدة. حوّله إلى myOrders.map() مع بطاقات متعددة؛ الخريطة تبقى للطلب المحدد فقط (mapOrderId===order.id أو الأول) لتفادي تعدد الخرائط؛ أزرار "بدء التوصيل"/"تم التسليم" داخل كل بطاقة يجب أن تستدعي setActionOrderId(order.id) قبل فتح النافذة
+- عدّاد تبويب myOrder: أضف Badge بعدد myOrders.length
+- زر القبول في الطلبات المتاحة: disabled كان !!myOrder → غيّره إلى (myOrders?.length ?? 0) >= 10
+- خطأ esbuild القديم في اللوج (db.ts:370) قديم ومُصلح — tsc نظيف والخادم أعيد تشغيله
+### بعدها: CustomerPortal (pickup: عنوان محل + خريطة من settings.storeInfo؛ delivery: خيار عنوان مخصص) ثم اختبارات vitest ثم يدوي ثم todo ثم checkpoint واحد
+
+## تقدم (11:50) — اكتملت جميع الواجهات:
+- [x] DriverPortal JSX: تبويب current يعرض myOrders.map() ببطاقات متعددة، Badge بعدد الطلبات في التبويب، خريطة للطلب المحدد فقط + زر "عرض الخريطة لهذا الطلب" للبقية، أزرار الحالة تستدعي setActionOrderId(order.id)، زر القبول disabled عند >=10
+- [x] CustomerPortal NewOrderForm: عند pickup يعرض عنوان المحل + خريطة readOnly + زر فتح في الخرائط (من trpc.settings.storeInfo)؛ عند delivery خيار checkbox "توصيل إلى عنوان آخر لهذا الطلب فقط" مع 6 حقول + LocationPicker، يرسل customAddress للخادم
+- [x] LocationPicker: خاصية readOnly جديدة
+- TypeScript نظيف (TSC_OK)
+### المتبقي: اختبارات vitest جديدة (storeInfo/fulfillmentReport/delete/customAddress/10 طلبات) → pnpm test → اختبار يدوي متصفح → تحديث todo → checkpoint
+
+## تقدم (11:54):
+- [x] ملف اختبار جديد server/store.delete.multiorder.test.ts — 10 اختبارات (setStoreInfo/storeInfo عام، pickupAddress من إعدادات المحل، customAddress لا يغيّر العنوان الأساسي، رفض عنوان مخصص فارغ، orders.fulfillmentReport إداري فقط، مندوب يقبل طلبين وmyActiveOrders قائمة، حذف عميل/مندوب { id } إداري فقط)
+- [x] pnpm test: 55/55 ناجح (10 ملفات)
+- ملاحظات API: الحذف input هو { id }، تحديث المحل settings.setStoreInfo، التقرير orders.fulfillmentReport
+### المتبقي: اختبار يدوي متصفح (إعدادات المحل بالإدارة + رسم بياني بالإحصائيات + زر حذف + بوابة عميل pickup/عنوان مخصص + مندوب متعدد طلبات) → تحديث todo → checkpoint واحد → تسليم
+
+## اختبار يدوي (11:55):
+- [x] /settings: قسم "بيانات المحل" يظهر مع حقل العنوان (كان معبأ "مجمع 333.." من اختبار vitest) وخريطة تفاعلية وزر "حفظ بيانات المحل" — أدخلت "المحل الرئيسي - مجمع 333، طريق 12، المنامة، البحرين" وسأنقر حفظ (زر index 38)
+- بيانات دخول الاختبار: إدارة عبر جلسة متصفح محفوظة؛ عميلة سارة الاختبار هاتف 0790xxxx كلمة مرور test123456 على /customer؛ مندوب delvry1 على /driver
+### المتبقي يدوياً: نقر حفظ المحل → /stats رسم بياني توصيل/استلام → /customers زر حذف (فقط تحقق بصري، لا حذف فعلي) → /customer طلب جديد pickup (عنوان المحل+خريطة) وdelivery مع عنوان مخصص → /driver تعدد الطلبات → todo → checkpoint
+
+## نتائج (11:56):
+- [x] حفظ بيانات المحل: toast "تم حفظ بيانات المحل بنجاح" ✓
+- [x] /stats: قسم "التوصيل مقابل الاستلام من المحل" يظهر رسم أعمدة (يوليو 2026) + رسم دائري "نسبة التوصيل مقابل الاستلام" (توصيل 100%) ✓
+### المتبقي: /customer طلب pickup (عنوان محل+خريطة) + delivery عنوان مخصص → /driver تعدد طلبات → /customers زر حذف بصري → todo → checkpoint
+
+## نتائج (11:57) بوابة العميل:
+- [x] تبويب "طلب جديد": قائمة طريقة الاستلام تعمل (توصيل الطلب / استلام من المحل) ✓
+- [x] وضع التوصيل: بطاقة "عنوان التوصيل (من بياناتك المسجلة)" تعرض العنوان الكامل + checkbox "توصيل إلى عنوان آخر لهذا الطلب فقط" ✓
+- جارٍ: اختيار "استلام من المحل" من القائمة المفتوحة (option index 3) للتحقق من ظهور عنوان المحل والخريطة
+- ملاحظة: سجل طلبات سارة يعرض الفاتورة INV-2026-0099 وطريقة الدفع كاش ✓
+- [x] وضع "استلام من المحل": بطاقة "عنوان الاستلام من المحل" تعرض العنوان المحفوظ + خريطة موقع المحل (readOnly) + زر "فتح في خرائط جوجل" ✓
+### التالي: اختبار checkbox العنوان المخصص (delivery) وإرسال طلب به → /driver تعدد طلبات → /customers زر حذف بصري → todo → checkpoint
+
+## نتائج (12:37):
+- [x] checkbox "توصيل إلى عنوان آخر لهذا الطلب فقط" يعمل: يعرض 6 حقول (شقة/بناية/طريق/مجمع/منطقة/مدينة) + خريطة لاختيار الموقع + نص "لن يتغير عنوانك الأساسي المسجل" ✓
+- التالي: ملء الحقول (شقة 5، بناية 20، طريق 10، مجمع 111، السيف، المنامة) + منتجات "كيك اختبار عنوان مخصص" وإرسال ثم التحقق من DB أن العنوان في الطلب مخصص وعنوان العميلة الأساسي لم يتغير (شقة 33 الجفير)، ثم إلغاء الطلب التجريبي
+
+## نتائج (12:38):
+- ملأت الحقول الستة + المنتجات ✓، لكن النقر على خريطة العنوان المخصص (نقرتين على إحداثيات مختلفة) لم يُسجل موقعاً — عند الإرسال ظهر توست "يرجى إدخال تفاصيل العنوان المخصص وتحديد الموقع على الخريطة"
+- محتمل: الخريطة لم تربط حدث النقر (LocationPicker داخل NewOrderForm عند تفعيل checkbox) أو النقرة صادفت عنصر tile فوق الخريطة. يجب فحص استخدام LocationPicker في NewOrderForm بـ CustomerPortal.tsx (prop onLocationChange/onChange? readOnly خطأً؟)

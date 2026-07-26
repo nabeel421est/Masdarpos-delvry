@@ -35,6 +35,28 @@ export default function AdminStats() {
   const { data: drivers } = trpc.drivers.list.useQuery();
   const { data: topDrivers } = trpc.ratings.topDrivers.useQuery(undefined, { refetchInterval: 30000 });
   const { data: paymentReport } = trpc.orders.paymentReport.useQuery(undefined, { refetchInterval: 30000 });
+  const { data: fulfillmentReport } = trpc.orders.fulfillmentReport.useQuery(undefined, { refetchInterval: 30000 });
+
+  // بيانات الرسم البياني: التوصيل مقابل الاستلام حسب الشهر (تصاعدياً للعرض)
+  const fulfillmentChartData = useMemo(() => {
+    if (!fulfillmentReport) return [];
+    return [...fulfillmentReport]
+      .sort((a, b) => (a.month > b.month ? 1 : -1))
+      .map((r) => ({ ...r, label: formatMonthLabel(r.month, language) }));
+  }, [fulfillmentReport, language]);
+
+  // إجمالي التوصيل والاستلام لعرض النسبة في الدائرة
+  const fulfillmentPieData = useMemo(() => {
+    if (!fulfillmentReport) return [];
+    const totals = fulfillmentReport.reduce(
+      (acc, r) => ({ delivery: acc.delivery + r.delivery, pickup: acc.pickup + r.pickup }),
+      { delivery: 0, pickup: 0 }
+    );
+    return [
+      { name: t("deliveryOrders"), value: totals.delivery },
+      { name: t("pickupOrders"), value: totals.pickup },
+    ].filter((d) => d.value > 0);
+  }, [fulfillmentReport, t]);
 
   // السنوات المتاحة من التقرير
   const availableYears = useMemo(() => {
@@ -252,6 +274,67 @@ export default function AdminStats() {
         </div>
 
         {/* تقرير طرق الدفع الشهري */}
+        {/* رسم بياني: التوصيل مقابل الاستلام من المحل */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Card className="border-0 shadow-sm">
+            <CardHeader>
+              <CardTitle className="text-base inline-flex items-center gap-2">
+                <Package className="h-4 w-4 text-sky-500" />
+                {t("fulfillmentChart")}
+              </CardTitle>
+              <p className="text-xs text-muted-foreground">{t("fulfillmentChartDesc")}</p>
+            </CardHeader>
+            <CardContent>
+              {fulfillmentChartData.length === 0 ? (
+                <p className="text-center text-muted-foreground py-12">{t("noData")}</p>
+              ) : (
+                <ResponsiveContainer width="100%" height={280}>
+                  <BarChart data={fulfillmentChartData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Legend />
+                    <Bar dataKey="delivery" name={t("deliveryOrders")} fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="pickup" name={t("pickupOrders")} fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="border-0 shadow-sm">
+            <CardHeader>
+              <CardTitle className="text-base">
+                {language === "ar" ? "نسبة التوصيل مقابل الاستلام" : "Delivery vs Pickup Share"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {fulfillmentPieData.length === 0 ? (
+                <p className="text-center text-muted-foreground py-12">{t("noData")}</p>
+              ) : (
+                <ResponsiveContainer width="100%" height={280}>
+                  <PieChart>
+                    <Pie
+                      data={fulfillmentPieData}
+                      cx="50%"
+                      cy="50%"
+                      outerRadius={100}
+                      dataKey="value"
+                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                    >
+                      <Cell fill="#3b82f6" />
+                      <Cell fill="#f59e0b" />
+                    </Pie>
+                    <Tooltip />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
         <Card className="border-0 shadow-sm">
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle className="text-base inline-flex items-center gap-2">

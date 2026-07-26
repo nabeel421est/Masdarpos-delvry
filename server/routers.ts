@@ -375,6 +375,25 @@ const driversRouter = router({
       await db.updateDriver(session.userId, { pushToken: input.pushToken });
       return { success: true };
     }),
+
+  // حذف مندوب من لوحة الإدارة (يُمنع إن كان لديه طلب نشط)
+  delete: adminSessionProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const driver = await db.getDriverById(input.id);
+      if (!driver) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "المندوب غير موجود" });
+      }
+      const hasActive = await db.driverHasActiveOrder(input.id);
+      if (hasActive) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "لا يمكن حذف المندوب لأن لديه طلباً نشطاً حالياً",
+        });
+      }
+      await db.deleteDriverById(input.id);
+      return { success: true };
+    }),
 });
 
 // ==================== ORDERS ROUTER ====================
@@ -414,6 +433,11 @@ const ordersRouter = router({
   // للإدارة: تقرير طرق الدفع الشهري (طلبات مسلّمة مجمّعة حسب الشهر وطريقة الدفع)
   paymentReport: adminSessionProcedure.query(async () => {
     return db.getPaymentReport();
+  }),
+
+  // للإدارة: تقرير التوصيل مقابل الاستلام من المحل شهرياً
+  fulfillmentReport: adminSessionProcedure.query(async () => {
+    return db.getFulfillmentReport();
   }),
 
   // قبول الطلب من الإدارة وتعيين مندوب
@@ -462,10 +486,15 @@ const ordersRouter = router({
       if (!session || session.userType !== "driver") {
         throw new TRPCError({ code: "UNAUTHORIZED" });
       }
-      // التحقق أن المندوب ليس لديه طلب نشط
-      const activeOrder = await db.getActiveOrderByDriver(session.userId);
-      if (activeOrder) {
-        throw new TRPCError({ code: "CONFLICT", message: "لديك طلب نشط بالفعل" });
+      // يُسمح للمندوب بقبول حتى 10 طلبات متزامنة
+      const activeOrders = await db.getActiveOrdersByDriver(session.userId);
+      if (activeOrders.length >= 10) {
+        throw new TRPCError({ code: "CONFLICT", message: "وصلت إلى الحد الأقصى (10 طلبات نشطة في نفس الوقت)" });
+      }
+      // التأكد أن الطلب ما زال متاحاً ولم يقبله مندوب آخر (قفل حصري)
+      const target = await db.getOrderById(input.orderId);
+      if (!target || target.status !== "new" || target.driverId) {
+        throw new TRPCError({ code: "CONFLICT", message: "هذا الطلب لم يعد متاحاً" });
       }
       await db.assignDriverToOrder(input.orderId, session.userId);
       return { success: true };
@@ -500,6 +529,40 @@ const ordersRouter = router({
               .join("، ")
           : "",
       };
+    }),
+
+  // للمندوب: جميع طلباته النشطة (حتى 10 طلبات متزامنة)
+  myActiveOrders: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "driver") return [];
+      const activeOrders = await db.getActiveOrdersByDriver(session.userId);
+      return Promise.all(
+        activeOrders.map(async (order) => {
+          const customer = await db.getCustomerById(order.customerId);
+          return {
+            ...order,
+            customerName: customer?.name ?? "غير معروف",
+            customerPhone: customer?.phone ?? "",
+            customerLat: customer?.locationLat ?? null,
+            customerLng: customer?.locationLng ?? null,
+            customerAddress: customer
+              ? [
+                  customer.flat ? `شقة ${customer.flat}` : null,
+                  customer.building ? `مبنى ${customer.building}` : null,
+                  customer.road ? `طريق ${customer.road}` : null,
+                  customer.block ? `مجمع ${customer.block}` : null,
+                  customer.area,
+                  customer.city,
+                  customer.country,
+                ]
+                  .filter(Boolean)
+                  .join("، ")
+              : "",
+          };
+        })
+      );
     }),
 
   // للمندوب: تحديث حالة الطلب
@@ -549,6 +612,19 @@ const ordersRouter = router({
         products: z.string().min(1),
         notes: z.string().optional(),
         fulfillmentType: z.enum(["delivery", "pickup"]).default("delivery"),
+        // عنوان مخصص اختياري للطلب الحالي فقط (لا يغيّر عنوان العميل الأساسي)
+        customAddress: z
+          .object({
+            flat: z.string().optional(),
+            building: z.string().optional(),
+            road: z.string().optional(),
+            block: z.string().optional(),
+            area: z.string().optional(),
+            city: z.string().optional(),
+            lat: z.number(),
+            lng: z.number(),
+          })
+          .optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -569,24 +645,63 @@ const ordersRouter = router({
       let deliveryAddress = "استلام من المحل";
       let deliveryLat: string | undefined;
       let deliveryLng: string | undefined;
+      let pickupAddress = "المحل";
+      let pickupLat: string | undefined;
+      let pickupLng: string | undefined;
       if (input.fulfillmentType === "delivery") {
-        const parts = [
-          customer.flat ? `شقة ${customer.flat}` : null,
-          customer.building ? `مبنى ${customer.building}` : null,
-          customer.road ? `طريق ${customer.road}` : null,
-          customer.block ? `مجمع ${customer.block}` : null,
-          customer.area || null,
-          customer.city || null,
-        ].filter(Boolean);
-        if (parts.length === 0 || !customer.locationLat || !customer.locationLng) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: 'يرجى إكمال عنوانك وتحديد موقعك من تبويب "عنواني" قبل طلب التوصيل',
-          });
+        if (input.customAddress) {
+          // عنوان مخصص لهذا الطلب فقط
+          const ca = input.customAddress;
+          const parts = [
+            ca.flat ? `شقة ${ca.flat}` : null,
+            ca.building ? `مبنى ${ca.building}` : null,
+            ca.road ? `طريق ${ca.road}` : null,
+            ca.block ? `مجمع ${ca.block}` : null,
+            ca.area || null,
+            ca.city || null,
+          ].filter(Boolean);
+          if (parts.length === 0) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "يرجى إدخال تفاصيل العنوان المخصص لهذا الطلب",
+            });
+          }
+          deliveryAddress = parts.join("، ");
+          deliveryLat = String(ca.lat);
+          deliveryLng = String(ca.lng);
+        } else {
+          const parts = [
+            customer.flat ? `شقة ${customer.flat}` : null,
+            customer.building ? `مبنى ${customer.building}` : null,
+            customer.road ? `طريق ${customer.road}` : null,
+            customer.block ? `مجمع ${customer.block}` : null,
+            customer.area || null,
+            customer.city || null,
+          ].filter(Boolean);
+          if (parts.length === 0 || !customer.locationLat || !customer.locationLng) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: 'يرجى إكمال عنوانك وتحديد موقعك من تبويب "عنواني" قبل طلب التوصيل',
+            });
+          }
+          deliveryAddress = parts.join("، ");
+          deliveryLat = String(customer.locationLat);
+          deliveryLng = String(customer.locationLng);
         }
-        deliveryAddress = parts.join("، ");
-        deliveryLat = String(customer.locationLat);
-        deliveryLng = String(customer.locationLng);
+      }
+      // عنوان المحل من الإعدادات (إن وُجد) يُسجل كنقطة استلام
+      const storeRaw = await db.getAppSetting("store_info");
+      if (storeRaw) {
+        try {
+          const store = JSON.parse(storeRaw) as { address?: string; lat?: number; lng?: number };
+          if (store.address) pickupAddress = store.address;
+          if (store.lat != null && store.lng != null) {
+            pickupLat = String(store.lat);
+            pickupLng = String(store.lng);
+          }
+        } catch {
+          // تجاهل قيمة غير صالحة
+        }
       }
       const orderNumber = `ORD-${Date.now().toString(36).toUpperCase()}`;
       const id = await db.createOrder({
@@ -594,10 +709,12 @@ const ordersRouter = router({
         customerId: session.userId,
         products: input.products,
         deliveryAddress,
-        pickupAddress: "المحل",
+        pickupAddress,
         notes: input.notes,
         deliveryLat,
         deliveryLng,
+        pickupLat,
+        pickupLng,
         fulfillmentType: input.fulfillmentType,
       });
       // إنشاء إشعار للإدارة والمندوبين
@@ -752,6 +869,53 @@ const customersRouter = router({
     .query(async ({ input }) => {
       return db.getOrdersByCustomerDetailed(input.customerId);
     }),
+
+  // حذف عميل من لوحة الإدارة (يُمنع إن كان لديه طلب نشط)
+  delete: adminSessionProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const customer = await db.getCustomerById(input.id);
+      if (!customer) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
+      }
+      const hasActive = await db.customerHasActiveOrder(input.id);
+      if (hasActive) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "لا يمكن حذف العميل لأن لديه طلباً نشطاً حالياً",
+        });
+      }
+      await db.deleteCustomerById(input.id);
+      return { success: true };
+    }),
+});
+
+// ==================== SETTINGS ROUTER ====================
+const storeInfoSchema = z.object({
+  address: z.string().min(1),
+  lat: z.number(),
+  lng: z.number(),
+});
+
+const settingsRouter = router({
+  // عام: بيانات المحل (عنوان + موقع) — تُعرض للعميل عند اختيار الاستلام من المحل
+  storeInfo: publicProcedure.query(async () => {
+    const raw = await db.getAppSetting("store_info");
+    if (!raw) return null;
+    try {
+      return storeInfoSchema.parse(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  }),
+
+  // إداري: تحديث بيانات المحل
+  setStoreInfo: adminSessionProcedure
+    .input(storeInfoSchema)
+    .mutation(async ({ input }) => {
+      await db.setAppSetting("store_info", JSON.stringify(input));
+      return { success: true };
+    }),
 });
 
 // ==================== RATINGS ROUTER ====================
@@ -854,6 +1018,7 @@ export const appRouter = router({
   orders: ordersRouter,
   notifications: notificationsRouter,
   customers: customersRouter,
+  settings: settingsRouter,
   ratings: ratingsRouter,
 });
 

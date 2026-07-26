@@ -204,7 +204,7 @@ function DriverLogin({ onLogin }: { onLogin: (token: string, info: { id: number;
 
 // ==================== الشاشة الرئيسية بعد الدخول ====================
 function DriverHome({ token, driverName, driverId, onLogout }: { token: string; driverName: string; driverId: number; onLogout: () => void }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const utils = trpc.useUtils();
   const [gpsOn, setGpsOn] = useState(false);
   const watchIdRef = useRef<number | null>(null);
@@ -223,11 +223,19 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
 
   const logoutMutation = trpc.auth.driverLogout.useMutation();
 
-  // الطلب النشط الحالي
-  const { data: myOrder, isLoading: myOrderLoading } = trpc.orders.myActiveOrder.useQuery(
+  // الطلبات النشطة الحالية (حتى 10 طلبات متزامنة)
+  const { data: myOrders, isLoading: myOrderLoading } = trpc.orders.myActiveOrders.useQuery(
     { token },
     { refetchInterval: 8000 }
   );
+  // الطلب المستهدف بنافذتي الفاتورة/الدفع
+  const [actionOrderId, setActionOrderId] = useState<number | null>(null);
+  // الطلب الذي تُعرض خريطته حالياً
+  const [mapOrderId, setMapOrderId] = useState<number | null>(null);
+  const myOrder = myOrders && myOrders.length > 0
+    ? (myOrders.find((o) => o.id === mapOrderId) ?? myOrders[0])
+    : null;
+  const actionOrder = myOrders?.find((o) => o.id === actionOrderId) ?? null;
 
   // الطلبات المتاحة (تحديث تلقائي كل 8 ثوانٍ)
   const { data: availableOrders, isLoading: availableLoading, refetch: refetchAvailable } = trpc.orders.available.useQuery(
@@ -309,7 +317,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   const acceptMutation = trpc.orders.driverAccept.useMutation({
     onSuccess: () => {
       toast.success(t("orderAcceptedByYou"));
-      utils.orders.myActiveOrder.invalidate();
+      utils.orders.myActiveOrders.invalidate();
       utils.orders.available.invalidate();
     },
     onError: (err) => {
@@ -321,7 +329,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   const updateStatusMutation = trpc.orders.updateStatus.useMutation({
     onSuccess: (_data, vars) => {
       toast.success(vars.status === "in_delivery" ? t("deliveryStarted") : t("orderDelivered"));
-      utils.orders.myActiveOrder.invalidate();
+      utils.orders.myActiveOrders.invalidate();
       if (vars.status === "in_delivery") {
         setInvoiceDialogOpen(false);
         setInvoiceNumber("");
@@ -330,8 +338,9 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
       if (vars.status === "delivered") {
         setPaymentDialogOpen(false);
         setPaymentMethod("");
-        setGpsOn(false);
+        // لا نوقف مشاركة الموقع إذا بقيت طلبات قيد التوصيل
       }
+      setActionOrderId(null);
     },
     onError: (err) => toast.error(err.message),
   });
@@ -341,10 +350,10 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
       toast.error(t("invoiceRequired"));
       return;
     }
-    if (!myOrder) return;
+    if (!actionOrder) return;
     updateStatusMutation.mutate({
       token,
-      orderId: myOrder.id,
+      orderId: actionOrder.id,
       status: "in_delivery",
       invoiceNumber: invoiceNumber.trim(),
     });
@@ -355,10 +364,10 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
       toast.error(t("paymentRequired"));
       return;
     }
-    if (!myOrder) return;
+    if (!actionOrder) return;
     updateStatusMutation.mutate({
       token,
-      orderId: myOrder.id,
+      orderId: actionOrder.id,
       status: "delivered",
       paymentMethod: paymentMethod as "deferred" | "card" | "benefit" | "cash",
     });
@@ -501,6 +510,9 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
             <TabsTrigger value="current" className="data-[state=active]:bg-white">
               <Truck className="w-4 h-4 me-1" />
               {t("myOrder")}
+              {myOrders && myOrders.length > 0 && (
+                <Badge className="ms-1 bg-orange-500 text-white border-0 h-5 min-w-5 px-1">{myOrders.length}</Badge>
+              )}
             </TabsTrigger>
           </TabsList>
 
@@ -551,7 +563,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                     </div>
                     <Button
                       className="w-full bg-sky-500 hover:bg-sky-600 text-white"
-                      disabled={acceptMutation.isPending || !!myOrder}
+                      disabled={acceptMutation.isPending || (myOrders?.length ?? 0) >= 10}
                       onClick={() => acceptMutation.mutate({ token, orderId: order.id })}
                     >
                       {acceptMutation.isPending ? (
@@ -575,7 +587,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
               <div className="flex justify-center py-10">
                 <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
               </div>
-            ) : !myOrder ? (
+            ) : !myOrders || myOrders.length === 0 ? (
               <Card className="border-0 shadow-sm">
                 <CardContent className="py-12 text-center text-muted-foreground">
                   <Truck className="w-10 h-10 mx-auto mb-3 opacity-40" />
@@ -583,53 +595,68 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                 </CardContent>
               </Card>
             ) : (
-              <Card className="border-0 shadow-md">
+              <div className="space-y-4">
+                {myOrders.length > 1 && (
+                  <p className="text-xs text-muted-foreground">
+                    {language === "ar"
+                      ? `لديك ${myOrders.length} طلبات نشطة (الحد الأقصى 10)`
+                      : `You have ${myOrders.length} active orders (max 10)`}
+                  </p>
+                )}
+                {myOrders.map((order) => {
+                  const orderCustomerPos =
+                    order.customerLat != null && order.customerLng != null
+                      ? { lat: Number(order.customerLat), lng: Number(order.customerLng) }
+                      : null;
+                  const isMapOrder = myOrder?.id === order.id;
+                  return (
+              <Card key={order.id} className="border-0 shadow-md">
                 <CardHeader className="pb-2">
                   <div className="flex items-center justify-between">
-                    <CardTitle className="text-base text-sky-700">{myOrder.orderNumber}</CardTitle>
-                    {statusBadge(myOrder.status)}
+                    <CardTitle className="text-base text-sky-700">{order.orderNumber}</CardTitle>
+                    {statusBadge(order.status)}
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="p-3 bg-sky-50 rounded-lg">
                     <p className="text-sm font-medium mb-1">{t("items")}</p>
-                    <p className="text-sm text-muted-foreground whitespace-pre-wrap">{myOrder.products}</p>
+                    <p className="text-sm text-muted-foreground whitespace-pre-wrap">{order.products}</p>
                   </div>
 
                   <div className="space-y-2 text-sm">
                     <p>
-                      <span className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${myOrder.fulfillmentType === "pickup" ? "bg-amber-100 text-amber-700" : "bg-sky-100 text-sky-700"}`}>
-                        {myOrder.fulfillmentType === "pickup" ? t("pickupFromStore") : t("deliverOrder")}
+                      <span className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${order.fulfillmentType === "pickup" ? "bg-amber-100 text-amber-700" : "bg-sky-100 text-sky-700"}`}>
+                        {order.fulfillmentType === "pickup" ? t("pickupFromStore") : t("deliverOrder")}
                       </span>
                     </p>
                     <p className="flex items-center gap-2">
                       <User className="w-4 h-4 text-sky-500" />
-                      {myOrder.customerName}
+                      {order.customerName}
                     </p>
                     <p className="flex items-center gap-2">
                       <MapPin className="w-4 h-4 text-sky-500" />
-                      <span className="font-medium">{t("pickupFrom")}:</span> {myOrder.pickupAddress}
+                      <span className="font-medium">{t("pickupFrom")}:</span> {order.pickupAddress}
                     </p>
                     <p className="flex items-center gap-2">
                       <MapPin className="w-4 h-4 text-orange-500" />
-                      <span className="font-medium">{t("deliverTo")}:</span> {myOrder.deliveryAddress}
+                      <span className="font-medium">{t("deliverTo")}:</span> {order.deliveryAddress}
                     </p>
-                    {myOrder.notes && (
-                      <p className="text-xs text-muted-foreground">📝 {myOrder.notes}</p>
+                    {order.notes && (
+                      <p className="text-xs text-muted-foreground">📝 {order.notes}</p>
                     )}
                   </div>
 
-                  {myOrder.customerPhone && (
-                    <a href={`tel:${myOrder.customerPhone}`}>
+                  {order.customerPhone && (
+                    <a href={`tel:${order.customerPhone}`}>
                       <Button variant="outline" className="w-full border-sky-200 text-sky-700">
                         <Phone className="w-4 h-4 me-1" />
-                        {t("callCustomer")} ({myOrder.customerPhone})
+                        {t("callCustomer")} ({order.customerPhone})
                       </Button>
                     </a>
                   )}
 
                   {/* خريطة موقع العميل والمندوب مع المسافة */}
-                  {customerPos ? (
+                  {orderCustomerPos && isMapOrder ? (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <p className="text-sm font-medium flex items-center gap-1.5">
@@ -645,17 +672,17 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                       </div>
                       <MapView
                         className="h-56 rounded-lg border"
-                        initialCenter={customerPos}
+                        initialCenter={orderCustomerPos}
                         initialZoom={14}
                         onMapReady={(map) => {
                           mapRef.current = map;
                         }}
                       />
-                      {myOrder.customerAddress && (
-                        <p className="text-xs text-muted-foreground">{myOrder.customerAddress}</p>
+                      {order.customerAddress && (
+                        <p className="text-xs text-muted-foreground">{order.customerAddress}</p>
                       )}
                       <a
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${customerPos.lat},${customerPos.lng}`}
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${orderCustomerPos.lat},${orderCustomerPos.lng}`}
                         target="_blank"
                         rel="noreferrer"
                       >
@@ -665,6 +692,16 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                         </Button>
                       </a>
                     </div>
+                  ) : orderCustomerPos ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full border-sky-200 text-sky-700"
+                      onClick={() => setMapOrderId(order.id)}
+                    >
+                      <MapPin className="w-4 h-4 me-1" />
+                      {language === "ar" ? "عرض الخريطة لهذا الطلب" : "Show map for this order"}
+                    </Button>
                   ) : (
                     <p className="text-xs text-muted-foreground flex items-center gap-1">
                       <MapPin className="w-3.5 h-3.5" />
@@ -673,21 +710,27 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                   )}
 
                   {/* أزرار تحديث الحالة */}
-                  {myOrder.status === "accepted" && (
+                  {order.status === "accepted" && (
                     <Button
                       className="w-full bg-orange-500 hover:bg-orange-600 text-white"
                       disabled={updateStatusMutation.isPending}
-                      onClick={() => setInvoiceDialogOpen(true)}
+                      onClick={() => {
+                        setActionOrderId(order.id);
+                        setInvoiceDialogOpen(true);
+                      }}
                     >
                       <Truck className="w-4 h-4 me-1" />
                       {t("startDelivery")}
                     </Button>
                   )}
-                  {myOrder.status === "in_delivery" && (
+                  {order.status === "in_delivery" && (
                     <Button
                       className="w-full bg-green-500 hover:bg-green-600 text-white"
                       disabled={updateStatusMutation.isPending}
-                      onClick={() => setPaymentDialogOpen(true)}
+                      onClick={() => {
+                        setActionOrderId(order.id);
+                        setPaymentDialogOpen(true);
+                      }}
                     >
                       <CheckCircle2 className="w-4 h-4 me-1" />
                       {t("markDelivered")}
@@ -695,6 +738,9 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                   )}
                 </CardContent>
               </Card>
+                  );
+                })}
+              </div>
             )}
           </TabsContent>
         </Tabs>

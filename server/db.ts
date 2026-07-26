@@ -1,7 +1,8 @@
-import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   admins,
+  appSettings,
   Customer,
   Driver,
   InsertCustomer,
@@ -351,6 +352,22 @@ export async function getActiveOrderByDriver(driverId: number) {
   return result[0];
 }
 
+// جميع الطلبات النشطة للمندوب (يدعم تعدد الطلبات المتزامنة حتى الحد الأقصى)
+export async function getActiveOrdersByDriver(driverId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.driverId, driverId),
+        or(eq(orders.status, "accepted"), eq(orders.status, "in_delivery"))
+      )
+    )
+    .orderBy(desc(orders.createdAt));
+}
+
 export async function getOrdersByDriver(driverId: number) {
   const db = await getDb();
   if (!db) return [];
@@ -479,6 +496,81 @@ export async function getPaymentReport() {
   return Array.from(map.entries())
     .map(([month, counts]) => ({ month, ...counts }))
     .sort((a, b) => (a.month < b.month ? 1 : -1));
+}
+
+// تقرير نوع الاستلام: تجميع الطلبات (غير الملغاة) حسب الشهر ونوع الاستلام
+export async function getFulfillmentReport() {
+  const db = await getDb();
+  if (!db) return [] as { month: string; delivery: number; pickup: number; total: number }[];
+  const all = await db.select().from(orders).orderBy(desc(orders.createdAt));
+  const map = new Map<string, { delivery: number; pickup: number; total: number }>();
+  for (const o of all) {
+    if (o.status === "cancelled") continue;
+    const d = new Date(o.createdAt);
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const entry = map.get(month) ?? { delivery: 0, pickup: 0, total: 0 };
+    if (o.fulfillmentType === "pickup") entry.pickup += 1;
+    else entry.delivery += 1;
+    entry.total += 1;
+    map.set(month, entry);
+  }
+  return Array.from(map.entries())
+    .map(([month, counts]) => ({ month, ...counts }))
+    .sort((a, b) => (a.month < b.month ? 1 : -1));
+}
+
+// ==================== APP SETTINGS ====================
+export async function getAppSetting(key: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(appSettings).where(eq(appSettings.settingKey, key)).limit(1);
+  return rows[0]?.settingValue ?? null;
+}
+
+export async function setAppSetting(key: string, value: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .insert(appSettings)
+    .values({ settingKey: key, settingValue: value })
+    .onDuplicateKeyUpdate({ set: { settingValue: value } });
+}
+
+// ==================== DELETE CUSTOMER / DRIVER ====================
+export async function customerHasActiveOrder(customerId: number) {
+  const db = await getDb();
+  if (!db) return false;
+  const rows = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.customerId, customerId), inArray(orders.status, ["new", "accepted", "in_delivery"])))
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function deleteCustomerById(customerId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(sessions).where(and(eq(sessions.userType, "customer"), eq(sessions.userId, customerId)));
+  await db.delete(customers).where(eq(customers.id, customerId));
+}
+
+export async function driverHasActiveOrder(driverId: number) {
+  const db = await getDb();
+  if (!db) return false;
+  const rows = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.driverId, driverId), inArray(orders.status, ["accepted", "in_delivery"])))
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function deleteDriverById(driverId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(sessions).where(and(eq(sessions.userType, "driver"), eq(sessions.userId, driverId)));
+  await db.delete(drivers).where(eq(drivers.id, driverId));
 }
 
 // ==================== RATINGS ====================

@@ -1,4 +1,14 @@
 import { useAdminAuth } from "@/hooks/useAdminAuth";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import AdminLayout from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,7 +25,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { trpc } from "@/lib/trpc";
-import { MessageSquare, Pencil, Phone, Plus, Star, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
+import { Loader2, MessageSquare, Pencil, Phone, Plus, Star, Trash2, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -73,6 +83,18 @@ export default function AdminDrivers() {
       setEditId(null);
     },
     onError: (e) => toast.error(e.message),
+  });
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+  const deleteMutation = trpc.drivers.delete.useMutation({
+    onSuccess: () => {
+      toast.success(language === "ar" ? "تم حذف المندوب بنجاح" : "Driver deleted successfully");
+      utils.drivers.list.invalidate();
+      setDeleteTarget(null);
+    },
+    onError: (e) => {
+      toast.error(e.message || (language === "ar" ? "تعذر حذف المندوب" : "Failed to delete driver"));
+      setDeleteTarget(null);
+    },
   });
 
   const openEdit = (driver: { id: number; name: string; phone: string; username: string }) => {
@@ -364,12 +386,56 @@ export default function AdminDrivers() {
                       <Pencil className="h-4 w-4 me-2 text-sky-600" />
                       {t("edit")}
                     </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+                      onClick={() => setDeleteTarget({ id: driver.id, name: driver.name })}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
                 </CardContent>
               </Card>
             ))}
           </div>
         )}
+
+        {/* نافذة تأكيد حذف المندوب */}
+        <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+          <AlertDialogContent dir={dir}>
+            <AlertDialogHeader className={dir === "rtl" ? "text-right sm:text-right" : "text-left sm:text-left"}>
+              <AlertDialogTitle className="flex items-center gap-2">
+                <Trash2 className="h-4 w-4 text-red-600" />
+                {language === "ar" ? "حذف المندوب" : "Delete Driver"}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {language === "ar"
+                  ? `هل أنت متأكد من حذف المندوب "${deleteTarget?.name ?? ""}"؟ سيتم حذف حسابه نهائياً ولا يمكن التراجع عن هذا الإجراء. لا يمكن حذف مندوب لديه طلب نشط.`
+                  : `Are you sure you want to delete driver "${deleteTarget?.name ?? ""}"? This action is permanent and cannot be undone. Drivers with active orders cannot be deleted.`}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className={dir === "rtl" ? "sm:justify-start" : ""}>
+              <AlertDialogCancel>{language === "ar" ? "إلغاء" : "Cancel"}</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-red-600 hover:bg-red-700 text-white"
+                disabled={deleteMutation.isPending}
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (deleteTarget) deleteMutation.mutate({ id: deleteTarget.id });
+                }}
+              >
+                {deleteMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : language === "ar" ? (
+                  "حذف نهائياً"
+                ) : (
+                  "Delete"
+                )}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </AdminLayout>
   );

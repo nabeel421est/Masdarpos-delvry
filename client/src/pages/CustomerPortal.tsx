@@ -789,9 +789,22 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
   const [products, setProducts] = useState("");
   const [notes, setNotes] = useState("");
   const [fulfillmentType, setFulfillmentType] = useState<"delivery" | "pickup">("delivery");
+  // خيار العنوان المخصص لهذا الطلب فقط
+  const [useCustom, setUseCustom] = useState(false);
+  const [customFlat, setCustomFlat] = useState("");
+  const [customBuilding, setCustomBuilding] = useState("");
+  const [customRoad, setCustomRoad] = useState("");
+  const [customBlock, setCustomBlock] = useState("");
+  const [customArea, setCustomArea] = useState("");
+  const [customCity, setCustomCity] = useState("");
+  const [customLocation, setCustomLocation] = useState<{ lat: number; lng: number } | null>(null);
 
   // بيانات العميل المسجلة لعرض عنوان التوصيل تلقائياً
   const { data: profile } = trpc.auth.customerProfile.useQuery({ token }, { enabled: !!token });
+  // بيانات المحل (تظهر عند اختيار الاستلام من المحل)
+  const { data: storeInfo } = trpc.settings.storeInfo.useQuery(undefined, {
+    enabled: fulfillmentType === "pickup",
+  });
 
   const registeredAddress = profile
     ? [
@@ -812,6 +825,14 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
       toast.success(t("orderCreated"));
       setProducts("");
       setNotes("");
+      setUseCustom(false);
+      setCustomFlat("");
+      setCustomBuilding("");
+      setCustomRoad("");
+      setCustomBlock("");
+      setCustomArea("");
+      setCustomCity("");
+      setCustomLocation(null);
       onCreated();
     },
     onError: (err) => {
@@ -825,7 +846,16 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
       toast.error(t("productsRequired"));
       return;
     }
-    if (fulfillmentType === "delivery" && !hasCompleteAddress) {
+    const usingCustom = fulfillmentType === "delivery" && useCustom;
+    if (usingCustom) {
+      const hasCustomDetails = [customFlat, customBuilding, customRoad, customBlock, customArea, customCity].some(
+        (v) => v.trim() !== ""
+      );
+      if (!hasCustomDetails || !customLocation) {
+        toast.error(t("customAddressIncomplete"));
+        return;
+      }
+    } else if (fulfillmentType === "delivery" && !hasCompleteAddress) {
       toast.error(t("completeAddressFirst"));
       return;
     }
@@ -834,6 +864,18 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
       products: products.trim(),
       notes: notes.trim() || undefined,
       fulfillmentType,
+      customAddress: usingCustom && customLocation
+        ? {
+            flat: customFlat.trim() || undefined,
+            building: customBuilding.trim() || undefined,
+            road: customRoad.trim() || undefined,
+            block: customBlock.trim() || undefined,
+            area: customArea.trim() || undefined,
+            city: customCity.trim() || undefined,
+            lat: customLocation.lat,
+            lng: customLocation.lng,
+          }
+        : undefined,
     });
   };
 
@@ -885,8 +927,48 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
               </SelectContent>
             </Select>
           </div>
+          {/* عنوان الاستلام من المحل */}
+          {fulfillmentType === "pickup" && (
+            <div className="rounded-xl border bg-amber-50/60 p-3 space-y-2">
+              <div className="flex items-center gap-1.5 text-sm font-medium text-amber-800">
+                <Store className="w-4 h-4" />
+                {t("storePickupInfo")}
+              </div>
+              {storeInfo && storeInfo.address ? (
+                <>
+                  <p className="text-sm text-slate-700">{storeInfo.address}</p>
+                  {storeInfo.lat != null && storeInfo.lng != null && (
+                    <>
+                      <LocationPicker
+                        value={{ lat: storeInfo.lat, lng: storeInfo.lng }}
+                        onChange={() => {}}
+                        readOnly
+                      />
+                      <a
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${storeInfo.lat},${storeInfo.lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block"
+                      >
+                        <Button type="button" variant="outline" size="sm" className="w-full border-amber-200 text-amber-700">
+                          <MapPin className="w-4 h-4 me-1" />
+                          {t("openInMaps")}
+                        </Button>
+                      </a>
+                    </>
+                  )}
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {language === "ar"
+                    ? "لم تحدد الإدارة عنوان المحل بعد — تواصل مع المحل لمعرفة موقع الاستلام"
+                    : "The store address has not been set yet — contact the store for pickup location"}
+                </p>
+              )}
+            </div>
+          )}
           {/* عنوان التوصيل من بيانات العميل المسجلة */}
-          {fulfillmentType === "delivery" && (
+          {fulfillmentType === "delivery" && !useCustom && (
             <div className="rounded-xl border bg-sky-50/60 p-3 space-y-1">
               <div className="flex items-center gap-1.5 text-sm font-medium text-sky-800">
                 <MapPin className="w-4 h-4" />
@@ -899,6 +981,57 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
                 </>
               ) : (
                 <p className="text-xs text-rose-600">{t("completeAddressFirst")}</p>
+              )}
+            </div>
+          )}
+          {/* خيار العنوان المخصص لهذا الطلب فقط */}
+          {fulfillmentType === "delivery" && (
+            <div className="space-y-3">
+              <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-sky-500"
+                  checked={useCustom}
+                  onChange={(e) => setUseCustom(e.target.checked)}
+                />
+                <span>{t("useCustomAddress")}</span>
+              </label>
+              {useCustom && (
+                <div className="rounded-xl border bg-slate-50 p-3 space-y-3">
+                  <p className="text-xs text-muted-foreground">{t("customAddressHint")}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <Label className="text-xs">{t("flat")}</Label>
+                      <Input value={customFlat} onChange={(e) => setCustomFlat(e.target.value)} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">{t("building")}</Label>
+                      <Input value={customBuilding} onChange={(e) => setCustomBuilding(e.target.value)} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">{t("road")}</Label>
+                      <Input value={customRoad} onChange={(e) => setCustomRoad(e.target.value)} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">{t("block")}</Label>
+                      <Input value={customBlock} onChange={(e) => setCustomBlock(e.target.value)} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">{t("area")}</Label>
+                      <Input value={customArea} onChange={(e) => setCustomArea(e.target.value)} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">{t("city")}</Label>
+                      <Input value={customCity} onChange={(e) => setCustomCity(e.target.value)} />
+                    </div>
+                  </div>
+                  <LocationPicker
+                    key={`custom-${fulfillmentType}-${useCustom}`}
+                    value={customLocation}
+                    onChange={setCustomLocation}
+                    hint={t("tapMapToPick")}
+                  />
+                </div>
               )}
             </div>
           )}

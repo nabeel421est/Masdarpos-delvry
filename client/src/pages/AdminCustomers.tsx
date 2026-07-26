@@ -1,6 +1,16 @@
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import AdminLayout from "@/components/AdminLayout";
 import { LocationPicker } from "@/components/LocationPicker";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -52,6 +62,7 @@ import {
   Phone,
   Search,
   Store,
+  Trash2,
   Truck,
   Users,
 } from "lucide-react";
@@ -101,6 +112,7 @@ export default function AdminCustomers() {
   const [editing, setEditing] = useState<CustomerRow | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyCustomer, setHistoryCustomer] = useState<CustomerRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CustomerRow | null>(null);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -108,6 +120,19 @@ export default function AdminCustomers() {
 
   const { data: customers, isLoading } = trpc.customers.list.useQuery(undefined, {
     refetchInterval: 30000,
+  });
+
+  const utils = trpc.useUtils();
+  const deleteMutation = trpc.customers.delete.useMutation({
+    onSuccess: () => {
+      toast.success(language === "ar" ? "تم حذف العميل بنجاح" : "Customer deleted successfully");
+      utils.customers.list.invalidate();
+      setDeleteTarget(null);
+    },
+    onError: (err) => {
+      toast.error(err.message || (language === "ar" ? "تعذر حذف العميل" : "Failed to delete customer"));
+      setDeleteTarget(null);
+    },
   });
 
   const filtered = useMemo(() => {
@@ -302,6 +327,14 @@ export default function AdminCustomers() {
                             <History className="h-3.5 w-3.5 me-1" />
                             {language === "ar" ? "سجل الطلبات" : "Orders"}
                           </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+                            onClick={() => setDeleteTarget(c)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -374,6 +407,42 @@ export default function AdminCustomers() {
             {historyCustomer && <CustomerOrdersHistory customerId={historyCustomer.id} />}
           </DialogContent>
         </Dialog>
+
+        {/* نافذة تأكيد حذف العميل */}
+        <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+          <AlertDialogContent dir={dir}>
+            <AlertDialogHeader className={dir === "rtl" ? "text-right sm:text-right" : "text-left sm:text-left"}>
+              <AlertDialogTitle className="flex items-center gap-2">
+                <Trash2 className="h-4 w-4 text-red-600" />
+                {language === "ar" ? "حذف العميل" : "Delete Customer"}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {language === "ar"
+                  ? `هل أنت متأكد من حذف العميل "${deleteTarget?.name ?? ""}"؟ سيتم حذف حسابه نهائياً ولا يمكن التراجع عن هذا الإجراء. لا يمكن حذف عميل لديه طلب نشط.`
+                  : `Are you sure you want to delete customer "${deleteTarget?.name ?? ""}"? This action is permanent and cannot be undone. Customers with active orders cannot be deleted.`}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className={dir === "rtl" ? "sm:justify-start" : ""}>
+              <AlertDialogCancel>{language === "ar" ? "إلغاء" : "Cancel"}</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-red-600 hover:bg-red-700 text-white"
+                disabled={deleteMutation.isPending}
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (deleteTarget) deleteMutation.mutate({ id: deleteTarget.id });
+                }}
+              >
+                {deleteMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : language === "ar" ? (
+                  "حذف نهائياً"
+                ) : (
+                  "Delete"
+                )}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </AdminLayout>
   );

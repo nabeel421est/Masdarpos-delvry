@@ -8,6 +8,7 @@ interface LocationPickerProps {
   onChange: (loc: { lat: number; lng: number }) => void;
   className?: string;
   hint?: string;
+  readOnly?: boolean;
 }
 
 // مكوّن اختيار الموقع الدقيق على الخريطة: النقر على الخريطة يضع marker ويحدّث القيمة
@@ -16,6 +17,7 @@ export function LocationPicker({
   onChange,
   className,
   hint,
+  readOnly = false,
 }: LocationPickerProps) {
   const mapRef = useRef<google.maps.Map | null>(null);
   const markerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(
@@ -42,6 +44,12 @@ export function LocationPicker({
         onMapReady={map => {
           mapRef.current = map;
           if (value) placeMarker(map, value);
+          // إصلاح مشكلة الخرائط داخل عناصر تظهر شرطياً: إعادة قياس الخريطة بعد التهيئة
+          setTimeout(() => {
+            google.maps.event.trigger(map, "resize");
+            map.setCenter(value ?? { lat: 26.2285, lng: 50.586 });
+          }, 0);
+          if (readOnly) return;
           map.addListener("click", (e: google.maps.MapMouseEvent) => {
             if (!e.latLng) return;
             const pos = { lat: e.latLng.lat(), lng: e.latLng.lng() };

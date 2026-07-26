@@ -279,6 +279,36 @@ export const translations = {
     registeredAddressHint: "سيتم التوصيل لهذا العنوان. لتغييره استخدم تبويب \"عنواني\".",
     completeAddressFirst: "يرجى إكمال عنوانك وتحديد موقعك من تبويب \"عنواني\" قبل طلب التوصيل",
     productsRequired: "يرجى كتابة المنتجات المطلوبة",
+    // بيانات المحل
+    storeInfo: "بيانات المحل",
+    storeInfoDesc: "عنوان المحل وموقعه يظهران للعميل عند اختيار الاستلام من المحل",
+    storeAddress: "عنوان المحل",
+    storeAddressPlaceholder: "مثال: مجمع 123، طريق 45، المنامة",
+    storeLocation: "موقع المحل على الخريطة",
+    saveStoreInfo: "حفظ بيانات المحل",
+    storeInfoSaved: "تم حفظ بيانات المحل بنجاح",
+    enterStoreAddress: "يرجى إدخال عنوان المحل",
+    pickStoreLocation: "يرجى تحديد موقع المحل على الخريطة",
+    saving: "جارٍ الحفظ...",
+    storePickupInfo: "عنوان الاستلام من المحل",
+    storeInfoNotSet: "لم تُحدد الإدارة عنوان المحل بعد — تواصل معنا لمعرفة الموقع",
+    // عنوان مخصص للطلب
+    useCustomAddress: "توصيل إلى عنوان آخر لهذا الطلب فقط",
+    customAddressHint: "لن يتغير عنوانك الأساسي المسجل",
+    customAddressIncomplete: "يرجى إدخال تفاصيل العنوان المخصص وتحديد الموقع على الخريطة",
+    // حذف العميل والمندوب
+    deleteCustomer: "حذف العميل",
+    deleteCustomerConfirm: "هل أنت متأكد من حذف هذا العميل؟ سيُحذف حسابه نهائياً ولن يتمكن من تسجيل الدخول. سجل طلباته السابقة سيبقى محفوظاً.",
+    customerDeleted: "تم حذف العميل بنجاح",
+    deleteDriver: "حذف المندوب",
+    deleteDriverConfirm: "هل أنت متأكد من حذف هذا المندوب؟ سيُحذف حسابه نهائياً ولن يتمكن من تسجيل الدخول. سجل توصيلاته السابقة سيبقى محفوظاً.",
+    driverDeleted: "تم حذف المندوب بنجاح",
+    confirmDelete: "تأكيد الحذف",
+    // رسم بياني توصيل/استلام
+    fulfillmentChart: "التوصيل مقابل الاستلام من المحل",
+    fulfillmentChartDesc: "نسبة طلبات التوصيل مقارنة بالاستلام من المحل (الطلبات غير الملغاة)",
+    deliveryOrders: "طلبات توصيل",
+    pickupOrders: "استلام من المحل",
   },
   en: {
     // General
@@ -557,6 +587,36 @@ export const translations = {
     registeredAddressHint: "The order will be delivered to this address. To change it, use the \"My Address\" tab.",
     completeAddressFirst: "Please complete your address and set your location in the \"My Address\" tab before requesting delivery",
     productsRequired: "Please enter the products you need",
+    // Store info
+    storeInfo: "Store Information",
+    storeInfoDesc: "Store address and location are shown to customers choosing store pickup",
+    storeAddress: "Store Address",
+    storeAddressPlaceholder: "e.g. Block 123, Road 45, Manama",
+    storeLocation: "Store Location on Map",
+    saveStoreInfo: "Save Store Info",
+    storeInfoSaved: "Store info saved successfully",
+    enterStoreAddress: "Please enter the store address",
+    pickStoreLocation: "Please pick the store location on the map",
+    saving: "Saving...",
+    storePickupInfo: "Store Pickup Address",
+    storeInfoNotSet: "The store address has not been set yet — contact us for the location",
+    // Custom order address
+    useCustomAddress: "Deliver to a different address for this order only",
+    customAddressHint: "Your saved primary address will not change",
+    customAddressIncomplete: "Please fill the custom address details and pick the location on the map",
+    // Delete customer/driver
+    deleteCustomer: "Delete Customer",
+    deleteCustomerConfirm: "Are you sure you want to delete this customer? Their account will be permanently removed and they will no longer be able to log in. Their past orders will remain.",
+    customerDeleted: "Customer deleted successfully",
+    deleteDriver: "Delete Driver",
+    deleteDriverConfirm: "Are you sure you want to delete this driver? Their account will be permanently removed and they will no longer be able to log in. Their past deliveries will remain.",
+    driverDeleted: "Driver deleted successfully",
+    confirmDelete: "Confirm Delete",
+    // Fulfillment chart
+    fulfillmentChart: "Delivery vs Store Pickup",
+    fulfillmentChartDesc: "Share of delivery orders vs store pickup (non-cancelled orders)",
+    deliveryOrders: "Delivery Orders",
+    pickupOrders: "Store Pickup",
   },
 } as const;
 
