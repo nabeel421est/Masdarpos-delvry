@@ -174,10 +174,11 @@ export default function AdminCustomers() {
   return (
     <AdminLayout>
       <div className="p-6 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-blue-700 via-blue-600 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/60 flex flex-wrap items-center justify-between gap-3">
+          <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+          <div className="relative">
             <h2 className="text-2xl font-bold">{t("customers")}</h2>
-            <p className="text-muted-foreground text-sm mt-1">
+            <p className="text-sm mt-1 text-blue-100">
               {language === "ar"
                 ? "عرض بيانات العملاء المسجلين وتعديلها"
                 : "View and edit registered customers' data"}
@@ -186,7 +187,7 @@ export default function AdminCustomers() {
           <div className="relative w-full sm:w-72">
             <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              className="ps-9"
+              className="ps-9 bg-white/95 border-0 shadow-sm text-foreground"
               placeholder={language === "ar" ? "بحث بالاسم أو الهاتف أو المدينة..." : "Search by name, phone or city..."}
               value={search}
               onChange={(e) => setSearch(e.target.value)}

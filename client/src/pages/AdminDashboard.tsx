@@ -4,9 +4,9 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
-import { CheckCircle, Clock, Package, Truck, Users, XCircle } from "lucide-react";
+import { ArrowUpRight, CheckCircle, Clock, Package, Truck } from "lucide-react";
 import { useEffect } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { TranslationKey } from "@/i18n/translations";
 
@@ -34,12 +34,45 @@ export default function AdminDashboard() {
   const recentOrders = orders?.slice(0, 5) ?? [];
   const onlineDrivers = drivers?.filter((d) => d.isOnline).length ?? 0;
 
+  const kpis = [
+    {
+      label: t("totalOrders"),
+      value: stats?.total ?? 0,
+      icon: Package,
+      gradient: "from-blue-600 via-blue-500 to-sky-400",
+      shadow: "shadow-blue-200",
+    },
+    {
+      label: t("newOrders"),
+      value: stats?.new ?? 0,
+      icon: Clock,
+      gradient: "from-amber-500 via-amber-400 to-yellow-300",
+      shadow: "shadow-amber-200",
+    },
+    {
+      label: t("inDelivery"),
+      value: stats?.in_delivery ?? 0,
+      icon: Truck,
+      gradient: "from-orange-600 via-orange-500 to-amber-400",
+      shadow: "shadow-orange-200",
+    },
+    {
+      label: t("statusDelivered"),
+      value: stats?.delivered ?? 0,
+      icon: CheckCircle,
+      gradient: "from-emerald-600 via-emerald-500 to-green-400",
+      shadow: "shadow-emerald-200",
+    },
+  ];
+
   return (
     <AdminLayout>
       <div className="p-6 space-y-6">
-        <div>
-          <h2 className="text-2xl font-bold text-foreground">{t("dashboard")}</h2>
-          <p className="text-muted-foreground text-sm mt-1">{t("systemDescription")}</p>
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-blue-700 via-blue-600 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/60">
+          <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+          <div className="absolute -bottom-14 end-10 h-44 w-44 rounded-full bg-sky-300/20 blur-3xl" />
+          <h2 className="relative text-2xl font-bold">{t("dashboard")}</h2>
+          <p className="relative text-sm mt-1 text-blue-100">{t("systemDescription")}</p>
         </div>
 
         {/* Stats Cards */}
@@ -48,50 +81,25 @@ export default function AdminDashboard() {
             Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)
           ) : (
             <>
-              <Card className="border-0 shadow-sm bg-blue-50">
-                <CardContent className="p-5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm text-blue-600 font-medium">{t("totalOrders")}</p>
-                      <p className="text-3xl font-bold text-blue-700 mt-1">{stats?.total ?? 0}</p>
+              {kpis.map(({ label, value, icon: Icon, gradient, shadow }) => (
+                <Card
+                  key={label}
+                  className={`relative border-0 overflow-hidden bg-gradient-to-br ${gradient} text-white shadow-lg ${shadow} transition-transform hover:-translate-y-0.5`}
+                >
+                  <div className="absolute -top-6 -end-6 h-24 w-24 rounded-full bg-white/15 blur-xl" />
+                  <CardContent className="relative p-5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-white/85">{label}</p>
+                        <p className="text-3xl font-bold mt-1 tabular-nums">{value}</p>
+                      </div>
+                      <div className="rounded-2xl bg-white/20 p-2.5 backdrop-blur-sm">
+                        <Icon className="h-7 w-7" />
+                      </div>
                     </div>
-                    <Package className="h-10 w-10 text-blue-400" />
-                  </div>
-                </CardContent>
-              </Card>
-              <Card className="border-0 shadow-sm bg-yellow-50">
-                <CardContent className="p-5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm text-yellow-600 font-medium">{t("newOrders")}</p>
-                      <p className="text-3xl font-bold text-yellow-700 mt-1">{stats?.new ?? 0}</p>
-                    </div>
-                    <Clock className="h-10 w-10 text-yellow-400" />
-                  </div>
-                </CardContent>
-              </Card>
-              <Card className="border-0 shadow-sm bg-orange-50">
-                <CardContent className="p-5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm text-orange-600 font-medium">{t("inDelivery")}</p>
-                      <p className="text-3xl font-bold text-orange-700 mt-1">{stats?.in_delivery ?? 0}</p>
-                    </div>
-                    <Truck className="h-10 w-10 text-orange-400" />
-                  </div>
-                </CardContent>
-              </Card>
-              <Card className="border-0 shadow-sm bg-green-50">
-                <CardContent className="p-5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm text-green-600 font-medium">{t("statusDelivered")}</p>
-                      <p className="text-3xl font-bold text-green-700 mt-1">{stats?.delivered ?? 0}</p>
-                    </div>
-                    <CheckCircle className="h-10 w-10 text-green-400" />
-                  </div>
-                </CardContent>
-              </Card>
+                  </CardContent>
+                </Card>
+              ))}
             </>
           )}
         </div>
@@ -99,9 +107,17 @@ export default function AdminDashboard() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Recent Orders */}
           <div className="lg:col-span-2">
-            <Card className="border-0 shadow-sm">
+            <Card className="border-0 shadow-md shadow-slate-200/60 rounded-2xl">
               <CardHeader className="pb-3">
-                <CardTitle className="text-base font-semibold">{t("recentOrders")}</CardTitle>
+                <CardTitle className="text-base font-semibold flex items-center justify-between">
+                  {t("recentOrders")}
+                  <Link href="/orders">
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer">
+                      {t("viewAll")}
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </span>
+                  </Link>
+                </CardTitle>
               </CardHeader>
               <CardContent>
                 {ordersLoading ? (
@@ -113,7 +129,10 @@ export default function AdminDashboard() {
                 ) : (
                   <div className="space-y-3">
                     {recentOrders.map((order) => (
-                      <div key={order.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                      <div
+                        key={order.id}
+                        className="flex items-center justify-between p-3 rounded-xl border border-slate-100 bg-gradient-to-l from-slate-50 to-white hover:border-blue-200 transition-colors"
+                      >
                         <div>
                           <p className="font-semibold text-sm">{order.orderNumber}</p>
                           <p className="text-xs text-muted-foreground">{order.customerName}</p>
@@ -136,21 +155,28 @@ export default function AdminDashboard() {
 
           {/* Drivers Status */}
           <div>
-            <Card className="border-0 shadow-sm">
+            <Card className="border-0 shadow-md shadow-slate-200/60 rounded-2xl">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base font-semibold">{t("drivers")}</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-center py-4">
-                  <div className="text-4xl font-bold text-primary">{onlineDrivers}</div>
-                  <p className="text-sm text-muted-foreground mt-1">{t("online")}</p>
-                  <div className="text-2xl font-bold text-muted-foreground mt-3">{(drivers?.length ?? 0) - onlineDrivers}</div>
-                  <p className="text-sm text-muted-foreground mt-1">{t("offline")}</p>
+                <div className="grid grid-cols-2 gap-3 py-2">
+                  <div className="rounded-xl bg-gradient-to-br from-emerald-50 to-green-100 border border-emerald-200/60 p-3 text-center">
+                    <div className="text-3xl font-bold text-emerald-600 tabular-nums">{onlineDrivers}</div>
+                    <p className="text-xs text-emerald-700 mt-1 font-medium">{t("online")}</p>
+                  </div>
+                  <div className="rounded-xl bg-gradient-to-br from-slate-50 to-slate-100 border border-slate-200/60 p-3 text-center">
+                    <div className="text-3xl font-bold text-slate-500 tabular-nums">{(drivers?.length ?? 0) - onlineDrivers}</div>
+                    <p className="text-xs text-slate-600 mt-1 font-medium">{t("offline")}</p>
+                  </div>
                 </div>
                 <div className="space-y-2 mt-4">
                   {drivers?.slice(0, 5).map((driver) => (
-                    <div key={driver.id} className="flex items-center gap-2 p-2 rounded-lg bg-muted/50">
-                      <div className={`w-2 h-2 rounded-full ${driver.isOnline ? "bg-green-500" : "bg-gray-300"}`} />
+                    <div
+                      key={driver.id}
+                      className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-100 bg-gradient-to-l from-slate-50 to-white"
+                    >
+                      <div className={`w-2 h-2 rounded-full ${driver.isOnline ? "bg-green-500 animate-pulse" : "bg-gray-300"}`} />
                       <span className="text-sm flex-1">{driver.name}</span>
                       <span className={`text-xs ${driver.isActive ? "text-green-600" : "text-red-500"}`}>
                         {driver.isActive ? t("active") : t("inactive")}

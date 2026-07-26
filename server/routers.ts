@@ -464,6 +464,7 @@ const ordersRouter = router({
                 .join("، ")
             : "",
           driverName: driver?.name ?? null,
+          driverPhone: driver?.phone ?? null,
           driverLat: driver?.currentLat ?? null,
           driverLng: driver?.currentLng ?? null,
         };

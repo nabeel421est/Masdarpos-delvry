@@ -258,7 +258,17 @@ export default function AdminArchive() {
 
   return (
     <AdminLayout>
-      <div className="space-y-4" dir={dir}>
+      <div className="p-6 space-y-4" dir={dir}>
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-blue-700 via-blue-600 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/60 flex items-center justify-between flex-wrap gap-2">
+          <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+          <div className="relative">
+            <h1 className="text-2xl font-bold flex items-center gap-2">
+              <Archive className="w-6 h-6" />
+              {t("ordersArchive")}
+            </h1>
+            <p className="text-sm mt-1 text-blue-100">{t("archiveDesc")}</p>
+          </div>
+        </div>
         <Tabs defaultValue="archive" className="space-y-4">
           <TabsList>
             <TabsTrigger value="archive" className="gap-1.5">
@@ -272,13 +282,7 @@ export default function AdminArchive() {
           </TabsList>
           <TabsContent value="archive" className="space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2">
-              <Archive className="w-6 h-6 text-primary" />
-              {t("ordersArchive")}
-            </h1>
-            <p className="text-sm text-muted-foreground mt-1">{t("archiveDesc")}</p>
-          </div>
+          <div />
           <Button
             onClick={exportExcel}
             disabled={exporting || !results || results.length === 0}

@@ -101,9 +101,10 @@ function SettingsContent() {
 
   return (
     <div className="p-6 max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">{t("settings")}</h1>
-        <p className="text-sm text-muted-foreground mt-1">{t("settingsDescription")}</p>
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-blue-700 via-blue-600 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/60">
+        <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+        <h1 className="relative text-2xl font-bold">{t("settings")}</h1>
+        <p className="relative text-sm mt-1 text-blue-100">{t("settingsDescription")}</p>
       </div>
 
       {/* تغيير كلمة المرور */}

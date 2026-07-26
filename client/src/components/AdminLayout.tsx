@@ -177,9 +177,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       >
         <div className="w-64 flex flex-col h-full">
         {/* Logo */}
-        <div className="p-6 border-b border-sidebar-border">
+        <div className="p-6 border-b border-sidebar-border bg-gradient-to-l from-sidebar-primary/15 to-transparent">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-sidebar-primary flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-sky-400 flex items-center justify-center shadow-lg shadow-blue-900/40">
               <Truck className="h-5 w-5 text-sidebar-primary-foreground" />
             </div>
             <div>
@@ -196,12 +196,15 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             return (
               <Link key={path} href={path} onClick={closeSidebarOnMobile}>
                 <div
-                  className={`flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer transition-all ${
+                  className={`relative flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer transition-all ${
                     isActive
-                      ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm"
+                      ? "bg-gradient-to-l from-blue-600 to-sky-500 text-white shadow-md shadow-blue-900/30"
                       : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   }`}
                 >
+                  {isActive && (
+                    <span className="absolute inset-y-2 start-0 w-1 rounded-full bg-white/70" />
+                  )}
                   <Icon className="h-5 w-5 flex-shrink-0" />
                   <span className="font-medium text-sm">{t(labelKey)}</span>
                   {path === "/orders" && unreadCount > 0 && (

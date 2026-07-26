@@ -18,7 +18,8 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
-import { AlertTriangle, ArrowLeftRight, CheckCircle, Clock, History, Package, Phone, User, XCircle } from "lucide-react";
+import { buildWhatsAppUrl } from "@/lib/whatsapp";
+import { AlertTriangle, ArrowLeftRight, CheckCircle, Clock, History, MessageCircle, Package, Phone, User, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -93,13 +94,14 @@ export default function AdminOrders() {
   return (
     <AdminLayout>
       <div className="p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-blue-700 via-blue-600 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/60 flex items-center justify-between flex-wrap gap-3">
+          <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+          <div className="relative">
             <h2 className="text-2xl font-bold">{t("orders")}</h2>
-            <p className="text-muted-foreground text-sm mt-1">{t("ordersHistory")}</p>
+            <p className="text-sm mt-1 text-blue-100">{t("ordersHistory")}</p>
           </div>
           <Select value={filterStatus} onValueChange={setFilterStatus}>
-            <SelectTrigger className="w-44">
+            <SelectTrigger className="relative w-44 bg-white/95 text-foreground border-0 shadow-sm">
               <SelectValue placeholder={t("allStatuses")} />
             </SelectTrigger>
             <SelectContent>
@@ -303,6 +305,58 @@ export default function AdminOrders() {
                   </div>
                 )}
               </div>
+
+              {/* أزرار تواصل واتساب السريع للإدارة مع العميل والمندوب */}
+              {(selectedOrder.customerPhone || selectedOrder.driverPhone) && (
+                <div className="pt-2 border-t space-y-2">
+                  <p className="text-sm font-medium inline-flex items-center gap-2">
+                    <MessageCircle className="h-4 w-4 text-green-600" />
+                    {t("adminQuickContact")}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {selectedOrder.customerPhone && (
+                      <a
+                        href={buildWhatsAppUrl(
+                          selectedOrder.customerPhone,
+                          t("whatsappPrefillAdminCustomer").replace("{orderNumber}", selectedOrder.orderNumber)
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-w-0"
+                      >
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="w-full bg-green-50 border-green-300 text-green-700 hover:bg-green-100 hover:text-green-800"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 me-1 shrink-0" />
+                          <span className="truncate text-xs">{t("whatsappContactCustomer")}</span>
+                        </Button>
+                      </a>
+                    )}
+                    {selectedOrder.driverPhone && (
+                      <a
+                        href={buildWhatsAppUrl(
+                          selectedOrder.driverPhone,
+                          t("whatsappPrefillAdminDriver").replace("{orderNumber}", selectedOrder.orderNumber)
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-w-0"
+                      >
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="w-full bg-green-50 border-green-300 text-green-700 hover:bg-green-100 hover:text-green-800"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 me-1 shrink-0" />
+                          <span className="truncate text-xs">{t("whatsappContactDriver")}</span>
+                        </Button>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* سجل تحويلات الطلب بين المناديب */}
               {reassignHistory && reassignHistory.length > 0 && (

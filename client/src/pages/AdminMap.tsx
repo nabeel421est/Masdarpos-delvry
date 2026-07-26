@@ -5,9 +5,22 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
 import { haversineKm, formatDistance } from "@/lib/geo";
-import { useEffect, useRef } from "react";
+import { buildWhatsAppUrl } from "@/lib/whatsapp";
+import { MessageCircle, Phone, RadioTower } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
+
+// وصف حداثة آخر تحديث موقع للمندوب
+function freshnessInfo(lastUpdate: Date | string | null | undefined): {
+  minutes: number | null;
+  live: boolean;
+} {
+  if (!lastUpdate) return { minutes: null, live: false };
+  const diffMs = Date.now() - new Date(lastUpdate).getTime();
+  const minutes = Math.floor(diffMs / 60000);
+  return { minutes, live: diffMs < 2 * 60 * 1000 };
+}
 
 export default function AdminMap() {
   const { isAuthenticated, loading } = useAdminAuth();
@@ -16,6 +29,14 @@ export default function AdminMap() {
   const mapRef = useRef<google.maps.Map | null>(null);
   const markersRef = useRef<Map<number, google.maps.marker.AdvancedMarkerElement>>(new Map());
   const customerMarkersRef = useRef<Map<number, google.maps.marker.AdvancedMarkerElement>>(new Map());
+  const didFitRef = useRef(false);
+  const [, forceTick] = useState(0);
+
+  // تحديث مؤشر الحداثة كل 30 ثانية
+  useEffect(() => {
+    const id = setInterval(() => forceTick((v) => v + 1), 30000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -46,9 +67,11 @@ export default function AdminMap() {
       const lng = Number(driver.currentLng);
       if (isNaN(lat) || isNaN(lng)) return;
 
+      const { live } = freshnessInfo(driver.lastLocationUpdate);
       const el = document.createElement("div");
       el.innerHTML = `
-        <div style="background:#1d4ed8;color:white;padding:6px 10px;border-radius:20px;font-size:12px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,0.3);white-space:nowrap;font-family:Cairo,sans-serif">
+        <div style="display:flex;align-items:center;gap:5px;background:${live ? "linear-gradient(135deg,#1d4ed8,#0ea5e9)" : "#64748b"};color:white;padding:6px 12px;border-radius:20px;font-size:12px;font-weight:700;box-shadow:0 4px 14px rgba(29,78,216,0.35);white-space:nowrap;font-family:Cairo,sans-serif;border:2px solid rgba(255,255,255,0.85)">
+          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${live ? "#4ade80" : "#cbd5e1"};box-shadow:${live ? "0 0 6px #4ade80" : "none"}"></span>
           🚗 ${driver.name}
         </div>`;
 
@@ -60,6 +83,25 @@ export default function AdminMap() {
       });
       markersRef.current.set(driver.id, marker);
     });
+
+    // ملاءمة نطاق الخريطة تلقائياً على مواقع المناديب أول مرة
+    if (!didFitRef.current && markersRef.current.size > 0) {
+      const bounds = new google.maps.LatLngBounds();
+      drivers.forEach((d) => {
+        if (d.currentLat && d.currentLng) {
+          bounds.extend({ lat: Number(d.currentLat), lng: Number(d.currentLng) });
+        }
+      });
+      if (!bounds.isEmpty()) {
+        map.fitBounds(bounds, 80);
+        const listener = google.maps.event.addListenerOnce(map, "idle", () => {
+          const z = map.getZoom();
+          if (z != null && z > 15) map.setZoom(15);
+        });
+        void listener;
+        didFitRef.current = true;
+      }
+    }
   }, [drivers]);
 
   // markers مواقع العملاء أصحاب الطلبات النشطة (accepted / in_delivery / new)
@@ -122,9 +164,10 @@ export default function AdminMap() {
   return (
     <AdminLayout>
       <div className="p-6 space-y-4">
-        <div>
-          <h2 className="text-2xl font-bold">{t("map")}</h2>
-          <p className="text-muted-foreground text-sm mt-1">{t("liveTracking")}</p>
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-blue-700 via-blue-600 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/60">
+          <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+          <h2 className="relative text-2xl font-bold">{t("map")}</h2>
+          <p className="relative text-sm mt-1 text-blue-100">{t("liveTracking")}</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
@@ -133,7 +176,7 @@ export default function AdminMap() {
             <Card className="border-0 shadow-sm overflow-hidden">
               <MapView
                 className="h-[500px]"
-                initialCenter={{ lat: 33.3152, lng: 44.3661 }}
+                initialCenter={{ lat: 26.2285, lng: 50.586 }}
                 initialZoom={12}
                 onMapReady={(map) => {
                   mapRef.current = map;
@@ -146,18 +189,64 @@ export default function AdminMap() {
           <div className="space-y-4">
             <Card className="border-0 shadow-sm">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm">{t("onlineDrivers")}</CardTitle>
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <RadioTower className="h-4 w-4 text-green-600" />
+                  {t("onlineDrivers")}
+                  {drivers && drivers.length > 0 && (
+                    <Badge className="bg-green-100 text-green-700 border-0">{drivers.length}</Badge>
+                  )}
+                </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
                 {!drivers || drivers.length === 0 ? (
                   <p className="text-xs text-muted-foreground text-center py-4">{t("noOnlineDrivers")}</p>
                 ) : (
-                  drivers.map((driver) => (
-                    <div key={driver.id} className="flex items-center gap-2 p-2 bg-blue-50 rounded-lg">
-                      <div className="w-2 h-2 rounded-full bg-green-500 flex-shrink-0" />
-                      <span className="text-sm font-medium flex-1 truncate">{driver.name}</span>
-                    </div>
-                  ))
+                  drivers.map((driver) => {
+                    const { minutes, live } = freshnessInfo(driver.lastLocationUpdate);
+                    return (
+                      <div
+                        key={driver.id}
+                        className="p-2.5 bg-gradient-to-l from-blue-50 to-sky-50 rounded-xl border border-blue-100 cursor-pointer hover:border-blue-300 transition-colors"
+                        onClick={() => {
+                          if (mapRef.current && driver.currentLat && driver.currentLng) {
+                            mapRef.current.panTo({
+                              lat: Number(driver.currentLat),
+                              lng: Number(driver.currentLng),
+                            });
+                            mapRef.current.setZoom(15);
+                          }
+                        }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <div
+                            className={`w-2 h-2 rounded-full flex-shrink-0 ${live ? "bg-green-500 animate-pulse" : "bg-slate-400"}`}
+                          />
+                          <span className="text-sm font-semibold flex-1 truncate">{driver.name}</span>
+                        </div>
+                        <div className="flex items-center justify-between mt-1.5">
+                          <span className="text-[10px] text-muted-foreground">
+                            {minutes == null
+                              ? "—"
+                              : minutes < 1
+                                ? t("justNow")
+                                : t("minutesAgo").replace("{n}", String(minutes))}
+                          </span>
+                          <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                            <a href={`tel:${driver.phone}`} title={driver.phone}>
+                              <Phone className="h-3.5 w-3.5 text-blue-600 hover:text-blue-800" />
+                            </a>
+                            <a
+                              href={buildWhatsAppUrl(driver.phone)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5 text-green-600 hover:text-green-800" />
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
                 )}
               </CardContent>
             </Card>

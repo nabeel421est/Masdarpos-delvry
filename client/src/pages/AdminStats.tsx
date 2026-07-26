@@ -141,23 +141,26 @@ export default function AdminStats() {
   return (
     <AdminLayout>
       <div className="p-6 space-y-6">
-        <div>
-          <h2 className="text-2xl font-bold">{t("stats")}</h2>
-          <p className="text-muted-foreground text-sm mt-1">{t("statsDescription")}</p>
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-indigo-700 via-blue-600 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/60">
+          <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+          <div className="absolute -bottom-14 end-10 h-44 w-44 rounded-full bg-sky-300/20 blur-3xl" />
+          <h2 className="relative text-2xl font-bold">{t("stats")}</h2>
+          <p className="relative text-sm mt-1 text-blue-100">{t("statsDescription")}</p>
         </div>
 
         {/* Summary Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           {stats && [
-            { label: t("totalOrders"), value: stats.total, color: "text-blue-600", bg: "bg-blue-50" },
-            { label: t("statusNew"), value: stats.new, color: "text-blue-500", bg: "bg-blue-50" },
-            { label: t("statusInDelivery"), value: stats.in_delivery, color: "text-orange-600", bg: "bg-orange-50" },
-            { label: t("statusDelivered"), value: stats.delivered, color: "text-green-600", bg: "bg-green-50" },
-            { label: t("statusCancelled"), value: stats.cancelled, color: "text-red-600", bg: "bg-red-50" },
-          ].map(({ label, value, color, bg }) => (
-            <Card key={label} className={`border-0 shadow-sm ${bg}`}>
+            { label: t("totalOrders"), value: stats.total, color: "text-blue-600", bg: "bg-gradient-to-br from-blue-50 to-sky-100", bar: "bg-blue-500" },
+            { label: t("statusNew"), value: stats.new, color: "text-sky-600", bg: "bg-gradient-to-br from-sky-50 to-blue-100", bar: "bg-sky-500" },
+            { label: t("statusInDelivery"), value: stats.in_delivery, color: "text-orange-600", bg: "bg-gradient-to-br from-orange-50 to-amber-100", bar: "bg-orange-500" },
+            { label: t("statusDelivered"), value: stats.delivered, color: "text-emerald-600", bg: "bg-gradient-to-br from-emerald-50 to-green-100", bar: "bg-emerald-500" },
+            { label: t("statusCancelled"), value: stats.cancelled, color: "text-red-600", bg: "bg-gradient-to-br from-red-50 to-rose-100", bar: "bg-red-500" },
+          ].map(({ label, value, color, bg, bar }) => (
+            <Card key={label} className={`relative border-0 shadow-md shadow-slate-200/50 rounded-2xl overflow-hidden ${bg} transition-transform hover:-translate-y-0.5`}>
+              <div className={`absolute top-0 inset-x-0 h-1 ${bar}`} />
               <CardContent className="p-4 text-center">
-                <p className={`text-3xl font-bold ${color}`}>{value}</p>
+                <p className={`text-3xl font-bold tabular-nums ${color}`}>{value}</p>
                 <p className="text-xs text-muted-foreground mt-1">{label}</p>
               </CardContent>
             </Card>
@@ -165,10 +168,12 @@ export default function AdminStats() {
         </div>
 
         {/* أفضل المندوبين */}
-        <Card className="border-0 shadow-sm">
+        <Card className="border-0 shadow-md shadow-slate-200/60 rounded-2xl">
           <CardHeader>
             <CardTitle className="text-base inline-flex items-center gap-2">
-              <Trophy className="h-4 w-4 text-amber-500" />
+              <span className="rounded-xl bg-gradient-to-br from-amber-400 to-orange-400 p-1.5 shadow-sm">
+                <Trophy className="h-4 w-4 text-white" />
+              </span>
               {language === "ar" ? "أفضل المندوبين" : "Top Drivers"}
             </CardTitle>
           </CardHeader>
@@ -180,8 +185,10 @@ export default function AdminStats() {
                 {topDrivers.slice(0, 10).map((d, index) => (
                   <div
                     key={d.driverId}
-                    className={`flex items-center justify-between p-3 rounded-lg ${
-                      index === 0 ? "bg-amber-50 border border-amber-200" : "bg-muted/40"
+                    className={`flex items-center justify-between p-3 rounded-xl transition-colors ${
+                      index === 0
+                        ? "bg-gradient-to-l from-amber-50 to-yellow-50 border border-amber-200 shadow-sm"
+                        : "border border-slate-100 bg-gradient-to-l from-slate-50 to-white hover:border-blue-200"
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -226,7 +233,7 @@ export default function AdminStats() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Pie Chart */}
-          <Card className="border-0 shadow-sm">
+          <Card className="border-0 shadow-md shadow-slate-200/60 rounded-2xl">
             <CardHeader>
               <CardTitle className="text-base">{t("ordersByStatus")}</CardTitle>
             </CardHeader>
@@ -249,7 +256,7 @@ export default function AdminStats() {
           </Card>
 
           {/* Driver Performance */}
-          <Card className="border-0 shadow-sm">
+          <Card className="border-0 shadow-md shadow-slate-200/60 rounded-2xl">
             <CardHeader>
               <CardTitle className="text-base">{t("driverPerformance")}</CardTitle>
             </CardHeader>
@@ -276,10 +283,12 @@ export default function AdminStats() {
         {/* تقرير طرق الدفع الشهري */}
         {/* رسم بياني: التوصيل مقابل الاستلام من المحل */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card className="border-0 shadow-sm">
+          <Card className="border-0 shadow-md shadow-slate-200/60 rounded-2xl">
             <CardHeader>
               <CardTitle className="text-base inline-flex items-center gap-2">
-                <Package className="h-4 w-4 text-sky-500" />
+                <span className="rounded-xl bg-gradient-to-br from-sky-400 to-blue-500 p-1.5 shadow-sm">
+                  <Package className="h-4 w-4 text-white" />
+                </span>
                 {t("fulfillmentChart")}
               </CardTitle>
               <p className="text-xs text-muted-foreground">{t("fulfillmentChartDesc")}</p>
@@ -303,7 +312,7 @@ export default function AdminStats() {
             </CardContent>
           </Card>
 
-          <Card className="border-0 shadow-sm">
+          <Card className="border-0 shadow-md shadow-slate-200/60 rounded-2xl">
             <CardHeader>
               <CardTitle className="text-base">
                 {language === "ar" ? "نسبة التوصيل مقابل الاستلام" : "Delivery vs Pickup Share"}
@@ -335,10 +344,12 @@ export default function AdminStats() {
           </Card>
         </div>
 
-        <Card className="border-0 shadow-sm">
+        <Card className="border-0 shadow-md shadow-slate-200/60 rounded-2xl">
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle className="text-base inline-flex items-center gap-2">
-              <CreditCard className="h-4 w-4 text-blue-500" />
+              <span className="rounded-xl bg-gradient-to-br from-blue-500 to-indigo-500 p-1.5 shadow-sm">
+                <CreditCard className="h-4 w-4 text-white" />
+              </span>
               {language === "ar" ? "تقرير طرق الدفع الشهري" : "Monthly Payment Methods Report"}
             </CardTitle>
             <div className="flex flex-wrap items-center gap-2">
