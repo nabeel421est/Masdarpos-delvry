@@ -538,6 +538,56 @@ const ordersRouter = router({
       return { success: true };
     }),
 
+  // إعادة إسناد طلب نشط لمندوب آخر من الإدارة
+  reassign: adminSessionProcedure
+    .input(z.object({ orderId: z.number(), newDriverId: z.number() }))
+    .mutation(async ({ input }) => {
+      const order = await db.getOrderById(input.orderId);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "الطلب غير موجود" });
+      // يمكن التحويل فقط للطلبات المقبولة أو قيد التوصيل (لم تُسلَّم بعد)
+      if (order.status !== "accepted" && order.status !== "in_delivery") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "لا يمكن تحويل هذا الطلب — التحويل متاح فقط للطلبات المقبولة أو قيد التوصيل",
+        });
+      }
+      if (order.driverId === input.newDriverId) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "الطلب مسند بالفعل لهذا المندوب" });
+      }
+      // التحقق من المندوب الجديد: مفعّل ومتاح ولديه أقل من 10 طلبات نشطة
+      const newDriver = await db.getDriverById(input.newDriverId);
+      if (!newDriver || !newDriver.isActive) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "المندوب الجديد غير موجود أو غير مفعّل" });
+      }
+      if (!newDriver.isAvailable) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "المندوب الجديد غير متاح حالياً" });
+      }
+      const newDriverActive = await db.getActiveOrdersByDriver(input.newDriverId);
+      if (newDriverActive.length >= 10) {
+        throw new TRPCError({ code: "CONFLICT", message: "المندوب الجديد وصل إلى الحد الأقصى (10 طلبات نشطة)" });
+      }
+      const oldDriverId = order.driverId;
+      await db.reassignOrderToDriver(input.orderId, input.newDriverId);
+      // إشعار المندوب الجديد والمندوب السابق
+      await db.createNotification({
+        targetType: "driver",
+        targetId: input.newDriverId,
+        orderId: input.orderId,
+        title: "طلب محوّل إليك",
+        body: `حوّلت الإدارة الطلب ${order.orderNumber} إليك لإكمال التوصيل والتسليم`,
+      });
+      if (oldDriverId) {
+        await db.createNotification({
+          targetType: "driver",
+          targetId: oldDriverId,
+          orderId: input.orderId,
+          title: "تم سحب الطلب منك",
+          body: `قامت الإدارة بتحويل الطلب ${order.orderNumber} إلى مندوب آخر`,
+        });
+      }
+      return { success: true };
+    }),
+
   // للمندوب: الطلبات المتاحة
   available: publicProcedure
     .input(z.object({ token: z.string() }))

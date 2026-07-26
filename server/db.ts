@@ -446,6 +446,16 @@ export async function assignDriverToOrder(orderId: number, driverId: number) {
     .where(and(eq(orders.id, orderId), isNull(orders.driverId)));
 }
 
+// إعادة إسناد طلب نشط (مقبول/قيد التوصيل) إلى مندوب آخر من الإدارة
+export async function reassignOrderToDriver(orderId: number, newDriverId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .update(orders)
+    .set({ driverId: newDriverId, status: "accepted", acceptedAt: new Date() })
+    .where(eq(orders.id, orderId));
+}
+
 // ==================== NOTIFICATIONS ====================
 export async function createNotification(data: InsertNotification) {
   const db = await getDb();

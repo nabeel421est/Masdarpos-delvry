@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
-import { CheckCircle, Package, Phone, User, XCircle } from "lucide-react";
+import { ArrowLeftRight, CheckCircle, Package, Phone, User, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -39,6 +39,8 @@ export default function AdminOrders() {
   const { t, dir, language } = useLanguage();
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [selectedDriverId, setSelectedDriverId] = useState<string>("");
+  const [reassignDriverId, setReassignDriverId] = useState<string>("");
+  const [reassignOpen, setReassignOpen] = useState(false);
   const [filterStatus, setFilterStatus] = useState<string>("all");
 
   useEffect(() => {
@@ -60,6 +62,16 @@ export default function AdminOrders() {
     onSuccess: () => {
       toast.success(t("orderCancelled"));
       utils.orders.listAll.invalidate();
+      setSelectedOrder(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const reassignMutation = trpc.orders.reassign.useMutation({
+    onSuccess: () => {
+      toast.success(t("reassignSuccess"));
+      utils.orders.listAll.invalidate();
+      setReassignOpen(false);
+      setReassignDriverId("");
       setSelectedOrder(null);
     },
     onError: (e) => toast.error(e.message),
@@ -295,6 +307,73 @@ export default function AdminOrders() {
                       {t("cancel")}
                     </Button>
                   </div>
+                </div>
+              )}
+
+              {/* إعادة إسناد الطلب لمندوب آخر (للطلبات المقبولة أو قيد التوصيل) */}
+              {(selectedOrder.status === "accepted" || selectedOrder.status === "in_delivery") && (
+                <div className="space-y-3 pt-2 border-t">
+                  {!reassignOpen ? (
+                    <Button
+                      variant="outline"
+                      className="w-full border-amber-300 text-amber-700 hover:bg-amber-50"
+                      onClick={() => setReassignOpen(true)}
+                    >
+                      <ArrowLeftRight className="h-4 w-4 me-2" />
+                      {t("reassignDriver")}
+                    </Button>
+                  ) : (
+                    <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50/50 p-3">
+                      <p className="text-sm font-medium inline-flex items-center gap-2">
+                        <ArrowLeftRight className="h-4 w-4 text-amber-600" />
+                        {t("reassignDriver")}
+                      </p>
+                      {selectedOrder.driverName && (
+                        <p className="text-xs text-muted-foreground">
+                          {t("currentDriver")}: <span className="font-semibold text-foreground">{selectedOrder.driverName}</span>
+                        </p>
+                      )}
+                      <p className="text-xs text-muted-foreground">{t("reassignHint")}</p>
+                      <Select value={reassignDriverId} onValueChange={setReassignDriverId}>
+                        <SelectTrigger className="bg-white">
+                          <SelectValue placeholder={t("selectDriver")} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {activeDrivers
+                            .filter((d) => d.id !== selectedOrder.driverId)
+                            .map((d) => (
+                              <SelectItem key={d.id} value={String(d.id)}>
+                                {d.name} — {d.isOnline ? `${t("online")} ✓` : t("offline")}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                      <div className="flex gap-2">
+                        <Button
+                          className="flex-1 bg-amber-600 hover:bg-amber-700 text-white"
+                          disabled={!reassignDriverId || reassignMutation.isPending}
+                          onClick={() =>
+                            reassignMutation.mutate({
+                              orderId: selectedOrder.id,
+                              newDriverId: Number(reassignDriverId),
+                            })
+                          }
+                        >
+                          <CheckCircle className="h-4 w-4 me-2" />
+                          {t("confirmReassign")}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            setReassignOpen(false);
+                            setReassignDriverId("");
+                          }}
+                        >
+                          {t("cancel")}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
