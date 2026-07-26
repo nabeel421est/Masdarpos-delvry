@@ -12,6 +12,18 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { LocationPicker } from "@/components/LocationPicker";
+import { COUNTRIES } from "@/lib/countries";
 import {
   Select,
   SelectContent,
@@ -22,7 +34,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import { AlertTriangle, ArrowLeftRight, CheckCircle, ChevronLeft, ChevronRight, Clock, History, MessageCircle, Package, Phone, Plus, Search, User, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Check, CheckCircle, ChevronLeft, ChevronRight, ChevronsUpDown, Clock, History, MessageCircle, Package, Phone, Plus, Search, User, UserPlus, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -70,6 +82,20 @@ export default function AdminOrders() {
   const [newProducts, setNewProducts] = useState("");
   const [newFulfillment, setNewFulfillment] = useState<"delivery" | "pickup">("delivery");
   const [newNotes, setNewNotes] = useState("");
+  // تبويب العميل في نافذة الطلب الجديد + نموذج إنشاء عميل جديد
+  const [customerTab, setCustomerTab] = useState<"existing" | "new">("existing");
+  const [ncName, setNcName] = useState("");
+  const [ncPhone, setNcPhone] = useState("");
+  const [ncPassword, setNcPassword] = useState("");
+  const [ncCountry, setNcCountry] = useState("");
+  const [ncCountryOpen, setNcCountryOpen] = useState(false);
+  const [ncCity, setNcCity] = useState("");
+  const [ncFlat, setNcFlat] = useState("");
+  const [ncBuilding, setNcBuilding] = useState("");
+  const [ncRoad, setNcRoad] = useState("");
+  const [ncBlock, setNcBlock] = useState("");
+  const [ncArea, setNcArea] = useState("");
+  const [ncLocation, setNcLocation] = useState<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/");
@@ -77,6 +103,8 @@ export default function AdminOrders() {
 
   const utils = trpc.useUtils();
   const { data: orders, isLoading } = trpc.orders.listAll.useQuery(undefined, { refetchInterval: 8000 });
+  // إحصائيات اليوم السريعة أعلى الصفحة
+  const { data: todayStats } = trpc.orders.todayStats.useQuery(undefined, { refetchInterval: 30000 });
   const { data: drivers } = trpc.drivers.list.useQuery();
   const { data: customersList } = trpc.customers.list.useQuery(undefined, { enabled: createOpen });
   // الطلبات المقبولة المتأخرة عن بدء التوصيل (المدة من الإعدادات)
@@ -119,6 +147,7 @@ export default function AdminOrders() {
     onSuccess: (res) => {
       toast.success(t("orderCreatedSuccess").replace("{number}", res.orderNumber));
       utils.orders.listAll.invalidate();
+      utils.orders.todayStats.invalidate();
       setCreateOpen(false);
       setNewCustomerId("");
       setNewProducts("");
@@ -127,6 +156,45 @@ export default function AdminOrders() {
     },
     onError: (e) => toast.error(e.message),
   });
+  // إنشاء عميل جديد من داخل نافذة الطلب ثم اختياره تلقائياً
+  const createCustomerMutation = trpc.customers.adminCreate.useMutation({
+    onSuccess: (res) => {
+      toast.success(t("customerCreatedSuccess").replace("{name}", res.name));
+      utils.customers.list.invalidate();
+      setNewCustomerId(String(res.id));
+      setCustomerTab("existing");
+      // إعادة تصفير نموذج العميل الجديد
+      setNcName(""); setNcPhone(""); setNcPassword(""); setNcCountry("");
+      setNcCity(""); setNcFlat(""); setNcBuilding(""); setNcRoad("");
+      setNcBlock(""); setNcArea(""); setNcLocation(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const handleCreateCustomer = () => {
+    if (
+      ncName.trim().length < 2 || ncPhone.trim().length < 8 || ncPassword.length < 6 ||
+      !ncCountry || !ncCity.trim() || !ncFlat.trim() || !ncBuilding.trim() ||
+      !ncRoad.trim() || !ncBlock.trim() || !ncArea.trim() || !ncLocation
+    ) {
+      toast.error(t("newCustomerRequiredFields"));
+      return;
+    }
+    createCustomerMutation.mutate({
+      name: ncName.trim(),
+      phone: ncPhone.trim(),
+      password: ncPassword,
+      country: ncCountry,
+      city: ncCity.trim(),
+      flat: ncFlat.trim(),
+      building: ncBuilding.trim(),
+      road: ncRoad.trim(),
+      block: ncBlock.trim(),
+      area: ncArea.trim(),
+      locationLat: ncLocation.lat,
+      locationLng: ncLocation.lng,
+    });
+  };
 
   const handleCreateOrder = () => {
     if (!newCustomerId) {
@@ -206,6 +274,46 @@ export default function AdminOrders() {
               <Plus className="h-4 w-4" />
               {t("adminNewOrder")}
             </Button>
+          </div>
+        </div>
+
+        {/* لوحة إحصائيات اليوم السريعة */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4 flex items-center gap-3 shadow-sm">
+            <div className="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
+              <Package className="h-5 w-5 text-blue-600" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-2xl font-bold text-blue-700 leading-none">{todayStats?.newToday ?? 0}</p>
+              <p className="text-xs text-blue-600/80 mt-1 truncate">{t("todayNewOrders")}</p>
+            </div>
+          </div>
+          <div className="rounded-xl border border-green-100 bg-green-50/60 p-4 flex items-center gap-3 shadow-sm">
+            <div className="h-10 w-10 rounded-full bg-green-100 flex items-center justify-center shrink-0">
+              <CheckCircle className="h-5 w-5 text-green-600" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-2xl font-bold text-green-700 leading-none">{todayStats?.deliveredToday ?? 0}</p>
+              <p className="text-xs text-green-600/80 mt-1 truncate">{t("todayDeliveredOrders")}</p>
+            </div>
+          </div>
+          <div className="rounded-xl border border-red-100 bg-red-50/60 p-4 flex items-center gap-3 shadow-sm">
+            <div className="h-10 w-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
+              <XCircle className="h-5 w-5 text-red-600" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-2xl font-bold text-red-700 leading-none">{todayStats?.cancelledToday ?? 0}</p>
+              <p className="text-xs text-red-600/80 mt-1 truncate">{t("todayCancelledOrders")}</p>
+            </div>
+          </div>
+          <div className="rounded-xl border bg-card p-4 flex items-center gap-3 shadow-sm">
+            <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center shrink-0">
+              <Clock className="h-5 w-5 text-muted-foreground" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-2xl font-bold leading-none">{todayStats?.totalToday ?? 0}</p>
+              <p className="text-xs text-muted-foreground mt-1 truncate">{t("todayTotalOrders")}</p>
+            </div>
           </div>
         </div>
 
@@ -667,7 +775,7 @@ export default function AdminOrders() {
 
       {/* نافذة إنشاء طلب جديد من الإدارة */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-md" dir={dir}>
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto" dir={dir}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plus className="h-5 w-5 text-primary" />
@@ -676,21 +784,132 @@ export default function AdminOrders() {
           </DialogHeader>
           <p className="text-sm text-muted-foreground -mt-2">{t("adminNewOrderDesc")}</p>
           <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label>{t("selectCustomer")} *</Label>
-              <Select value={newCustomerId} onValueChange={setNewCustomerId}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder={t("selectCustomerPlaceholder")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {(customersList ?? []).map((c: any) => (
-                    <SelectItem key={c.id} value={String(c.id)}>
-                      {c.name} — {c.phone}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <Tabs value={customerTab} onValueChange={(v) => setCustomerTab(v as "existing" | "new")}>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="existing" className="gap-1.5">
+                  <User className="h-4 w-4" />
+                  {t("existingCustomerTab")}
+                </TabsTrigger>
+                <TabsTrigger value="new" className="gap-1.5">
+                  <UserPlus className="h-4 w-4" />
+                  {t("newCustomerTab")}
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="existing" className="mt-3">
+                <div className="space-y-1.5">
+                  <Label>{t("selectCustomer")} *</Label>
+                  <Select value={newCustomerId} onValueChange={setNewCustomerId}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder={t("selectCustomerPlaceholder")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(customersList ?? []).map((c: any) => (
+                        <SelectItem key={c.id} value={String(c.id)}>
+                          {c.name} — {c.phone}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </TabsContent>
+              <TabsContent value="new" className="mt-3 space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1.5">
+                    <Label>{t("newCustomerName")} *</Label>
+                    <Input value={ncName} onChange={(e) => setNcName(e.target.value)} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>{t("newCustomerPhone")} *</Label>
+                    <Input dir="ltr" value={ncPhone} onChange={(e) => setNcPhone(e.target.value)} />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>{t("newCustomerPassword")} *</Label>
+                  <Input type="password" value={ncPassword} onChange={(e) => setNcPassword(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>{t("country")} *</Label>
+                  <Popover open={ncCountryOpen} onOpenChange={setNcCountryOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={ncCountryOpen}
+                        className="w-full justify-between bg-white font-normal"
+                      >
+                        {(() => {
+                          const sel = COUNTRIES.find((c) => c.code === ncCountry);
+                          return sel ? (language === "ar" ? sel.ar : sel.en) : t("selectCountry");
+                        })()}
+                        <ChevronsUpDown className="ms-2 h-4 w-4 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                      <Command
+                        filter={(value, search) => {
+                          const c = COUNTRIES.find((x) => x.code === value);
+                          if (!c) return 0;
+                          const q = search.toLowerCase();
+                          return c.ar.includes(search) || c.en.toLowerCase().includes(q) ? 1 : 0;
+                        }}
+                      >
+                        <CommandInput placeholder={t("searchCountry")} />
+                        <CommandList>
+                          <CommandEmpty>{t("noCountryFound")}</CommandEmpty>
+                          <CommandGroup>
+                            {COUNTRIES.map((c) => (
+                              <CommandItem
+                                key={c.code}
+                                value={c.code}
+                                onSelect={(val) => {
+                                  setNcCountry(val);
+                                  setNcCountryOpen(false);
+                                }}
+                              >
+                                <Check className={`me-2 h-4 w-4 ${ncCountry === c.code ? "opacity-100" : "opacity-0"}`} />
+                                {language === "ar" ? c.ar : c.en}
+                                <span className="ms-auto text-xs text-muted-foreground">
+                                  {language === "ar" ? c.en : c.ar}
+                                </span>
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
+                        </CommandList>
+                      </Command>
+                    </PopoverContent>
+                  </Popover>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>{t("city")} *</Label>
+                  <Input placeholder={t("enterCity")} value={ncCity} onChange={(e) => setNcCity(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>{t("detailedAddress")} *</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input placeholder={t("flat")} value={ncFlat} onChange={(e) => setNcFlat(e.target.value)} />
+                    <Input placeholder={t("building")} value={ncBuilding} onChange={(e) => setNcBuilding(e.target.value)} />
+                    <Input placeholder={t("road")} value={ncRoad} onChange={(e) => setNcRoad(e.target.value)} />
+                    <Input placeholder={t("block")} value={ncBlock} onChange={(e) => setNcBlock(e.target.value)} />
+                    <Input className="col-span-2" placeholder={t("area")} value={ncArea} onChange={(e) => setNcArea(e.target.value)} />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>{t("pickLocation")} *</Label>
+                  <LocationPicker value={ncLocation} onChange={setNcLocation} hint={t("tapMapToPick")} />
+                </div>
+                <Button
+                  type="button"
+                  className="w-full"
+                  variant="secondary"
+                  disabled={createCustomerMutation.isPending}
+                  onClick={handleCreateCustomer}
+                >
+                  <UserPlus className="h-4 w-4 me-1.5" />
+                  {createCustomerMutation.isPending ? t("loading") : t("newCustomerTab")}
+                </Button>
+              </TabsContent>
+            </Tabs>
             <div className="space-y-1.5">
               <Label>{t("productsLabel")} *</Label>
               <Textarea

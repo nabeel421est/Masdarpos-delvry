@@ -445,6 +445,20 @@ export const translations = {
     creatingOrder: "جارٍ إنشاء الطلب...",
     orderCreatedSuccess: "تم إنشاء الطلب {number} بنجاح",
     selectCustomerRequired: "يرجى اختيار العميل",
+    // إنشاء عميل جديد من نافذة الطلب
+    existingCustomerTab: "عميل مسجل",
+    newCustomerTab: "عميل جديد",
+    newCustomerName: "اسم العميل",
+    newCustomerPhone: "رقم الهاتف",
+    newCustomerPassword: "كلمة المرور",
+    customerCreatedSuccess: "تم إنشاء العميل {name} بنجاح",
+    newCustomerRequiredFields: "يرجى تعبئة جميع الحقول الإلزامية وتحديد الموقع على الخريطة",
+    // لوحة إحصائيات اليوم
+    todayStatsTitle: "ملخص اليوم",
+    todayNewOrders: "طلبات جديدة اليوم",
+    todayDeliveredOrders: "مسلّمة اليوم",
+    todayCancelledOrders: "ملغاة اليوم",
+    todayTotalOrders: "إجمالي طلبات اليوم",
     // منطقة الخطر — حذف البيانات التجريبية
     dangerZone: "منطقة الخطر",
     purgeTestDataTitle: "حذف بيانات الطلبات التجريبية",
@@ -905,6 +919,20 @@ export const translations = {
     creatingOrder: "Creating order...",
     orderCreatedSuccess: "Order {number} created successfully",
     selectCustomerRequired: "Please select a customer",
+    // New customer creation from order dialog
+    existingCustomerTab: "Registered customer",
+    newCustomerTab: "New customer",
+    newCustomerName: "Customer name",
+    newCustomerPhone: "Phone number",
+    newCustomerPassword: "Password",
+    customerCreatedSuccess: "Customer {name} created successfully",
+    newCustomerRequiredFields: "Please fill all required fields and pick the location on the map",
+    // Today stats panel
+    todayStatsTitle: "Today's Summary",
+    todayNewOrders: "New orders today",
+    todayDeliveredOrders: "Delivered today",
+    todayCancelledOrders: "Cancelled today",
+    todayTotalOrders: "Total orders today",
     // Danger zone — purge test data
     dangerZone: "Danger Zone",
     purgeTestDataTitle: "Delete Test Order Data",

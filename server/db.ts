@@ -833,6 +833,26 @@ export async function getOrderStats() {
   };
 }
 
+// إحصائيات اليوم: الطلبات المنشأة اليوم، المسلّمة اليوم، الملغاة اليوم
+export async function getTodayOrderStats() {
+  const db = await getDb();
+  if (!db) return { newToday: 0, deliveredToday: 0, cancelledToday: 0, totalToday: 0 };
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  const todayOrders = await db.select().from(orders).where(gte(orders.createdAt, startOfDay));
+  // المسلّمة اليوم تُحسب حسب وقت التسليم وليس وقت الإنشاء
+  const deliveredToday = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.status, "delivered"), gte(orders.deliveredAt, startOfDay)));
+  return {
+    newToday: todayOrders.filter((o) => o.status === "new").length,
+    deliveredToday: deliveredToday.length,
+    cancelledToday: todayOrders.filter((o) => o.status === "cancelled").length,
+    totalToday: todayOrders.length,
+  };
+}
+
 // تقرير طرق الدفع: تجميع الطلبات المسلّمة حسب الشهر وطريقة الدفع
 export async function getPaymentReport() {
   const db = await getDb();

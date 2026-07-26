@@ -516,6 +516,10 @@ const ordersRouter = router({
   stats: adminSessionProcedure.query(async () => {
     return db.getOrderStats();
   }),
+  // للإدارة: إحصائيات اليوم السريعة (جديد/مسلّم/ملغى اليوم) لأعلى صفحة الطلبات
+  todayStats: adminSessionProcedure.query(async () => {
+    return db.getTodayOrderStats();
+  }),
 
   // للإدارة: تقرير طرق الدفع الشهري (طلبات مسلّمة مجمّعة حسب الشهر وطريقة الدفع)
   paymentReport: adminSessionProcedure.query(async () => {
@@ -1114,7 +1118,46 @@ const customersRouter = router({
   list: adminSessionProcedure.query(async () => {
     return db.listAllCustomers();
   }),
-
+  // إنشاء عميل جديد من لوحة الإدارة (يُستخدم من نافذة "طلب جديد")
+  adminCreate: adminSessionProcedure
+    .input(
+      z.object({
+        name: z.string().min(2),
+        phone: z.string().min(8),
+        password: z.string().min(6),
+        country: z.string().min(1),
+        city: z.string().min(1),
+        flat: z.string().min(1),
+        building: z.string().min(1),
+        road: z.string().min(1),
+        block: z.string().min(1),
+        area: z.string().min(1),
+        locationLat: z.number(),
+        locationLng: z.number(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const existing = await db.getCustomerByPhone(input.phone);
+      if (existing) {
+        throw new TRPCError({ code: "CONFLICT", message: "رقم الهاتف مسجل مسبقاً" });
+      }
+      const passwordHash = await bcrypt.hash(input.password, 10);
+      const id = await db.createCustomer({
+        name: input.name,
+        phone: input.phone,
+        passwordHash,
+        country: input.country,
+        city: input.city,
+        flat: input.flat,
+        building: input.building,
+        road: input.road,
+        block: input.block,
+        area: input.area,
+        locationLat: String(input.locationLat),
+        locationLng: String(input.locationLng),
+      });
+      return { id: id as number, name: input.name, phone: input.phone };
+    }),
   // تعديل بيانات العميل من لوحة الإدارة
   update: adminSessionProcedure
     .input(
