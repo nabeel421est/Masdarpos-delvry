@@ -29,6 +29,7 @@ import { Archive, Bell, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, Share2, 
 import { Checkbox } from "@/components/ui/checkbox";
 import { PushToggle } from "@/components/PushToggle";
 import { PushTestButton } from "@/components/PushTestButton";
+import { NotificationPrefsCard } from "@/components/NotificationPrefsCard";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -205,6 +206,9 @@ function SettingsContent() {
           <div className="flex flex-wrap items-center gap-3">
             <PushToggle role="admin" />
             <PushTestButton role="admin" />
+          </div>
+          <div className="mt-4 border-t pt-4">
+            <NotificationPrefsCard role="admin" />
           </div>
         </CardContent>
       </Card>

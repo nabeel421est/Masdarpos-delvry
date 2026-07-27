@@ -231,6 +231,20 @@ export const pushSubscriptions = mysqlTable("push_subscriptions", {
 
 export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
 
+// جدول تفضيلات إشعارات المستخدم — أنواع الأحداث التي يرغب المستخدم بتلقي إشعارات push لها
+export const notificationPreferences = mysqlTable("notification_preferences", {
+  id: int("id").autoincrement().primaryKey(),
+  userType: mysqlEnum("userType", ["admin", "driver"]).notNull(),
+  userId: int("userId").notNull(),
+  orderEnabled: int("orderEnabled").default(1).notNull(),
+  messageEnabled: int("messageEnabled").default(1).notNull(),
+  instructionEnabled: int("instructionEnabled").default(1).notNull(),
+  generalEnabled: int("generalEnabled").default(1).notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type NotificationPreferenceRow = typeof notificationPreferences.$inferSelect;
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;

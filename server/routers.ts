@@ -2283,6 +2283,50 @@ const pushRouter = router({
       await push.removePushSubscription(input.endpoint);
       return { success: true };
     }),
+  // تفضيلات الإشعارات — جلب (إدارة)
+  adminGetPreferences: adminSessionProcedure.query(async ({ ctx }) => {
+    const adminId = (ctx as unknown as { admin: { id: number } }).admin.id;
+    return push.getNotificationPrefs("admin", adminId);
+  }),
+  // تفضيلات الإشعارات — حفظ (إدارة)
+  adminSetPreferences: adminSessionProcedure
+    .input(
+      z.object({
+        order: z.boolean(),
+        message: z.boolean(),
+        instruction: z.boolean(),
+        general: z.boolean(),
+      }),
+    )
+    .mutation(async ({ input, ctx }) => {
+      const adminId = (ctx as unknown as { admin: { id: number } }).admin.id;
+      await push.setNotificationPrefs("admin", adminId, input);
+      return { success: true };
+    }),
+  // تفضيلات الإشعارات — جلب (مندوب/مشرف عبر token)
+  driverGetPreferences: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireDriverSession(input.token);
+      return push.getNotificationPrefs("driver", session.userId);
+    }),
+  // تفضيلات الإشعارات — حفظ (مندوب/مشرف عبر token)
+  driverSetPreferences: publicProcedure
+    .input(
+      z.object({
+        token: z.string(),
+        order: z.boolean(),
+        message: z.boolean(),
+        instruction: z.boolean(),
+        general: z.boolean(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const session = await requireDriverSession(input.token);
+      const { token: _t, ...prefs } = input;
+      await push.setNotificationPrefs("driver", session.userId, prefs);
+      return { success: true };
+    }),
 });
 
 export const appRouter = router({

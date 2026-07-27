@@ -25,6 +25,7 @@ import { MapView } from "@/components/Map";
 import ChatDialog from "@/components/ChatDialog";
 import { PushToggle } from "@/components/PushToggle";
 import { PushTestButton } from "@/components/PushTestButton";
+import { NotificationPrefsCard } from "@/components/NotificationPrefsCard";
 import { LocationPicker } from "@/components/LocationPicker";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -50,6 +51,7 @@ import {
   RefreshCw,
   Ruler,
   ShieldCheck,
+  SlidersHorizontal,
   Store,
   Truck,
   User,
@@ -256,6 +258,8 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<string>("");
+  // حوار تفضيلات الإشعارات
+  const [notifPrefsOpen, setNotifPrefsOpen] = useState(false);
   // آخر موقع معروف للمندوب لعرض المسافة على الخريطة
   const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
   const driverMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
@@ -688,6 +692,23 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
             <LanguageSwitcher />
             <PushToggle role="driver" token={token} compact />
             <PushTestButton role="driver" token={token} compact />
+            {/* تفضيلات الإشعارات — اختيار أنواع الأحداث */}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setNotifPrefsOpen(true)}
+              title={t("notifPrefsTitle")}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+            </Button>
+            <Dialog open={notifPrefsOpen} onOpenChange={setNotifPrefsOpen}>
+              <DialogContent className="max-w-md">
+                <DialogHeader>
+                  <DialogTitle>{t("notifPrefsTitle")}</DialogTitle>
+                </DialogHeader>
+                <NotificationPrefsCard role="driver" token={token} />
+              </DialogContent>
+            </Dialog>
             {/* أيقونة التوفر: خضراء = متاح، حمراء = غير متاح */}
             <Button
               variant="ghost"

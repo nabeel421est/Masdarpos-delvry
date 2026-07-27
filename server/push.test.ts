@@ -2,10 +2,15 @@ import { afterAll, describe, expect, it } from "vitest";
 import {
   ensureVapid,
   getAllSubscriptions,
+  getNotificationPrefs,
   getSubscriptionsForUser,
   removePushSubscription,
   savePushSubscription,
+  setNotificationPrefs,
 } from "./push";
+import { and, eq } from "drizzle-orm";
+import { notificationPreferences } from "../drizzle/schema";
+import { getDb } from "./db";
 
 // اختبارات وحدة إشعارات Web Push: مفاتيح VAPID + دورة حياة الاشتراك
 const suffix = `P${Date.now().toString().slice(-6)}`;
@@ -16,6 +21,16 @@ const TEST_USER_ID = 987654; // معرف وهمي لا يصادم بيانات �
 afterAll(async () => {
   await removePushSubscription(testEndpoint);
   await removePushSubscription(testEndpoint2);
+  // تنظيف تفضيلات الاختبار
+  const db = await getDb();
+  if (db) {
+    await db
+      .delete(notificationPreferences)
+      .where(and(eq(notificationPreferences.userId, TEST_USER_ID), eq(notificationPreferences.userType, "driver")));
+    await db
+      .delete(notificationPreferences)
+      .where(and(eq(notificationPreferences.userId, TEST_USER_ID), eq(notificationPreferences.userType, "admin")));
+  }
 });
 
 describe("web push subscriptions", () => {
@@ -89,5 +104,49 @@ describe("web push subscriptions", () => {
     await removePushSubscription(testEndpoint2);
     const all = await getAllSubscriptions();
     expect(all.find((s) => s.endpoint === testEndpoint2)).toBeFalsy();
+  });
+});
+
+describe("notification preferences", () => {
+  it("defaults to all kinds enabled when no row exists", async () => {
+    const prefs = await getNotificationPrefs("driver", TEST_USER_ID);
+    expect(prefs).toEqual({ order: true, message: true, instruction: true, general: true });
+  });
+
+  it("saves preferences and retrieves them (insert)", async () => {
+    await setNotificationPrefs("driver", TEST_USER_ID, {
+      order: true,
+      message: false,
+      instruction: true,
+      general: false,
+    });
+    const prefs = await getNotificationPrefs("driver", TEST_USER_ID);
+    expect(prefs).toEqual({ order: true, message: false, instruction: true, general: false });
+  });
+
+  it("updates existing preferences (upsert)", async () => {
+    await setNotificationPrefs("driver", TEST_USER_ID, {
+      order: false,
+      message: true,
+      instruction: false,
+      general: true,
+    });
+    const prefs = await getNotificationPrefs("driver", TEST_USER_ID);
+    expect(prefs).toEqual({ order: false, message: true, instruction: false, general: true });
+    // صف واحد فقط لهذا المستخدم (لا تكرار)
+    const db = await getDb();
+    if (db) {
+      const rows = await db
+        .select()
+        .from(notificationPreferences)
+        .where(and(eq(notificationPreferences.userId, TEST_USER_ID), eq(notificationPreferences.userType, "driver")));
+      expect(rows.length).toBe(1);
+    }
+  });
+
+  it("keeps preferences isolated per userType", async () => {
+    // نفس المعرف بدور إدارة — يجب أن يبقى افتراضياً كاملاً
+    const adminPrefs = await getNotificationPrefs("admin", TEST_USER_ID);
+    expect(adminPrefs).toEqual({ order: true, message: true, instruction: true, general: true });
   });
 });

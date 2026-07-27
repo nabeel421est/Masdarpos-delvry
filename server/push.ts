@@ -2,7 +2,7 @@
 // تُولِّد مفاتيح VAPID مرة واحدة وتخزنها في appSettings، وتدير الاشتراكات والإرسال
 import webpush from "web-push";
 import { eq, and, inArray } from "drizzle-orm";
-import { pushSubscriptions, appSettings } from "../drizzle/schema";
+import { pushSubscriptions, appSettings, notificationPreferences } from "../drizzle/schema";
 import { getDb } from "./db";
 
 const VAPID_SETTING_KEY = "vapid_keys";
@@ -101,6 +101,100 @@ export type PushPayload = {
   kind?: "order" | "message" | "instruction" | "general";
 };
 
+export type PushKind = NonNullable<PushPayload["kind"]>;
+
+export type NotificationPrefs = {
+  order: boolean;
+  message: boolean;
+  instruction: boolean;
+  general: boolean;
+};
+
+const DEFAULT_PREFS: NotificationPrefs = { order: true, message: true, instruction: true, general: true };
+
+/** جلب تفضيلات إشعارات مستخدم — افتراضياً جميع الأنواع مفعّلة */
+export async function getNotificationPrefs(
+  userType: PushUserType,
+  userId: number,
+): Promise<NotificationPrefs> {
+  const db = await getDb();
+  if (!db) return { ...DEFAULT_PREFS };
+  const rows = await db
+    .select()
+    .from(notificationPreferences)
+    .where(and(eq(notificationPreferences.userType, userType), eq(notificationPreferences.userId, userId)))
+    .limit(1);
+  if (rows.length === 0) return { ...DEFAULT_PREFS };
+  const r = rows[0];
+  return {
+    order: r.orderEnabled === 1,
+    message: r.messageEnabled === 1,
+    instruction: r.instructionEnabled === 1,
+    general: r.generalEnabled === 1,
+  };
+}
+
+/** حفظ تفضيلات إشعارات مستخدم (upsert) */
+export async function setNotificationPrefs(
+  userType: PushUserType,
+  userId: number,
+  prefs: NotificationPrefs,
+) {
+  const db = await getDb();
+  if (!db) return;
+  const values = {
+    orderEnabled: prefs.order ? 1 : 0,
+    messageEnabled: prefs.message ? 1 : 0,
+    instructionEnabled: prefs.instruction ? 1 : 0,
+    generalEnabled: prefs.general ? 1 : 0,
+  };
+  const existing = await db
+    .select()
+    .from(notificationPreferences)
+    .where(and(eq(notificationPreferences.userType, userType), eq(notificationPreferences.userId, userId)))
+    .limit(1);
+  if (existing.length > 0) {
+    await db
+      .update(notificationPreferences)
+      .set(values)
+      .where(and(eq(notificationPreferences.userType, userType), eq(notificationPreferences.userId, userId)));
+  } else {
+    await db.insert(notificationPreferences).values({ userType, userId, ...values });
+  }
+}
+
+/** هل يرغب المستخدم بتلقي هذا النوع من الإشعارات؟ */
+async function wantsKind(userType: PushUserType, userId: number, kind?: PushKind): Promise<boolean> {
+  const prefs = await getNotificationPrefs(userType, userId);
+  return prefs[kind ?? "general"];
+}
+
+/** فلترة قائمة مستخدمين حسب رغبتهم في نوع الإشعار — ترجع من يريدونه فقط */
+async function filterUsersByKind(
+  userType: PushUserType,
+  userIds: number[],
+  kind?: PushKind,
+): Promise<Set<number>> {
+  const db = await getDb();
+  const wanted = new Set<number>(userIds);
+  if (!db || userIds.length === 0) return wanted;
+  const k = kind ?? "general";
+  const col =
+    k === "order"
+      ? notificationPreferences.orderEnabled
+      : k === "message"
+        ? notificationPreferences.messageEnabled
+        : k === "instruction"
+          ? notificationPreferences.instructionEnabled
+          : notificationPreferences.generalEnabled;
+  const rows = await db
+    .select()
+    .from(notificationPreferences)
+    .where(and(eq(notificationPreferences.userType, userType), inArray(notificationPreferences.userId, userIds), eq(col, 0)));
+  for (const r of rows) wanted.delete(r.userId);
+  return wanted;
+}
+
 async function sendToRows(
   rows: { endpoint: string; p256dh: string; auth: string }[],
   payload: PushPayload,
@@ -131,6 +225,7 @@ async function sendToRows(
 export async function sendPushToUser(userType: PushUserType, userId: number, payload: PushPayload) {
   const db = await getDb();
   if (!db) return;
+  if (!(await wantsKind(userType, userId, payload.kind))) return;
   const rows = await db
     .select()
     .from(pushSubscriptions)
@@ -146,7 +241,8 @@ export async function sendPushToAllAdmins(payload: PushPayload) {
     .select()
     .from(pushSubscriptions)
     .where(eq(pushSubscriptions.userType, "admin"));
-  await sendToRows(rows, payload);
+  const wanted = await filterUsersByKind("admin", Array.from(new Set(rows.map((r) => r.userId))), payload.kind);
+  await sendToRows(rows.filter((r) => wanted.has(r.userId)), payload);
 }
 
 /** إرسال إشعار push لجميع المندوبين المشتركين (أو قائمة محددة) */
@@ -158,7 +254,8 @@ export async function sendPushToDrivers(payload: PushPayload, driverIds?: number
       ? and(eq(pushSubscriptions.userType, "driver"), inArray(pushSubscriptions.userId, driverIds))
       : eq(pushSubscriptions.userType, "driver");
   const rows = await db.select().from(pushSubscriptions).where(where);
-  await sendToRows(rows, payload);
+  const wanted = await filterUsersByKind("driver", Array.from(new Set(rows.map((r) => r.userId))), payload.kind);
+  await sendToRows(rows.filter((r) => wanted.has(r.userId)), payload);
 }
 
 /** للاختبارات: جلب اشتراكات مستخدم */
