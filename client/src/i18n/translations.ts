@@ -5,6 +5,7 @@ export const translations = {
   ar: {
     // عام
     appName: "نظام التوصيل",
+    landingHeroTitle: "مصدر نظام التوصيل المتكامل",
     adminPanel: "لوحة تحكم الإدارة",
     systemDescription: "نظام إدارة الطلبات والتوصيل المتكامل",
     landingTitle: "الرئيسية",
@@ -611,6 +612,7 @@ export const translations = {
   en: {
     // General
     appName: "Delivery System",
+    landingHeroTitle: "Masdar Integrated Delivery System",
     adminPanel: "Admin Dashboard",
     systemDescription: "Integrated Order & Delivery Management System",
     landingTitle: "Home",

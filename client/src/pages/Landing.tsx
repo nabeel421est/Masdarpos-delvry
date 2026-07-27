@@ -55,7 +55,7 @@ export default function Landing() {
           <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-sky-500 shadow-lg shadow-sky-200 mb-4">
             <Truck className="h-10 w-10 text-white" />
           </div>
-          <h1 className="text-3xl md:text-4xl font-bold text-sky-900">{t("appName")}</h1>
+          <h1 className="text-3xl md:text-4xl font-bold text-sky-900">{t("landingHeroTitle")}</h1>
           <p className="text-sky-600 mt-2">{t("landingSubtitle")}</p>
         </div>
 
