@@ -3,10 +3,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
-import { Loader2, Lock, Truck, User } from "lucide-react";
+import { Loader2, Lock, ShoppingBag, Truck, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -114,6 +114,22 @@ export default function Home() {
             </form>
           </CardContent>
         </Card>
+
+        {/* روابط الدخول إلى بوابتي العملاء والمناديب */}
+        <div className="grid grid-cols-2 gap-3 mt-6">
+          <Link href="/customer">
+            <span className="flex items-center justify-center gap-2 rounded-xl border border-sky-200 bg-white/80 backdrop-blur px-4 py-3 text-sm font-medium text-sky-700 shadow-sm hover:bg-sky-50 hover:border-sky-300 transition-colors cursor-pointer">
+              <ShoppingBag className="h-4 w-4" />
+              {t("customerPortal")}
+            </span>
+          </Link>
+          <Link href="/driver">
+            <span className="flex items-center justify-center gap-2 rounded-xl border border-sky-200 bg-white/80 backdrop-blur px-4 py-3 text-sm font-medium text-sky-700 shadow-sm hover:bg-sky-50 hover:border-sky-300 transition-colors cursor-pointer">
+              <Truck className="h-4 w-4" />
+              {t("driverPortal")}
+            </span>
+          </Link>
+        </div>
 
         <p className="text-center text-sm text-sky-600/70 mt-6">
           {t("systemDescription")}
