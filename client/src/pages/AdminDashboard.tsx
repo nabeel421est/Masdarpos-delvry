@@ -24,7 +24,7 @@ export default function AdminDashboard() {
   const { t, language } = useLanguage();
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) navigate("/");
+    if (!loading && !isAuthenticated) navigate("/admin");
   }, [isAuthenticated, loading, navigate]);
 
   const { data: stats, isLoading: statsLoading } = trpc.orders.stats.useQuery(undefined, { refetchInterval: 10000 });

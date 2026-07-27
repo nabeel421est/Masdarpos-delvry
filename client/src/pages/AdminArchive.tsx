@@ -172,7 +172,7 @@ export default function AdminArchive() {
   const { t, dir, language } = useLanguage();
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) navigate("/");
+    if (!loading && !isAuthenticated) navigate("/admin");
   }, [isAuthenticated, loading, navigate]);
 
   // فلاتر الأرشيف

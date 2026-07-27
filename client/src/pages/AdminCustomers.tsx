@@ -115,7 +115,7 @@ export default function AdminCustomers() {
   const [deleteTarget, setDeleteTarget] = useState<CustomerRow | null>(null);
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) navigate("/");
+    if (!loading && !isAuthenticated) navigate("/admin");
   }, [isAuthenticated, loading, navigate]);
 
   const { data: customers, isLoading } = trpc.customers.list.useQuery(undefined, {

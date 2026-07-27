@@ -10,11 +10,13 @@ import { Link, useLocation } from "wouter";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { usePageMeta } from "@/hooks/usePageMeta";
 
 export default function Home() {
   const [, navigate] = useLocation();
   const { isAuthenticated, loading } = useAdminAuth();
   const { t, dir } = useLanguage();
+  usePageMeta("adminPanel", "metaDescAdmin");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const utils = trpc.useUtils();

@@ -267,7 +267,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             className="w-full text-sidebar-foreground border-sidebar-border hover:bg-sidebar-accent"
             onClick={async () => {
               await logout();
-              window.location.href = "/";
+              window.location.href = "/admin";
             }}
           >
             <LogOut className="h-4 w-4 me-2" />

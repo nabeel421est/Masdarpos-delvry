@@ -18,11 +18,13 @@ import AdminSupervision from "./pages/AdminSupervision";
 import CustomerPortal from "./pages/CustomerPortal";
 import DriverPortal from "./pages/DriverPortal";
 import Home from "./pages/Home";
+import Landing from "./pages/Landing";
 
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={Home} />
+      <Route path="/" component={Landing} />
+      <Route path="/admin" component={Home} />
       <Route path="/driver" component={DriverPortal} />
       <Route path="/customer" component={CustomerPortal} />
       <Route path="/dashboard" component={AdminDashboard} />

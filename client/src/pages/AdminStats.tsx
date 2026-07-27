@@ -28,7 +28,7 @@ export default function AdminStats() {
   const [distanceDays, setDistanceDays] = useState<number>(7);
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) navigate("/");
+    if (!loading && !isAuthenticated) navigate("/admin");
   }, [isAuthenticated, loading, navigate]);
 
   const { data: stats } = trpc.orders.stats.useQuery(undefined, { refetchInterval: 30000 });

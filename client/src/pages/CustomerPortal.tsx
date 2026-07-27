@@ -46,6 +46,7 @@ import { COUNTRIES } from "@/lib/countries";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
 import { trpc } from "@/lib/trpc";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import {
   Ban,
   Check,
@@ -176,6 +177,7 @@ function buildWhatsAppShareUrl(text: string): string {
 export default function CustomerPortal() {
   const { token, customer, isAuthenticated, loading, saveSession, clearSession } = useCustomerAuth();
   const { dir } = useLanguage();
+  usePageMeta("customerPortal", "metaDescCustomer");
 
   if (loading) {
     return (
@@ -498,7 +500,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
               {mode === "login" ? t("noAccount") : t("haveAccount")}
             </button>
             <div>
-              <a href="/" className="text-xs text-muted-foreground hover:underline">
+              <a href="/admin" className="text-xs text-muted-foreground hover:underline">
                 {t("goToAdminLogin")}
               </a>
             </div>

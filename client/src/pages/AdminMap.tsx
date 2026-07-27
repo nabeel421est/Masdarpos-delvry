@@ -55,7 +55,7 @@ export default function AdminMap() {
   }, []);
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) navigate("/");
+    if (!loading && !isAuthenticated) navigate("/admin");
   }, [isAuthenticated, loading, navigate]);
 
   const { data: drivers } = trpc.drivers.getOnlineDrivers.useQuery(undefined, {

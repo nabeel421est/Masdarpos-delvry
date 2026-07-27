@@ -115,7 +115,7 @@ export default function AdminOrders() {
   const [ncLocation, setNcLocation] = useState<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) navigate("/");
+    if (!loading && !isAuthenticated) navigate("/admin");
   }, [isAuthenticated, loading, navigate]);
 
   const utils = trpc.useUtils();

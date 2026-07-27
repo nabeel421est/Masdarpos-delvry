@@ -31,6 +31,7 @@ import { haversineKm, formatDistance } from "@/lib/geo";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useDriverAuth } from "@/hooks/useDriverAuth";
 import { trpc } from "@/lib/trpc";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { playNewOrderTone } from "@/lib/newOrderSound";
 import {
   Bike,
@@ -133,6 +134,7 @@ function playLegacyBellSound() {
 export default function DriverPortal() {
   const { token, driver, isAuthenticated, loading, saveSession, clearSession } = useDriverAuth();
   const { t, dir } = useLanguage();
+  usePageMeta("driverPortal", "metaDescDriver");
 
   if (loading) {
     return (
@@ -234,7 +236,7 @@ function DriverLogin({ onLogin }: { onLogin: (token: string, info: { id: number;
             </Button>
           </form>
           <div className="mt-4 text-center">
-            <a href="/" className="text-sm text-sky-600 hover:underline">
+            <a href="/admin" className="text-sm text-sky-600 hover:underline">
               {t("goToAdminLogin")}
             </a>
           </div>

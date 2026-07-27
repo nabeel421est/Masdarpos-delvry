@@ -69,7 +69,7 @@ export default function AdminSupervision() {
   const { t, dir, language } = useLanguage();
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) navigate("/");
+    if (!loading && !isAuthenticated) navigate("/admin");
   }, [isAuthenticated, loading, navigate]);
 
   // فلتر المنطقة (يُطبق عند الضغط على زر التصفية)
