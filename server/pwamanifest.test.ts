@@ -13,7 +13,9 @@ let baseUrl = "";
 let originalLogo: string | null = null;
 
 beforeAll(async () => {
-  originalLogo = (await db.getAppSetting("app_logo_url")) ?? null;
+  const raw = (await db.getAppSetting("app_logo_url")) ?? null;
+  // حماية من تلوث سابق: قيم الاختبار المعروفة تُعامل كقيمة فارغة
+  originalLogo = raw && /example\.com|placehold\.co|invalid\.invalid/.test(raw) ? "" : raw;
   const app = express();
   registerPwaRoutes(app);
   server = createServer(app);
@@ -26,7 +28,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   // إعادة قيمة الشعار الأصلية
-  await db.setAppSetting("app_logo_url", originalLogo ?? "");
+  await db.setAppSetting("app_logo_url", originalLogo && originalLogo.trim() ? originalLogo : "");
   await new Promise<void>((resolve, reject) =>
     server.close((err) => (err ? reject(err) : resolve())),
   );

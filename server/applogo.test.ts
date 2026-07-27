@@ -9,7 +9,10 @@ let captured = false;
 
 async function captureOriginal() {
   if (!captured) {
-    originalValue = (await db.getAppSetting("app_logo_url")) ?? null;
+    const raw = (await db.getAppSetting("app_logo_url")) ?? null;
+    // حماية من تلوث سابق: قيم الاختبار المعروفة تُعامل كقيمة فارغة
+    originalValue =
+      raw && /example\.com|placehold\.co|invalid\.invalid/.test(raw) ? "" : raw;
     captured = true;
   }
 }
