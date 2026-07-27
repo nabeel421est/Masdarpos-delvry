@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
 import { Loader2, Lock, ShoppingBag, Truck, User } from "lucide-react";
+import AppLogo from "@/components/AppLogo";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
@@ -58,9 +59,12 @@ export default function Home() {
       <div className="w-full max-w-md">
         {/* الشعار */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-sky-500 shadow-lg shadow-sky-200 mb-4">
-            <Truck className="h-10 w-10 text-white" />
-          </div>
+          <AppLogo
+            className="w-24 h-24 mb-4"
+            imgClassName="max-w-full max-h-full drop-shadow-md"
+            fallbackClassName="w-20 h-20 mb-4"
+            iconClassName="h-10 w-10"
+          />
           <h1 className="text-3xl font-bold text-sky-900">{t("appName")}</h1>
           <p className="text-sky-600 mt-2">{t("adminPanel")}</p>
         </div>

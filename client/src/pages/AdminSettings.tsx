@@ -25,12 +25,12 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { Archive, Bell, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, Share2, ShieldAlert, ShieldCheck, Smartphone, Store, Timer, Trash2, UserCog } from "lucide-react";
+import { Archive, Bell, ImagePlus, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, Share2, ShieldAlert, ShieldCheck, Smartphone, Store, Timer, Trash2, Truck, UserCog } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PushToggle } from "@/components/PushToggle";
 import { PushTestButton } from "@/components/PushTestButton";
 import { NotificationPrefsCard } from "@/components/NotificationPrefsCard";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 
@@ -216,6 +216,9 @@ function SettingsContent() {
       {/* الفروع */}
       <BranchesCard />
 
+      {/* شعار النظام المخصص */}
+      <AppLogoSettingsCard />
+
       {/* إدارة مستخدمي النظام والصلاحيات — للمدير العام فقط */}
       <SystemUsersCard />
 
@@ -248,6 +251,132 @@ function SettingsContent() {
 }
 
 // ==================== إعدادات روابط التواصل الاجتماعي ====================
+
+// ==================== شعار النظام المخصص ====================
+const LOGO_MIME_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"] as const;
+type LogoMime = (typeof LOGO_MIME_TYPES)[number];
+
+function AppLogoSettingsCard() {
+  const { t } = useLanguage();
+  const utils = trpc.useUtils();
+  const { data: logoData, isLoading } = trpc.settings.logo.useQuery();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const setLogoMutation = trpc.settings.setLogo.useMutation({
+    onSuccess: () => {
+      toast.success(t("logoSaved"));
+      utils.settings.logo.invalidate();
+    },
+    onError: (err) => toast.error(err.message || t("logoInvalid")),
+  });
+  const removeLogoMutation = trpc.settings.removeLogo.useMutation({
+    onSuccess: () => {
+      toast.success(t("logoRemoved"));
+      utils.settings.logo.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleFile = (file: File | undefined) => {
+    if (!file) return;
+    if (!LOGO_MIME_TYPES.includes(file.type as LogoMime)) {
+      toast.error(t("logoInvalid"));
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error(t("logoTooLarge"));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result as string;
+      const base64 = result.split(",")[1];
+      if (!base64) {
+        toast.error(t("logoInvalid"));
+        return;
+      }
+      setLogoMutation.mutate({ base64, mimeType: file.type as LogoMime });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const pending = setLogoMutation.isPending || removeLogoMutation.isPending;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <ImagePlus className="w-4 h-4 text-sky-500" />
+          {t("logoSettingsTitle")}
+        </CardTitle>
+        <CardDescription className="text-xs">{t("logoSettingsDesc")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-wrap items-center gap-4">
+          {/* المعاينة الحالية */}
+          <div className="w-20 h-20 rounded-2xl border border-dashed border-sky-300 bg-sky-50/60 flex items-center justify-center overflow-hidden">
+            {isLoading ? (
+              <Loader2 className="w-5 h-5 animate-spin text-sky-400" />
+            ) : logoData?.url ? (
+              <img src={logoData.url} alt="Logo" className="max-w-full max-h-full object-contain" />
+            ) : (
+              <div className="w-12 h-12 rounded-xl bg-sky-500 flex items-center justify-center">
+                <Truck className="w-6 h-6 text-white" />
+              </div>
+            )}
+          </div>
+          <div className="flex flex-col gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={LOGO_MIME_TYPES.join(",")}
+              className="hidden"
+              onChange={(e) => {
+                handleFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                className="bg-sky-500 hover:bg-sky-600 text-white"
+                disabled={pending}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {setLogoMutation.isPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin me-2" />
+                ) : (
+                  <ImagePlus className="w-4 h-4 me-2" />
+                )}
+                {t("logoUploadBtn")}
+              </Button>
+              {logoData?.url ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="text-red-600 border-red-200 hover:bg-red-50"
+                  disabled={pending}
+                  onClick={() => removeLogoMutation.mutate()}
+                >
+                  {removeLogoMutation.isPending ? (
+                    <Loader2 className="w-4 h-4 animate-spin me-2" />
+                  ) : (
+                    <Trash2 className="w-4 h-4 me-2" />
+                  )}
+                  {t("logoRemoveBtn")}
+                </Button>
+              ) : null}
+            </div>
+            <p className="text-xs text-muted-foreground">{t("logoHint")}</p>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function SocialLinksSettingsCard() {
   const { t } = useLanguage();
   const utils = trpc.useUtils();

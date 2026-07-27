@@ -4,7 +4,14 @@ import { Link } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { usePageMeta } from "@/hooks/usePageMeta";
-import SocialLinksCards from "@/components/SocialLinksCards";
+import SocialLinksCards, {
+  InstagramIcon,
+  SnapchatIcon,
+  TikTokIcon,
+  WhatsAppIcon,
+  XIcon,
+} from "@/components/SocialLinksCards";
+import AppLogo from "@/components/AppLogo";
 import { trpc } from "@/lib/trpc";
 
 export default function Landing() {
@@ -57,9 +64,12 @@ export default function Landing() {
       <div className="w-full max-w-3xl py-10">
         {/* الشعار */}
         <div className="text-center mb-10">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-sky-500 shadow-lg shadow-sky-200 mb-4">
-            <Truck className="h-10 w-10 text-white" />
-          </div>
+          <AppLogo
+            className="w-24 h-24 mb-4"
+            imgClassName="max-w-full max-h-full drop-shadow-md"
+            fallbackClassName="w-20 h-20 mb-4"
+            iconClassName="h-10 w-10"
+          />
           <h1 className="text-3xl md:text-4xl font-bold text-sky-900">{t("landingHeroTitle")}</h1>
           <p className="text-sky-600 mt-2">{t("landingSubtitle")}</p>
         </div>
@@ -98,7 +108,7 @@ export default function Landing() {
 
       {/* التذييل: الدعم الفني وروابط التواصل */}
       <footer className="border-t border-sky-200/60 bg-white/70 backdrop-blur">
-        <div className="max-w-3xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="max-w-3xl mx-auto px-4 py-5 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-wrap items-center justify-center gap-2 text-sky-800">
             <Headphones className="h-4 w-4 text-sky-500" />
             <span className="text-sm font-medium">{t("footerSupportTitle")}</span>
@@ -114,25 +124,66 @@ export default function Landing() {
               </a>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          {/* أيقونات تواصل دائرية تفاعلية: تتلون بلون المنصة عند التمرير */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {socialLinks?.whatsapp ? (
+              <a
+                href={socialLinks.whatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="WhatsApp"
+                title="WhatsApp"
+                className="group inline-flex items-center justify-center w-9 h-9 rounded-full bg-sky-100 text-sky-600 transition-all duration-200 hover:bg-[#25D366] hover:shadow-lg hover:shadow-emerald-200 hover:-translate-y-0.5 active:scale-95"
+              >
+                <WhatsAppIcon className="w-4.5 h-4.5 fill-current transition-colors duration-200 group-hover:fill-white" />
+              </a>
+            ) : null}
             {socialLinks?.instagram ? (
-              <a href={socialLinks.instagram} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-sky-600 hover:underline">
-                Instagram
+              <a
+                href={socialLinks.instagram}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Instagram"
+                title="Instagram"
+                className="group inline-flex items-center justify-center w-9 h-9 rounded-full bg-sky-100 text-sky-600 transition-all duration-200 hover:bg-gradient-to-tr hover:from-[#FEDA75] hover:via-[#D62976] hover:to-[#962FBF] hover:shadow-lg hover:shadow-pink-200 hover:-translate-y-0.5 active:scale-95"
+              >
+                <InstagramIcon className="w-4.5 h-4.5 fill-current transition-colors duration-200 group-hover:fill-white" />
               </a>
             ) : null}
             {socialLinks?.tiktok ? (
-              <a href={socialLinks.tiktok} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-sky-600 hover:underline">
-                TikTok
+              <a
+                href={socialLinks.tiktok}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="TikTok"
+                title="TikTok"
+                className="group inline-flex items-center justify-center w-9 h-9 rounded-full bg-sky-100 text-sky-600 transition-all duration-200 hover:bg-black hover:shadow-lg hover:shadow-slate-300 hover:-translate-y-0.5 active:scale-95"
+              >
+                <TikTokIcon className="w-4.5 h-4.5 fill-current transition-colors duration-200 group-hover:fill-white" />
               </a>
             ) : null}
             {socialLinks?.snapchat ? (
-              <a href={socialLinks.snapchat} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-sky-600 hover:underline">
-                Snapchat
+              <a
+                href={socialLinks.snapchat}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Snapchat"
+                title="Snapchat"
+                className="group inline-flex items-center justify-center w-9 h-9 rounded-full bg-sky-100 text-sky-600 transition-all duration-200 hover:bg-[#FFFC00] hover:shadow-lg hover:shadow-yellow-200 hover:-translate-y-0.5 active:scale-95"
+              >
+                <SnapchatIcon className="w-4.5 h-4.5 fill-current transition-colors duration-200 group-hover:fill-black" />
               </a>
             ) : null}
             {socialLinks?.x ? (
-              <a href={socialLinks.x} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-sky-600 hover:underline">
-                X
+              <a
+                href={socialLinks.x}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="X"
+                title="X"
+                className="group inline-flex items-center justify-center w-9 h-9 rounded-full bg-sky-100 text-sky-600 transition-all duration-200 hover:bg-black hover:shadow-lg hover:shadow-neutral-300 hover:-translate-y-0.5 active:scale-95"
+              >
+                <XIcon className="w-4 h-4 fill-current transition-colors duration-200 group-hover:fill-white" />
               </a>
             ) : null}
           </div>

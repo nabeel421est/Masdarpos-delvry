@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/NotificationBell";
 import { PushToggle } from "@/components/PushToggle";
+import AppLogo from "@/components/AppLogo";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
   Archive,
@@ -211,9 +212,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         {/* Logo */}
         <div className="p-6 border-b border-sidebar-border bg-gradient-to-l from-sidebar-primary/15 to-transparent">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-sky-400 flex items-center justify-center shadow-lg shadow-blue-900/40">
-              <Truck className="h-5 w-5 text-sidebar-primary-foreground" />
-            </div>
+            <AppLogo
+              className="w-10 h-10 rounded-xl bg-white/90 p-0.5 shadow-lg shadow-blue-900/40"
+              imgClassName="max-w-full max-h-full"
+              fallbackClassName="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-sky-400 shadow-lg shadow-blue-900/40"
+              iconClassName="h-5 w-5 text-sidebar-primary-foreground"
+            />
             <div>
               <h1 className="font-bold text-sidebar-foreground text-sm">{t("appName")}</h1>
               <p className="text-xs text-sidebar-foreground/60">{t("adminPanel")}</p>

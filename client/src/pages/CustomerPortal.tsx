@@ -41,6 +41,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { LocationPicker } from "@/components/LocationPicker";
 import { MapView } from "@/components/Map";
 import { PushToggle } from "@/components/PushToggle";
+import AppLogo from "@/components/AppLogo";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { COUNTRIES } from "@/lib/countries";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -296,9 +297,13 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
         <LanguageSwitcher />
       </div>
       <div className="flex flex-col items-center mb-8">
-        <div className="w-20 h-20 rounded-3xl bg-sky-500 flex items-center justify-center shadow-lg shadow-sky-200 mb-4">
-          <ShoppingBag className="w-10 h-10 text-white" />
-        </div>
+        <AppLogo
+          className="w-24 h-24 mb-4"
+          imgClassName="max-w-full max-h-full drop-shadow-md"
+          fallbackIcon={ShoppingBag}
+          fallbackClassName="w-20 h-20 mb-4"
+          iconClassName="w-10 h-10"
+        />
         <h1 className="text-3xl font-bold text-sky-800">{t("customerPortal")}</h1>
         <p className="text-sky-700 mt-1 font-medium">{t("appName")}</p>
         <p className="text-sky-600 mt-1 text-center">{t("customerPortalDescription")}</p>
@@ -629,9 +634,13 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
       <header className="bg-white/80 backdrop-blur border-b border-sky-100 sticky top-0 z-10">
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-sky-500 flex items-center justify-center">
-              <ShoppingBag className="w-5 h-5 text-white" />
-            </div>
+            <AppLogo
+              className="w-9 h-9 rounded-xl"
+              imgClassName="max-w-full max-h-full"
+              fallbackIcon={ShoppingBag}
+              fallbackClassName="w-9 h-9 rounded-xl shadow-none"
+              iconClassName="w-5 h-5"
+            />
             <div>
               <p className="font-bold text-sm">{customer.name}</p>
               <p className="text-xs text-muted-foreground" dir="ltr">{customer.phone}</p>

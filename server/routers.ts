@@ -9,6 +9,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, t } from "./_core/trpc";
 import * as db from "./db";
 import * as push from "./push";
+import { storagePut } from "./storage";
 
 // قراءة كوكي admin_session من رأس الطلب
 function getAdminTokenFromReq(req: { headers: { cookie?: string; authorization?: string } }): string | undefined {
@@ -1955,6 +1956,42 @@ const settingsRouter = router({
       await db.setAppSetting("delay_threshold_minutes", String(input.minutes));
       return { success: true };
     }),
+
+  // عام: شعار النظام المخصص (يظهر في كافة الشاشات بدلاً من أيقونة الشاحنة)
+  logo: publicProcedure.query(async () => {
+    const raw = await db.getAppSetting("app_logo_url");
+    return { url: raw && raw.trim() ? raw.trim() : null };
+  }),
+
+  // إداري: رفع شعار مخصص (base64) إلى التخزين وحفظ الرابط
+  setLogo: adminSessionProcedure
+    .input(
+      z.object({
+        // بيانات الصورة بترميز base64 (بدون بادئة data:)
+        base64: z.string().min(1).max(3_000_000),
+        mimeType: z.enum(["image/png", "image/jpeg", "image/webp", "image/svg+xml"]),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const buffer = Buffer.from(input.base64, "base64");
+      if (buffer.length > 2 * 1024 * 1024) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "حجم الشعار يتجاوز 2 ميغابايت" });
+      }
+      const ext =
+        input.mimeType === "image/png" ? "png" :
+        input.mimeType === "image/jpeg" ? "jpg" :
+        input.mimeType === "image/webp" ? "webp" : "svg";
+      const fileKey = `branding/app-logo-${Date.now()}.${ext}`;
+      const { url } = await storagePut(fileKey, buffer, input.mimeType);
+      await db.setAppSetting("app_logo_url", url);
+      return { success: true, url };
+    }),
+
+  // إداري: إزالة الشعار المخصص والعودة للأيقونة الافتراضية
+  removeLogo: adminSessionProcedure.mutation(async () => {
+    await db.setAppSetting("app_logo_url", "");
+    return { success: true };
+  }),
   // إداري (منطقة الخطر): حذف جميع بيانات الطلبات التجريبية — يتطلب تأكيد كلمة مرور المدير
   purgeTestData: adminSessionProcedure
     .input(z.object({ password: z.string().min(1) }))
