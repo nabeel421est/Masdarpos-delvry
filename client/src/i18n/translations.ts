@@ -336,6 +336,7 @@ export const translations = {
     goToAdminLogin: "دخول الإدارة",
     goToDriverPortal: "بوابة المندوبين",
     waitingNewOrders: "بانتظار طلبات جديدة... يتم التحديث تلقائياً",
+    autoRefresh5s: "تحديث لحظي كل 5 ثوانٍ",
 
     // بوابة العملاء
     customerPortal: "بوابة العملاء",
@@ -997,6 +998,7 @@ export const translations = {
     goToAdminLogin: "Admin Login",
     goToDriverPortal: "Driver Portal",
     waitingNewOrders: "Waiting for new orders... auto-refreshing",
+    autoRefresh5s: "Live refresh every 5s",
 
     // Customer Portal
     customerPortal: "Customer Portal",

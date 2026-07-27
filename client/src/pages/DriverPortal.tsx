@@ -401,7 +401,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   const actionOrder = myOrders?.find((o) => o.id === actionOrderId) ?? null;
 
   // الطلبات المتاحة (تحديث تلقائي كل 8 ثوانٍ)
-  const { data: availableOrders, isLoading: availableLoading, refetch: refetchAvailable } = trpc.orders.available.useQuery(
+  const { data: availableOrders, isLoading: availableLoading } = trpc.orders.available.useQuery(
     { token },
     { refetchInterval: 5000 }
   );
@@ -806,10 +806,11 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <div className="flex items-center gap-2">
-            <LanguageSwitcher />
-            <PushToggle role="driver" token={token} compact />
-            <PushTestButton role="driver" token={token} compact />
+         {/* أيقونات الرأس — متوسطة بين الاسم وحافة الشاشة */}
+         <div className="flex items-center gap-2 mx-auto">
+           <LanguageSwitcher />
+           <PushToggle role="driver" token={token} compact />
+           <PushTestButton role="driver" token={token} compact />
             {/* تفضيلات الإشعارات — اختيار أنواع الأحداث */}
             <Button
               variant="ghost"
@@ -877,39 +878,6 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
       </header>
 
       <main className="max-w-2xl mx-auto px-4 mt-4">
-        {/* شريط حالة التوفر */}
-        <Card className={`border-0 shadow-sm mb-4 ${isAvailable ? "bg-green-50" : "bg-red-50"}`}>
-          <CardContent className="p-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-3 h-3 rounded-full shrink-0 ${isAvailable ? "bg-green-500" : "bg-red-500"}`}
-              />
-              <span className="text-sm font-medium">
-                {isAvailable ? t("availableStatus") : t("unavailableStatus")}
-              </span>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              className={
-                isAvailable
-                  ? "border-red-300 text-red-600 hover:bg-red-50 bg-white"
-                  : "border-green-300 text-green-700 hover:bg-green-50 bg-white"
-              }
-              onClick={() => toggleAvailabilityMutation.mutate({ token })}
-              disabled={toggleAvailabilityMutation.isPending}
-            >
-              {toggleAvailabilityMutation.isPending ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : isAvailable ? (
-                t("unavailableStatus")
-              ) : (
-                t("availableStatus")
-              )}
-            </Button>
-          </CardContent>
-        </Card>
-
         {/* بنر سلايد متحرك — يُدار من إعدادات الإدارة */}
         {bannerData?.enabled && bannerData.slides.length > 0 && (
           <DriverBannerCarousel slides={bannerData.slides} />
@@ -1142,10 +1110,10 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
             )}
             <div className="flex items-center justify-between">
               <p className="text-xs text-muted-foreground">{t("waitingNewOrders")}</p>
-              <Button variant="ghost" size="sm" onClick={() => refetchAvailable()}>
-                <RefreshCw className="w-4 h-4 me-1" />
-                {t("refreshOrders")}
-              </Button>
+              <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                <RefreshCw className="w-3.5 h-3.5 animate-[spin_3s_linear_infinite] opacity-50" />
+                {t("autoRefresh5s")}
+              </span>
             </div>
             {availableLoading ? (
               <div className="flex justify-center py-10">

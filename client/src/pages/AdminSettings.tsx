@@ -461,6 +461,15 @@ function DriverBannerSettingsCard() {
               {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin me-2" /> : null}
               {ar ? "حفظ البنر" : "Save banner"}
             </Button>
+            {/* ملاحظة مقاسات وأبعاد البنر */}
+            <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800 leading-relaxed">
+              <p className="font-semibold mb-1">{ar ? "مقاسات البنر الموصى بها:" : "Recommended banner dimensions:"}</p>
+              <p>
+                {ar
+                  ? "الأبعاد المثالية للصورة: 800 × 320 بكسل (نسبة عرض إلى ارتفاع 2.5:1). الحد الأدنى: 640 × 256 بكسل. الصيغ المدعومة: PNG أو JPG أو WebP بحد أقصى 3 ميغابايت. تُعرض الصورة بملء عرض البنر مع اقتصاص تلقائي للحواف الزائدة، لذا يُفضّل إبقاء المحتوى المهم في منتصف الصورة."
+                  : "Ideal image size: 800 × 320 px (2.5:1 aspect ratio). Minimum: 640 × 256 px. Supported formats: PNG, JPG, or WebP up to 3 MB. The image fills the banner width with automatic edge cropping, so keep important content centered."}
+              </p>
+            </div>
           </>
         )}
       </CardContent>
