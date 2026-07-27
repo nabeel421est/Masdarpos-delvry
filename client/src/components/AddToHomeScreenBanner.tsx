@@ -1,0 +1,190 @@
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { Share, SquarePlus, Smartphone, X } from "lucide-react";
+
+/**
+ * شريط دعوة لإضافة النظام إلى الشاشة الرئيسية للهاتف (A2HS)
+ * - يظهر أسفل الشاشة على الأجهزة المحمولة فقط
+ * - يختفي نهائياً إذا كان التطبيق مثبتاً (وضع standalone) أو بعد حدث appinstalled
+ * - على أندرويد/كروم: زر تثبيت مباشر عبر beforeinstallprompt
+ * - على iOS: تعليمات (مشاركة ← إضافة إلى الشاشة الرئيسية) لأن النظام لا يدعم التثبيت البرمجي
+ * - عند الإغلاق اليدوي يُؤجَّل الظهور لبقية الجلسة فقط، ويعاود الظهور في الزيارة التالية حتى تتم الإضافة
+ */
+
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
+const INSTALLED_KEY = "a2hs_installed";
+const SESSION_DISMISS_KEY = "a2hs_dismissed_session";
+
+function isStandalone(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    // iOS Safari
+    (window.navigator as { standalone?: boolean }).standalone === true
+  );
+}
+
+function isMobileDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const uaMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  // iPadOS 13+ يعرّف نفسه كـ Mac مع لمس متعدد؛ ونعتبر أي شاشة صغيرة (≤ 820px) جهازاً محمولاً
+  // ملاحظة: لا نعتمد على maxTouchPoints وحده لأن بعض بيئات سطح المكتب تعيده > 1 بشكل خاطئ
+  const smallViewport = window.matchMedia("(max-width: 820px)").matches;
+  const ipadAsMac = /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  return uaMobile || smallViewport || (ipadAsMac && window.matchMedia("(max-width: 1180px)").matches);
+}
+
+function isIOS(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  // iPadOS 13+ يعرّف نفسه كـ Mac مع دعم لمس
+  return /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+export default function AddToHomeScreenBanner() {
+  const { t, dir } = useLanguage();
+  const [visible, setVisible] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [showIOSSteps, setShowIOSSteps] = useState(false);
+
+  useEffect(() => {
+    // لا يظهر: على الحاسوب، أو داخل التطبيق المثبت، أو بعد تثبيت سابق، أو أُغلق في هذه الجلسة
+    if (!isMobileDevice()) return;
+    if (isStandalone()) {
+      // فُتح من الشاشة الرئيسية — سجّل أنه مثبت حتى لا يظهر مجدداً في المتصفح لاحقاً
+      try {
+        localStorage.setItem(INSTALLED_KEY, "1");
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    try {
+      if (localStorage.getItem(INSTALLED_KEY) === "1") return;
+      if (sessionStorage.getItem(SESSION_DISMISS_KEY) === "1") return;
+    } catch {
+      /* ignore */
+    }
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      try {
+        localStorage.setItem(INSTALLED_KEY, "1");
+      } catch {
+        /* ignore */
+      }
+      setVisible(false);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+
+    // إظهار الشريط بعد مهلة قصيرة حتى لا يزاحم تحميل الصفحة
+    const timer = setTimeout(() => setVisible(true), 1500);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+      clearTimeout(timer);
+    };
+  }, []);
+
+  if (!visible) return null;
+
+  const handleInstall = async () => {
+    if (deferredPrompt) {
+      await deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      if (choice.outcome === "accepted") {
+        try {
+          localStorage.setItem(INSTALLED_KEY, "1");
+        } catch {
+          /* ignore */
+        }
+        setVisible(false);
+      }
+      setDeferredPrompt(null);
+      return;
+    }
+    // iOS أو متصفح بلا beforeinstallprompt: أظهر التعليمات
+    setShowIOSSteps((v) => !v);
+  };
+
+  const handleDismiss = () => {
+    // تأجيل لبقية الجلسة فقط — يعاود الظهور في الزيارة التالية حتى تتم الإضافة
+    try {
+      sessionStorage.setItem(SESSION_DISMISS_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    setVisible(false);
+  };
+
+  const ios = isIOS() || !deferredPrompt;
+
+  return (
+    <div
+      dir={dir}
+      className="fixed bottom-0 inset-x-0 z-[60] p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pointer-events-none"
+      role="dialog"
+      aria-label={t("a2hsTitle")}
+    >
+      <div className="pointer-events-auto max-w-md mx-auto rounded-2xl border border-sky-200 bg-white/95 backdrop-blur shadow-2xl shadow-sky-200/60 overflow-hidden">
+        <div className="flex items-start gap-3 p-3.5">
+          <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-sky-500 shadow-md shadow-sky-200 shrink-0">
+            <Smartphone className="w-5 h-5 text-white" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-sky-900">{t("a2hsTitle")}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{t("a2hsDesc")}</p>
+            {showIOSSteps && ios ? (
+              <div className="mt-2 rounded-lg bg-sky-50 border border-sky-100 p-2.5 space-y-1.5">
+                <p className="text-xs text-sky-800 flex items-center gap-1.5">
+                  <span className="inline-flex items-center justify-center w-4.5 h-4.5 rounded-full bg-sky-500 text-white text-[10px] font-bold shrink-0">1</span>
+                  {t("a2hsIosStep1")}
+                  <Share className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                </p>
+                <p className="text-xs text-sky-800 flex items-center gap-1.5">
+                  <span className="inline-flex items-center justify-center w-4.5 h-4.5 rounded-full bg-sky-500 text-white text-[10px] font-bold shrink-0">2</span>
+                  {t("a2hsIosStep2")}
+                  <SquarePlus className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                </p>
+              </div>
+            ) : null}
+            <div className="flex items-center gap-2 mt-2.5">
+              <Button
+                size="sm"
+                className="bg-sky-500 hover:bg-sky-600 text-white h-8 px-4"
+                onClick={handleInstall}
+              >
+                {ios ? (showIOSSteps ? t("a2hsHideSteps") : t("a2hsShowSteps")) : t("a2hsInstall")}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-8 px-3 text-muted-foreground"
+                onClick={handleDismiss}
+              >
+                {t("a2hsLater")}
+              </Button>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label={t("a2hsLater")}
+            onClick={handleDismiss}
+            className="p-1 rounded-md text-muted-foreground hover:bg-sky-50 hover:text-sky-700 transition-colors shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

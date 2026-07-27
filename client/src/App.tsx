@@ -19,6 +19,7 @@ import CustomerPortal from "./pages/CustomerPortal";
 import DriverPortal from "./pages/DriverPortal";
 import Home from "./pages/Home";
 import Landing from "./pages/Landing";
+import AddToHomeScreenBanner from "./components/AddToHomeScreenBanner";
 
 function Router() {
   return (
@@ -51,6 +52,7 @@ function App() {
           <TooltipProvider>
             <Toaster position="top-right" />
             <Router />
+            <AddToHomeScreenBanner />
           </TooltipProvider>
         </LanguageProvider>
       </ThemeProvider>
