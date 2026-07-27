@@ -202,7 +202,7 @@ describe("قبول المندوب لعدة طلبات متزامنة", () => {
 
     // الطلب الأول أصبح مقبولاً — العميل الحالي لديه طلب نشط، ننشئ الطلب الثاني عبر إدراج مباشر
     const o2Id = (await db.createOrder({
-      orderNumber: `ORD-T2-${nanoid(5).toUpperCase()}`,
+      orderNumber: `TST-T2-${nanoid(5).toUpperCase()}`,
       customerId,
       products: "طلب متزامن 2",
       deliveryAddress: "عنوان تجريبي 2",

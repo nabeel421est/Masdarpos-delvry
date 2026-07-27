@@ -77,7 +77,7 @@ describe("تدفق العميل الكامل (تسجيل → طلب → تتبع
       products: "بيتزا كبيرة + عصير",
       notes: "اختبار آلي",
     });
-    expect(res.orderNumber).toMatch(/^ORD-/);
+    expect(res.orderNumber).toMatch(/^TST-\d{8}$/);
     orderId = res.id as number;
   });
 

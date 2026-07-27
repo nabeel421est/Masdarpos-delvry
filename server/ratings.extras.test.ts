@@ -24,7 +24,7 @@ describe("ratings extras: details, summary, top drivers", () => {
       passwordHash: "x",
     })) as number;
     orderId = (await db.createOrder({
-      orderNumber: `ORD-EXTRAS-${uniq}`,
+      orderNumber: `TST-EXTRAS-${uniq}`,
       customerId,
       products: "منتج اختبار",
       deliveryAddress: "عنوان توصيل تجريبي",
@@ -59,7 +59,7 @@ describe("ratings extras: details, summary, top drivers", () => {
     expect(details[0].stars).toBe(5);
     expect(details[0].comment).toBe("خدمة ممتازة");
     expect(details[0].customerName).toBe(`extras_cust_${uniq}`);
-    expect(details[0].orderNumber).toBe(`ORD-EXTRAS-${uniq}`);
+    expect(details[0].orderNumber).toBe(`TST-EXTRAS-${uniq}`);
   }, 30000);
 
   it("getTopDrivers includes driver with rating and delivered count, sorted", async () => {

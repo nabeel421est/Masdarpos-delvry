@@ -42,6 +42,7 @@ import { LocationPicker } from "@/components/LocationPicker";
 import { MapView } from "@/components/Map";
 import { PushToggle } from "@/components/PushToggle";
 import AppLogo from "@/components/AppLogo";
+import SiteFooter from "@/components/SiteFooter";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { COUNTRIES } from "@/lib/countries";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -189,12 +190,15 @@ export default function CustomerPortal() {
   }
 
   return (
-    <div dir={dir} className="min-h-screen bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200">
-      {isAuthenticated && token && customer ? (
-        <CustomerHome token={token} customer={customer} onLogout={clearSession} />
-      ) : (
-        <CustomerAuth onLogin={saveSession} />
-      )}
+    <div dir={dir} className="min-h-screen flex flex-col bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200">
+      <div className="flex-1">
+        {isAuthenticated && token && customer ? (
+          <CustomerHome token={token} customer={customer} onLogout={clearSession} />
+        ) : (
+          <CustomerAuth onLogin={saveSession} />
+        )}
+      </div>
+      <SiteFooter />
     </div>
   );
 }

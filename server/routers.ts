@@ -8,6 +8,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, t } from "./_core/trpc";
 import * as db from "./db";
+import { generateOrderNumber } from "./orderNumber";
 import * as push from "./push";
 import { storagePut } from "./storage";
 
@@ -928,7 +929,7 @@ const ordersRouter = router({
           // تجاهل قيمة غير صالحة
         }
       }
-      const orderNumber = `ORD-${Date.now().toString(36).toUpperCase()}`;
+      const orderNumber = await generateOrderNumber();
       const id = await db.createOrder({
         orderNumber,
         customerId: input.customerId,
@@ -1385,7 +1386,7 @@ const ordersRouter = router({
           // تجاهل قيمة غير صالحة
         }
       }
-      const orderNumber = `ORD-${Date.now().toString(36).toUpperCase()}`;
+      const orderNumber = await generateOrderNumber();
       const id = await db.createOrder({
         orderNumber,
         customerId: session.userId,

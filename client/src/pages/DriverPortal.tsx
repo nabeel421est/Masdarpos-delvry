@@ -25,6 +25,7 @@ import { MapView } from "@/components/Map";
 import ChatDialog from "@/components/ChatDialog";
 import { PushToggle } from "@/components/PushToggle";
 import AppLogo from "@/components/AppLogo";
+import SiteFooter from "@/components/SiteFooter";
 import { PushTestButton } from "@/components/PushTestButton";
 import { NotificationPrefsCard } from "@/components/NotificationPrefsCard";
 import { LocationPicker } from "@/components/LocationPicker";
@@ -146,12 +147,15 @@ export default function DriverPortal() {
   }
 
   return (
-    <div dir={dir} className="min-h-screen bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200">
-      {isAuthenticated && token && driver ? (
-        <DriverHome token={token} driverName={driver.name} onLogout={clearSession} driverId={driver.id} />
-      ) : (
-        <DriverLogin onLogin={saveSession} />
-      )}
+    <div dir={dir} className="min-h-screen flex flex-col bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200">
+      <div className="flex-1">
+        {isAuthenticated && token && driver ? (
+          <DriverHome token={token} driverName={driver.name} onLogout={clearSession} driverId={driver.id} />
+        ) : (
+          <DriverLogin onLogin={saveSession} />
+        )}
+      </div>
+      <SiteFooter />
     </div>
   );
 }

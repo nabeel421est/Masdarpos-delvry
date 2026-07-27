@@ -108,7 +108,7 @@ describe("الأرشفة التلقائية وإنشاء الطلب من الإ�
       fulfillmentType: "delivery",
       notes: "ملاحظة اختبار",
     });
-    expect(res.orderNumber).toMatch(/^ORD-/);
+    expect(res.orderNumber).toMatch(/^TST-\d{8}$/);
     createdOrderIds.push(res.id as number);
     const order = await db.getOrderById(res.id as number);
     expect(order?.customerId).toBe(customerId);

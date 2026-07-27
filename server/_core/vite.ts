@@ -6,6 +6,39 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 
+// حقن رابط manifest الخاص بالبوابة من الخادم مباشرة في HTML — هذا هو الإصلاح
+// الجذري لمشكلة فتح الاختصار على صفحة الهبوط: المتصفح يقرأ manifest عند أول
+// تحميل للصفحة قبل تنفيذ أي جافاسكريبت، لذا يجب أن يكون الرابط صحيحاً في
+// الاستجابة الأولى من الخادم وليس عبر تحديث لاحق في الواجهة.
+export function portalFromRequestPath(reqPath: string): string | null {
+  if (reqPath === "/customer" || reqPath.startsWith("/customer/")) return "customer";
+  if (reqPath === "/driver" || reqPath.startsWith("/driver/")) return "driver";
+  const adminPrefixes = [
+    "/admin",
+    "/dashboard",
+    "/orders",
+    "/drivers",
+    "/customers",
+    "/reports",
+    "/settings",
+    "/supervisor",
+  ];
+  if (
+    adminPrefixes.some((p) => reqPath === p || reqPath.startsWith(`${p}/`))
+  )
+    return "admin";
+  return null;
+}
+
+export function injectPortalManifest(html: string, reqPath: string): string {
+  const portal = portalFromRequestPath(reqPath);
+  if (!portal) return html;
+  return html.replace(
+    'href="/manifest.webmanifest"',
+    `href="/manifest.webmanifest?portal=${portal}"`,
+  );
+}
+
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
     middlewareMode: true,
@@ -39,7 +72,9 @@ export async function setupVite(app: Express, server: Server) {
         `src="/src/main.tsx?v=${nanoid()}"`
       );
       const page = await vite.transformIndexHtml(url, template);
-      res.status(200).set({ "Content-Type": "text/html" }).end(page);
+      const reqPath = (req.originalUrl || "/").split("?")[0];
+      const withManifest = injectPortalManifest(page, reqPath);
+      res.status(200).set({ "Content-Type": "text/html" }).end(withManifest);
     } catch (e) {
       vite.ssrFixStacktrace(e as Error);
       next(e);
@@ -61,7 +96,15 @@ export function serveStatic(app: Express) {
   app.use(express.static(distPath));
 
   // fall through to index.html if the file doesn't exist
-  app.use("*", (_req, res) => {
-    res.sendFile(path.resolve(distPath, "index.html"));
+  app.use("*", (req, res) => {
+    const indexPath = path.resolve(distPath, "index.html");
+    fs.readFile(indexPath, "utf-8", (err, html) => {
+      if (err) return res.sendFile(indexPath);
+      const reqPath = (req.originalUrl || "/").split("?")[0];
+      res
+        .status(200)
+        .set({ "Content-Type": "text/html" })
+        .end(injectPortalManifest(html, reqPath));
+    });
   });
 }

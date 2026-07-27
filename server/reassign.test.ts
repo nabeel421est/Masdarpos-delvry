@@ -63,7 +63,7 @@ describe("إعادة إسناد الطلب لمندوب آخر من الإدار
       passwordHash: custHash,
     })) as number;
     orderId = (await db.createOrder({
-      orderNumber: `ORD-RSG-${suffix}`,
+      orderNumber: `TST-RSG-${suffix}`,
       customerId,
       products: "منتج اختبار التحويل",
       deliveryAddress: "عنوان اختبار التحويل",

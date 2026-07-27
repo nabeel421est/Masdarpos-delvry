@@ -5,6 +5,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/NotificationBell";
 import { PushToggle } from "@/components/PushToggle";
 import AppLogo from "@/components/AppLogo";
+import SiteFooter from "@/components/SiteFooter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
   Archive,
@@ -301,7 +302,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main className="flex-1 overflow-auto">
-          {children}
+          <div className="min-h-full flex flex-col">
+            <div className="flex-1">{children}</div>
+            <SiteFooter />
+          </div>
         </main>
       </div>
     </div>

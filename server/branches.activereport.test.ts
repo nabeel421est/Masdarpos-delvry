@@ -109,7 +109,7 @@ describe("نظام الفروع وتقرير الطلبات النشطة", () =>
       passwordHash: custHash,
     })) as number;
     orderId = (await db.createOrder({
-      orderNumber: `ORD-BR-${suffix}`,
+      orderNumber: `TST-BR-${suffix}`,
       customerId,
       products: "منتج تقرير نشط",
       deliveryAddress: "عنوان توصيل",

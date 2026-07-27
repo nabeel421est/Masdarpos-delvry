@@ -44,7 +44,7 @@ async function setupDriver() {
 }
 
 async function createDeliveredOrder(customerId: number, driverId: number) {
-  const orderNumber = `ORD-TEST-${nanoid(6).toUpperCase()}`;
+  const orderNumber = `TST-TEST-${nanoid(6).toUpperCase()}`;
   const orderId = await db.createOrder({
     orderNumber,
     customerId,
@@ -90,7 +90,7 @@ describe("تدفق تقييم المندوب", () => {
 
   it("يرفض تقييم طلب لم يُسلَّم بعد", { timeout: 30000 }, async () => {
     const { caller, token, customerId } = await setupCustomer();
-    const orderNumber = `ORD-TEST-${nanoid(6).toUpperCase()}`;
+    const orderNumber = `TST-TEST-${nanoid(6).toUpperCase()}`;
     const orderId = await db.createOrder({
       orderNumber,
       customerId,

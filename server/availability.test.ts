@@ -54,7 +54,7 @@ describe("حالة توفر المندوب (متاح / غير متاح)", () => 
       passwordHash: custHash,
     })) as number;
     orderId = (await db.createOrder({
-      orderNumber: `ORD-AVL-${suffix}`,
+      orderNumber: `TST-AVL-${suffix}`,
       customerId,
       products: "منتج اختبار التوفر",
       deliveryAddress: "عنوان اختبار",

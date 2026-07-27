@@ -21,6 +21,7 @@ import Home from "./pages/Home";
 import Landing from "./pages/Landing";
 import AddToHomeScreenBanner from "./components/AddToHomeScreenBanner";
 import ManifestPortalSync from "./components/ManifestPortalSync";
+import PortalSplashScreen from "./components/PortalSplashScreen";
 
 function Router() {
   return (
@@ -54,6 +55,7 @@ function App() {
             <Toaster position="top-right" />
             <Router />
             <ManifestPortalSync />
+            <PortalSplashScreen />
             <AddToHomeScreenBanner />
           </TooltipProvider>
         </LanguageProvider>
