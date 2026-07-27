@@ -1,0 +1,2 @@
+ALTER TABLE `notification_preferences` MODIFY COLUMN `userType` enum('admin','driver','customer') NOT NULL;--> statement-breakpoint
+ALTER TABLE `push_subscriptions` MODIFY COLUMN `userType` enum('admin','driver','customer') NOT NULL;

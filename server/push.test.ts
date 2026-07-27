@@ -16,11 +16,13 @@ import { getDb } from "./db";
 const suffix = `P${Date.now().toString().slice(-6)}`;
 const testEndpoint = `https://push.test.local/ep/${suffix}`;
 const testEndpoint2 = `https://push.test.local/ep2/${suffix}`;
+const testEndpointCustomer = `https://push.test.local/ep3/${suffix}`;
 const TEST_USER_ID = 987654; // معرف وهمي لا يصادم بيانات حقيقية
 
 afterAll(async () => {
   await removePushSubscription(testEndpoint);
   await removePushSubscription(testEndpoint2);
+  await removePushSubscription(testEndpointCustomer);
   // تنظيف تفضيلات الاختبار
   const db = await getDb();
   if (db) {
@@ -30,6 +32,11 @@ afterAll(async () => {
     await db
       .delete(notificationPreferences)
       .where(and(eq(notificationPreferences.userId, TEST_USER_ID), eq(notificationPreferences.userType, "admin")));
+    await db
+      .delete(notificationPreferences)
+      .where(
+        and(eq(notificationPreferences.userId, TEST_USER_ID), eq(notificationPreferences.userType, "customer")),
+      );
   }
 });
 
@@ -148,5 +155,45 @@ describe("notification preferences", () => {
     // نفس المعرف بدور إدارة — يجب أن يبقى افتراضياً كاملاً
     const adminPrefs = await getNotificationPrefs("admin", TEST_USER_ID);
     expect(adminPrefs).toEqual({ order: true, message: true, instruction: true, general: true });
+  });
+});
+
+describe("customer push subscriptions", () => {
+  it("saves a customer subscription and retrieves it", async () => {
+    await savePushSubscription({
+      userType: "customer",
+      userId: TEST_USER_ID,
+      endpoint: testEndpointCustomer,
+      p256dh: "cust-p256dh",
+      auth: "cust-auth",
+    });
+    const subs = await getSubscriptionsForUser("customer", TEST_USER_ID);
+    const found = subs.find((s) => s.endpoint === testEndpointCustomer);
+    expect(found).toBeTruthy();
+    expect(found?.p256dh).toBe("cust-p256dh");
+  });
+
+  it("customer subscriptions appear in the global device list with customer role", async () => {
+    const all = await getAllSubscriptions();
+    const found = all.find((s) => s.endpoint === testEndpointCustomer);
+    expect(found).toBeTruthy();
+    expect(found?.userType).toBe("customer");
+  });
+
+  it("saves and reads customer notification preferences", async () => {
+    await setNotificationPrefs("customer", TEST_USER_ID, {
+      order: true,
+      message: false,
+      instruction: false,
+      general: true,
+    });
+    const prefs = await getNotificationPrefs("customer", TEST_USER_ID);
+    expect(prefs).toEqual({ order: true, message: false, instruction: false, general: true });
+  });
+
+  it("removes the customer device by endpoint", async () => {
+    await removePushSubscription(testEndpointCustomer);
+    const subs = await getSubscriptionsForUser("customer", TEST_USER_ID);
+    expect(subs.find((s) => s.endpoint === testEndpointCustomer)).toBeFalsy();
   });
 });

@@ -1,4 +1,4 @@
-// hook مشترك لإدارة اشتراك إشعارات Web Push (إدارة أو مندوب/مشرف)
+// hook مشترك لإدارة اشتراك إشعارات Web Push (إدارة أو مندوب/مشرف أو عميل)
 import { trpc } from "@/lib/trpc";
 import {
   getCurrentSubscription,
@@ -12,11 +12,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export type PushStatus = "unsupported" | "denied" | "off" | "on" | "loading";
 
 /**
- * @param role "admin" لجلسة الإدارة (كوكي) أو "driver" لتوكن المندوب/المشرف
- * @param token توكن المندوب — مطلوب فقط عند role="driver"
+ * @param role "admin" لجلسة الإدارة (كوكي) أو "driver" لتوكن المندوب/المشرف أو "customer" لتوكن العميل
+ * @param token التوكن — مطلوب عند role="driver" أو "customer"
  * @param enabled فعّل المنطق فقط بعد تسجيل الدخول
  */
-export function usePushNotifications(role: "admin" | "driver", token?: string | null, enabled = true) {
+export function usePushNotifications(
+  role: "admin" | "driver" | "customer",
+  token?: string | null,
+  enabled = true,
+) {
   const [status, setStatus] = useState<PushStatus>("loading");
   const vapidQuery = trpc.push.vapidPublicKey.useQuery(undefined, {
     enabled: enabled && isPushSupported(),
@@ -24,6 +28,7 @@ export function usePushNotifications(role: "admin" | "driver", token?: string | 
   });
   const adminSubscribe = trpc.push.adminSubscribe.useMutation();
   const driverSubscribe = trpc.push.driverSubscribe.useMutation();
+  const customerSubscribe = trpc.push.customerSubscribe.useMutation();
   const unsubscribeMutation = trpc.push.unsubscribe.useMutation();
   const autoTriedRef = useRef(false);
 
@@ -48,13 +53,16 @@ export function usePushNotifications(role: "admin" | "driver", token?: string | 
     async (sub: { endpoint: string; p256dh: string; auth: string }) => {
       if (role === "admin") {
         await adminSubscribe.mutateAsync(sub);
+      } else if (role === "customer") {
+        if (!token) return false;
+        await customerSubscribe.mutateAsync({ ...sub, token });
       } else {
         if (!token) return false;
         await driverSubscribe.mutateAsync({ ...sub, token });
       }
       return true;
     },
-    [role, token, adminSubscribe, driverSubscribe],
+    [role, token, adminSubscribe, driverSubscribe, customerSubscribe],
   );
 
   /** تفعيل الإشعارات: طلب الإذن + الاشتراك + الإرسال للخادم */
@@ -94,7 +102,7 @@ export function usePushNotifications(role: "admin" | "driver", token?: string | 
     if (!enabled || autoTriedRef.current) return;
     if (!vapidQuery.data?.publicKey) return;
     if (getNotificationPermission() !== "granted") return;
-    if (role === "driver" && !token) return;
+    if ((role === "driver" || role === "customer") && !token) return;
     autoTriedRef.current = true;
     getCurrentSubscription().then((sub) => {
       if (sub) {

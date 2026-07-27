@@ -221,7 +221,7 @@ export const orderReassignments = mysqlTable("orderReassignments", {
 // جدول اشتراكات إشعارات Web Push (الشاشة الرئيسية للهاتف)
 export const pushSubscriptions = mysqlTable("push_subscriptions", {
   id: int("id").autoincrement().primaryKey(),
-  userType: mysqlEnum("userType", ["admin", "driver"]).notNull(),
+  userType: mysqlEnum("userType", ["admin", "driver", "customer"]).notNull(),
   userId: int("userId").notNull(),
   endpoint: varchar("endpoint", { length: 500 }).notNull().unique(),
   p256dh: varchar("p256dh", { length: 255 }).notNull(),
@@ -234,7 +234,7 @@ export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
 // جدول تفضيلات إشعارات المستخدم — أنواع الأحداث التي يرغب المستخدم بتلقي إشعارات push لها
 export const notificationPreferences = mysqlTable("notification_preferences", {
   id: int("id").autoincrement().primaryKey(),
-  userType: mysqlEnum("userType", ["admin", "driver"]).notNull(),
+  userType: mysqlEnum("userType", ["admin", "driver", "customer"]).notNull(),
   userId: int("userId").notNull(),
   orderEnabled: int("orderEnabled").default(1).notNull(),
   messageEnabled: int("messageEnabled").default(1).notNull(),

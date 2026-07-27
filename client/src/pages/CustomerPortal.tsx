@@ -40,6 +40,7 @@ import {
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { LocationPicker } from "@/components/LocationPicker";
 import { MapView } from "@/components/Map";
+import { PushToggle } from "@/components/PushToggle";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { COUNTRIES } from "@/lib/countries";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -635,6 +636,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
           </div>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
+            <PushToggle role="customer" token={token} compact />
             <Button
               variant="ghost"
               size="icon"

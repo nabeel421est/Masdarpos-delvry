@@ -22,13 +22,19 @@ import { trpc } from "@/lib/trpc";
 import { Loader2, Smartphone, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-function roleBadge(role: "admin" | "supervisor" | "driver", t: (k: never) => string) {
+function roleBadge(role: "admin" | "supervisor" | "driver" | "customer", t: (k: never) => string) {
   if (role === "admin")
     return <Badge className="bg-sky-100 text-sky-700 hover:bg-sky-100">{t("pushRoleAdmin" as never)}</Badge>;
   if (role === "supervisor")
     return (
       <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100">
         {t("pushRoleSupervisor" as never)}
+      </Badge>
+    );
+  if (role === "customer")
+    return (
+      <Badge className="bg-violet-100 text-violet-700 hover:bg-violet-100">
+        {t("pushRoleCustomer" as never)}
       </Badge>
     );
   return (

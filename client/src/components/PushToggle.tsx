@@ -11,7 +11,7 @@ export function PushToggle({
   enabled = true,
   compact = false,
 }: {
-  role: "admin" | "driver";
+  role: "admin" | "driver" | "customer";
   token?: string | null;
   enabled?: boolean;
   compact?: boolean;
@@ -75,4 +75,3 @@ export function PushToggle({
     </Button>
   );
 }
-

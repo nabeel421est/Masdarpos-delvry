@@ -52,7 +52,7 @@ export async function ensureVapid(): Promise<string | null> {
   return vapidInitPromise;
 }
 
-export type PushUserType = "admin" | "driver";
+export type PushUserType = "admin" | "driver" | "customer";
 
 /** حفظ/تحديث اشتراك push لجهاز معيّن */
 export async function savePushSubscription(params: {
@@ -256,6 +256,11 @@ export async function sendPushToDrivers(payload: PushPayload, driverIds?: number
   const rows = await db.select().from(pushSubscriptions).where(where);
   const wanted = await filterUsersByKind("driver", Array.from(new Set(rows.map((r) => r.userId))), payload.kind);
   await sendToRows(rows.filter((r) => wanted.has(r.userId)), payload);
+}
+
+/** إرسال إشعار push لكل أجهزة عميل محدد (اختصار لـ sendPushToUser بنوع customer) */
+export async function sendPushToCustomer(customerId: number, payload: PushPayload) {
+  await sendPushToUser("customer", customerId, payload);
 }
 
 /** للاختبارات: جلب اشتراكات مستخدم */

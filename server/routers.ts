@@ -637,6 +637,17 @@ const supervisorRouter = router({
           tag: `order-${input.orderId}`, kind: "order",
         })
         .catch(() => {});
+      if (order.status === "new") {
+        push
+          .sendPushToCustomer(order.customerId, {
+            title: "تم قبول طلبك",
+            body: `تم قبول طلبك #${order.orderNumber} وجارٍ تجهيزه`,
+            url: "/customer",
+            tag: `order-${order.id}`,
+            kind: "order",
+          })
+          .catch(() => {});
+      }
       return { success: true };
     }),
   // إرسال تعليمات لمندوب
@@ -843,6 +854,16 @@ const ordersRouter = router({
       } else {
         await db.updateOrderStatus(input.orderId, "accepted");
       }
+      // إشعار العميل بقبول طلبه
+      push
+        .sendPushToCustomer(order.customerId, {
+          title: "تم قبول طلبك",
+          body: `تم قبول طلبك #${order.orderNumber} وجارٍ تجهيزه`,
+          url: "/customer",
+          tag: `order-${order.id}`,
+          kind: "order",
+        })
+        .catch(() => {});
       return { success: true };
     }),
   // إنشاء طلب جديد من الإدارة لعميل موجود
@@ -962,7 +983,19 @@ const ordersRouter = router({
   cancel: adminSessionProcedure
     .input(z.object({ orderId: z.number() }))
     .mutation(async ({ input }) => {
+      const order = await db.getOrderById(input.orderId);
       await db.updateOrderStatus(input.orderId, "cancelled");
+      if (order) {
+        push
+          .sendPushToCustomer(order.customerId, {
+            title: "تم إلغاء طلبك",
+            body: `نعتذر — تم إلغاء طلبك #${order.orderNumber}. تواصل معنا لمزيد من التفاصيل`,
+            url: "/customer",
+            tag: `order-${order.id}`,
+            kind: "order",
+          })
+          .catch(() => {});
+      }
       return { success: true };
     }),
 
@@ -1118,6 +1151,15 @@ const ordersRouter = router({
         throw new TRPCError({ code: "CONFLICT", message: "هذا الطلب لم يعد متاحاً" });
       }
       await db.assignDriverToOrder(input.orderId, session.userId);
+      push
+        .sendPushToCustomer(target.customerId, {
+          title: "تم قبول طلبك",
+          body: `قبل المندوب ${drv.name} طلبك #${target.orderNumber} وسيبدأ التجهيز`,
+          url: "/customer",
+          tag: `order-${target.id}`,
+          kind: "order",
+        })
+        .catch(() => {});
       return { success: true };
     }),
 
@@ -1213,6 +1255,15 @@ const ordersRouter = router({
           });
         }
         await db.updateOrderStatus(input.orderId, input.status, { invoiceNumber: invoice });
+        push
+          .sendPushToCustomer(order.customerId, {
+            title: "طلبك في الطريق إليك",
+            body: `بدأ المندوب توصيل طلبك #${order.orderNumber}`,
+            url: "/customer",
+            tag: `order-${order.id}`,
+            kind: "order",
+          })
+          .catch(() => {});
       } else {
         if (!input.paymentMethod) {
           throw new TRPCError({
@@ -1221,6 +1272,15 @@ const ordersRouter = router({
           });
         }
         await db.updateOrderStatus(input.orderId, input.status, { paymentMethod: input.paymentMethod });
+        push
+          .sendPushToCustomer(order.customerId, {
+            title: "تم تسليم طلبك",
+            body: `تم تسليم طلبك #${order.orderNumber} بنجاح — شكراً لتعاملك معنا`,
+            url: "/customer",
+            tag: `order-${order.id}`,
+            kind: "order",
+          })
+          .catch(() => {});
       }
       return { success: true };
     }),
@@ -2202,6 +2262,23 @@ const pushRouter = router({
       });
       return { success: true };
     }),
+  // اشتراك جهاز العميل (token)
+  customerSubscribe: publicProcedure
+    .input(pushSubscriptionInput.extend({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer") {
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+      await push.savePushSubscription({
+        userType: "customer",
+        userId: session.userId,
+        endpoint: input.endpoint,
+        p256dh: input.p256dh,
+        auth: input.auth,
+      });
+      return { success: true };
+    }),
   // إلغاء اشتراك جهاز (أي دور — endpoint يحدد الجهاز)
   unsubscribe: publicProcedure
     .input(z.object({ endpoint: z.string().min(10).max(500) }))
@@ -2243,21 +2320,48 @@ const pushRouter = router({
       });
       return { success: true, devices: subs.length };
     }),
+  // إشعار تجريبي لأجهزة العميل الحالي (token)
+  customerSendTest: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer") {
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+      const subs = await push.getSubscriptionsForUser("customer", session.userId);
+      if (subs.length === 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "لا توجد أجهزة مشتركة بالإشعارات لهذا الحساب" });
+      }
+      await push.sendPushToUser("customer", session.userId, {
+        title: "إشعار تجريبي",
+        body: "الإشعارات تعمل بنجاح على هذا الجهاز ✓",
+        url: "/customer",
+        tag: "test",
+        kind: "general",
+      });
+      return { success: true, devices: subs.length };
+    }),
   // لوحة الإدارة: جميع الأجهزة المشتركة مع اسم المستخدم ودوره
   adminListSubscriptions: adminSessionProcedure.query(async () => {
-    const [subs, allDrivers, allAdmins] = await Promise.all([
+    const [subs, allDrivers, allAdmins, allCustomers] = await Promise.all([
       push.getAllSubscriptions(),
       db.getAllDrivers(),
       db.listAdmins(),
+      db.listAllCustomers(),
     ]);
     const driverMap = new Map(allDrivers.map((d) => [d.id, d]));
     const adminMap = new Map(allAdmins.map((a) => [a.id, a]));
+    const customerMap = new Map(allCustomers.map((c) => [c.id, c]));
     return subs.map((s) => {
       let ownerName = `#${s.userId}`;
-      let ownerRole: "admin" | "supervisor" | "driver" = s.userType === "admin" ? "admin" : "driver";
+      let ownerRole: "admin" | "supervisor" | "driver" | "customer" =
+        s.userType === "admin" ? "admin" : s.userType === "customer" ? "customer" : "driver";
       if (s.userType === "admin") {
         const a = adminMap.get(s.userId);
         if (a) ownerName = a.name || a.username;
+      } else if (s.userType === "customer") {
+        const c = customerMap.get(s.userId);
+        if (c) ownerName = c.name;
       } else {
         const d = driverMap.get(s.userId);
         if (d) {

@@ -10,7 +10,7 @@ export function PushTestButton({
   token,
   compact = false,
 }: {
-  role: "admin" | "driver";
+  role: "admin" | "driver" | "customer";
   token?: string | null;
   compact?: boolean;
 }) {
@@ -23,9 +23,14 @@ export function PushTestButton({
     onSuccess: (r) => toast.success(t("pushTestSent").replace("{n}", String(r.devices))),
     onError: () => toast.error(t("pushTestNoDevices")),
   });
-  const pending = adminTest.isPending || driverTest.isPending;
+  const customerTest = trpc.push.customerSendTest.useMutation({
+    onSuccess: (r) => toast.success(t("pushTestSent").replace("{n}", String(r.devices))),
+    onError: () => toast.error(t("pushTestNoDevices")),
+  });
+  const pending = adminTest.isPending || driverTest.isPending || customerTest.isPending;
   const handleClick = () => {
     if (role === "admin") adminTest.mutate();
+    else if (role === "customer" && token) customerTest.mutate({ token });
     else if (token) driverTest.mutate({ token });
   };
   if (compact) {
