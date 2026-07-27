@@ -25,7 +25,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { Archive, Bell, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, ShieldAlert, ShieldCheck, Store, Timer, Trash2, UserCog } from "lucide-react";
+import { Archive, Bell, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, Share2, ShieldAlert, ShieldCheck, Store, Timer, Trash2, UserCog } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
@@ -197,6 +197,9 @@ function SettingsContent() {
       {/* مدة التأخر المسموح بها */}
       <DelayThresholdCard />
 
+      {/* روابط التواصل الاجتماعي */}
+      <SocialLinksSettingsCard />
+
       {/* الأرشفة التلقائية */}
       <Card>
         <CardHeader>
@@ -216,6 +219,104 @@ function SettingsContent() {
       {/* منطقة الخطر — حذف البيانات التجريبية */}
       <DangerZoneCard />
     </div>
+  );
+}
+
+// ==================== إعدادات روابط التواصل الاجتماعي ====================
+function SocialLinksSettingsCard() {
+  const { t } = useLanguage();
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.settings.socialLinks.useQuery();
+  const [whatsapp, setWhatsapp] = useState("");
+  const [instagram, setInstagram] = useState("");
+  const [tiktok, setTiktok] = useState("");
+  const [initialized, setInitialized] = useState(false);
+  useEffect(() => {
+    if (!isLoading && !initialized && data) {
+      setWhatsapp(data.whatsapp);
+      setInstagram(data.instagram);
+      setTiktok(data.tiktok);
+      setInitialized(true);
+    }
+  }, [isLoading, data, initialized]);
+  const saveMutation = trpc.settings.setSocialLinks.useMutation({
+    onSuccess: () => {
+      toast.success(t("socialLinksSaved"));
+      utils.settings.socialLinks.invalidate();
+    },
+    onError: () => toast.error(t("socialLinksInvalid")),
+  });
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const isUrl = (v: string) => /^https?:\/\/.+\..+/.test(v.trim());
+    if (!isUrl(whatsapp) || !isUrl(instagram) || !isUrl(tiktok)) {
+      toast.error(t("socialLinksInvalid"));
+      return;
+    }
+    saveMutation.mutate({
+      whatsapp: whatsapp.trim(),
+      instagram: instagram.trim(),
+      tiktok: tiktok.trim(),
+    });
+  };
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Share2 className="w-4 h-4 text-sky-500" />
+          {t("socialLinksTitle")}
+        </CardTitle>
+        <CardDescription className="text-xs">{t("socialLinksDesc")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="socialWhatsapp">{t("socialWhatsappLabel")}</Label>
+            <Input
+              id="socialWhatsapp"
+              dir="ltr"
+              placeholder="https://chat.whatsapp.com/..."
+              value={whatsapp}
+              onChange={(e) => setWhatsapp(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="socialInstagram">{t("socialInstagramLabel")}</Label>
+            <Input
+              id="socialInstagram"
+              dir="ltr"
+              placeholder="https://www.instagram.com/..."
+              value={instagram}
+              onChange={(e) => setInstagram(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="socialTiktok">{t("socialTiktokLabel")}</Label>
+            <Input
+              id="socialTiktok"
+              dir="ltr"
+              placeholder="https://www.tiktok.com/@..."
+              value={tiktok}
+              onChange={(e) => setTiktok(e.target.value)}
+            />
+          </div>
+          <Button
+            type="submit"
+            className="bg-sky-500 hover:bg-sky-600 text-white"
+            disabled={saveMutation.isPending}
+          >
+            {saveMutation.isPending ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin me-2" />
+                {t("saving")}
+              </>
+            ) : (
+              t("save")
+            )}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 

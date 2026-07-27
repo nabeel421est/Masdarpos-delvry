@@ -1723,6 +1723,40 @@ const settingsRouter = router({
       return { success: true };
     }),
 
+  // عام: روابط التواصل الاجتماعي (تظهر في بوابة العملاء وشاشة الدخول)
+  socialLinks: publicProcedure.query(async () => {
+    const raw = await db.getAppSetting("social_links");
+    const defaults = {
+      whatsapp: "https://chat.whatsapp.com/KwEHpLk8U3YHc4Pjdrp4yy",
+      instagram: "https://www.instagram.com/masderco",
+      tiktok: "https://www.tiktok.com/@masderco",
+    };
+    if (!raw) return defaults;
+    try {
+      const parsed = JSON.parse(raw) as Partial<typeof defaults>;
+      return {
+        whatsapp: typeof parsed.whatsapp === "string" && parsed.whatsapp.trim() ? parsed.whatsapp.trim() : defaults.whatsapp,
+        instagram: typeof parsed.instagram === "string" && parsed.instagram.trim() ? parsed.instagram.trim() : defaults.instagram,
+        tiktok: typeof parsed.tiktok === "string" && parsed.tiktok.trim() ? parsed.tiktok.trim() : defaults.tiktok,
+      };
+    } catch {
+      return defaults;
+    }
+  }),
+  // إداري: تحديث روابط التواصل الاجتماعي
+  setSocialLinks: adminSessionProcedure
+    .input(
+      z.object({
+        whatsapp: z.string().trim().url().max(500),
+        instagram: z.string().trim().url().max(500),
+        tiktok: z.string().trim().url().max(500),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      await db.setAppSetting("social_links", JSON.stringify(input));
+      return { success: true };
+    }),
+
   // عام للإدارة: مدة التأخر المسموح بها قبل التنبيه (بالدقائق)
   delayThreshold: adminSessionProcedure.query(async () => {
     const raw = await db.getAppSetting("delay_threshold_minutes");
