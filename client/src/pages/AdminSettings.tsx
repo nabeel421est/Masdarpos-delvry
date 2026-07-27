@@ -30,6 +30,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { PushToggle } from "@/components/PushToggle";
 import { PushTestButton } from "@/components/PushTestButton";
 import { NotificationPrefsCard } from "@/components/NotificationPrefsCard";
+import {
+  WhatsAppIcon,
+  InstagramIcon,
+  TikTokIcon,
+  SnapchatIcon,
+  XIcon,
+} from "@/components/SocialLinksCards";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -436,7 +443,12 @@ function SocialLinksSettingsCard() {
       <CardContent>
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="socialWhatsapp">{t("socialWhatsappLabel")}</Label>
+            <Label htmlFor="socialWhatsapp" className="flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-gradient-to-br from-emerald-600 to-green-400 shrink-0">
+                <WhatsAppIcon className="w-3.5 h-3.5 fill-white" />
+              </span>
+              {t("socialWhatsappLabel")}
+            </Label>
             <Input
               id="socialWhatsapp"
               dir="ltr"
@@ -446,7 +458,12 @@ function SocialLinksSettingsCard() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="socialInstagram">{t("socialInstagramLabel")}</Label>
+            <Label htmlFor="socialInstagram" className="flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-gradient-to-br from-fuchsia-600 via-pink-500 to-orange-400 shrink-0">
+                <InstagramIcon className="w-3.5 h-3.5 fill-white" />
+              </span>
+              {t("socialInstagramLabel")}
+            </Label>
             <Input
               id="socialInstagram"
               dir="ltr"
@@ -456,7 +473,12 @@ function SocialLinksSettingsCard() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="socialTiktok">{t("socialTiktokLabel")}</Label>
+            <Label htmlFor="socialTiktok" className="flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-900 shrink-0">
+                <TikTokIcon className="w-3.5 h-3.5 fill-white" />
+              </span>
+              {t("socialTiktokLabel")}
+            </Label>
             <Input
               id="socialTiktok"
               dir="ltr"
@@ -466,7 +488,12 @@ function SocialLinksSettingsCard() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="socialSnapchat">{t("socialSnapchatLabel")}</Label>
+            <Label htmlFor="socialSnapchat" className="flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-yellow-400 shrink-0">
+                <SnapchatIcon className="w-3.5 h-3.5 fill-white" />
+              </span>
+              {t("socialSnapchatLabel")}
+            </Label>
             <Input
               id="socialSnapchat"
               dir="ltr"
@@ -476,7 +503,12 @@ function SocialLinksSettingsCard() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="socialX">{t("socialXLabel")}</Label>
+            <Label htmlFor="socialX" className="flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-black shrink-0">
+                <XIcon className="w-3 h-3 fill-white" />
+              </span>
+              {t("socialXLabel")}
+            </Label>
             <Input
               id="socialX"
               dir="ltr"
