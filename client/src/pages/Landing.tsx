@@ -1,15 +1,19 @@
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowLeft, ArrowRight, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Headphones, MessageCircle, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import { Link } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import SocialLinksCards from "@/components/SocialLinksCards";
+import { trpc } from "@/lib/trpc";
 
 export default function Landing() {
   const { t, dir } = useLanguage();
   usePageMeta("landingTitle", "landingMetaDesc");
   const Arrow = dir === "rtl" ? ArrowLeft : ArrowRight;
+  const { data: socialLinks } = trpc.settings.socialLinks.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
 
   const portals = [
     {
@@ -43,12 +47,13 @@ export default function Landing() {
 
   return (
     <div
-      className="min-h-screen flex items-center justify-center bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200 p-4 relative"
+      className="min-h-screen flex flex-col bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200 relative"
       dir={dir}
     >
       <div className="absolute top-4 end-4">
         <LanguageSwitcher variant="outline" />
       </div>
+      <div className="flex-1 flex items-center justify-center p-4">
       <div className="w-full max-w-3xl py-10">
         {/* الشعار */}
         <div className="text-center mb-10">
@@ -88,9 +93,52 @@ export default function Landing() {
         <div className="mt-8">
           <SocialLinksCards />
         </div>
-
-        <p className="text-center text-sm text-sky-600/70 mt-8">{t("systemDescription")}</p>
       </div>
+      </div>
+
+      {/* التذييل: الدعم الفني وروابط التواصل */}
+      <footer className="border-t border-sky-200/60 bg-white/70 backdrop-blur">
+        <div className="max-w-3xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-2 text-sky-800">
+            <Headphones className="h-4 w-4 text-sky-500" />
+            <span className="text-sm font-medium">{t("footerSupportTitle")}</span>
+            {socialLinks?.whatsapp ? (
+              <a
+                href={socialLinks.whatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-sm font-medium text-emerald-600 hover:text-emerald-700 hover:underline"
+              >
+                <MessageCircle className="h-4 w-4" />
+                {t("footerSupportWhatsapp")}
+              </a>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {socialLinks?.instagram ? (
+              <a href={socialLinks.instagram} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-sky-600 hover:underline">
+                Instagram
+              </a>
+            ) : null}
+            {socialLinks?.tiktok ? (
+              <a href={socialLinks.tiktok} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-sky-600 hover:underline">
+                TikTok
+              </a>
+            ) : null}
+            {socialLinks?.snapchat ? (
+              <a href={socialLinks.snapchat} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-sky-600 hover:underline">
+                Snapchat
+              </a>
+            ) : null}
+            {socialLinks?.x ? (
+              <a href={socialLinks.x} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-sky-600 hover:underline">
+                X
+              </a>
+            ) : null}
+          </div>
+          <p className="text-xs text-sky-600/70 text-center">{t("systemDescription")}</p>
+        </div>
+      </footer>
     </div>
   );
 }

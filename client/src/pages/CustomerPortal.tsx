@@ -300,6 +300,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
           <ShoppingBag className="w-10 h-10 text-white" />
         </div>
         <h1 className="text-3xl font-bold text-sky-800">{t("customerPortal")}</h1>
+        <p className="text-sky-700 mt-1 font-medium">{t("appName")}</p>
         <p className="text-sky-600 mt-1 text-center">{t("customerPortalDescription")}</p>
       </div>
 

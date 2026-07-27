@@ -4,13 +4,15 @@ export type Language = "ar" | "en";
 export const translations = {
   ar: {
     // عام
-    appName: "نظام التوصيل",
+    appName: "مصدر نظام التوصيل المتكامل",
     landingHeroTitle: "مصدر نظام التوصيل المتكامل",
     adminPanel: "لوحة تحكم الإدارة",
     systemDescription: "نظام إدارة الطلبات والتوصيل المتكامل",
     landingTitle: "الرئيسية",
     landingSubtitle: "اختر البوابة المناسبة للدخول إلى النظام",
     landingMetaDesc: "نظام إدارة الطلبات والتوصيل المتكامل — بوابات العملاء والمناديب والإدارة",
+    footerSupportTitle: "الدعم الفني:",
+    footerSupportWhatsapp: "تواصل عبر واتساب",
     landingCustomerDesc: "سجّل واطلب توصيلك وتابع حالة طلبك لحظة بلحظة",
     landingDriverDesc: "استقبل الطلبات المتاحة وحدّث مراحل التوصيل وشارك موقعك",
     landingAdminDesc: "إدارة الطلبات والمناديب والعملاء والتقارير والإعدادات",
@@ -611,13 +613,15 @@ export const translations = {
   },
   en: {
     // General
-    appName: "Delivery System",
+    appName: "Masdar Integrated Delivery System",
     landingHeroTitle: "Masdar Integrated Delivery System",
     adminPanel: "Admin Dashboard",
     systemDescription: "Integrated Order & Delivery Management System",
     landingTitle: "Home",
     landingSubtitle: "Choose the right portal to enter the system",
     landingMetaDesc: "Integrated order & delivery management system — customer, driver, and admin portals",
+    footerSupportTitle: "Technical support:",
+    footerSupportWhatsapp: "Contact via WhatsApp",
     landingCustomerDesc: "Register, place delivery orders, and track them in real time",
     landingDriverDesc: "Receive available orders, update delivery stages, and share your location",
     landingAdminDesc: "Manage orders, drivers, customers, reports, and settings",
