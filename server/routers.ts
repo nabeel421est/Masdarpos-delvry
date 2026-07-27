@@ -1999,6 +1999,66 @@ const settingsRouter = router({
     await db.setAppSetting("app_logo_url", "");
     return { success: true };
   }),
+  // عام: شرائح البنر المتحرك في بوابة المندوب (حتى 5 شرائح)
+  driverBanner: publicProcedure.query(async () => {
+    const raw = await db.getAppSetting("driver_banner_slides");
+    if (!raw) return { enabled: false, slides: [] as { imageUrl: string; title: string; text: string }[] };
+    try {
+      const parsed = JSON.parse(raw) as {
+        enabled?: boolean;
+        slides?: { imageUrl?: string; title?: string; text?: string }[];
+      };
+      const slides = (parsed.slides ?? [])
+        .filter((s) => (s.imageUrl && s.imageUrl.trim()) || (s.title && s.title.trim()) || (s.text && s.text.trim()))
+        .slice(0, 5)
+        .map((s) => ({
+          imageUrl: (s.imageUrl ?? "").trim(),
+          title: (s.title ?? "").trim(),
+          text: (s.text ?? "").trim(),
+        }));
+      return { enabled: parsed.enabled === true && slides.length > 0, slides };
+    } catch {
+      return { enabled: false, slides: [] };
+    }
+  }),
+  // إداري: حفظ شرائح البنر المتحرك لبوابة المندوب
+  setDriverBanner: adminSessionProcedure
+    .input(
+      z.object({
+        enabled: z.boolean(),
+        slides: z
+          .array(
+            z.object({
+              imageUrl: z.union([z.string().trim().url().max(800), z.literal("")]).default(""),
+              title: z.string().trim().max(100).default(""),
+              text: z.string().trim().max(300).default(""),
+            }),
+          )
+          .max(5),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      await db.setAppSetting("driver_banner_slides", JSON.stringify(input));
+      return { success: true };
+    }),
+  // إداري: رفع صورة شريحة بنر (base64) إلى التخزين وإرجاع الرابط
+  uploadBannerImage: adminSessionProcedure
+    .input(
+      z.object({
+        base64: z.string().min(1).max(4_000_000),
+        mimeType: z.enum(["image/png", "image/jpeg", "image/webp"]),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const buffer = Buffer.from(input.base64, "base64");
+      if (buffer.length > 3 * 1024 * 1024) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "حجم الصورة يتجاوز 3 ميغابايت" });
+      }
+      const ext = input.mimeType === "image/png" ? "png" : input.mimeType === "image/jpeg" ? "jpg" : "webp";
+      const fileKey = `branding/driver-banner-${Date.now()}.${ext}`;
+      const { url } = await storagePut(fileKey, buffer, input.mimeType);
+      return { success: true, url };
+    }),
   // إداري (منطقة الخطر): حذف جميع بيانات الطلبات التجريبية — يتطلب تأكيد كلمة مرور المدير
   purgeTestData: adminSessionProcedure
     .input(z.object({ password: z.string().min(1) }))

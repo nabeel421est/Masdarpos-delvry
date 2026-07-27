@@ -226,6 +226,9 @@ function SettingsContent() {
       {/* شعار النظام المخصص */}
       <AppLogoSettingsCard />
 
+      {/* بنر بوابة المندوب (سلايد متحرك) */}
+      <DriverBannerSettingsCard />
+
       {/* إدارة مستخدمي النظام والصلاحيات — للمدير العام فقط */}
       <SystemUsersCard />
 
@@ -262,6 +265,208 @@ function SettingsContent() {
 // ==================== شعار النظام المخصص ====================
 const LOGO_MIME_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"] as const;
 type LogoMime = (typeof LOGO_MIME_TYPES)[number];
+
+// ==================== بنر بوابة المندوب (سلايد متحرك من 5 شرائح) ====================
+const BANNER_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+type BannerMime = (typeof BANNER_MIME_TYPES)[number];
+type BannerSlide = { imageUrl: string; title: string; text: string };
+
+function DriverBannerSettingsCard() {
+  const { language } = useLanguage();
+  const ar = language === "ar";
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.settings.driverBanner.useQuery();
+  const [enabled, setEnabled] = useState(false);
+  const [slides, setSlides] = useState<BannerSlide[]>([]);
+  const [initialized, setInitialized] = useState(false);
+  const [uploadingIndex, setUploadingIndex] = useState<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadTargetRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!isLoading && !initialized && data) {
+      setEnabled(data.enabled);
+      setSlides(data.slides.length > 0 ? data.slides : []);
+      setInitialized(true);
+    }
+  }, [isLoading, initialized, data]);
+
+  const saveMutation = trpc.settings.setDriverBanner.useMutation({
+    onSuccess: () => {
+      toast.success(ar ? "تم حفظ إعدادات البنر" : "Banner settings saved");
+      utils.settings.driverBanner.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const uploadMutation = trpc.settings.uploadBannerImage.useMutation({
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleFile = (file: File | undefined) => {
+    const idx = uploadTargetRef.current;
+    if (!file) return;
+    if (!BANNER_MIME_TYPES.includes(file.type as BannerMime)) {
+      toast.error(ar ? "صيغة الصورة غير مدعومة (PNG/JPG/WebP)" : "Unsupported image format (PNG/JPG/WebP)");
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      toast.error(ar ? "حجم الصورة يتجاوز 3 ميغابايت" : "Image exceeds 3 MB");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const base64 = (reader.result as string).split(",")[1];
+      if (!base64) return;
+      setUploadingIndex(idx);
+      try {
+        const res = await uploadMutation.mutateAsync({ base64, mimeType: file.type as BannerMime });
+        setSlides((prev) => prev.map((s, i) => (i === idx ? { ...s, imageUrl: res.url } : s)));
+        toast.success(ar ? "تم رفع الصورة" : "Image uploaded");
+      } finally {
+        setUploadingIndex(null);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const updateSlide = (idx: number, patch: Partial<BannerSlide>) => {
+    setSlides((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <ImagePlus className="w-4 h-4 text-amber-500" />
+          {ar ? "بنر بوابة المندوب (سلايد متحرك)" : "Driver Portal Banner (Carousel)"}
+        </CardTitle>
+        <CardDescription className="text-xs">
+          {ar
+            ? "حتى 5 شرائح تظهر أعلى بوابة المندوب وتتحرك تلقائياً. لكل شريحة صورة و/أو عنوان ونص."
+            : "Up to 5 slides shown at the top of the driver portal, auto-rotating. Each slide has an image and/or title and text."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {isLoading ? (
+          <div className="flex justify-center py-6">
+            <Loader2 className="w-5 h-5 animate-spin text-sky-400" />
+          </div>
+        ) : (
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={BANNER_MIME_TYPES.join(",")}
+              className="hidden"
+              onChange={(e) => {
+                handleFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <div className="flex items-center justify-between rounded-lg border p-3">
+              <div>
+                <p className="text-sm font-medium">{ar ? "تفعيل البنر" : "Enable banner"}</p>
+                <p className="text-xs text-muted-foreground">
+                  {ar ? "إظهار السلايد في بوابة المندوب" : "Show the carousel in the driver portal"}
+                </p>
+              </div>
+              <Switch checked={enabled} onCheckedChange={setEnabled} />
+            </div>
+            <div className="space-y-3">
+              {slides.map((slide, idx) => (
+                <div key={idx} className="rounded-lg border p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold">
+                      {ar ? `الشريحة ${idx + 1}` : `Slide ${idx + 1}`}
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="text-red-600 hover:bg-red-50"
+                      onClick={() => setSlides((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="w-28 h-16 rounded-lg border border-dashed bg-muted/40 flex items-center justify-center overflow-hidden shrink-0">
+                      {uploadingIndex === idx ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+                      ) : slide.imageUrl ? (
+                        <img src={slide.imageUrl} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <ImagePlus className="w-5 h-5 text-muted-foreground" />
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={uploadingIndex !== null}
+                        onClick={() => {
+                          uploadTargetRef.current = idx;
+                          fileInputRef.current?.click();
+                        }}
+                      >
+                        <ImagePlus className="w-4 h-4 me-1" />
+                        {ar ? "رفع صورة" : "Upload image"}
+                      </Button>
+                      {slide.imageUrl && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="text-red-600"
+                          onClick={() => updateSlide(idx, { imageUrl: "" })}
+                        >
+                          {ar ? "إزالة الصورة" : "Remove image"}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <Input
+                    placeholder={ar ? "عنوان الشريحة (اختياري)" : "Slide title (optional)"}
+                    value={slide.title}
+                    maxLength={100}
+                    onChange={(e) => updateSlide(idx, { title: e.target.value })}
+                  />
+                  <Input
+                    placeholder={ar ? "نص الشريحة (اختياري)" : "Slide text (optional)"}
+                    value={slide.text}
+                    maxLength={300}
+                    onChange={(e) => updateSlide(idx, { text: e.target.value })}
+                  />
+                </div>
+              ))}
+              {slides.length < 5 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full border-dashed"
+                  onClick={() => setSlides((prev) => [...prev, { imageUrl: "", title: "", text: "" }])}
+                >
+                  + {ar ? "إضافة شريحة" : "Add slide"} ({slides.length}/5)
+                </Button>
+              )}
+            </div>
+            <Button
+              type="button"
+              className="bg-sky-500 hover:bg-sky-600 text-white"
+              disabled={saveMutation.isPending}
+              onClick={() => saveMutation.mutate({ enabled, slides })}
+            >
+              {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin me-2" /> : null}
+              {ar ? "حفظ البنر" : "Save banner"}
+            </Button>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 function AppLogoSettingsCard() {
   const { t } = useLanguage();

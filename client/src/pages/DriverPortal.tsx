@@ -20,6 +20,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { MapView } from "@/components/Map";
 import ChatDialog from "@/components/ChatDialog";
@@ -71,6 +77,70 @@ function toWhatsAppNumber(phone: string): string {
   else if (digits.startsWith("0")) digits = digits.slice(1);
   if (digits.length === 8) digits = "973" + digits;
   return digits;
+}
+
+// ==================== بنر سلايد متحرك (يُدار من إعدادات الإدارة) ====================
+function DriverBannerCarousel({
+  slides,
+}: {
+  slides: { imageUrl: string; title: string; text: string }[];
+}) {
+  const [current, setCurrent] = useState(0);
+  // تقدّم تلقائي كل 5 ثوانٍ
+  useEffect(() => {
+    if (slides.length <= 1) return;
+    const timer = setInterval(() => {
+      setCurrent((c) => (c + 1) % slides.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [slides.length]);
+  if (slides.length === 0) return null;
+  return (
+    <Card className="border-0 shadow-sm mb-4 overflow-hidden">
+      <div className="relative">
+        <div
+          className="flex transition-transform duration-500"
+          style={{ transform: `translateX(${document.dir === "rtl" ? "" : "-"}${current * 100}%)` }}
+        >
+          {slides.map((slide, i) => (
+            <div key={i} className="w-full shrink-0">
+              {slide.imageUrl ? (
+                <div className="relative h-36 sm:h-44 w-full">
+                  <img src={slide.imageUrl} alt={slide.title || `slide-${i + 1}`} className="w-full h-full object-cover" />
+                  {(slide.title || slide.text) && (
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 text-white">
+                      {slide.title && <p className="font-bold text-sm">{slide.title}</p>}
+                      {slide.text && <p className="text-xs opacity-90">{slide.text}</p>}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="h-36 sm:h-44 w-full bg-gradient-to-br from-sky-500 to-blue-600 flex flex-col items-center justify-center text-white p-4 text-center">
+                  {slide.title && <p className="font-bold text-base mb-1">{slide.title}</p>}
+                  {slide.text && <p className="text-sm opacity-90">{slide.text}</p>}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        {slides.length > 1 && (
+          <div className="absolute bottom-2 inset-x-0 flex justify-center gap-1.5">
+            {slides.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-label={`slide ${i + 1}`}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  i === current ? "w-5 bg-white" : "w-1.5 bg-white/60"
+                }`}
+                onClick={() => setCurrent(i)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
 }
 
 // رابط محادثة واتساب مع العميل (مع رسالة مسبقة اختيارية)
@@ -260,7 +330,7 @@ function DriverLogin({ onLogin }: { onLogin: (token: string, info: { id: number;
 function DriverHome({ token, driverName, driverId, onLogout }: { token: string; driverName: string; driverId: number; onLogout: () => void }) {
   const { t, language } = useLanguage();
   const utils = trpc.useUtils();
-  // مشاركة الموقع مفعّلة تلقائياً عند الدخول
+  // مشاركة الموقع مفعّلة تلقائياً عند الدخول (يُطلب إذن المتصفح مرة واحدة أول مرة ثم يُحفظ)
   const [gpsOn, setGpsOn] = useState(true);
   const watchIdRef = useRef<number | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(getDriverSoundPref);
@@ -319,7 +389,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   // الطلبات النشطة الحالية (حتى 10 طلبات متزامنة)
   const { data: myOrders, isLoading: myOrderLoading } = trpc.orders.myActiveOrders.useQuery(
     { token },
-    { refetchInterval: 8000 }
+    { refetchInterval: 5000 }
   );
   // الطلب المستهدف بنافذتي الفاتورة/الدفع
   const [actionOrderId, setActionOrderId] = useState<number | null>(null);
@@ -333,8 +403,13 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   // الطلبات المتاحة (تحديث تلقائي كل 8 ثوانٍ)
   const { data: availableOrders, isLoading: availableLoading, refetch: refetchAvailable } = trpc.orders.available.useQuery(
     { token },
-    { refetchInterval: 8000 }
+    { refetchInterval: 5000 }
   );
+
+  // شرائح البنر المتحرك (تُدار من إعدادات الإدارة)
+  const { data: bannerData } = trpc.settings.driverBanner.useQuery(undefined, {
+    staleTime: 60 * 1000,
+  });
 
   const updateLocationMutation = trpc.drivers.updateLocation.useMutation();
 
@@ -540,12 +615,25 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
     }
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
+        try {
+          localStorage.setItem("driver_gps_granted", "1");
+        } catch {
+          /* ignore */
+        }
         setMyPos({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         updateLocationMutation.mutate({ token, lat: pos.coords.latitude, lng: pos.coords.longitude });
       },
-      () => {
-        toast.error(t("locationError"));
-        setGpsOn(false);
+      (err) => {
+        // يُطلب الإذن مرة واحدة عند أول دخول؛ إذا رفض المستخدم نوقف المحاولة، وإلا نبقيها فعّالة
+        if (err.code === err.PERMISSION_DENIED) {
+          toast.error(t("locationError"));
+          try {
+            localStorage.removeItem("driver_gps_granted");
+          } catch {
+            /* ignore */
+          }
+          setGpsOn(false);
+        }
       },
       { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
     );
@@ -691,19 +779,33 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
       {/* الشريط العلوي */}
       <header className="bg-white/80 backdrop-blur border-b border-sky-100 sticky top-0 z-10">
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AppLogo
-              className="w-9 h-9 rounded-xl"
-              imgClassName="max-w-full max-h-full"
-              fallbackIcon={Bike}
-              fallbackClassName="w-9 h-9 rounded-xl shadow-none"
-              iconClassName="w-5 h-5"
-            />
-            <div>
-              <p className="font-bold text-sm">{driverName}</p>
-              <p className="text-xs text-muted-foreground">{t("driverPortal")}</p>
-            </div>
-          </div>
+          {/* الضغط على اسم المندوب يعرض قائمة فيها خيار تسجيل الخروج */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex items-center gap-2 rounded-lg px-1 py-0.5 hover:bg-sky-50 transition-colors" type="button">
+                <AppLogo
+                  className="w-9 h-9 rounded-xl"
+                  imgClassName="max-w-full max-h-full"
+                  fallbackIcon={Bike}
+                  fallbackClassName="w-9 h-9 rounded-xl shadow-none"
+                  iconClassName="w-5 h-5"
+                />
+                <div className="text-start">
+                  <p className="font-bold text-sm flex items-center gap-1">
+                    {driverName}
+                    <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
+                  </p>
+                  <p className="text-xs text-muted-foreground">{t("driverPortal")}</p>
+                </div>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem className="text-red-600 focus:text-red-700 gap-2" onClick={handleLogout}>
+                <LogOut className="w-4 h-4" />
+                {t("logout")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
             <PushToggle role="driver" token={token} compact />
@@ -770,9 +872,6 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                 </span>
               )}
             </Button>
-            <Button variant="ghost" size="icon" onClick={handleLogout} title={t("logout")}>
-              <LogOut className="w-4 h-4 text-red-500" />
-            </Button>
           </div>
         </div>
       </header>
@@ -811,25 +910,10 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
           </CardContent>
         </Card>
 
-        {/* بطاقة مشاركة الموقع (مفعّلة تلقائياً) */}
-        <Card className={`border-0 shadow-sm mb-4 ${gpsOn ? "bg-green-50" : "bg-white"}`}>
-          <CardContent className="p-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Navigation className={`w-5 h-5 ${gpsOn ? "text-green-600" : "text-muted-foreground"}`} />
-              <span className="text-sm font-medium">
-                {gpsOn ? t("locationAutoShared") : t("locationSharingOff")}
-              </span>
-            </div>
-            <Button
-              size="sm"
-              variant={gpsOn ? "destructive" : "default"}
-              className={gpsOn ? "" : "bg-sky-500 hover:bg-sky-600 text-white"}
-              onClick={() => setGpsOn((v) => !v)}
-            >
-              {gpsOn ? t("close") : t("shareLocation")}
-            </Button>
-          </CardContent>
-        </Card>
+        {/* بنر سلايد متحرك — يُدار من إعدادات الإدارة */}
+        {bannerData?.enabled && bannerData.slides.length > 0 && (
+          <DriverBannerCarousel slides={bannerData.slides} />
+        )}
 
         {/* بطاقة عنوان وموقع المحل */}
         {storeInfo && storeInfo.address && (
