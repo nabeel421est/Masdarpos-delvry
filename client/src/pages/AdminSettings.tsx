@@ -393,6 +393,7 @@ function SocialLinksSettingsCard() {
   const [tiktok, setTiktok] = useState("");
   const [snapchat, setSnapchat] = useState("");
   const [xLink, setXLink] = useState("");
+  const [supportPhone, setSupportPhone] = useState("");
   const [initialized, setInitialized] = useState(false);
   useEffect(() => {
     if (!isLoading && !initialized && data) {
@@ -401,6 +402,7 @@ function SocialLinksSettingsCard() {
       setTiktok(data.tiktok);
       setSnapchat((data as { snapchat?: string }).snapchat ?? "");
       setXLink((data as { x?: string }).x ?? "");
+      setSupportPhone((data as { supportPhone?: string }).supportPhone ?? "");
       setInitialized(true);
     }
   }, [isLoading, data, initialized]);
@@ -423,12 +425,18 @@ function SocialLinksSettingsCard() {
       toast.error(t("socialLinksInvalid"));
       return;
     }
+    // رقم هاتف الدعم اختياري — إن مُلئ يجب أن يكون رقماً صحيحاً
+    if (supportPhone.trim() && !/^\+?[0-9\s-]{7,20}$/.test(supportPhone.trim())) {
+      toast.error(t("socialLinksInvalid"));
+      return;
+    }
     saveMutation.mutate({
       whatsapp: whatsapp.trim(),
       instagram: instagram.trim(),
       tiktok: tiktok.trim(),
       snapchat: snapchat.trim(),
       x: xLink.trim(),
+      supportPhone: supportPhone.trim(),
     });
   };
   return (
@@ -516,6 +524,23 @@ function SocialLinksSettingsCard() {
               value={xLink}
               onChange={(e) => setXLink(e.target.value)}
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="socialSupportPhone" className="flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-sky-500 shrink-0">
+                <Phone className="w-3.5 h-3.5 text-white" />
+              </span>
+              {t("socialSupportPhoneLabel")}
+            </Label>
+            <Input
+              id="socialSupportPhone"
+              dir="ltr"
+              type="tel"
+              placeholder="+97333030137"
+              value={supportPhone}
+              onChange={(e) => setSupportPhone(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">{t("socialSupportPhoneHint")}</p>
           </div>
           <Button
             type="submit"

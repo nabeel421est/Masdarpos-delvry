@@ -1,5 +1,5 @@
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowLeft, ArrowRight, Headphones, MessageCircle, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Headphones, MessageCircle, Phone, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import { Link } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -112,6 +112,16 @@ export default function Landing() {
           <div className="flex flex-wrap items-center justify-center gap-2 text-sky-800">
             <Headphones className="h-4 w-4 text-sky-500" />
             <span className="text-sm font-medium">{t("footerSupportTitle")}</span>
+            {socialLinks?.supportPhone ? (
+              <a
+                href={`tel:${socialLinks.supportPhone.replace(/[\s-]/g, "")}`}
+                aria-label={t("footerSupportCall")}
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-sky-500 hover:bg-sky-600 rounded-full px-3 py-1.5 shadow-md shadow-sky-200 transition-all duration-200 hover:-translate-y-0.5 active:scale-95"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                <span dir="ltr">{socialLinks.supportPhone}</span>
+              </a>
+            ) : null}
             {socialLinks?.whatsapp ? (
               <a
                 href={socialLinks.whatsapp}

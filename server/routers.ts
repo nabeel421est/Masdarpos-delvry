@@ -1911,6 +1911,7 @@ const settingsRouter = router({
       tiktok: "https://www.tiktok.com/@masderco",
       snapchat: "",
       x: "",
+      supportPhone: "",
     };
     if (!raw) return defaults;
     try {
@@ -1921,6 +1922,7 @@ const settingsRouter = router({
         tiktok: typeof parsed.tiktok === "string" && parsed.tiktok.trim() ? parsed.tiktok.trim() : defaults.tiktok,
         snapchat: typeof parsed.snapchat === "string" ? parsed.snapchat.trim() : "",
         x: typeof parsed.x === "string" ? parsed.x.trim() : "",
+        supportPhone: typeof parsed.supportPhone === "string" ? parsed.supportPhone.trim() : "",
       };
     } catch {
       return defaults;
@@ -1935,6 +1937,10 @@ const settingsRouter = router({
         tiktok: z.string().trim().url().max(500),
         snapchat: z.union([z.string().trim().url().max(500), z.literal("")]).optional().default(""),
         x: z.union([z.string().trim().url().max(500), z.literal("")]).optional().default(""),
+        supportPhone: z
+          .union([z.string().trim().regex(/^\+?[0-9\s-]{7,20}$/), z.literal("")])
+          .optional()
+          .default(""),
       }),
     )
     .mutation(async ({ input }) => {

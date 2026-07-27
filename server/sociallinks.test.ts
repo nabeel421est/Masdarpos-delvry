@@ -91,4 +91,33 @@ describe("social links settings", () => {
     }
     expect(fellBack).toBe(true);
   });
+
+  it("stores and retrieves optional supportPhone field", async () => {
+    await captureOriginal();
+    const links = {
+      whatsapp: "https://chat.whatsapp.com/TESTGROUP123",
+      instagram: "https://www.instagram.com/test_masderco",
+      tiktok: "https://www.tiktok.com/@test_masderco",
+      snapchat: "",
+      x: "",
+      supportPhone: "+97333030137",
+    };
+    await db.setAppSetting("social_links", JSON.stringify(links));
+    const raw = await db.getAppSetting("social_links");
+    const parsed = JSON.parse(raw as string);
+    expect(parsed.supportPhone).toBe("+97333030137");
+  });
+
+  it("validates support phone format (router zod contract)", () => {
+    const phoneRegex = /^\+?[0-9\s-]{7,20}$/;
+    // صيغ صحيحة
+    expect(phoneRegex.test("+97333030137")).toBe(true);
+    expect(phoneRegex.test("33030137")).toBe(true);
+    expect(phoneRegex.test("+973 3303 0137")).toBe(true);
+    expect(phoneRegex.test("973-3303-0137")).toBe(true);
+    // صيغ خاطئة
+    expect(phoneRegex.test("abc123")).toBe(false);
+    expect(phoneRegex.test("12345")).toBe(false);
+    expect(phoneRegex.test("tel:+97333030137")).toBe(false);
+  });
 });
