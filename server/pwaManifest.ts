@@ -17,10 +17,35 @@ async function getLogoUrl(): Promise<string | null> {
   }
 }
 
+// إعدادات كل بوابة: start_url مخصص حتى يفتح التطبيق المثبَّت على بوابة المستخدم
+// مباشرة (العميل → /customer، المندوب → /driver، الإدارة → /admin)
+const PORTALS: Record<
+  string,
+  { startUrl: string; name: string; shortName: string }
+> = {
+  customer: {
+    startUrl: "/customer",
+    name: "مصدر — بوابة العملاء",
+    shortName: "مصدر عملاء",
+  },
+  driver: {
+    startUrl: "/driver",
+    name: "مصدر — بوابة المندوب",
+    shortName: "مصدر مندوب",
+  },
+  admin: {
+    startUrl: "/admin",
+    name: "مصدر — لوحة الإدارة",
+    shortName: "مصدر إدارة",
+  },
+};
+
 export function registerPwaRoutes(app: Express) {
   // manifest ديناميكي — يجب تسجيله قبل static/Vite حتى يتقدّم على الملف الثابت
-  app.get("/manifest.webmanifest", async (_req: Request, res: Response) => {
+  app.get("/manifest.webmanifest", async (req: Request, res: Response) => {
     const logoUrl = await getLogoUrl();
+    const portalKey = typeof req.query.portal === "string" ? req.query.portal : "";
+    const portal = PORTALS[portalKey] ?? null;
     const icons = logoUrl
       ? [
           { src: "/app-icon?s=192", sizes: "192x192", type: "image/png", purpose: "any" },
@@ -36,10 +61,12 @@ export function registerPwaRoutes(app: Express) {
       .set("Content-Type", "application/manifest+json")
       .set("Cache-Control", "no-cache")
       .json({
-        name: "مصدر نظام التوصيل المتكامل",
-        short_name: "مصدر",
+        // id مميز لكل بوابة حتى يعامل المتصفح كل بوابة كتطبيق مستقل قابل للتثبيت
+        id: portal ? portal.startUrl : "/",
+        name: portal ? portal.name : "مصدر نظام التوصيل المتكامل",
+        short_name: portal ? portal.shortName : "مصدر",
         description: "مصدر نظام التوصيل المتكامل — إدارة الطلبات والتوصيل",
-        start_url: "/",
+        start_url: portal ? portal.startUrl : "/",
         display: "standalone",
         dir: "rtl",
         lang: "ar",

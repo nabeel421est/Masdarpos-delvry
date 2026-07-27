@@ -20,6 +20,7 @@ import DriverPortal from "./pages/DriverPortal";
 import Home from "./pages/Home";
 import Landing from "./pages/Landing";
 import AddToHomeScreenBanner from "./components/AddToHomeScreenBanner";
+import ManifestPortalSync from "./components/ManifestPortalSync";
 
 function Router() {
   return (
@@ -52,6 +53,7 @@ function App() {
           <TooltipProvider>
             <Toaster position="top-right" />
             <Router />
+            <ManifestPortalSync />
             <AddToHomeScreenBanner />
           </TooltipProvider>
         </LanguageProvider>

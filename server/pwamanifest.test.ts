@@ -74,3 +74,33 @@ describe("dynamic PWA manifest & app icon", () => {
     expect(res.headers.get("location")).toBe("/pwa-icon-192.png");
   });
 });
+describe("pwa manifest per-portal start_url", () => {
+  it("returns portal-specific start_url and id for customer", async () => {
+    const res = await fetch(`${baseUrl}/manifest.webmanifest?portal=customer`);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.start_url).toBe("/customer");
+    expect(body.id).toBe("/customer");
+  });
+
+  it("returns portal-specific start_url for driver and admin", async () => {
+    const driver = (await (
+      await fetch(`${baseUrl}/manifest.webmanifest?portal=driver`)
+    ).json()) as Record<string, unknown>;
+    expect(driver.start_url).toBe("/driver");
+    const admin = (await (
+      await fetch(`${baseUrl}/manifest.webmanifest?portal=admin`)
+    ).json()) as Record<string, unknown>;
+    expect(admin.start_url).toBe("/admin");
+  });
+
+  it("falls back to landing start_url for unknown or missing portal", async () => {
+    const unknown = (await (
+      await fetch(`${baseUrl}/manifest.webmanifest?portal=bogus`)
+    ).json()) as Record<string, unknown>;
+    expect(unknown.start_url).toBe("/");
+    const none = (await (
+      await fetch(`${baseUrl}/manifest.webmanifest`)
+    ).json()) as Record<string, unknown>;
+    expect(none.start_url).toBe("/");
+  });
+});
