@@ -7,6 +7,10 @@ import { getDb } from "./db";
 
 const VAPID_SETTING_KEY = "vapid_keys";
 
+// آبل (web.push.apple.com) ترفض subject بنطاق غير حقيقي مثل mailto:*.local وتعيد 403 BadJwtToken
+// لذا نستخدم رابط https للموقع المنشور — مقبول لدى آبل وجوجل وموزيلا وWNS
+const VAPID_SUBJECT = "https://delivdash-fptcqsw5.manus.space";
+
 let vapidPublicKeyCache: string | null = null;
 let vapidInitPromise: Promise<string | null> | null = null;
 
@@ -44,7 +48,7 @@ export async function ensureVapid(): Promise<string | null> {
             .values({ settingKey: VAPID_SETTING_KEY, settingValue: JSON.stringify(keys) });
         }
       }
-      webpush.setVapidDetails("mailto:admin@delivery.local", keys.publicKey, keys.privateKey);
+      webpush.setVapidDetails(VAPID_SUBJECT, keys.publicKey, keys.privateKey);
       vapidPublicKeyCache = keys.publicKey;
       return keys.publicKey;
     })();
@@ -215,6 +219,10 @@ async function sendToRows(
         if (statusCode === 404 || statusCode === 410) {
           // اشتراك منتهٍ — نظّفه
           await removePushSubscription(row.endpoint).catch(() => {});
+        } else {
+          // سجّل الفشل للتشخيص (مثل 403 BadJwtToken من آبل)
+          const body = (err as { body?: string })?.body;
+          console.error(`[push] send failed status=${statusCode} endpoint=${row.endpoint.slice(0, 50)} body=${String(body).slice(0, 120)}`);
         }
       }
     }),
@@ -278,4 +286,44 @@ export async function getAllSubscriptions() {
   const db = await getDb();
   if (!db) return [];
   return db.select().from(pushSubscriptions);
+}
+
+/** إرسال إشعار تجريبي لجميع أجهزة مستخدم محدد — للتحقق الذاتي من وصول الإشعارات الخارجية */
+export async function sendTestPush(userType: PushUserType, userId: number): Promise<{ sent: number; failed: number }> {
+  const db = await getDb();
+  if (!db) return { sent: 0, failed: 0 };
+  const publicKey = await ensureVapid();
+  if (!publicKey) return { sent: 0, failed: 0 };
+  const rows = await db
+    .select()
+    .from(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.userType, userType), eq(pushSubscriptions.userId, userId)));
+  const json = JSON.stringify({
+    title: "إشعار تجريبي ✅",
+    body: "الإشعارات الخارجية تعمل على هذا الجهاز — ستصلك التنبيهات حتى مع إغلاق التطبيق",
+    url: "/",
+    kind: "general",
+    tag: "test-push",
+  } satisfies PushPayload);
+  let sent = 0;
+  let failed = 0;
+  await Promise.allSettled(
+    rows.map(async (row) => {
+      try {
+        await webpush.sendNotification(
+          { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
+          json,
+          { TTL: 600, urgency: "high" },
+        );
+        sent++;
+      } catch (err: unknown) {
+        failed++;
+        const statusCode = (err as { statusCode?: number })?.statusCode;
+        if (statusCode === 404 || statusCode === 410) {
+          await removePushSubscription(row.endpoint).catch(() => {});
+        }
+      }
+    }),
+  );
+  return { sent, failed };
 }

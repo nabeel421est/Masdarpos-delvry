@@ -487,3 +487,10 @@
 ## دفعة: اختصار مبدّل اللغة ENG/AR (2026-07-27)
 - [x] عرض ENG/AR بدل الاسم الكامل في مبدّل اللغة بجميع الصفحات (الهبوط، الإدارة، المناديب، العملاء)
 - [x] تحقق بصري + اختبارات + checkpoint
+## دفعة: إصلاح عدم وصول إشعارات Push على أجهزة آبل (2026-07-27)
+- [x] تشخيص السبب الجذري: آبل ترفض VAPID subject بنطاق `mailto:admin@delivery.local` (403 BadJwtToken)
+- [x] الإصلاح: تغيير VAPID subject إلى رابط الموقع https://delivdash-fptcqsw5.manus.space في server/push.ts
+- [x] تسجيل أخطاء إرسال push في سجل الخادم (console.error) لتسهيل التشخيص مستقبلاً
+- [x] دالة sendTestPush(userType, userId) في push.ts تعيد {sent, failed} للتحقق التفصيلي
+- [x] تحقق فعلي: إرسال ناجح (201) لجميع الاشتراكات الخمسة المخزنة (آبل + ويندوز) بعد الإصلاح
+- [x] اختبارات vitest كاملة (156/156) + checkpoint
