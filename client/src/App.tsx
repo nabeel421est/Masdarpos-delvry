@@ -11,6 +11,7 @@ import AdminDrivers from "./pages/AdminDrivers";
 import AdminCustomers from "./pages/AdminCustomers";
 import AdminMap from "./pages/AdminMap";
 import AdminOrders from "./pages/AdminOrders";
+import AdminPushDevices from "./pages/AdminPushDevices";
 import AdminSettings from "./pages/AdminSettings";
 import AdminStats from "./pages/AdminStats";
 import AdminSupervision from "./pages/AdminSupervision";
@@ -33,6 +34,7 @@ function Router() {
       <Route path="/stats" component={AdminStats} />
       <Route path="/archive" component={AdminArchive} />
       <Route path="/settings" component={AdminSettings} />
+      <Route path="/push-devices" component={AdminPushDevices} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>

@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import {
   ensureVapid,
+  getAllSubscriptions,
   getSubscriptionsForUser,
   removePushSubscription,
   savePushSubscription,
@@ -73,5 +74,20 @@ describe("web push subscriptions", () => {
     subs = await getSubscriptionsForUser("admin", TEST_USER_ID);
     expect(subs.find((s) => s.endpoint === testEndpoint)).toBeFalsy();
     expect(subs.find((s) => s.endpoint === testEndpoint2)).toBeTruthy();
+  });
+
+  it("lists all subscriptions including the test device (devices page contract)", async () => {
+    const all = await getAllSubscriptions();
+    const found = all.find((s) => s.endpoint === testEndpoint2);
+    expect(found).toBeTruthy();
+    expect(found?.userType).toBe("admin");
+    expect(found?.userId).toBe(TEST_USER_ID);
+    expect(found?.createdAt).toBeTruthy();
+  });
+
+  it("removes a device by endpoint (admin unsubscribe contract)", async () => {
+    await removePushSubscription(testEndpoint2);
+    const all = await getAllSubscriptions();
+    expect(all.find((s) => s.endpoint === testEndpoint2)).toBeFalsy();
   });
 });

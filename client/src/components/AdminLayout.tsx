@@ -15,6 +15,7 @@ import {
   Package,
   Settings,
   ShieldCheck,
+  Smartphone,
   Truck,
   Users,
 } from "lucide-react";
@@ -114,11 +115,14 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/supervision", icon: ShieldCheck, labelKey: "supervision" },
   { path: "/stats", icon: BarChart3, labelKey: "stats" },
   { path: "/archive", icon: Archive, labelKey: "ordersArchive" },
+  { path: "/push-devices", icon: Smartphone, labelKey: "pushDevices" },
   { path: "/settings", icon: Settings, labelKey: "settings" },
 ];
 
 // استخراج مفتاح الصلاحية من المسار: /dashboard → dashboard، /archive → archive...
-const pathToPermission = (path: string) => path.replace("/", "");
+// أجهزة الإشعارات تتبع صلاحية الإعدادات
+const pathToPermission = (path: string) =>
+  path === "/push-devices" ? "settings" : path.replace("/", "");
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { admin: user, logout } = useAdminAuth();

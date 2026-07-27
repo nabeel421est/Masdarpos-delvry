@@ -97,6 +97,8 @@ export type PushPayload = {
   body: string;
   url?: string;
   tag?: string;
+  /** نوع الحدث لتخصيص الصوت: order | message | instruction | general */
+  kind?: "order" | "message" | "instruction" | "general";
 };
 
 async function sendToRows(
@@ -169,3 +171,9 @@ export async function getSubscriptionsForUser(userType: PushUserType, userId: nu
     .where(and(eq(pushSubscriptions.userType, userType), eq(pushSubscriptions.userId, userId)));
 }
 
+/** للوحة الإدارة: جلب جميع الاشتراكات (كل الأدوار والأجهزة) */
+export async function getAllSubscriptions() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(pushSubscriptions);
+}

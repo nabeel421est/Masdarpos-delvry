@@ -28,6 +28,7 @@ import { trpc } from "@/lib/trpc";
 import { Archive, Bell, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, Share2, ShieldAlert, ShieldCheck, Smartphone, Store, Timer, Trash2, UserCog } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PushToggle } from "@/components/PushToggle";
+import { PushTestButton } from "@/components/PushTestButton";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -201,7 +202,10 @@ function SettingsContent() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <PushToggle role="admin" />
+          <div className="flex flex-wrap items-center gap-3">
+            <PushToggle role="admin" />
+            <PushTestButton role="admin" />
+          </div>
         </CardContent>
       </Card>
 
@@ -247,12 +251,16 @@ function SocialLinksSettingsCard() {
   const [whatsapp, setWhatsapp] = useState("");
   const [instagram, setInstagram] = useState("");
   const [tiktok, setTiktok] = useState("");
+  const [snapchat, setSnapchat] = useState("");
+  const [xLink, setXLink] = useState("");
   const [initialized, setInitialized] = useState(false);
   useEffect(() => {
     if (!isLoading && !initialized && data) {
       setWhatsapp(data.whatsapp);
       setInstagram(data.instagram);
       setTiktok(data.tiktok);
+      setSnapchat((data as { snapchat?: string }).snapchat ?? "");
+      setXLink((data as { x?: string }).x ?? "");
       setInitialized(true);
     }
   }, [isLoading, data, initialized]);
@@ -270,10 +278,17 @@ function SocialLinksSettingsCard() {
       toast.error(t("socialLinksInvalid"));
       return;
     }
+    // سناب شات وX اختياريان — إن مُلئا يجب أن يكونا روابط صحيحة
+    if ((snapchat.trim() && !isUrl(snapchat)) || (xLink.trim() && !isUrl(xLink))) {
+      toast.error(t("socialLinksInvalid"));
+      return;
+    }
     saveMutation.mutate({
       whatsapp: whatsapp.trim(),
       instagram: instagram.trim(),
       tiktok: tiktok.trim(),
+      snapchat: snapchat.trim(),
+      x: xLink.trim(),
     });
   };
   return (
@@ -315,6 +330,26 @@ function SocialLinksSettingsCard() {
               placeholder="https://www.tiktok.com/@..."
               value={tiktok}
               onChange={(e) => setTiktok(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="socialSnapchat">{t("socialSnapchatLabel")}</Label>
+            <Input
+              id="socialSnapchat"
+              dir="ltr"
+              placeholder="https://www.snapchat.com/add/..."
+              value={snapchat}
+              onChange={(e) => setSnapchat(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="socialX">{t("socialXLabel")}</Label>
+            <Input
+              id="socialX"
+              dir="ltr"
+              placeholder="https://x.com/..."
+              value={xLink}
+              onChange={(e) => setXLink(e.target.value)}
             />
           </div>
           <Button

@@ -32,6 +32,8 @@ describe("social links settings", () => {
       whatsapp: "https://chat.whatsapp.com/TESTGROUP123",
       instagram: "https://www.instagram.com/test_masderco",
       tiktok: "https://www.tiktok.com/@test_masderco",
+      snapchat: "https://www.snapchat.com/add/test_masderco",
+      x: "https://x.com/test_masderco",
     };
     await db.setAppSetting("social_links", JSON.stringify(links));
     const raw = await db.getAppSetting("social_links");
@@ -40,6 +42,24 @@ describe("social links settings", () => {
     expect(parsed.whatsapp).toBe(links.whatsapp);
     expect(parsed.instagram).toBe(links.instagram);
     expect(parsed.tiktok).toBe(links.tiktok);
+    expect(parsed.snapchat).toBe(links.snapchat);
+    expect(parsed.x).toBe(links.x);
+  });
+
+  it("supports empty optional snapchat/x fields (defaults contract)", async () => {
+    await captureOriginal();
+    const links = {
+      whatsapp: "https://chat.whatsapp.com/TESTGROUP123",
+      instagram: "https://www.instagram.com/test_masderco",
+      tiktok: "https://www.tiktok.com/@test_masderco",
+      snapchat: "",
+      x: "",
+    };
+    await db.setAppSetting("social_links", JSON.stringify(links));
+    const raw = await db.getAppSetting("social_links");
+    const parsed = JSON.parse(raw as string);
+    expect(parsed.snapchat).toBe("");
+    expect(parsed.x).toBe("");
   });
 
   it("overwrites existing links when updated again", async () => {

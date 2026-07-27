@@ -7,13 +7,22 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// أنماط اهتزاز مختلفة حسب نوع الحدث
+const VIBRATION_PATTERNS = {
+  order: [300, 100, 300, 100, 500],
+  message: [150, 80, 150],
+  instruction: [200, 100, 200, 100, 200, 100, 400],
+  general: [200, 100, 200],
+};
+
 self.addEventListener("push", (event) => {
-  let data = { title: "إشعار جديد", body: "", url: "/", tag: undefined };
+  let data = { title: "إشعار جديد", body: "", url: "/", tag: undefined, kind: "general" };
   try {
     if (event.data) data = { ...data, ...event.data.json() };
   } catch (e) {
     if (event.data) data.body = event.data.text();
   }
+  const kind = VIBRATION_PATTERNS[data.kind] ? data.kind : "general";
   const options = {
     body: data.body,
     dir: "rtl",
@@ -24,10 +33,23 @@ self.addEventListener("push", (event) => {
     renotify: true,
     requireInteraction: false,
     silent: false,
-    vibrate: [200, 100, 200, 100, 300],
-    data: { url: data.url || "/" },
+    vibrate: VIBRATION_PATTERNS[kind],
+    data: { url: data.url || "/", kind },
   };
-  event.waitUntil(self.registration.showNotification(data.title, options));
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(data.title, options),
+      // إبلاغ النوافذ المفتوحة لتشغيل الصوت المخصص حسب نوع الحدث
+      self.clients
+        .matchAll({ type: "window", includeUncontrolled: true })
+        .then((clientList) => {
+          for (const client of clientList) {
+            client.postMessage({ type: "push-received", kind, title: data.title });
+          }
+        })
+        .catch(() => {}),
+    ]),
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {

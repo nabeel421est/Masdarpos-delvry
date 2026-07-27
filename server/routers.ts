@@ -634,7 +634,7 @@ const supervisorRouter = router({
           title: "تكليف من المشرف",
           body: `كلّفك المشرف ${supervisor.name} بالطلب ${order.orderNumber}`,
           url: "/driver",
-          tag: `order-${input.orderId}`,
+          tag: `order-${input.orderId}`, kind: "order",
         })
         .catch(() => {});
       return { success: true };
@@ -658,7 +658,7 @@ const supervisorRouter = router({
           title: `تعليمات من المشرف ${supervisor.name}`,
           body: input.message,
           url: "/driver",
-          tag: "instruction",
+          tag: "instruction", kind: "instruction",
         })
         .catch(() => {});
       return { success: true };
@@ -739,7 +739,7 @@ const supervisorRouter = router({
           title: "تعليمات من الإدارة",
           body: input.message,
           url: "/driver",
-          tag: "instruction",
+          tag: "instruction", kind: "instruction",
         })
         .catch(() => {});
       return { success: true };
@@ -935,7 +935,7 @@ const ordersRouter = router({
             title: "تم إسناد طلب إليك",
             body: `طلب #${orderNumber} - ${deliveryAddress}`,
             url: "/driver",
-            tag: `order-${id}`,
+            tag: `order-${id}`, kind: "order",
           })
           .catch(() => {});
         return { id, orderNumber };
@@ -952,7 +952,7 @@ const ordersRouter = router({
           title: "طلب جديد متاح",
           body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
           url: "/driver",
-          tag: `order-${id}`,
+          tag: `order-${id}`, kind: "order",
         })
         .catch(() => {});
       return { id, orderNumber };
@@ -1016,7 +1016,7 @@ const ordersRouter = router({
           title: "طلب محوّل إليك",
           body: `حوّلت الإدارة الطلب ${order.orderNumber} إليك لإكمال التوصيل والتسليم`,
           url: "/driver",
-          tag: `order-${input.orderId}`,
+          tag: `order-${input.orderId}`, kind: "order",
         })
         .catch(() => {});
       if (oldDriverId) {
@@ -1032,7 +1032,7 @@ const ordersRouter = router({
             title: "تم سحب الطلب منك",
             body: `قامت الإدارة بتحويل الطلب ${order.orderNumber} إلى مندوب آخر`,
             url: "/driver",
-            tag: `order-${input.orderId}`,
+            tag: `order-${input.orderId}`, kind: "order",
           })
           .catch(() => {});
       }
@@ -1358,7 +1358,7 @@ const ordersRouter = router({
           title: newOrderPushTitle,
           body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
           url: "/orders",
-          tag: `order-${id}`,
+          tag: `order-${id}`, kind: "order",
         })
         .catch(() => {});
       push
@@ -1366,7 +1366,7 @@ const ordersRouter = router({
           title: "طلب جديد متاح",
           body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
           url: "/driver",
-          tag: `order-${id}`,
+          tag: `order-${id}`, kind: "order",
         })
         .catch(() => {});
       return { id, orderNumber };
@@ -1434,7 +1434,7 @@ const ordersRouter = router({
           title: "تم إلغاء طلب",
           body: `قام العميل بإلغاء الطلب #${order.orderNumber}`,
           url: "/orders",
-          tag: `order-${order.id}`,
+          tag: `order-${order.id}`, kind: "order",
         })
         .catch(() => {});
       return { success: true };
@@ -1555,7 +1555,7 @@ const chatRouter = router({
           title: "رسالة جديدة من الإدارة",
           body: input.body.trim().slice(0, 120),
           url: "/driver",
-          tag: `chat-${input.driverId}`,
+          tag: `chat-${input.driverId}`, kind: "message",
         })
         .catch(() => {});
       return { success: true };
@@ -1595,7 +1595,7 @@ const chatRouter = router({
           title: `رسالة جديدة من المشرف ${supervisor.name}`,
           body: input.body.trim().slice(0, 120),
           url: "/driver",
-          tag: `chat-${input.driverId}`,
+          tag: `chat-${input.driverId}`, kind: "message",
         })
         .catch(() => {});
       return { success: true };
@@ -1641,6 +1641,7 @@ const chatRouter = router({
         body: input.body.trim().slice(0, 120),
         url: "/supervision",
         tag: `chat-${session.userId}`,
+        kind: "message" as const,
       };
       push.sendPushToAllAdmins(driverMsgPayload).catch(() => {});
       db.getAllDrivers()
@@ -1847,6 +1848,8 @@ const settingsRouter = router({
       whatsapp: "https://chat.whatsapp.com/KwEHpLk8U3YHc4Pjdrp4yy",
       instagram: "https://www.instagram.com/masderco",
       tiktok: "https://www.tiktok.com/@masderco",
+      snapchat: "",
+      x: "",
     };
     if (!raw) return defaults;
     try {
@@ -1855,6 +1858,8 @@ const settingsRouter = router({
         whatsapp: typeof parsed.whatsapp === "string" && parsed.whatsapp.trim() ? parsed.whatsapp.trim() : defaults.whatsapp,
         instagram: typeof parsed.instagram === "string" && parsed.instagram.trim() ? parsed.instagram.trim() : defaults.instagram,
         tiktok: typeof parsed.tiktok === "string" && parsed.tiktok.trim() ? parsed.tiktok.trim() : defaults.tiktok,
+        snapchat: typeof parsed.snapchat === "string" ? parsed.snapchat.trim() : "",
+        x: typeof parsed.x === "string" ? parsed.x.trim() : "",
       };
     } catch {
       return defaults;
@@ -1867,6 +1872,8 @@ const settingsRouter = router({
         whatsapp: z.string().trim().url().max(500),
         instagram: z.string().trim().url().max(500),
         tiktok: z.string().trim().url().max(500),
+        snapchat: z.union([z.string().trim().url().max(500), z.literal("")]).optional().default(""),
+        x: z.union([z.string().trim().url().max(500), z.literal("")]).optional().default(""),
       }),
     )
     .mutation(async ({ input }) => {
@@ -2197,6 +2204,80 @@ const pushRouter = router({
     }),
   // إلغاء اشتراك جهاز (أي دور — endpoint يحدد الجهاز)
   unsubscribe: publicProcedure
+    .input(z.object({ endpoint: z.string().min(10).max(500) }))
+    .mutation(async ({ input }) => {
+      await push.removePushSubscription(input.endpoint);
+      return { success: true };
+    }),
+  // إشعار تجريبي لأجهزة المستخدم الإداري الحالي
+  adminSendTest: adminSessionProcedure.mutation(async ({ ctx }) => {
+    const adminId = (ctx as unknown as { admin: { id: number } }).admin.id;
+    const subs = await push.getSubscriptionsForUser("admin", adminId);
+    if (subs.length === 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "لا توجد أجهزة مشتركة بالإشعارات لهذا الحساب" });
+    }
+    await push.sendPushToUser("admin", adminId, {
+      title: "إشعار تجريبي",
+      body: "الإشعارات تعمل بنجاح على هذا الجهاز ✓",
+      url: "/dashboard",
+      tag: "test",
+      kind: "general",
+    });
+    return { success: true, devices: subs.length };
+  }),
+  // إشعار تجريبي لأجهزة المندوب/المشرف الحالي (token)
+  driverSendTest: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      const session = await requireDriverSession(input.token);
+      const subs = await push.getSubscriptionsForUser("driver", session.userId);
+      if (subs.length === 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "لا توجد أجهزة مشتركة بالإشعارات لهذا الحساب" });
+      }
+      await push.sendPushToUser("driver", session.userId, {
+        title: "إشعار تجريبي",
+        body: "الإشعارات تعمل بنجاح على هذا الجهاز ✓",
+        url: "/driver",
+        tag: "test",
+        kind: "general",
+      });
+      return { success: true, devices: subs.length };
+    }),
+  // لوحة الإدارة: جميع الأجهزة المشتركة مع اسم المستخدم ودوره
+  adminListSubscriptions: adminSessionProcedure.query(async () => {
+    const [subs, allDrivers, allAdmins] = await Promise.all([
+      push.getAllSubscriptions(),
+      db.getAllDrivers(),
+      db.listAdmins(),
+    ]);
+    const driverMap = new Map(allDrivers.map((d) => [d.id, d]));
+    const adminMap = new Map(allAdmins.map((a) => [a.id, a]));
+    return subs.map((s) => {
+      let ownerName = `#${s.userId}`;
+      let ownerRole: "admin" | "supervisor" | "driver" = s.userType === "admin" ? "admin" : "driver";
+      if (s.userType === "admin") {
+        const a = adminMap.get(s.userId);
+        if (a) ownerName = a.name || a.username;
+      } else {
+        const d = driverMap.get(s.userId);
+        if (d) {
+          ownerName = d.name;
+          if (d.isSupervisor) ownerRole = "supervisor";
+        }
+      }
+      return {
+        id: s.id,
+        endpoint: s.endpoint,
+        userType: s.userType,
+        userId: s.userId,
+        ownerName,
+        ownerRole,
+        createdAt: s.createdAt,
+      };
+    });
+  }),
+  // لوحة الإدارة: إلغاء اشتراك جهاز محدد
+  adminRemoveSubscription: adminSessionProcedure
     .input(z.object({ endpoint: z.string().min(10).max(500) }))
     .mutation(async ({ input }) => {
       await push.removePushSubscription(input.endpoint);

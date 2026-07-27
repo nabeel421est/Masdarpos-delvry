@@ -5,6 +5,10 @@ import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
+import { attachPushSoundListener } from "./lib/pushSounds";
+
+// تشغيل الصوت المخصص حسب نوع الحدث عند وصول إشعار push والتطبيق مفتوح
+attachPushSoundListener();
 import "./index.css";
 
 const queryClient = new QueryClient();
