@@ -7,6 +7,7 @@ import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { archiveOldOrdersHandler } from "../scheduledHandlers";
+import { registerPwaRoutes } from "../pwaManifest";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 
@@ -37,6 +38,8 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   registerStorageProxy(app);
   registerOAuthRoutes(app);
+  // manifest وأيقونة تثبيت ديناميكية (الشعار المخصص) — قبل Vite/static
+  registerPwaRoutes(app);
   // معالجات المهام المجدولة (Heartbeat) — يجب تسجيلها قبل Vite/static fallthrough
   app.post("/api/scheduled/archiveOldOrders", archiveOldOrdersHandler);
   // tRPC API

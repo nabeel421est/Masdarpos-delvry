@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { trpc } from "@/lib/trpc";
 import { Share, SquarePlus, Smartphone, X } from "lucide-react";
 
 /**
@@ -49,8 +50,12 @@ function isIOS(): boolean {
 export default function AddToHomeScreenBanner() {
   const { t, dir } = useLanguage();
   const [visible, setVisible] = useState(false);
+  const [entered, setEntered] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIOSSteps, setShowIOSSteps] = useState(false);
+  const { data: logoData } = trpc.settings.logo.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
 
   useEffect(() => {
     // لا يظهر: على الحاسوب، أو داخل التطبيق المثبت، أو بعد تثبيت سابق، أو أُغلق في هذه الجلسة
@@ -95,6 +100,15 @@ export default function AddToHomeScreenBanner() {
     };
   }, []);
 
+  // تفعيل حركة الانزلاق بعد التركيب مباشرة (إطاران لضمان تطبيق الحالة الابتدائية أولاً)
+  useEffect(() => {
+    if (!visible) return;
+    const raf = requestAnimationFrame(() => {
+      requestAnimationFrame(() => setEntered(true));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [visible]);
+
   if (!visible) return null;
 
   const handleInstall = async () => {
@@ -135,10 +149,24 @@ export default function AddToHomeScreenBanner() {
       role="dialog"
       aria-label={t("a2hsTitle")}
     >
-      <div className="pointer-events-auto max-w-md mx-auto rounded-2xl border border-sky-200 bg-white/95 backdrop-blur shadow-2xl shadow-sky-200/60 overflow-hidden">
+      <div
+        className="pointer-events-auto max-w-md mx-auto rounded-2xl border border-sky-200/80 bg-gradient-to-br from-white via-white to-sky-50/90 backdrop-blur shadow-2xl shadow-sky-300/40 overflow-hidden motion-safe:transition-all motion-safe:duration-500 motion-safe:[transition-timing-function:cubic-bezier(0.23,1,0.32,1)]"
+        style={{
+          transform: entered ? "translateY(0)" : "translateY(calc(100% + 1.5rem))",
+          opacity: entered ? 1 : 0,
+        }}
+      >
+        {/* شريط علوي متدرج رفيع للمسة جمالية */}
+        <div className="h-1 w-full bg-gradient-to-l from-sky-400 via-cyan-400 to-sky-500" />
         <div className="flex items-start gap-3 p-3.5">
-          <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-sky-500 shadow-md shadow-sky-200 shrink-0">
-            <Smartphone className="w-5 h-5 text-white" />
+          <span className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-sky-400 to-sky-600 shadow-md shadow-sky-300/60 shrink-0 overflow-hidden">
+            {logoData?.url ? (
+              <img src={logoData.url} alt="" className="w-full h-full object-contain bg-white p-1" />
+            ) : (
+              <Smartphone className="w-5 h-5 text-white" />
+            )}
+            {/* نبضة لطيفة خلف الأيقونة للفت الانتباه */}
+            <span className="absolute inset-0 rounded-xl ring-2 ring-sky-300/50 motion-safe:animate-pulse pointer-events-none" />
           </span>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-sky-900">{t("a2hsTitle")}</p>

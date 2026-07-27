@@ -17,5 +17,8 @@ export default defineConfig({
     include: ["server/**/*.test.ts", "server/**/*.spec.ts"],
     testTimeout: 20000,
     hookTimeout: 60000,
+    // ملفات الاختبار تتشارك قاعدة بيانات حقيقية ومفاتيح إعدادات مشتركة
+    // (app_logo_url, social_links) — التشغيل التسلسلي يمنع السباقات بينها
+    fileParallelism: false,
   },
 });
