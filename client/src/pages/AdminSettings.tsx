@@ -25,8 +25,9 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { Archive, Bell, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, Share2, ShieldAlert, ShieldCheck, Store, Timer, Trash2, UserCog } from "lucide-react";
+import { Archive, Bell, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, Share2, ShieldAlert, ShieldCheck, Smartphone, Store, Timer, Trash2, UserCog } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PushToggle } from "@/components/PushToggle";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -185,6 +186,22 @@ function SettingsContent() {
             </div>
             <Switch checked={soundEnabled} onCheckedChange={toggleSound} />
           </div>
+        </CardContent>
+      </Card>
+
+      {/* إشعارات الشاشة الرئيسية (Web Push) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Smartphone className="w-4 h-4 text-sky-500" />
+            {t("pushSettingsTitle")}
+          </CardTitle>
+          <CardDescription className="text-xs mt-1 leading-relaxed">
+            {t("pushSettingsDesc")}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <PushToggle role="admin" />
         </CardContent>
       </Card>
 

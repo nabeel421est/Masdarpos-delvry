@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/NotificationBell";
+import { PushToggle } from "@/components/PushToggle";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
   Archive,
@@ -287,6 +288,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           </Button>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
+            <PushToggle role="admin" compact />
             <NotificationBell />
           </div>
         </header>

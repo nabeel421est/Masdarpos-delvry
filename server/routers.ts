@@ -8,6 +8,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, t } from "./_core/trpc";
 import * as db from "./db";
+import * as push from "./push";
 
 // قراءة كوكي admin_session من رأس الطلب
 function getAdminTokenFromReq(req: { headers: { cookie?: string; authorization?: string } }): string | undefined {
@@ -628,6 +629,14 @@ const supervisorRouter = router({
         targetId: input.driverId,
         orderId: input.orderId,
       });
+      push
+        .sendPushToUser("driver", input.driverId, {
+          title: "تكليف من المشرف",
+          body: `كلّفك المشرف ${supervisor.name} بالطلب ${order.orderNumber}`,
+          url: "/driver",
+          tag: `order-${input.orderId}`,
+        })
+        .catch(() => {});
       return { success: true };
     }),
   // إرسال تعليمات لمندوب
@@ -644,6 +653,14 @@ const supervisorRouter = router({
         targetId: input.driverId,
         orderId: null,
       });
+      push
+        .sendPushToUser("driver", input.driverId, {
+          title: `تعليمات من المشرف ${supervisor.name}`,
+          body: input.message,
+          url: "/driver",
+          tag: "instruction",
+        })
+        .catch(() => {});
       return { success: true };
     }),
   // ===== إجراءات صفحة الإشراف داخل لوحة الإدارة (جلسة إدارة) =====
@@ -717,6 +734,14 @@ const supervisorRouter = router({
         targetId: input.driverId,
         orderId: null,
       });
+      push
+        .sendPushToUser("driver", input.driverId, {
+          title: "تعليمات من الإدارة",
+          body: input.message,
+          url: "/driver",
+          tag: "instruction",
+        })
+        .catch(() => {});
       return { success: true };
     }),
 });
@@ -905,6 +930,14 @@ const ordersRouter = router({
           title: "تم إسناد طلب إليك",
           body: `طلب #${orderNumber} - ${deliveryAddress}`,
         });
+        push
+          .sendPushToUser("driver", input.driverId, {
+            title: "تم إسناد طلب إليك",
+            body: `طلب #${orderNumber} - ${deliveryAddress}`,
+            url: "/driver",
+            tag: `order-${id}`,
+          })
+          .catch(() => {});
         return { id, orderNumber };
       }
       // إشعار المندوبين بالطلب الجديد المتاح
@@ -914,6 +947,14 @@ const ordersRouter = router({
         title: "طلب جديد متاح",
         body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
       });
+      push
+        .sendPushToDrivers({
+          title: "طلب جديد متاح",
+          body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
+          url: "/driver",
+          tag: `order-${id}`,
+        })
+        .catch(() => {});
       return { id, orderNumber };
     }),
 
@@ -970,6 +1011,14 @@ const ordersRouter = router({
         title: "طلب محوّل إليك",
         body: `حوّلت الإدارة الطلب ${order.orderNumber} إليك لإكمال التوصيل والتسليم`,
       });
+      push
+        .sendPushToUser("driver", input.newDriverId, {
+          title: "طلب محوّل إليك",
+          body: `حوّلت الإدارة الطلب ${order.orderNumber} إليك لإكمال التوصيل والتسليم`,
+          url: "/driver",
+          tag: `order-${input.orderId}`,
+        })
+        .catch(() => {});
       if (oldDriverId) {
         await db.createNotification({
           targetType: "driver",
@@ -978,6 +1027,14 @@ const ordersRouter = router({
           title: "تم سحب الطلب منك",
           body: `قامت الإدارة بتحويل الطلب ${order.orderNumber} إلى مندوب آخر`,
         });
+        push
+          .sendPushToUser("driver", oldDriverId, {
+            title: "تم سحب الطلب منك",
+            body: `قامت الإدارة بتحويل الطلب ${order.orderNumber} إلى مندوب آخر`,
+            url: "/driver",
+            tag: `order-${input.orderId}`,
+          })
+          .catch(() => {});
       }
       // إشعار العميل ببيانات المندوب الجديد
       await db.createNotification({
@@ -1294,6 +1351,24 @@ const ordersRouter = router({
         title: "طلب جديد متاح",
         body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
       });
+      const newOrderPushTitle =
+        input.fulfillmentType === "pickup" ? "طلب جديد (استلام من المحل)" : "طلب جديد";
+      push
+        .sendPushToAllAdmins({
+          title: newOrderPushTitle,
+          body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
+          url: "/orders",
+          tag: `order-${id}`,
+        })
+        .catch(() => {});
+      push
+        .sendPushToDrivers({
+          title: "طلب جديد متاح",
+          body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
+          url: "/driver",
+          tag: `order-${id}`,
+        })
+        .catch(() => {});
       return { id, orderNumber };
     }),
 
@@ -1354,6 +1429,14 @@ const ordersRouter = router({
         title: "تم إلغاء طلب",
         body: `قام العميل بإلغاء الطلب #${order.orderNumber}`,
       });
+      push
+        .sendPushToAllAdmins({
+          title: "تم إلغاء طلب",
+          body: `قام العميل بإلغاء الطلب #${order.orderNumber}`,
+          url: "/orders",
+          tag: `order-${order.id}`,
+        })
+        .catch(() => {});
       return { success: true };
     }),
 });
@@ -1467,6 +1550,14 @@ const chatRouter = router({
         senderName: "الإدارة",
         body: input.body.trim(),
       });
+      push
+        .sendPushToUser("driver", input.driverId, {
+          title: "رسالة جديدة من الإدارة",
+          body: input.body.trim().slice(0, 120),
+          url: "/driver",
+          tag: `chat-${input.driverId}`,
+        })
+        .catch(() => {});
       return { success: true };
     }),
   adminMessages: adminSessionProcedure
@@ -1499,6 +1590,14 @@ const chatRouter = router({
         senderName: supervisor.name,
         body: input.body.trim(),
       });
+      push
+        .sendPushToUser("driver", input.driverId, {
+          title: `رسالة جديدة من المشرف ${supervisor.name}`,
+          body: input.body.trim().slice(0, 120),
+          url: "/driver",
+          tag: `chat-${input.driverId}`,
+        })
+        .catch(() => {});
       return { success: true };
     }),
   supervisorMessages: publicProcedure
@@ -1536,6 +1635,24 @@ const chatRouter = router({
         senderName: driver?.name ?? null,
         body: input.body.trim(),
       });
+      // إشعار الإدارة وجميع المشرفين المشتركين برسالة المندوب
+      const driverMsgPayload = {
+        title: `رسالة جديدة من المندوب ${driver?.name ?? ""}`.trim(),
+        body: input.body.trim().slice(0, 120),
+        url: "/supervision",
+        tag: `chat-${session.userId}`,
+      };
+      push.sendPushToAllAdmins(driverMsgPayload).catch(() => {});
+      db.getAllDrivers()
+        .then((all) => {
+          const supervisorIds = all
+            .filter((d) => d.isSupervisor && d.id !== session.userId)
+            .map((d) => d.id);
+          if (supervisorIds.length > 0) {
+            return push.sendPushToDrivers(driverMsgPayload, supervisorIds);
+          }
+        })
+        .catch(() => {});
       return { success: true };
     }),
   driverMarkRead: publicProcedure
@@ -2039,6 +2156,54 @@ const usersRouter = router({
 });
 
 // ==================== APP ROUTER ====================
+// ==================== PUSH ROUTER (إشعارات Web Push للشاشة الرئيسية) ====================
+const pushSubscriptionInput = z.object({
+  endpoint: z.string().min(10).max(500),
+  p256dh: z.string().min(1).max(255),
+  auth: z.string().min(1).max(255),
+});
+const pushRouter = router({
+  // المفتاح العام لـ VAPID — عام لجميع الأدوار
+  vapidPublicKey: publicProcedure.query(async () => {
+    const key = await push.ensureVapid();
+    return { publicKey: key };
+  }),
+  // اشتراك جهاز الإدارة (جلسة إدارة)
+  adminSubscribe: adminSessionProcedure
+    .input(pushSubscriptionInput)
+    .mutation(async ({ input, ctx }) => {
+      await push.savePushSubscription({
+        userType: "admin",
+        userId: (ctx as unknown as { admin: { id: number } }).admin.id,
+        endpoint: input.endpoint,
+        p256dh: input.p256dh,
+        auth: input.auth,
+      });
+      return { success: true };
+    }),
+  // اشتراك جهاز المندوب/المشرف (token)
+  driverSubscribe: publicProcedure
+    .input(pushSubscriptionInput.extend({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      const session = await requireDriverSession(input.token);
+      await push.savePushSubscription({
+        userType: "driver",
+        userId: session.userId,
+        endpoint: input.endpoint,
+        p256dh: input.p256dh,
+        auth: input.auth,
+      });
+      return { success: true };
+    }),
+  // إلغاء اشتراك جهاز (أي دور — endpoint يحدد الجهاز)
+  unsubscribe: publicProcedure
+    .input(z.object({ endpoint: z.string().min(10).max(500) }))
+    .mutation(async ({ input }) => {
+      await push.removePushSubscription(input.endpoint);
+      return { success: true };
+    }),
+});
+
 export const appRouter = router({
   system: systemRouter,
   auth: authRouter,
@@ -2052,6 +2217,6 @@ export const appRouter = router({
   users: usersRouter,
   supervisor: supervisorRouter,
   chat: chatRouter,
+  push: pushRouter,
 });
-
 export type AppRouter = typeof appRouter;

@@ -218,6 +218,19 @@ export const orderReassignments = mysqlTable("orderReassignments", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+// جدول اشتراكات إشعارات Web Push (الشاشة الرئيسية للهاتف)
+export const pushSubscriptions = mysqlTable("push_subscriptions", {
+  id: int("id").autoincrement().primaryKey(),
+  userType: mysqlEnum("userType", ["admin", "driver"]).notNull(),
+  userId: int("userId").notNull(),
+  endpoint: varchar("endpoint", { length: 500 }).notNull().unique(),
+  p256dh: varchar("p256dh", { length: 255 }).notNull(),
+  auth: varchar("auth", { length: 255 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;

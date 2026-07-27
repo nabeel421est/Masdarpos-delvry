@@ -395,3 +395,11 @@
 - [x] شاشة دخول العملاء: عرض البطاقات الثلاث للزوار
 - [x] صفحة تتبع الطلب: زر "مشاركة الطلب عبر واتساب" برسالة جاهزة (رقم الطلب والحالة) — كان موجوداً مسبقاً وتم التحقق منه
 - [x] ترجمات AR/EN + اختبارات vitest (sociallinks.test.ts) + تحقق يدوي بالمتصفح + تنظيف حسابات الاختبار من admins + checkpoint
+
+## دفعة إشعارات Web Push على الشاشة الرئيسية للهاتف (2026-07-27)
+ - [x] الخادم: مكتبة web-push + مفاتيح VAPID (مولّدة ومخزّنة في appSettings) + جدول push_subscriptions (userType admin/driver + userId + endpoint + keys)
+ - [x] الخادم: إجراءات subscribe/unsubscribe لكل الأدوار (جلسة إدارة/مشرف + token مندوب/مشرف) وإجراء vapidPublicKey عام
+ - [x] الخادم: دوال sendPushToUser/sendPushToAllAdmins/sendPushToDrivers وإرسال push عند: طلب جديد، إسناد/تحويل طلب، تعليمات المشرف/الإدارة، رسائل المحادثة (الطرفان)، إلغاء الطلب
+ - [x] الواجهة: Service Worker (sw.js) يعرض الإشعار المرئي مع اهتزاز وفتح الصفحة المناسبة عند النقر + manifest PWA وأيقونات
+ - [x] الواجهة: hook مشترك usePushNotifications + مكوّن PushToggle في رأس لوحة الإدارة وبوابة المندوب وبطاقة في صفحة الإعدادات
+ - [x] ترجمات AR/EN + اختبارات vitest (push.test.ts — الحزمة 118/118) + تحقق يدوي + تنظيف بيانات الاختبار + checkpoint

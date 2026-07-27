@@ -559,6 +559,15 @@ export const translations = {
     autoArchiveTitle: "الأرشفة التلقائية",
     autoArchiveDesc: "تُنقل الطلبات المسلّمة الأقدم من 90 يوماً تلقائياً إلى الأرشيف يومياً للحفاظ على سرعة صفحة الطلبات. تبقى الطلبات المؤرشفة متاحة في صفحة الأرشيف.",
     autoArchiveEnabled: "مفعّلة — تعمل يومياً الساعة 3:00 فجراً (UTC)",
+    // إشعارات الشاشة الرئيسية (Web Push)
+    pushEnabled: "تم تفعيل إشعارات الهاتف — ستصلك الإشعارات حتى مع إغلاق التطبيق",
+    pushDisabled: "تم إيقاف إشعارات الهاتف على هذا الجهاز",
+    pushEnableFailed: "تعذّر تفعيل الإشعارات — حاول مجدداً",
+    pushPermissionDenied: "الإذن مرفوض من المتصفح — فعّل الإشعارات من إعدادات الموقع في المتصفح",
+    pushToggleOnTitle: "إشعارات الهاتف مفعّلة",
+    pushToggleOffTitle: "تفعيل إشعارات الهاتف",
+    pushSettingsTitle: "إشعارات الشاشة الرئيسية",
+    pushSettingsDesc: "استقبل إشعاراً مرئياً وصوتياً على شاشة هاتفك عند وصول طلب جديد أو رسالة أو تعليمات — حتى مع إغلاق المتصفح. على آيفون: أضِف الموقع إلى الشاشة الرئيسية أولاً (مشاركة ← إضافة إلى الشاشة الرئيسية).",
   },
   en: {
     // General
@@ -1117,6 +1126,15 @@ export const translations = {
     autoArchiveTitle: "Automatic Archiving",
     autoArchiveDesc: "Delivered orders older than 90 days are automatically moved to the archive daily to keep the orders page fast. Archived orders remain available on the Archive page.",
     autoArchiveEnabled: "Enabled — runs daily at 3:00 AM (UTC)",
+    // Web Push notifications
+    pushEnabled: "Phone notifications enabled — you'll receive alerts even when the app is closed",
+    pushDisabled: "Phone notifications disabled on this device",
+    pushEnableFailed: "Failed to enable notifications — please try again",
+    pushPermissionDenied: "Permission denied by browser — enable notifications from site settings",
+    pushToggleOnTitle: "Phone notifications on",
+    pushToggleOffTitle: "Enable phone notifications",
+    pushSettingsTitle: "Home Screen Notifications",
+    pushSettingsDesc: "Receive a visual and sound notification on your phone's home screen for new orders, messages, and instructions — even when the browser is closed. On iPhone: add the site to your home screen first (Share → Add to Home Screen).",
   },
 } as const;
 

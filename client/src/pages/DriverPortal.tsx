@@ -23,6 +23,7 @@ import {
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { MapView } from "@/components/Map";
 import ChatDialog from "@/components/ChatDialog";
+import { PushToggle } from "@/components/PushToggle";
 import { LocationPicker } from "@/components/LocationPicker";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -684,6 +685,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
           </div>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
+            <PushToggle role="driver" token={token} compact />
             {/* أيقونة التوفر: خضراء = متاح، حمراء = غير متاح */}
             <Button
               variant="ghost"
