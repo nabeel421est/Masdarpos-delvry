@@ -164,6 +164,21 @@ export const notifications = mysqlTable("notifications", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+// جدول رسائل المحادثة بين الإدارة/المشرف والمندوب
+export const conversationMessages = mysqlTable("conversation_messages", {
+  id: int("id").autoincrement().primaryKey(),
+  driverId: int("driverId").notNull(),
+  senderType: mysqlEnum("senderType", ["admin", "supervisor", "driver"]).notNull(),
+  senderId: int("senderId"),
+  senderName: varchar("senderName", { length: 255 }),
+  body: text("body").notNull(),
+  isRead: boolean("isRead").default(false).notNull(),
+  readAt: timestamp("readAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type ConversationMessage = typeof conversationMessages.$inferSelect;
+
 // جدول الجلسات
 export const sessions = mysqlTable("sessions", {
   id: int("id").autoincrement().primaryKey(),

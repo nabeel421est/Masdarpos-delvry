@@ -1444,6 +1444,115 @@ const notificationsRouter = router({
     }),
 });
 
+// ==================== CHAT ROUTER (محادثة مستمرة إدارة/مشرف ↔ مندوب) ====================
+async function requireDriverSession(token: string) {
+  const session = await db.getSession(token);
+  if (!session || session.userType !== "driver") {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "جلسة غير صالحة" });
+  }
+  return session;
+}
+
+const chatRouter = router({
+  // --- طرف الإدارة (جلسة إدارة) ---
+  adminSend: adminSessionProcedure
+    .input(z.object({ driverId: z.number(), body: z.string().min(1).max(1000) }))
+    .mutation(async ({ input }) => {
+      const target = await db.getDriverById(input.driverId);
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "المندوب غير موجود" });
+      await db.createConversationMessage({
+        driverId: input.driverId,
+        senderType: "admin",
+        senderId: null,
+        senderName: "الإدارة",
+        body: input.body.trim(),
+      });
+      return { success: true };
+    }),
+  adminMessages: adminSessionProcedure
+    .input(z.object({ driverId: z.number(), markRead: z.boolean().optional() }))
+    .query(async ({ input }) => {
+      const msgs = await db.getConversationMessages(input.driverId, 100);
+      if (input.markRead) await db.markConversationRead(input.driverId, "staff");
+      return msgs;
+    }),
+  adminMarkRead: adminSessionProcedure
+    .input(z.object({ driverId: z.number() }))
+    .mutation(async ({ input }) => {
+      await db.markConversationRead(input.driverId, "staff");
+      return { success: true };
+    }),
+  adminSummaries: adminSessionProcedure.query(async () => {
+    return db.getConversationSummaries();
+  }),
+  // --- طرف المشرف (توكن مندوب مشرف) ---
+  supervisorSend: publicProcedure
+    .input(z.object({ token: z.string(), driverId: z.number(), body: z.string().min(1).max(1000) }))
+    .mutation(async ({ input }) => {
+      const supervisor = await requireSupervisor(input.token);
+      const target = await db.getDriverById(input.driverId);
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "المندوب غير موجود" });
+      await db.createConversationMessage({
+        driverId: input.driverId,
+        senderType: "supervisor",
+        senderId: supervisor.id,
+        senderName: supervisor.name,
+        body: input.body.trim(),
+      });
+      return { success: true };
+    }),
+  supervisorMessages: publicProcedure
+    .input(z.object({ token: z.string(), driverId: z.number(), markRead: z.boolean().optional() }))
+    .query(async ({ input }) => {
+      await requireSupervisor(input.token);
+      const msgs = await db.getConversationMessages(input.driverId, 100);
+      if (input.markRead) await db.markConversationRead(input.driverId, "staff");
+      return msgs;
+    }),
+  supervisorSummaries: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      await requireSupervisor(input.token);
+      return db.getConversationSummaries();
+    }),
+  // --- طرف المندوب (توكن مندوب) ---
+  driverMessages: publicProcedure
+    .input(z.object({ token: z.string(), markRead: z.boolean().optional() }))
+    .query(async ({ input }) => {
+      const session = await requireDriverSession(input.token);
+      const msgs = await db.getConversationMessages(session.userId, 100);
+      if (input.markRead) await db.markConversationRead(session.userId, "driver");
+      return msgs;
+    }),
+  driverSend: publicProcedure
+    .input(z.object({ token: z.string(), body: z.string().min(1).max(1000) }))
+    .mutation(async ({ input }) => {
+      const session = await requireDriverSession(input.token);
+      const driver = await db.getDriverById(session.userId);
+      await db.createConversationMessage({
+        driverId: session.userId,
+        senderType: "driver",
+        senderId: session.userId,
+        senderName: driver?.name ?? null,
+        body: input.body.trim(),
+      });
+      return { success: true };
+    }),
+  driverMarkRead: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      const session = await requireDriverSession(input.token);
+      await db.markConversationRead(session.userId, "driver");
+      return { success: true };
+    }),
+  driverUnreadCount: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireDriverSession(input.token);
+      return { count: await db.countUnreadForDriver(session.userId) };
+    }),
+});
+
 // ==================== CUSTOMERS ROUTER ====================
 const customersRouter = router({
   // قائمة جميع العملاء مع عدد الطلبات (للوحة الإدارة)
@@ -1908,6 +2017,7 @@ export const appRouter = router({
   branches: branchesRouter,
   users: usersRouter,
   supervisor: supervisorRouter,
+  chat: chatRouter,
 });
 
 export type AppRouter = typeof appRouter;

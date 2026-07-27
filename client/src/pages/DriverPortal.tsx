@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { MapView } from "@/components/Map";
+import ChatDialog from "@/components/ChatDialog";
 import { LocationPicker } from "@/components/LocationPicker";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -353,6 +354,21 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
     { token },
     { enabled: isSupervisor, refetchInterval: 10000 }
   );
+  // ==== محادثة المشرف مع مناديبه (تبويب الإشراف) ====
+  const [supChatTarget, setSupChatTarget] = useState<{ id: number; name: string } | null>(null);
+  const [supChatInput, setSupChatInput] = useState("");
+  const { data: supChatMessages, isLoading: supChatLoading } =
+    trpc.chat.supervisorMessages.useQuery(
+      { token, driverId: supChatTarget?.id ?? 0, markRead: true },
+      { enabled: isSupervisor && !!supChatTarget, refetchInterval: 4000 }
+    );
+  const supChatSendMutation = trpc.chat.supervisorSend.useMutation({
+    onSuccess: () => {
+      setSupChatInput("");
+      utils.chat.supervisorMessages.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   // ==== استقبال التعليمات من الإدارة والمشرفين (نافذة منبثقة + تسجيل القراءة) ====
   const { data: myNotifications } = trpc.notifications.listForDriver.useQuery(
@@ -407,6 +423,53 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
     setInstructionQueue((q) => q.filter((i) => i.id !== id));
   };
   const currentInstruction = instructionQueue[0] ?? null;
+
+  // ==== المحادثة المستمرة مع الإدارة والمشرف ====
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatInput, setChatInput] = useState("");
+  const { data: chatMessages, isLoading: chatLoading } = trpc.chat.driverMessages.useQuery(
+    { token, markRead: chatOpen },
+    { enabled: !!token, refetchInterval: chatOpen ? 4000 : 8000, refetchIntervalInBackground: true }
+  );
+  const chatSendMutation = trpc.chat.driverSend.useMutation({
+    onSuccess: () => {
+      setChatInput("");
+      utils.chat.driverMessages.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  // عدد غير المقروء + فتح تلقائي للنافذة عند وصول رسالة جديدة من الإدارة/المشرف
+  const chatUnread = useMemo(
+    () =>
+      (chatMessages ?? []).filter((m) => m.senderType !== "driver" && !m.isRead).length,
+    [chatMessages]
+  );
+  const lastStaffMsgIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!chatMessages || chatMessages.length === 0) return;
+    const staffMsgs = chatMessages.filter((m) => m.senderType !== "driver");
+    const lastStaff = staffMsgs[staffMsgs.length - 1];
+    if (!lastStaff) return;
+    if (lastStaffMsgIdRef.current === null) {
+      // أول تحميل: حفظ المرجع فقط — لكن إن وُجدت رسائل غير مقروءة نفتح النافذة
+      lastStaffMsgIdRef.current = lastStaff.id;
+      if (!lastStaff.isRead && !chatOpen) {
+        setChatOpen(true);
+        if (getDriverSoundPref()) playDriverAlertSound();
+      }
+      return;
+    }
+    if (lastStaff.id !== lastStaffMsgIdRef.current) {
+      lastStaffMsgIdRef.current = lastStaff.id;
+      if (getDriverSoundPref()) playDriverAlertSound();
+      toast.info(t("chatNewMessageFrom"), {
+        description: `${lastStaff.senderName ?? ""}: ${lastStaff.body.slice(0, 60)}`,
+        duration: 8000,
+      });
+      if (!chatOpen) setChatOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatMessages]);
 
   // تنبيه صوتي + toast عند ظهور طلب جديد متاح
   useEffect(() => {
@@ -652,6 +715,20 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                 <BellOff className="w-4 h-4 text-muted-foreground" />
               )}
             </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="relative"
+              onClick={() => setChatOpen(true)}
+              title={t("driverChatTitle")}
+            >
+              <MessageSquare className="w-4 h-4 text-violet-600" />
+              {chatUnread > 0 && (
+                <span className="absolute -top-0.5 -end-0.5 h-4 min-w-4 px-1 rounded-full bg-red-500 text-white text-[10px] leading-4 text-center font-bold">
+                  {chatUnread}
+                </span>
+              )}
+            </Button>
             <Button variant="ghost" size="icon" onClick={handleLogout} title={t("logout")}>
               <LogOut className="w-4 h-4 text-red-500" />
             </Button>
@@ -854,6 +931,36 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
               )}
 
               {/* سجل تعليماتي المرسلة مع حالة القراءة وردود المناديب */}
+              {/* محادثات المشرف مع مناديبه */}
+              <Card className="border-0 shadow-md bg-white/90">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-violet-600" />
+                    {t("chatTitle")}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-1.5 max-h-56 overflow-y-auto">
+                  {(supDrivers ?? [])
+                    .filter((d) => d.id !== driverId)
+                    .map((d) => (
+                      <button
+                        key={d.id}
+                        className="w-full flex items-center justify-between gap-2 rounded-lg border p-2.5 text-sm hover:bg-violet-50 transition-colors"
+                        onClick={() => setSupChatTarget({ id: d.id, name: d.name })}
+                      >
+                        <span className="font-medium truncate">{d.name}</span>
+                        <span
+                          className={`text-[10px] shrink-0 ${d.isOnline ? "text-green-600" : "text-muted-foreground"}`}
+                        >
+                          {d.isOnline ? t("supOnline") : t("supOffline")}
+                        </span>
+                      </button>
+                    ))}
+                  {(supDrivers ?? []).filter((d) => d.id !== driverId).length === 0 && (
+                    <p className="text-xs text-muted-foreground text-center py-3">{t("noData")}</p>
+                  )}
+                </CardContent>
+              </Card>
               {supInstructionsLog && supInstructionsLog.length > 0 && (
                 <Card className="border-0 shadow-md bg-white/90">
                   <CardHeader className="pb-2">
@@ -1385,6 +1492,39 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* نافذة المحادثة المستمرة مع الإدارة والمشرف */}
+      <ChatDialog
+        open={chatOpen}
+        onOpenChange={setChatOpen}
+        title={t("driverChatTitle")}
+        subtitle={driverName ?? undefined}
+        viewer="driver"
+        messages={(chatMessages ?? []) as never}
+        isLoading={chatLoading}
+        inputValue={chatInput}
+        onInputChange={setChatInput}
+        onSend={() => chatSendMutation.mutate({ token, body: chatInput.trim() })}
+        sending={chatSendMutation.isPending}
+      />
+
+      {/* نافذة محادثة المشرف مع أحد مناديبه */}
+      <ChatDialog
+        open={!!supChatTarget}
+        onOpenChange={(v) => !v && setSupChatTarget(null)}
+        title={t("chatTitle")}
+        subtitle={supChatTarget?.name}
+        viewer="staff"
+        messages={(supChatMessages ?? []) as never}
+        isLoading={supChatLoading}
+        inputValue={supChatInput}
+        onInputChange={setSupChatInput}
+        onSend={() =>
+          supChatTarget &&
+          supChatSendMutation.mutate({ token, driverId: supChatTarget.id, body: supChatInput.trim() })
+        }
+        sending={supChatSendMutation.isPending}
+      />
     </div>
   );
 }

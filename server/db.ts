@@ -15,6 +15,7 @@ import {
   Order,
   type InsertBranch,
   customers,
+  conversationMessages,
   drivers,
   notifications,
   orderReassignments,
@@ -918,6 +919,106 @@ export async function deleteNotificationById(id: number) {
   const db = await getDb();
   if (!db) return;
   await db.delete(notifications).where(eq(notifications.id, id));
+}
+
+// ==================== CONVERSATION MESSAGES (محادثة الإدارة/المشرف ↔ المندوب) ====================
+// إرسال رسالة محادثة
+export async function createConversationMessage(data: {
+  driverId: number;
+  senderType: "admin" | "supervisor" | "driver";
+  senderId?: number | null;
+  senderName?: string | null;
+  body: string;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(conversationMessages).values({
+    driverId: data.driverId,
+    senderType: data.senderType,
+    senderId: data.senderId ?? null,
+    senderName: data.senderName ?? null,
+    body: data.body,
+  });
+  return (result as unknown as [{ insertId: number }])[0].insertId;
+}
+
+// جلب محادثة مندوب محدد (الأقدم أولاً لعرضها كفقاعات)
+export async function getConversationMessages(driverId: number, limit = 100) {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select()
+    .from(conversationMessages)
+    .where(eq(conversationMessages.driverId, driverId))
+    .orderBy(desc(conversationMessages.createdAt), desc(conversationMessages.id))
+    .limit(limit);
+  return rows.reverse();
+}
+
+// تعليم رسائل الطرف الآخر كمقروءة
+// reader = "driver" يقرأ رسائل admin/supervisor، وreader = "staff" يقرأ رسائل المندوب
+export async function markConversationRead(driverId: number, reader: "driver" | "staff") {
+  const db = await getDb();
+  if (!db) return;
+  const senderCond =
+    reader === "driver"
+      ? inArray(conversationMessages.senderType, ["admin", "supervisor"])
+      : eq(conversationMessages.senderType, "driver");
+  await db
+    .update(conversationMessages)
+    .set({ isRead: true, readAt: new Date() })
+    .where(
+      and(
+        eq(conversationMessages.driverId, driverId),
+        senderCond,
+        eq(conversationMessages.isRead, false)
+      )
+    );
+}
+
+// عدد الرسائل غير المقروءة لمندوب (رسائل الإدارة/المشرف الموجهة له)
+export async function countUnreadForDriver(driverId: number) {
+  const db = await getDb();
+  if (!db) return 0;
+  const rows = await db
+    .select({ c: sql<number>`count(*)` })
+    .from(conversationMessages)
+    .where(
+      and(
+        eq(conversationMessages.driverId, driverId),
+        inArray(conversationMessages.senderType, ["admin", "supervisor"]),
+        eq(conversationMessages.isRead, false)
+      )
+    );
+  return Number(rows[0]?.c ?? 0);
+}
+
+// ملخص المحادثات لكل المناديب (للوحة الإدارة/المشرف): آخر رسالة + عدد غير المقروء من المندوب
+export async function getConversationSummaries() {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({
+      driverId: conversationMessages.driverId,
+      lastMessageAt: sql<Date>`max(${conversationMessages.createdAt})`,
+      unreadFromDriver: sql<number>`sum(case when ${conversationMessages.senderType} = 'driver' and ${conversationMessages.isRead} = false then 1 else 0 end)`,
+      total: sql<number>`count(*)`,
+    })
+    .from(conversationMessages)
+    .groupBy(conversationMessages.driverId);
+  return rows.map((r) => ({
+    driverId: r.driverId,
+    lastMessageAt: r.lastMessageAt,
+    unreadFromDriver: Number(r.unreadFromDriver ?? 0),
+    total: Number(r.total ?? 0),
+  }));
+}
+
+// حذف رسائل محادثة مندوب (للتنظيف في الاختبارات)
+export async function deleteConversationForDriver(driverId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(conversationMessages).where(eq(conversationMessages.driverId, driverId));
 }
 
 // ==================== SESSIONS (Driver/Customer JWT) ====================

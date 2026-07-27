@@ -4,13 +4,6 @@ import AdminLayout from "@/components/AdminLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -21,8 +14,8 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { MapView } from "@/components/Map";
+import ChatDialog from "@/components/ChatDialog";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { playNewOrderTone } from "@/lib/newOrderSound";
@@ -164,16 +157,47 @@ export default function AdminSupervision() {
   });
 
   // إرسال تعليمات لمندوب
-  const [instructionTarget, setInstructionTarget] = useState<{ id: number; name: string } | null>(null);
-  const [instructionText, setInstructionText] = useState("");
-  const instructionMutation = trpc.supervisor.adminSendInstruction.useMutation({
+  // ==== المحادثة المستمرة مع المندوب ====
+  const [chatTarget, setChatTarget] = useState<{ id: number; name: string } | null>(null);
+  const [chatInput, setChatInput] = useState("");
+  const { data: chatMessages, isLoading: chatLoading } = trpc.chat.adminMessages.useQuery(
+    { driverId: chatTarget?.id ?? 0, markRead: true },
+    { enabled: !!chatTarget, refetchInterval: 4000, refetchIntervalInBackground: true }
+  );
+  const chatSendMutation = trpc.chat.adminSend.useMutation({
     onSuccess: () => {
-      toast.success(t("supInstructionSent"));
-      setInstructionTarget(null);
-      setInstructionText("");
+      setChatInput("");
+      utils.chat.adminMessages.invalidate();
+      utils.chat.adminSummaries.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
+  // ملخص المحادثات: شارة عدد الرسائل غير المقروءة من كل مندوب + تنبيه عند رسالة جديدة
+  const { data: chatSummaries } = trpc.chat.adminSummaries.useQuery(undefined, {
+    refetchInterval: 6000,
+    refetchIntervalInBackground: true,
+    enabled: isAuthenticated,
+  });
+  const unreadByDriver = useMemo(() => {
+    const m = new Map<number, number>();
+    (chatSummaries ?? []).forEach((s) => m.set(s.driverId, s.unreadFromDriver));
+    return m;
+  }, [chatSummaries]);
+  const totalUnreadRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!chatSummaries) return;
+    const total = chatSummaries.reduce((acc, s) => acc + s.unreadFromDriver, 0);
+    if (totalUnreadRef.current !== null && total > totalUnreadRef.current) {
+      if (getSupSoundPref()) playNewOrderTone();
+      toast.info(t("chatNewMessage"), {
+        icon: <MessageSquare className="h-5 w-5" />,
+        duration: 8000,
+      });
+      showBrowserNotification(t("chatNewMessage"), { tag: "sup-chat" });
+    }
+    totalUnreadRef.current = total;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatSummaries]);
 
   const orders = data?.orders ?? [];
   const drivers = data?.drivers ?? [];
@@ -563,11 +587,16 @@ export default function AdminSupervision() {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-8 shrink-0"
-                          onClick={() => setInstructionTarget({ id: d.id, name: d.name })}
+                          className="h-8 shrink-0 relative"
+                          onClick={() => setChatTarget({ id: d.id, name: d.name })}
                         >
                           <MessageSquare className="h-3.5 w-3.5 me-1.5 text-amber-600" />
-                          {t("supSendInstruction")}
+                          {t("chatOpenButton")}
+                          {(unreadByDriver.get(d.id) ?? 0) > 0 && (
+                            <span className="absolute -top-1.5 -end-1.5 h-4 min-w-4 px-1 rounded-full bg-red-500 text-white text-[10px] leading-4 text-center font-bold">
+                              {unreadByDriver.get(d.id)}
+                            </span>
+                          )}
                         </Button>
                       </div>
                     </CardContent>
@@ -686,41 +715,28 @@ export default function AdminSupervision() {
         </Card>
       </div>
 
-      {/* نافذة إرسال التعليمات */}
-      <Dialog open={!!instructionTarget} onOpenChange={(v) => !v && setInstructionTarget(null)}>
-        <DialogContent dir={dir} className="max-w-md">
-          <DialogHeader className={dir === "rtl" ? "text-right sm:text-right" : "text-left sm:text-left"}>
-            <DialogTitle className="flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-amber-600" />
-              {t("supInstructionTitle")}
-            </DialogTitle>
-            <DialogDescription>{instructionTarget?.name}</DialogDescription>
-          </DialogHeader>
-          <Textarea
-            rows={4}
-            placeholder={t("supInstructionPlaceholder")}
-            value={instructionText}
-            onChange={(e) => setInstructionText(e.target.value)}
-          />
-          <Button
-            className="w-full"
-            disabled={!instructionText.trim() || instructionMutation.isPending}
-            onClick={() =>
-              instructionTarget &&
-              instructionMutation.mutate({
-                driverId: instructionTarget.id,
-                message: instructionText.trim(),
-              })
-            }
-          >
-            {instructionMutation.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              t("supSendInstruction")
-            )}
-          </Button>
-        </DialogContent>
-      </Dialog>
+      {/* نافذة المحادثة المستمرة مع المندوب */}
+      <ChatDialog
+        open={!!chatTarget}
+        onOpenChange={(v) => {
+          if (!v) {
+            setChatTarget(null);
+            utils.chat.adminSummaries.invalidate();
+          }
+        }}
+        title={t("chatTitle")}
+        subtitle={chatTarget?.name}
+        viewer="staff"
+        messages={(chatMessages ?? []) as never}
+        isLoading={chatLoading}
+        inputValue={chatInput}
+        onInputChange={setChatInput}
+        onSend={() =>
+          chatTarget &&
+          chatSendMutation.mutate({ driverId: chatTarget.id, body: chatInput.trim() })
+        }
+        sending={chatSendMutation.isPending}
+      />
     </AdminLayout>
   );
 }
