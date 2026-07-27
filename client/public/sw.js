@@ -71,3 +71,51 @@ self.addEventListener("notificationclick", (event) => {
     }),
   );
 });
+
+// تجديد الاشتراك تلقائياً عند تغييره من متصفح/نظام التشغيل (انتهاء صلاحية المفاتيح مثلاً)
+// دون أي تدخل من المستخدم: نعيد الاشتراك بنفس مفتاح VAPID ونبلّغ الخادم بالاستبدال
+self.addEventListener("pushsubscriptionchange", (event) => {
+  const oldEndpoint =
+    (event.oldSubscription && event.oldSubscription.endpoint) || null;
+  const applicationServerKey =
+    (event.oldSubscription && event.oldSubscription.options
+      ? event.oldSubscription.options.applicationServerKey
+      : null) ||
+    (event.newSubscription && event.newSubscription.options
+      ? event.newSubscription.options.applicationServerKey
+      : null);
+
+  const renew = async () => {
+    try {
+      // استخدم الاشتراك الجديد إن وفّره المتصفح، وإلا أعد الاشتراك بنفس المفتاح
+      let sub = event.newSubscription || null;
+      if (!sub) {
+        if (!applicationServerKey) return;
+        sub = await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey,
+        });
+      }
+      if (!sub) return;
+      const json = sub.toJSON();
+      if (!json.endpoint || !json.keys || !json.keys.p256dh || !json.keys.auth) return;
+      // أبلغ الخادم باستبدال الاشتراك القديم بالجديد (tRPC mutation عبر HTTP POST)
+      await fetch("/api/trpc/push.renew", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          json: {
+            oldEndpoint: oldEndpoint || json.endpoint,
+            endpoint: json.endpoint,
+            p256dh: json.keys.p256dh,
+            auth: json.keys.auth,
+          },
+        }),
+      });
+    } catch (e) {
+      // صامت — ستُعاد المزامنة عند فتح التطبيق التالي عبر usePushNotifications
+    }
+  };
+
+  event.waitUntil(renew());
+});

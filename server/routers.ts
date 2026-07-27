@@ -2330,6 +2330,21 @@ const pushRouter = router({
       await push.removePushSubscription(input.endpoint);
       return { success: true };
     }),
+  // تجديد اشتراك تلقائياً (يُستدعى من Service Worker عند pushsubscriptionchange)
+  // آمن بدون توكن: التجديد ينجح فقط إذا كان endpoint القديم موجوداً لدينا، ويرث صاحبه
+  renew: publicProcedure
+    .input(
+      z.object({
+        oldEndpoint: z.string().min(10).max(500),
+        endpoint: z.string().min(10).max(500),
+        p256dh: z.string().min(1).max(255),
+        auth: z.string().min(1).max(255),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const renewed = await push.renewPushSubscription(input);
+      return { success: renewed };
+    }),
   // إشعار تجريبي لأجهزة المستخدم الإداري الحالي
   adminSendTest: adminSessionProcedure.mutation(async ({ ctx }) => {
     const adminId = (ctx as unknown as { admin: { id: number } }).admin.id;
@@ -2474,6 +2489,67 @@ const pushRouter = router({
       const { token: _t, ...prefs } = input;
       await push.setNotificationPrefs("driver", session.userId, prefs);
       return { success: true };
+    }),
+  // لوحة الإدارة: سجل الإشعارات المرسلة مع ترقيم صفحات وأسماء المستلمين
+  adminListPushLogs: adminSessionProcedure
+    .input(
+      z.object({
+        page: z.number().int().min(1).default(1),
+        pageSize: z.number().int().min(5).max(100).default(20),
+      }),
+    )
+    .query(async ({ input }) => {
+      const [{ logs, total }, allDrivers, allAdmins, allCustomers] = await Promise.all([
+        push.listPushLogs(input),
+        db.getAllDrivers(),
+        db.listAdmins(),
+        db.listAllCustomers(),
+      ]);
+      const driverMap = new Map(allDrivers.map((d) => [d.id, d.name]));
+      const adminMap = new Map(allAdmins.map((a) => [a.id, a.name || a.username]));
+      const customerMap = new Map(allCustomers.map((c) => [c.id, c.name]));
+      const nameOf = (type: string, id: number) =>
+        type === "admin"
+          ? (adminMap.get(id) ?? `#${id}`)
+          : type === "customer"
+            ? (customerMap.get(id) ?? `#${id}`)
+            : (driverMap.get(id) ?? `#${id}`);
+      const enriched = logs.map((l) => {
+        let recipients: { type: string; id: number; name: string }[] = [];
+        try {
+          const parsed = JSON.parse(l.recipientsSummary ?? "[]") as { type: string; id: number }[];
+          recipients = parsed.map((r) => ({ ...r, name: nameOf(r.type, r.id) }));
+        } catch {
+          recipients = [];
+        }
+        return { ...l, recipients };
+      });
+      return { logs: enriched, total };
+    }),
+  // لوحة الإدارة: بث إشعار جماعي مخصص للعملاء أو المناديب أو الجميع
+  adminBroadcast: adminSessionProcedure
+    .input(
+      z.object({
+        audience: z.enum(["customers", "drivers", "all"]),
+        title: z.string().trim().min(1).max(100),
+        body: z.string().trim().min(1).max(500),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const url = input.audience === "drivers" ? "/driver" : input.audience === "customers" ? "/customer" : "/";
+      const result = await push.broadcastPush({
+        audience: input.audience,
+        title: input.title,
+        body: input.body,
+        url,
+      });
+      if (result.devices === 0) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "لا توجد أجهزة مشتركة بالإشعارات ضمن الفئة المحددة",
+        });
+      }
+      return { success: true, ...result };
     }),
 });
 

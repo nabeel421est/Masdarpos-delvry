@@ -1,8 +1,13 @@
 // وحدة إشعارات Web Push — إرسال إشعارات مرئية/صوتية إلى الشاشة الرئيسية للهاتف
 // تُولِّد مفاتيح VAPID مرة واحدة وتخزنها في appSettings، وتدير الاشتراكات والإرسال
 import webpush from "web-push";
-import { eq, and, inArray } from "drizzle-orm";
-import { pushSubscriptions, appSettings, notificationPreferences } from "../drizzle/schema";
+import { eq, and, inArray, desc, sql } from "drizzle-orm";
+import {
+  pushSubscriptions,
+  appSettings,
+  notificationPreferences,
+  pushLogs,
+} from "../drizzle/schema";
 import { getDb } from "./db";
 
 const VAPID_SETTING_KEY = "vapid_keys";
@@ -94,6 +99,36 @@ export async function removePushSubscription(endpoint: string) {
   const db = await getDb();
   if (!db) return;
   await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint));
+}
+
+/**
+ * تجديد اشتراك تلقائياً عند pushsubscriptionchange:
+ * يبحث عن الاشتراك القديم بالـ endpoint ويستبدله بالجديد لنفس المستخدم دون حاجة لتوكن.
+ * يعيد true عند نجاح التجديد، وfalse إن لم يوجد الاشتراك القديم.
+ */
+export async function renewPushSubscription(params: {
+  oldEndpoint: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  const existing = await db
+    .select()
+    .from(pushSubscriptions)
+    .where(eq(pushSubscriptions.endpoint, params.oldEndpoint))
+    .limit(1);
+  if (existing.length === 0) return false;
+  // احذف أي صف قائم بالـ endpoint الجديد لتفادي تعارض القيد الفريد
+  if (params.endpoint !== params.oldEndpoint) {
+    await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, params.endpoint));
+  }
+  await db
+    .update(pushSubscriptions)
+    .set({ endpoint: params.endpoint, p256dh: params.p256dh, auth: params.auth })
+    .where(eq(pushSubscriptions.endpoint, params.oldEndpoint));
+  return true;
 }
 
 export type PushPayload = {
@@ -199,13 +234,50 @@ async function filterUsersByKind(
   return wanted;
 }
 
+export type PushTargetType = "user" | "all_admins" | "all_drivers" | "all_customers" | "broadcast_all";
+
+type RecipientInfo = { type: PushUserType; id: number; name?: string };
+
+/** تسجيل عملية إرسال في سجل الإشعارات — الفشل هنا لا يعطّل الإرسال */
+async function logPushSend(params: {
+  payload: PushPayload;
+  targetType: PushTargetType;
+  targetUserType?: PushUserType;
+  targetUserId?: number;
+  recipients: RecipientInfo[];
+  sent: number;
+  failed: number;
+}) {
+  try {
+    const db = await getDb();
+    if (!db) return;
+    const summary = JSON.stringify(params.recipients.slice(0, 20));
+    await db.insert(pushLogs).values({
+      title: params.payload.title.slice(0, 255),
+      body: params.payload.body.slice(0, 1000),
+      kind: params.payload.kind ?? "general",
+      targetType: params.targetType,
+      targetUserType: params.targetUserType ?? null,
+      targetUserId: params.targetUserId ?? null,
+      recipientCount: params.recipients.length,
+      sentCount: params.sent,
+      failedCount: params.failed,
+      recipientsSummary: summary.length > 2000 ? summary.slice(0, 2000) : summary,
+    });
+  } catch (err) {
+    console.error("[push] failed to write push log:", err);
+  }
+}
+
 async function sendToRows(
   rows: { endpoint: string; p256dh: string; auth: string }[],
   payload: PushPayload,
-) {
+): Promise<{ sent: number; failed: number }> {
   const publicKey = await ensureVapid();
-  if (!publicKey || rows.length === 0) return;
+  if (!publicKey || rows.length === 0) return { sent: 0, failed: 0 };
   const json = JSON.stringify(payload);
+  let sent = 0;
+  let failed = 0;
   await Promise.allSettled(
     rows.map(async (row) => {
       try {
@@ -214,7 +286,9 @@ async function sendToRows(
           json,
           { TTL: 3600, urgency: "high" },
         );
+        sent++;
       } catch (err: unknown) {
+        failed++;
         const statusCode = (err as { statusCode?: number })?.statusCode;
         if (statusCode === 404 || statusCode === 410) {
           // اشتراك منتهٍ — نظّفه
@@ -227,6 +301,7 @@ async function sendToRows(
       }
     }),
   );
+  return { sent, failed };
 }
 
 /** إرسال إشعار push لكل أجهزة مستخدم محدد */
@@ -238,7 +313,17 @@ export async function sendPushToUser(userType: PushUserType, userId: number, pay
     .select()
     .from(pushSubscriptions)
     .where(and(eq(pushSubscriptions.userType, userType), eq(pushSubscriptions.userId, userId)));
-  await sendToRows(rows, payload);
+  if (rows.length === 0) return;
+  const { sent, failed } = await sendToRows(rows, payload);
+  await logPushSend({
+    payload,
+    targetType: "user",
+    targetUserType: userType,
+    targetUserId: userId,
+    recipients: [{ type: userType, id: userId }],
+    sent,
+    failed,
+  });
 }
 
 /** إرسال إشعار push لجميع حسابات الإدارة المشتركة */
@@ -250,7 +335,16 @@ export async function sendPushToAllAdmins(payload: PushPayload) {
     .from(pushSubscriptions)
     .where(eq(pushSubscriptions.userType, "admin"));
   const wanted = await filterUsersByKind("admin", Array.from(new Set(rows.map((r) => r.userId))), payload.kind);
-  await sendToRows(rows.filter((r) => wanted.has(r.userId)), payload);
+  const targetRows = rows.filter((r) => wanted.has(r.userId));
+  if (targetRows.length === 0) return;
+  const { sent, failed } = await sendToRows(targetRows, payload);
+  await logPushSend({
+    payload,
+    targetType: "all_admins",
+    recipients: Array.from(new Set(targetRows.map((r) => r.userId))).map((id) => ({ type: "admin" as const, id })),
+    sent,
+    failed,
+  });
 }
 
 /** إرسال إشعار push لجميع المندوبين المشتركين (أو قائمة محددة) */
@@ -263,7 +357,16 @@ export async function sendPushToDrivers(payload: PushPayload, driverIds?: number
       : eq(pushSubscriptions.userType, "driver");
   const rows = await db.select().from(pushSubscriptions).where(where);
   const wanted = await filterUsersByKind("driver", Array.from(new Set(rows.map((r) => r.userId))), payload.kind);
-  await sendToRows(rows.filter((r) => wanted.has(r.userId)), payload);
+  const targetRows = rows.filter((r) => wanted.has(r.userId));
+  if (targetRows.length === 0) return;
+  const { sent, failed } = await sendToRows(targetRows, payload);
+  await logPushSend({
+    payload,
+    targetType: "all_drivers",
+    recipients: Array.from(new Set(targetRows.map((r) => r.userId))).map((id) => ({ type: "driver" as const, id })),
+    sent,
+    failed,
+  });
 }
 
 /** إرسال إشعار push لكل أجهزة عميل محدد (اختصار لـ sendPushToUser بنوع customer) */
@@ -286,6 +389,73 @@ export async function getAllSubscriptions() {
   const db = await getDb();
   if (!db) return [];
   return db.select().from(pushSubscriptions);
+}
+
+/**
+ * بث إشعار جماعي مخصص من الإدارة لجميع العملاء أو المناديب أو الجميع.
+ * يتجاوز فلترة التفضيلات لأن الإدارة هي المُرسِل القاصد (kind=general افتراضياً).
+ * يعيد إحصاءات الإرسال ويسجّلها في سجل الإشعارات.
+ */
+export async function broadcastPush(params: {
+  audience: "customers" | "drivers" | "all";
+  title: string;
+  body: string;
+  url?: string;
+}): Promise<{ recipients: number; devices: number; sent: number; failed: number }> {
+  const db = await getDb();
+  if (!db) return { recipients: 0, devices: 0, sent: 0, failed: 0 };
+  const payload: PushPayload = {
+    title: params.title,
+    body: params.body,
+    url: params.url ?? "/",
+    kind: "general",
+    tag: `broadcast-${Date.now()}`,
+  };
+  const where =
+    params.audience === "customers"
+      ? eq(pushSubscriptions.userType, "customer")
+      : params.audience === "drivers"
+        ? eq(pushSubscriptions.userType, "driver")
+        : inArray(pushSubscriptions.userType, ["customer", "driver"]);
+  const rows = await db.select().from(pushSubscriptions).where(where);
+  const { sent, failed } = await sendToRows(rows, payload);
+  const uniqueUsers = new Map<string, RecipientInfo>();
+  for (const r of rows) {
+    uniqueUsers.set(`${r.userType}:${r.userId}`, { type: r.userType as PushUserType, id: r.userId });
+  }
+  const recipients = Array.from(uniqueUsers.values());
+  await logPushSend({
+    payload,
+    targetType:
+      params.audience === "customers"
+        ? "all_customers"
+        : params.audience === "drivers"
+          ? "all_drivers"
+          : "broadcast_all",
+    recipients,
+    sent,
+    failed,
+  });
+  return { recipients: recipients.length, devices: rows.length, sent, failed };
+}
+
+/** للوحة الإدارة: جلب سجل الإشعارات المرسلة مع ترقيم صفحات */
+export async function listPushLogs(params: { page: number; pageSize: number }) {
+  const db = await getDb();
+  if (!db) return { logs: [], total: 0 };
+  const offset = (params.page - 1) * params.pageSize;
+  const [logs, countRows] = await Promise.all([
+    db.select().from(pushLogs).orderBy(desc(pushLogs.id)).limit(params.pageSize).offset(offset),
+    db.select({ count: sql<number>`COUNT(*)` }).from(pushLogs),
+  ]);
+  return { logs, total: Number(countRows[0]?.count ?? 0) };
+}
+
+/** للاختبارات: حذف سجلات إشعارات بعناوين محددة */
+export async function deletePushLogsByTitle(title: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(pushLogs).where(eq(pushLogs.title, title));
 }
 
 /** إرسال إشعار تجريبي لجميع أجهزة مستخدم محدد — للتحقق الذاتي من وصول الإشعارات الخارجية */

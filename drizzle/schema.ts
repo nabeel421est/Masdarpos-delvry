@@ -245,6 +245,36 @@ export const notificationPreferences = mysqlTable("notification_preferences", {
 
 export type NotificationPreferenceRow = typeof notificationPreferences.$inferSelect;
 
+// سجل الإشعارات المرسلة — يوثّق كل عملية إرسال push (المحتوى، المستهدف، نتائج النجاح/الفشل)
+export const pushLogs = mysqlTable("push_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),
+  body: varchar("body", { length: 1000 }).notNull(),
+  kind: mysqlEnum("kind", ["order", "message", "instruction", "general"]).default("general").notNull(),
+  // وصف المستهدف: user (مستخدم محدد) | all_admins | all_drivers | all_customers | broadcast_all
+  targetType: mysqlEnum("targetType", [
+    "user",
+    "all_admins",
+    "all_drivers",
+    "all_customers",
+    "broadcast_all",
+  ]).notNull(),
+  // عند targetType=user: نوع ومعرّف المستخدم المستهدف
+  targetUserType: mysqlEnum("targetUserType", ["admin", "driver", "customer"]),
+  targetUserId: int("targetUserId"),
+  /** عدد المستخدمين المستهدفين (بعد فلترة التفضيلات) */
+  recipientCount: int("recipientCount").default(0).notNull(),
+  /** عدد الأجهزة التي نجح الإرسال إليها */
+  sentCount: int("sentCount").default(0).notNull(),
+  /** عدد الأجهزة التي فشل الإرسال إليها */
+  failedCount: int("failedCount").default(0).notNull(),
+  /** ملخص أسماء المستلمين (JSON: [{type,id,name}]) — حتى 20 اسماً */
+  recipientsSummary: varchar("recipientsSummary", { length: 2000 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type PushLogRow = typeof pushLogs.$inferSelect;
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;
