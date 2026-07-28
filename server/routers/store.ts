@@ -1,0 +1,99 @@
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { publicProcedure, router } from "../_core/trpc";
+import { adminSessionProcedure } from "../adminProcedures";
+import * as db from "../db";
+import { storagePut } from "../storage";
+
+const productInput = z.object({
+  name: z.string().min(1).max(200),
+  description: z.string().max(500).optional().nullable(),
+  price: z.number().min(0).max(9999999),
+  imageUrl: z.string().max(500).optional().nullable(),
+  category: z.string().max(100).optional().nullable(),
+  sortOrder: z.number().int().default(0),
+  isActive: z.boolean().default(true),
+});
+
+export const storeRouter = router({
+  // ==================== للعملاء ====================
+  /** قائمة الأصناف المفعلة — عامة لعرضها في بوابة العملاء */
+  listActive: publicProcedure.query(async () => {
+    return db.getActiveStoreProducts();
+  }),
+
+  // ==================== للإدارة ====================
+  /** جميع الأصناف بما فيها غير المفعلة */
+  listAll: adminSessionProcedure.query(async () => {
+    return db.getAllStoreProducts();
+  }),
+
+  create: adminSessionProcedure.input(productInput).mutation(async ({ input }) => {
+    const id = await db.createStoreProduct({
+      name: input.name,
+      description: input.description ?? null,
+      price: String(input.price),
+      imageUrl: input.imageUrl ?? null,
+      category: input.category ?? null,
+      sortOrder: input.sortOrder,
+      isActive: input.isActive,
+    });
+    return { id };
+  }),
+
+  update: adminSessionProcedure
+    .input(productInput.extend({ id: z.number().int() }))
+    .mutation(async ({ input }) => {
+      const existing = await db.getStoreProductById(input.id);
+      if (!existing) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "الصنف غير موجود" });
+      }
+      await db.updateStoreProduct(input.id, {
+        name: input.name,
+        description: input.description ?? null,
+        price: String(input.price),
+        imageUrl: input.imageUrl ?? null,
+        category: input.category ?? null,
+        sortOrder: input.sortOrder,
+        isActive: input.isActive,
+      });
+      return { success: true };
+    }),
+
+  toggleActive: adminSessionProcedure
+    .input(z.object({ id: z.number().int(), isActive: z.boolean() }))
+    .mutation(async ({ input }) => {
+      await db.updateStoreProduct(input.id, { isActive: input.isActive });
+      return { success: true };
+    }),
+
+  delete: adminSessionProcedure
+    .input(z.object({ id: z.number().int() }))
+    .mutation(async ({ input }) => {
+      await db.deleteStoreProduct(input.id);
+      return { success: true };
+    }),
+
+  /** رفع صورة صنف إلى S3 وإرجاع رابطها */
+  uploadImage: adminSessionProcedure
+    .input(
+      z.object({
+        base64: z.string().min(1).max(4_500_000),
+        mimeType: z.enum(["image/png", "image/jpeg", "image/webp"]),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const buffer = Buffer.from(input.base64, "base64");
+      if (buffer.length > 3 * 1024 * 1024) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "حجم الصورة يتجاوز 3 ميغابايت",
+        });
+      }
+      const ext =
+        input.mimeType === "image/png" ? "png" : input.mimeType === "image/jpeg" ? "jpg" : "webp";
+      const fileKey = `store/product-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { url } = await storagePut(fileKey, buffer, input.mimeType);
+      return { url };
+    }),
+});

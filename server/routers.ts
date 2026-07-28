@@ -12,40 +12,8 @@ import { generateOrderNumber } from "./orderNumber";
 import * as push from "./push";
 import * as scheduled from "./scheduledBroadcasts";
 import { storagePut } from "./storage";
-
-// قراءة كوكي admin_session من رأس الطلب
-function getAdminTokenFromReq(req: { headers: { cookie?: string; authorization?: string } }): string | undefined {
-  const cookieHeader = req.headers.cookie;
-  if (cookieHeader) {
-    const parsed = parseCookies(cookieHeader);
-    if (parsed.admin_session) return parsed.admin_session;
-  }
-  const authHeader = req.headers.authorization;
-  if (typeof authHeader === "string" && authHeader.startsWith("AdminToken ")) {
-    return authHeader.slice("AdminToken ".length);
-  }
-  return undefined;
-}
-
-// إجراء محمي بجلسة admin المخصصة (username/password)
-// يقرأ token من كوكي admin_session أو من Authorization header
-const requireAdminSession = t.middleware(async ({ ctx, next }) => {
-  const token = getAdminTokenFromReq(ctx.req);
-  if (!token) {
-    throw new TRPCError({ code: "UNAUTHORIZED", message: "يجب تسجيل الدخول" });
-  }
-  const session = await db.getSession(token);
-  if (!session || session.userType !== "admin" || session.expiresAt < new Date()) {
-    throw new TRPCError({ code: "UNAUTHORIZED", message: "انتهت الجلسة، يرجى تسجيل الدخول مجدداً" });
-  }
-  const admin = await db.getAdminById(session.userId);
-  if (!admin || !admin.isActive) {
-    throw new TRPCError({ code: "UNAUTHORIZED", message: "الحساب غير نشط" });
-  }
-  return next({ ctx: { ...ctx, admin } });
-});
-
-const adminSessionProcedure = t.procedure.use(requireAdminSession);
+import { storeRouter } from "./routers/store";
+import { adminSessionProcedure, getAdminTokenFromReq } from "./adminProcedures";
 
 // إجراء خاص بالمدير العام فقط (superadmin) — لإدارة مستخدمي النظام والصلاحيات
 const superadminProcedure = adminSessionProcedure.use(({ ctx, next }) => {
@@ -2330,6 +2298,7 @@ const ALL_PERMISSIONS = [
   "drivers",
   "customers",
   "map",
+  "store",
   "stats",
   "archive",
   "settings",
@@ -2773,5 +2742,6 @@ export const appRouter = router({
   supervisor: supervisorRouter,
   chat: chatRouter,
   push: pushRouter,
+  store: storeRouter,
 });
 export type AppRouter = typeof appRouter;

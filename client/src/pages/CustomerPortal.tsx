@@ -83,7 +83,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useRef } from "react";
 
@@ -690,7 +690,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
 
         <Tabs value={tab} onValueChange={setTab} className="w-full">
           {/* تطوير بصري مميز للتبويبات: أيقونات دائرية متدرجة اللون مع نص أسفلها */}
-          <TabsList className="w-full grid grid-cols-3 h-auto gap-2 bg-transparent p-0">
+          <TabsList className="w-full grid grid-cols-4 h-auto gap-2 bg-transparent p-0">
             <TabsTrigger
               value="new"
               className="group flex flex-col items-center gap-1.5 rounded-2xl border border-sky-100 bg-white/80 py-3 shadow-sm transition-all data-[state=active]:border-sky-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-sky-50 data-[state=active]:to-white data-[state=active]:shadow-md"
@@ -700,6 +700,17 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
               </span>
               <span className="text-xs font-semibold text-muted-foreground group-data-[state=active]:text-sky-700">
                 {t("newOrder")}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="store"
+              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-sky-100 bg-white/80 py-3 shadow-sm transition-all data-[state=active]:border-violet-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-violet-50 data-[state=active]:to-white data-[state=active]:shadow-md"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-100 text-violet-600 transition-all group-data-[state=active]:bg-gradient-to-br group-data-[state=active]:from-violet-400 group-data-[state=active]:to-purple-600 group-data-[state=active]:text-white group-data-[state=active]:shadow-lg group-data-[state=active]:shadow-violet-200">
+                <Store className="w-4.5 h-4.5" />
+              </span>
+              <span className="text-xs font-semibold text-muted-foreground group-data-[state=active]:text-violet-700">
+                {t("storeTab")}
               </span>
             </TabsTrigger>
             <TabsTrigger
@@ -735,6 +746,18 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
               token={token}
               hasActiveOrder={!!activeOrder}
               onCreated={() => {
+                utils.orders.customerActiveOrder.invalidate();
+                setTab("track");
+              }}
+            />
+          </TabsContent>
+
+          {/* المتجر الإلكتروني */}
+          <TabsContent value="store" className="mt-4">
+            <StoreTab
+              token={token}
+              hasActiveOrder={!!activeOrder}
+              onOrdered={() => {
                 utils.orders.customerActiveOrder.invalidate();
                 setTab("track");
               }}
@@ -794,6 +817,316 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
 
 // شارة طريقة الدفع في سجل الطلبات
 function PaymentMethodBadge({ method }: { method: string }) {
+  return <PaymentMethodBadgeInner method={method} />;
+}
+
+// ==================== المتجر الإلكتروني للعملاء ====================
+type CartItem = { id: number; name: string; price: number; qty: number; imageUrl: string | null };
+
+function StoreTab({
+  token,
+  hasActiveOrder,
+  onOrdered,
+}: {
+  token: string;
+  hasActiveOrder: boolean;
+  onOrdered: () => void;
+}) {
+  const { t } = useLanguage();
+  const { data: products, isLoading } = trpc.store.listActive.useQuery();
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [category, setCategory] = useState<string>("all");
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    (products ?? []).forEach((p: { category: string | null }) => p.category && set.add(p.category));
+    return Array.from(set);
+  }, [products]);
+
+  const visible = useMemo(
+    () =>
+      (products ?? []).filter(
+        (p: { category: string | null }) => category === "all" || p.category === category
+      ),
+    [products, category]
+  );
+
+  const totalQty = cart.reduce((s, i) => s + i.qty, 0);
+  const totalPrice = cart.reduce((s, i) => s + i.qty * i.price, 0);
+
+  const addToCart = (p: { id: number; name: string; price: string; imageUrl: string | null }) => {
+    setCart((c) => {
+      const found = c.find((i) => i.id === p.id);
+      if (found) return c.map((i) => (i.id === p.id ? { ...i, qty: i.qty + 1 } : i));
+      return [...c, { id: p.id, name: p.name, price: Number(p.price), qty: 1, imageUrl: p.imageUrl }];
+    });
+  };
+
+  const changeQty = (id: number, delta: number) => {
+    setCart((c) =>
+      c
+        .map((i) => (i.id === id ? { ...i, qty: i.qty + delta } : i))
+        .filter((i) => i.qty > 0)
+    );
+  };
+
+  const createMutation = trpc.orders.create.useMutation({
+    onSuccess: () => {
+      toast.success(t("storeOrderPlaced"));
+      setCart([]);
+      setCartOpen(false);
+      onOrdered();
+    },
+    onError: (err) => {
+      toast.error(
+        err.message === "لديك طلب نشط بالفعل" ? t("youHaveActiveOrderCustomer") : err.message
+      );
+    },
+  });
+
+  const checkout = () => {
+    if (cart.length === 0) return;
+    const lines = cart.map(
+      (i) => `${i.name} × ${i.qty} (${(i.price * i.qty).toFixed(3)} ${t("currencyBHD")})`
+    );
+    lines.push(`${t("storeTotal")}: ${totalPrice.toFixed(3)} ${t("currencyBHD")}`);
+    createMutation.mutate({
+      token,
+      products: lines.join("\n"),
+      fulfillmentType: "delivery",
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="w-6 h-6 animate-spin text-violet-500" />
+      </div>
+    );
+  }
+
+  if (!products || products.length === 0) {
+    return (
+      <Card className="border-0 shadow-sm">
+        <CardContent className="py-12 text-center text-muted-foreground">
+          <Store className="w-10 h-10 mx-auto mb-3 opacity-40" />
+          <p className="text-sm">{t("storeEmptyCustomer")}</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-3 pb-20">
+      {/* تصفية بالتصنيف */}
+      {categories.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+          <button
+            onClick={() => setCategory("all")}
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              category === "all"
+                ? "bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-sm"
+                : "bg-white/80 border border-violet-100 text-muted-foreground"
+            }`}
+          >
+            {t("storeAllCategories")}
+          </button>
+          {categories.map((c) => (
+            <button
+              key={c}
+              onClick={() => setCategory(c)}
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                category === c
+                  ? "bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-sm"
+                  : "bg-white/80 border border-violet-100 text-muted-foreground"
+              }`}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* شبكة الأصناف */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        {visible.map((p) => {
+          const inCart = cart.find((i) => i.id === p.id);
+          return (
+            <Card
+              key={p.id}
+              className="overflow-hidden border-0 shadow-sm hover:shadow-md transition-shadow rounded-2xl"
+            >
+              <div className="relative aspect-square bg-gradient-to-br from-violet-50 to-sky-50">
+                {p.imageUrl ? (
+                  <img
+                    src={p.imageUrl}
+                    alt={p.name}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center">
+                    <Package className="w-10 h-10 text-violet-200" />
+                  </div>
+                )}
+                {p.category && (
+                  <Badge className="absolute top-2 start-2 bg-white/90 text-violet-700 hover:bg-white/90 text-[10px] shadow-sm">
+                    {p.category}
+                  </Badge>
+                )}
+              </div>
+              <CardContent className="p-2.5 space-y-1.5">
+                <p className="text-sm font-semibold leading-tight line-clamp-1">{p.name}</p>
+                {p.description && (
+                  <p className="text-[11px] text-muted-foreground line-clamp-1">{p.description}</p>
+                )}
+                <div className="flex items-center justify-between gap-1 pt-0.5">
+                  <p className="text-violet-600 font-bold text-sm" dir="ltr">
+                    {Number(p.price).toFixed(3)} {t("currencyBHD")}
+                  </p>
+                  {inCart ? (
+                    <div className="flex items-center gap-1.5 rounded-full bg-violet-50 border border-violet-200 px-1 py-0.5">
+                      <button
+                        className="h-6 w-6 rounded-full bg-white shadow-sm text-violet-600 font-bold text-sm active:scale-95 transition-transform"
+                        onClick={() => changeQty(p.id, -1)}
+                      >
+                        −
+                      </button>
+                      <span className="text-xs font-bold w-4 text-center">{inCart.qty}</span>
+                      <button
+                        className="h-6 w-6 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 text-white font-bold text-sm shadow-sm active:scale-95 transition-transform"
+                        onClick={() => changeQty(p.id, 1)}
+                      >
+                        +
+                      </button>
+                    </div>
+                  ) : (
+                    <Button
+                      size="sm"
+                      className="h-7 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 text-white text-[11px] px-2.5 shadow-sm"
+                      onClick={() => addToCart(p)}
+                    >
+                      + {t("storeAddToCart")}
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* شريط السلة العائم */}
+      {totalQty > 0 && (
+        <div className="fixed bottom-4 inset-x-0 z-20 px-4">
+          <div className="max-w-2xl mx-auto">
+            <button
+              onClick={() => setCartOpen(true)}
+              className="w-full flex items-center justify-between rounded-2xl bg-gradient-to-br from-violet-600 to-purple-700 text-white px-4 py-3 shadow-lg shadow-violet-300/50 active:scale-[0.98] transition-transform"
+            >
+              <span className="flex items-center gap-2 text-sm font-bold">
+                <span className="relative">
+                  <ShoppingBag className="w-5 h-5" />
+                  <span className="absolute -top-1.5 -end-1.5 h-4 w-4 rounded-full bg-white text-violet-700 text-[10px] font-bold flex items-center justify-center">
+                    {totalQty}
+                  </span>
+                </span>
+                {t("storeCart")}
+              </span>
+              <span className="text-sm font-bold" dir="ltr">
+                {totalPrice.toFixed(3)} {t("currencyBHD")}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* نافذة السلة */}
+      <Dialog open={cartOpen} onOpenChange={setCartOpen}>
+        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShoppingBag className="w-5 h-5 text-violet-600" />
+              {t("storeCart")}
+            </DialogTitle>
+          </DialogHeader>
+          {cart.length === 0 ? (
+            <p className="text-center text-sm text-muted-foreground py-8">{t("storeCartEmpty")}</p>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-muted-foreground">{t("storeCartHint")}</p>
+              <div className="space-y-2">
+                {cart.map((i) => (
+                  <div
+                    key={i.id}
+                    className="flex items-center gap-2.5 rounded-xl border border-violet-100 bg-violet-50/40 p-2"
+                  >
+                    <div className="h-11 w-11 rounded-lg overflow-hidden bg-white shrink-0">
+                      {i.imageUrl ? (
+                        <img src={i.imageUrl} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <Package className="w-5 h-5 text-violet-200" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold line-clamp-1">{i.name}</p>
+                      <p className="text-xs text-violet-600 font-bold" dir="ltr">
+                        {(i.price * i.qty).toFixed(3)} {t("currencyBHD")}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        className="h-7 w-7 rounded-full bg-white border border-violet-200 text-violet-600 font-bold active:scale-95 transition-transform"
+                        onClick={() => changeQty(i.id, -1)}
+                      >
+                        −
+                      </button>
+                      <span className="text-sm font-bold w-5 text-center">{i.qty}</span>
+                      <button
+                        className="h-7 w-7 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 text-white font-bold active:scale-95 transition-transform"
+                        onClick={() => changeQty(i.id, 1)}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center justify-between border-t pt-3">
+                <span className="text-sm font-bold">{t("storeTotal")}</span>
+                <span className="text-base font-bold text-violet-700" dir="ltr">
+                  {totalPrice.toFixed(3)} {t("currencyBHD")}
+                </span>
+              </div>
+              {hasActiveOrder && (
+                <p className="text-xs text-amber-600 bg-amber-50 rounded-lg p-2">
+                  {t("youHaveActiveOrderCustomer")}
+                </p>
+              )}
+              <Button
+                className="w-full bg-gradient-to-br from-violet-600 to-purple-700 hover:from-violet-700 hover:to-purple-800"
+                disabled={createMutation.isPending || hasActiveOrder}
+                onClick={checkout}
+              >
+                {createMutation.isPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  t("storeCheckout")
+                )}
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// شارة طريقة الدفع في سجل الطلبات (المحتوى الفعلي)
+function PaymentMethodBadgeInner({ method }: { method: string }) {
   const { t } = useLanguage();
   const map: Record<string, { label: string; cls: string }> = {
     deferred: { label: t("payDeferred"), cls: "bg-purple-100 text-purple-700" },

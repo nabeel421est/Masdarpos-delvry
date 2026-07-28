@@ -25,6 +25,8 @@ import {
   ratings,
   sessions,
   users,
+  storeProducts,
+  type InsertStoreProduct,
   type InsertAdmin,
   type InsertUser,
 } from "../drizzle/schema";
@@ -1540,4 +1542,56 @@ export async function getActiveOrdersReport(driverId?: number) {
     .where(and(...conditions))
     .orderBy(orders.acceptedAt);
   return rows;
+}
+
+// ==================== أصناف المتجر الإلكتروني ====================
+
+/** جميع الأصناف (للوحة الإدارة) مرتبة حسب sortOrder ثم الأحدث */
+export async function getAllStoreProducts() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(storeProducts)
+    .orderBy(storeProducts.sortOrder, desc(storeProducts.createdAt));
+}
+
+/** الأصناف المفعلة فقط (لبوابة العملاء) */
+export async function getActiveStoreProducts() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(storeProducts)
+    .where(eq(storeProducts.isActive, true))
+    .orderBy(storeProducts.sortOrder, desc(storeProducts.createdAt));
+}
+
+export async function getStoreProductById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(storeProducts).where(eq(storeProducts.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function createStoreProduct(data: InsertStoreProduct) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(storeProducts).values(data);
+  return (result as unknown as [{ insertId: number }])[0].insertId;
+}
+
+export async function updateStoreProduct(
+  id: number,
+  data: Partial<InsertStoreProduct>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(storeProducts).set(data).where(eq(storeProducts.id, id));
+}
+
+export async function deleteStoreProduct(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(storeProducts).where(eq(storeProducts.id, id));
 }

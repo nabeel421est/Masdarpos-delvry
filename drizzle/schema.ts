@@ -335,6 +335,29 @@ export const scheduledBroadcasts = mysqlTable("scheduled_broadcasts", {
 export type ScheduledBroadcastRow = typeof scheduledBroadcasts.$inferSelect;
 export type InsertScheduledBroadcast = typeof scheduledBroadcasts.$inferInsert;
 
+// أصناف المتجر الإلكتروني — تُدار من لوحة الإدارة وتُعرض بشبكة راقية في بوابة العملاء
+export const storeProducts = mysqlTable("store_products", {
+  id: int("id").autoincrement().primaryKey(),
+  /** اسم الصنف */
+  name: varchar("name", { length: 200 }).notNull(),
+  /** وصف مختصر اختياري */
+  description: varchar("description", { length: 500 }),
+  /** السعر */
+  price: decimal("price", { precision: 10, scale: 3 }).notNull(),
+  /** رابط صورة الصنف (S3) */
+  imageUrl: varchar("imageUrl", { length: 500 }),
+  /** التصنيف (اختياري لتجميع الأصناف) */
+  category: varchar("category", { length: 100 }),
+  /** ترتيب العرض (الأصغر أولاً) */
+  sortOrder: int("sortOrder").default(0).notNull(),
+  /** مفعل: يظهر للعملاء */
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type StoreProduct = typeof storeProducts.$inferSelect;
+export type InsertStoreProduct = typeof storeProducts.$inferInsert;
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;

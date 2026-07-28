@@ -9,7 +9,8 @@ import AdminDashboard from "./pages/AdminDashboard";
 import AdminArchive from "./pages/AdminArchive";
 import AdminDrivers from "./pages/AdminDrivers";
 import AdminCustomers from "./pages/AdminCustomers";
-import AdminMap from "./pages/AdminMap";
+import AdminMap from "@/pages/AdminMap";
+import AdminStore from "@/pages/AdminStore";
 import AdminOrders from "./pages/AdminOrders";
 import AdminPushDevices from "./pages/AdminPushDevices";
 import AdminPushLogs from "./pages/AdminPushLogs";
@@ -36,6 +37,7 @@ function Router() {
       <Route path="/drivers" component={AdminDrivers} />
       <Route path="/customers" component={AdminCustomers} />
       <Route path="/map" component={AdminMap} />
+      <Route path="/store" component={AdminStore} />
       <Route path="/supervision" component={AdminSupervision} />
       <Route path="/stats" component={AdminStats} />
       <Route path="/archive" component={AdminArchive} />
