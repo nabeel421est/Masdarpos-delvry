@@ -10,6 +10,9 @@ const productInput = z.object({
   description: z.string().max(500).optional().nullable(),
   price: z.number().min(0).max(9999999),
   salePrice: z.number().min(0).max(9999999).optional().nullable(),
+  saleEndsAt: z.number().int().optional().nullable(),
+  stockQuantity: z.number().int().min(0).max(9999999).optional().nullable(),
+  outOfStockBehavior: z.enum(["badge", "hide"]).default("badge"),
   imageUrl: z.string().max(500).optional().nullable(),
   category: z.string().max(100).optional().nullable(),
   categoryId: z.number().int().optional().nullable(),
@@ -59,6 +62,9 @@ export const storeRouter = router({
       description: input.description ?? null,
       price: String(input.price),
       salePrice: input.salePrice != null ? String(input.salePrice) : null,
+      saleEndsAt: input.saleEndsAt != null ? new Date(input.saleEndsAt) : null,
+      stockQuantity: input.stockQuantity ?? null,
+      outOfStockBehavior: input.outOfStockBehavior,
       imageUrl: input.imageUrl ?? null,
       category: input.category ?? null,
       categoryId: input.categoryId ?? null,
@@ -81,6 +87,9 @@ export const storeRouter = router({
         description: input.description ?? null,
         price: String(input.price),
         salePrice: input.salePrice != null ? String(input.salePrice) : null,
+        saleEndsAt: input.saleEndsAt != null ? new Date(input.saleEndsAt) : null,
+        stockQuantity: input.stockQuantity ?? null,
+        outOfStockBehavior: input.outOfStockBehavior,
         imageUrl: input.imageUrl ?? null,
         category: input.category ?? null,
         categoryId: input.categoryId ?? null,
@@ -88,6 +97,21 @@ export const storeRouter = router({
         isActive: input.isActive,
       });
       return { success: true };
+    }),
+
+  /** تقرير مبيعات المتجر — الأصناف الأكثر طلباً وحجم الإيرادات */
+  salesReport: adminSessionProcedure
+    .input(
+      z.object({
+        fromTs: z.number().int().optional().nullable(),
+        toTs: z.number().int().optional().nullable(),
+      })
+    )
+    .query(async ({ input }) => {
+      return db.getStoreSalesReport(
+        input.fromTs != null ? new Date(input.fromTs) : null,
+        input.toTs != null ? new Date(input.toTs) : null
+      );
     }),
 
   toggleActive: adminSessionProcedure

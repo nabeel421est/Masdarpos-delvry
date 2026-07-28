@@ -348,6 +348,12 @@ export const storeProducts = mysqlTable("store_products", {
   price: decimal("price", { precision: 10, scale: 3 }).notNull(),
   /** سعر العرض بعد الخصم (اختياري — عند وجوده يظهر السعر الأصلي مشطوباً) */
   salePrice: decimal("salePrice", { precision: 10, scale: 3 }),
+  /** تاريخ انتهاء العرض الخاص (اختياري — بعده يعود السعر الأصلي تلقائياً) */
+  saleEndsAt: timestamp("saleEndsAt"),
+  /** كمية المخزون المتاحة (NULL = غير محدود) */
+  stockQuantity: int("stockQuantity"),
+  /** سلوك نفاد المخزون: badge = شارة "نفدت الكمية"، hide = إخفاء الصنف */
+  outOfStockBehavior: mysqlEnum("outOfStockBehavior", ["badge", "hide"]).default("badge").notNull(),
   /** رابط صورة الصنف (S3) */
   imageUrl: varchar("imageUrl", { length: 500 }),
   /** التصنيف (اختياري لتجميع الأصناف) */

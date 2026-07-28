@@ -1268,6 +1268,7 @@ const ordersRouter = router({
         storeItems: z
           .array(
             z.object({
+              productId: z.number().int().optional(),
               name: z.string(),
               qty: z.number().int().min(1),
               price: z.number().min(0),
@@ -1382,6 +1383,16 @@ const ordersRouter = router({
         storeItems: input.storeItems && input.storeItems.length > 0 ? JSON.stringify(input.storeItems) : null,
       });
       const isStoreOrder = !!(input.storeItems && input.storeItems.length > 0);
+      // خصم المخزون تلقائياً لأصناف المتجر ذات الكمية المحددة
+      if (isStoreOrder) {
+        await db
+          .decrementStoreStock(
+            input.storeItems!
+              .filter((i) => i.productId != null)
+              .map((i) => ({ productId: i.productId!, qty: i.qty }))
+          )
+          .catch(() => {});
+      }
       const storeTotal = isStoreOrder
         ? input
             .storeItems!.reduce((s, i) => s + (i.salePrice ?? i.price) * i.qty, 0)

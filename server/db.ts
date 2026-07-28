@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, like, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, like, lte, ne, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   admins,
@@ -1597,6 +1597,83 @@ export async function deleteStoreProduct(id: number) {
   if (!db) throw new Error("Database not available");
   await db.delete(storeProducts).where(eq(storeProducts.id, id));
 }
+
+/** خصم المخزون لأصناف طلب متجر (يتجاهل الأصناف ذات المخزون غير المحدود NULL، ولا ينزل تحت الصفر) */
+export async function decrementStoreStock(items: { productId: number; qty: number }[]) {
+  const db = await getDb();
+  if (!db) return;
+  for (const item of items) {
+    if (!item.productId || item.qty <= 0) continue;
+    await db
+      .update(storeProducts)
+      .set({
+        stockQuantity: sql`GREATEST(COALESCE(${storeProducts.stockQuantity}, 0) - ${item.qty}, 0)`,
+      })
+      .where(and(eq(storeProducts.id, item.productId), isNotNull(storeProducts.stockQuantity)));
+  }
+}
+
+/** تقرير مبيعات المتجر: تجميع storeItems من الطلبات (غير الملغاة) ضمن نطاق زمني اختياري */
+export async function getStoreSalesReport(from: Date | null, to: Date | null) {
+  const db = await getDb();
+  if (!db)
+    return { totalRevenue: 0, totalOrders: 0, totalItems: 0, products: [] as StoreSalesRow[] };
+  const conditions = [isNotNull(orders.storeItems), ne(orders.status, "cancelled")];
+  if (from) conditions.push(gte(orders.createdAt, from));
+  if (to) conditions.push(lte(orders.createdAt, to));
+  const rows = await db
+    .select({ id: orders.id, storeItems: orders.storeItems, createdAt: orders.createdAt })
+    .from(orders)
+    .where(and(...conditions));
+
+  const byProduct = new Map<string, StoreSalesRow>();
+  let totalRevenue = 0;
+  let totalItems = 0;
+  for (const row of rows) {
+    let items: { productId?: number; name: string; qty: number; price: number; salePrice?: number | null }[] = [];
+    try {
+      items = JSON.parse(row.storeItems || "[]");
+    } catch {
+      continue;
+    }
+    for (const it of items) {
+      const unit = it.salePrice ?? it.price ?? 0;
+      const revenue = unit * (it.qty || 0);
+      totalRevenue += revenue;
+      totalItems += it.qty || 0;
+      const key = it.productId != null ? `p${it.productId}` : it.name;
+      const existing = byProduct.get(key);
+      if (existing) {
+        existing.qty += it.qty || 0;
+        existing.revenue += revenue;
+        existing.ordersCount += 1;
+      } else {
+        byProduct.set(key, {
+          productId: it.productId ?? null,
+          name: it.name,
+          qty: it.qty || 0,
+          revenue,
+          ordersCount: 1,
+        });
+      }
+    }
+  }
+  const products = Array.from(byProduct.values()).sort((a, b) => b.qty - a.qty);
+  return {
+    totalRevenue: Math.round(totalRevenue * 1000) / 1000,
+    totalOrders: rows.length,
+    totalItems,
+    products,
+  };
+}
+
+export type StoreSalesRow = {
+  productId: number | null;
+  name: string;
+  qty: number;
+  revenue: number;
+  ordersCount: number;
+};
 
 // ==================== تصنيفات المتجر ====================
 

@@ -59,6 +59,9 @@ type ProductRow = {
   description: string | null;
   price: string;
   salePrice: string | null;
+  saleEndsAt: Date | null;
+  stockQuantity: number | null;
+  outOfStockBehavior: "badge" | "hide";
   imageUrl: string | null;
   category: string | null;
   categoryId: number | null;
@@ -79,6 +82,9 @@ const emptyForm = {
   description: "",
   price: "",
   salePrice: "",
+  saleEndsAt: "",
+  stockQuantity: "",
+  outOfStockBehavior: "badge" as "badge" | "hide",
   imageUrl: "",
   categoryId: "none",
   sortOrder: "0",
@@ -91,6 +97,12 @@ const emptyCatForm = {
   sortOrder: "0",
   isActive: true,
 };
+
+/** تحويل تاريخ إلى قيمة حقل datetime-local بالتوقيت المحلي */
+function toLocalInputValue(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export default function AdminStore() {
   const { t } = useLanguage();
@@ -187,6 +199,9 @@ export default function AdminStore() {
       description: p.description ?? "",
       price: String(Number(p.price)),
       salePrice: p.salePrice != null ? String(Number(p.salePrice)) : "",
+      saleEndsAt: p.saleEndsAt ? toLocalInputValue(new Date(p.saleEndsAt)) : "",
+      stockQuantity: p.stockQuantity != null ? String(p.stockQuantity) : "",
+      outOfStockBehavior: p.outOfStockBehavior ?? "badge",
       imageUrl: p.imageUrl ?? "",
       categoryId: p.categoryId != null ? String(p.categoryId) : "none",
       sortOrder: String(p.sortOrder),
@@ -308,6 +323,12 @@ export default function AdminStore() {
       toast.error(t("storeSalePriceInvalid"));
       return;
     }
+    const stockQuantity = form.stockQuantity.trim() ? Number(form.stockQuantity) : null;
+    if (stockQuantity != null && (isNaN(stockQuantity) || stockQuantity < 0)) {
+      toast.error(t("storeStockInvalid"));
+      return;
+    }
+    const saleEndsAt = form.saleEndsAt ? new Date(form.saleEndsAt).getTime() : null;
     const selectedCat =
       form.categoryId !== "none" ? categories?.find((c) => c.id === Number(form.categoryId)) : null;
     const payload = {
@@ -315,6 +336,9 @@ export default function AdminStore() {
       description: form.description.trim() || null,
       price,
       salePrice,
+      saleEndsAt,
+      stockQuantity,
+      outOfStockBehavior: form.outOfStockBehavior,
       imageUrl: form.imageUrl || null,
       category: selectedCat?.name ?? null,
       categoryId: selectedCat?.id ?? null,
@@ -409,6 +433,16 @@ export default function AdminStore() {
                     <Badge className="absolute top-2 end-2 bg-gradient-to-br from-rose-500 to-red-600 text-white hover:from-rose-500 hover:to-red-600 gap-0.5">
                       <Tag className="w-3 h-3" />
                       -{Math.round((1 - Number(p.salePrice) / Number(p.price)) * 100)}%
+                    </Badge>
+                  )}
+                  {p.stockQuantity === 0 && (
+                    <Badge className="absolute bottom-2 end-2 bg-red-600/90 text-white hover:bg-red-600/90 text-[10px]">
+                      {t("storeOutOfStock")}
+                    </Badge>
+                  )}
+                  {p.stockQuantity != null && p.stockQuantity > 0 && (
+                    <Badge className="absolute bottom-2 end-2 bg-emerald-600/90 text-white hover:bg-emerald-600/90 text-[10px]">
+                      {t("storeStockLeft").replace("{count}", String(p.stockQuantity))}
                     </Badge>
                   )}
                   {p.category && (
@@ -636,6 +670,49 @@ export default function AdminStore() {
                   )}
                 </p>
               )}
+            {form.salePrice.trim() && Number(form.salePrice) > 0 && (
+              <div className="space-y-1.5">
+                <Label className="text-rose-600">{t("storeSaleEndsAt")}</Label>
+                <Input
+                  type="datetime-local"
+                  dir="ltr"
+                  value={form.saleEndsAt}
+                  onChange={(e) => setForm((f) => ({ ...f, saleEndsAt: e.target.value }))}
+                />
+                <p className="text-[11px] text-muted-foreground">{t("storeSaleEndsAtHint")}</p>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1.5">
+                <Label>{t("storeStockQuantity")}</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  dir="ltr"
+                  value={form.stockQuantity}
+                  onChange={(e) => setForm((f) => ({ ...f, stockQuantity: e.target.value }))}
+                  placeholder={t("storeStockUnlimitedPh")}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{t("storeOutOfStockBehavior")}</Label>
+                <Select
+                  value={form.outOfStockBehavior}
+                  onValueChange={(v) =>
+                    setForm((f) => ({ ...f, outOfStockBehavior: v as "badge" | "hide" }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="badge">{t("storeOobBadge")}</SelectItem>
+                    <SelectItem value="hide">{t("storeOobHide")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <p className="text-[11px] text-muted-foreground -mt-1">{t("storeStockHint")}</p>
             <div className="space-y-1.5">
               <Label>{t("storeCategory")}</Label>
               <Select

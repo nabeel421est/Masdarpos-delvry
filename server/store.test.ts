@@ -114,6 +114,89 @@ describe("store sale price (special offers)", () => {
     const p = await db.getStoreProductById(id);
     expect(p?.salePrice).toBeNull();
   });
+
+  it("stores saleEndsAt, stockQuantity and outOfStockBehavior", async () => {
+    const ends = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const id = await db.createStoreProduct({
+      name: "صنف عرض مؤقت",
+      price: "3.000",
+      salePrice: "2.000",
+      saleEndsAt: ends,
+      stockQuantity: 5,
+      outOfStockBehavior: "hide",
+      sortOrder: 998,
+      isActive: true,
+    });
+    createdIds.push(id);
+    const p = await db.getStoreProductById(id);
+    expect(p?.saleEndsAt).toBeTruthy();
+    expect(p?.stockQuantity).toBe(5);
+    expect(p?.outOfStockBehavior).toBe("hide");
+    await db.updateStoreProduct(id, {
+      saleEndsAt: null,
+      stockQuantity: null,
+      outOfStockBehavior: "badge",
+    });
+    const p2 = await db.getStoreProductById(id);
+    expect(p2?.saleEndsAt).toBeNull();
+    expect(p2?.stockQuantity).toBeNull();
+    expect(p2?.outOfStockBehavior).toBe("badge");
+  });
+});
+
+describe("store stock management", () => {
+  it("decrements stock without going below zero", async () => {
+    const id = await db.createStoreProduct({
+      name: "صنف مخزون اختبار",
+      price: "1.000",
+      stockQuantity: 3,
+      sortOrder: 998,
+      isActive: true,
+    });
+    createdIds.push(id);
+    await db.decrementStoreStock([{ productId: id, qty: 2 }]);
+    let p = await db.getStoreProductById(id);
+    expect(p?.stockQuantity).toBe(1);
+    // خصم أكبر من المتبقي لا ينزل تحت الصفر
+    await db.decrementStoreStock([{ productId: id, qty: 5 }]);
+    p = await db.getStoreProductById(id);
+    expect(p?.stockQuantity).toBe(0);
+  });
+
+  it("ignores unlimited-stock products (NULL stays NULL)", async () => {
+    const id = await db.createStoreProduct({
+      name: "صنف غير محدود اختبار",
+      price: "1.000",
+      stockQuantity: null,
+      sortOrder: 998,
+      isActive: true,
+    });
+    createdIds.push(id);
+    await db.decrementStoreStock([{ productId: id, qty: 4 }]);
+    const p = await db.getStoreProductById(id);
+    expect(p?.stockQuantity).toBeNull();
+  });
+});
+
+describe("store sales report", () => {
+  it("returns aggregate shape with totals and products array", async () => {
+    const report = await db.getStoreSalesReport(null, null);
+    expect(report).toHaveProperty("totalRevenue");
+    expect(report).toHaveProperty("totalOrders");
+    expect(report).toHaveProperty("totalItems");
+    expect(Array.isArray(report.products)).toBe(true);
+    // الترتيب تنازلي بحسب الكمية المباعة
+    for (let i = 1; i < report.products.length; i++) {
+      expect(report.products[i - 1].qty).toBeGreaterThanOrEqual(report.products[i].qty);
+    }
+  });
+
+  it("time-filtered report is a subset of the full report", async () => {
+    const full = await db.getStoreSalesReport(null, null);
+    const future = await db.getStoreSalesReport(new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), null);
+    expect(future.totalOrders).toBe(0);
+    expect(future.totalOrders).toBeLessThanOrEqual(full.totalOrders);
+  });
 });
 
 describe("store categories db helpers", () => {

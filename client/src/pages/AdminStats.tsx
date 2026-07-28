@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { trpc } from "@/lib/trpc";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
-import { CreditCard, Download, Medal, Package, Route, Star, Trophy } from "lucide-react";
+import { CreditCard, Download, Medal, Package, Route, ShoppingBag, Star, Trophy } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -26,6 +26,7 @@ export default function AdminStats() {
   const [yearFilter, setYearFilter] = useState<string>("all");
   const [monthFilter, setMonthFilter] = useState<string>("all");
   const [distanceDays, setDistanceDays] = useState<number>(7);
+  const [storeSalesDays, setStoreSalesDays] = useState<number>(0); // 0 = الكل
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/admin");
@@ -37,6 +38,16 @@ export default function AdminStats() {
   const { data: topDrivers } = trpc.ratings.topDrivers.useQuery(undefined, { refetchInterval: 30000 });
   const { data: paymentReport } = trpc.orders.paymentReport.useQuery(undefined, { refetchInterval: 30000 });
   const { data: fulfillmentReport } = trpc.orders.fulfillmentReport.useQuery(undefined, { refetchInterval: 30000 });
+  const storeSalesInput = useMemo(
+    () =>
+      storeSalesDays > 0
+        ? { fromTs: Date.now() - storeSalesDays * 24 * 60 * 60 * 1000, toTs: null }
+        : { fromTs: null, toTs: null },
+    [storeSalesDays]
+  );
+  const { data: storeSales } = trpc.store.salesReport.useQuery(storeSalesInput, {
+    refetchInterval: 60000,
+  });
   const { data: distanceReport } = trpc.drivers.distanceReport.useQuery(
     { days: distanceDays },
     { refetchInterval: 60000 }
@@ -451,6 +462,98 @@ export default function AdminStats() {
         </Card>
 
         {/* تقرير المسافات اليومية للمندوبين */}
+        {/* تقرير مبيعات المتجر الإلكتروني */}
+        <Card className="border-0 shadow-md shadow-slate-200/60 rounded-2xl">
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base inline-flex items-center gap-2">
+                <span className="rounded-xl bg-gradient-to-br from-sky-500 to-cyan-500 p-1.5 shadow-sm">
+                  <ShoppingBag className="h-4 w-4 text-white" />
+                </span>
+                {t("storeSalesReport")}
+              </CardTitle>
+              <p className="text-xs text-muted-foreground mt-1">{t("storeSalesReportDesc")}</p>
+            </div>
+            <div className="flex items-center gap-1">
+              {[
+                { d: 0, label: language === "ar" ? "الكل" : "All" },
+                { d: 7, label: t("last7Days") },
+                { d: 30, label: t("last30Days") },
+              ].map((opt) => (
+                <Button
+                  key={opt.d}
+                  size="sm"
+                  variant={storeSalesDays === opt.d ? "default" : "outline"}
+                  className={`h-8 rounded-full px-3 text-xs ${
+                    storeSalesDays === opt.d
+                      ? "bg-gradient-to-l from-sky-600 to-cyan-600 text-white border-0"
+                      : "border-sky-200 text-sky-700 hover:bg-sky-50"
+                  }`}
+                  onClick={() => setStoreSalesDays(opt.d)}
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
+          </CardHeader>
+          <CardContent>
+            {!storeSales || storeSales.totalOrders === 0 ? (
+              <p className="text-center text-muted-foreground py-8">{t("storeSalesEmpty")}</p>
+            ) : (
+              <div className="space-y-5">
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="rounded-xl border border-sky-100 bg-gradient-to-br from-sky-50 to-cyan-50 p-3">
+                    <p className="text-xs text-muted-foreground">{t("storeTotalRevenue")}</p>
+                    <p className="text-xl font-bold text-sky-700 tabular-nums mt-0.5" dir="ltr">
+                      {storeSales.totalRevenue.toFixed(3)} <span className="text-xs font-medium">{t("currencyBHD")}</span>
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-sky-100 bg-gradient-to-br from-sky-50 to-cyan-50 p-3">
+                    <p className="text-xs text-muted-foreground">{t("storeTotalOrders")}</p>
+                    <p className="text-xl font-bold text-sky-700 tabular-nums mt-0.5">{storeSales.totalOrders}</p>
+                  </div>
+                  <div className="rounded-xl border border-sky-100 bg-gradient-to-br from-sky-50 to-cyan-50 p-3">
+                    <p className="text-xs text-muted-foreground">{t("storeTotalItemsSold")}</p>
+                    <p className="text-xl font-bold text-sky-700 tabular-nums mt-0.5">{storeSales.totalItems}</p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-muted-foreground">
+                        <th className="p-2.5 text-start font-medium">#</th>
+                        <th className="p-2.5 text-start font-medium">{t("storeProductName")}</th>
+                        <th className="p-2.5 text-center font-medium">{t("storeQtySold")}</th>
+                        <th className="p-2.5 text-center font-medium">{t("storeOrdersCount")}</th>
+                        <th className="p-2.5 text-center font-bold">{t("storeRevenue")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {storeSales.products.slice(0, 15).map((p, i) => (
+                        <tr key={`${p.productId ?? p.name}-${i}`} className="border-b last:border-0 hover:bg-muted/30">
+                          <td className="p-2.5 text-muted-foreground tabular-nums">
+                            {i < 3 ? (
+                              <Medal className={`h-4 w-4 ${i === 0 ? "text-amber-500" : i === 1 ? "text-slate-400" : "text-orange-400"}`} />
+                            ) : (
+                              i + 1
+                            )}
+                          </td>
+                          <td className="p-2.5 font-medium">{p.name}</td>
+                          <td className="p-2.5 text-center font-bold text-sky-700 tabular-nums">{p.qty}</td>
+                          <td className="p-2.5 text-center text-muted-foreground tabular-nums">{p.ordersCount}</td>
+                          <td className="p-2.5 text-center font-bold tabular-nums" dir="ltr">
+                            {p.revenue.toFixed(3)} {t("currencyBHD")}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         <Card className="border-0 shadow-md shadow-slate-200/60 rounded-2xl">
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>

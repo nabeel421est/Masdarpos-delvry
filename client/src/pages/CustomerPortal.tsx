@@ -828,10 +828,45 @@ type CartItem = {
   salePrice: number | null;
   qty: number;
   imageUrl: string | null;
+  stock: number | null;
 };
 
 const cartUnitPrice = (i: { price: number; salePrice: number | null }) =>
   i.salePrice ?? i.price;
+
+/** هل العرض الخاص فعّال الآن؟ (يعود السعر الأصلي تلقائياً بعد الانقضاء) */
+const isSaleActive = (
+  p: { salePrice: string | null; saleEndsAt: Date | string | null },
+  now: number
+) =>
+  p.salePrice != null &&
+  (p.saleEndsAt == null || new Date(p.saleEndsAt).getTime() > now);
+
+/** مؤقت تنازلي جذاب لانتهاء العرض */
+function SaleCountdown({ endsAt, label }: { endsAt: Date | string; label: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const iv = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(iv);
+  }, []);
+  const remain = Math.max(0, new Date(endsAt).getTime() - now);
+  if (remain <= 0) return null;
+  const d = Math.floor(remain / 86400000);
+  const h = Math.floor((remain % 86400000) / 3600000);
+  const m = Math.floor((remain % 3600000) / 60000);
+  const s = Math.floor((remain % 60000) / 1000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    <div className="flex items-center justify-center gap-1 rounded-lg bg-gradient-to-l from-rose-500 to-red-600 text-white px-2 py-1 shadow-sm">
+      <Clock className="w-3 h-3 shrink-0" />
+      <span className="text-[10px] font-semibold">{label}</span>
+      <span className="text-[11px] font-bold tabular-nums tracking-wide" dir="ltr">
+        {d > 0 ? `${d}d ` : ""}
+        {pad(h)}:{pad(m)}:{pad(s)}
+      </span>
+    </div>
+  );
+}
 
 function StoreTab({
   token,
@@ -848,6 +883,12 @@ function StoreTab({
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [category, setCategory] = useState<string>("all");
+  // دقيقة واحدة كافية لإعادة تقييم فعالية العروض على مستوى الشبكة (المؤقت له مكوّنه الخاص بثانية)
+  const [nowTs, setNowTs] = useState(() => Date.now());
+  useEffect(() => {
+    const iv = setInterval(() => setNowTs(Date.now()), 30000);
+    return () => clearInterval(iv);
+  }, []);
 
   // التصنيفات المصوّرة من الإدارة + توافق خلفي مع التصنيفات النصية القديمة
   const categories = useMemo(() => {
@@ -877,11 +918,20 @@ function StoreTab({
 
   const visible = useMemo(
     () =>
-      (products ?? []).filter((p: { category: string | null; categoryId: number | null }) => {
+      (products ?? []).filter(
+        (p: {
+          category: string | null;
+          categoryId: number | null;
+          stockQuantity: number | null;
+          outOfStockBehavior: "badge" | "hide";
+        }) => {
+        // إخفاء تلقائي للأصناف المنتهية عند اختيار سلوك الإخفاء
+        if (p.stockQuantity === 0 && p.outOfStockBehavior === "hide") return false;
         if (category === "all") return true;
         if (category.startsWith("id:")) return p.categoryId === Number(category.slice(3));
         return p.category === category.slice(5);
-      }),
+        }
+      ),
     [products, category]
   );
 
@@ -893,20 +943,31 @@ function StoreTab({
     name: string;
     price: string;
     salePrice: string | null;
+    saleEndsAt: Date | string | null;
+    stockQuantity: number | null;
     imageUrl: string | null;
   }) => {
+    const saleOn = isSaleActive(p, Date.now());
     setCart((c) => {
       const found = c.find((i) => i.id === p.id);
-      if (found) return c.map((i) => (i.id === p.id ? { ...i, qty: i.qty + 1 } : i));
+      if (found) {
+        if (found.stock != null && found.qty >= found.stock) {
+          toast.error(t("storeMaxStockReached"));
+          return c;
+        }
+        return c.map((i) => (i.id === p.id ? { ...i, qty: i.qty + 1 } : i));
+      }
+      if (p.stockQuantity === 0) return c;
       return [
         ...c,
         {
           id: p.id,
           name: p.name,
           price: Number(p.price),
-          salePrice: p.salePrice != null ? Number(p.salePrice) : null,
+          salePrice: saleOn && p.salePrice != null ? Number(p.salePrice) : null,
           qty: 1,
           imageUrl: p.imageUrl,
+          stock: p.stockQuantity,
         },
       ];
     });
@@ -915,7 +976,15 @@ function StoreTab({
   const changeQty = (id: number, delta: number) => {
     setCart((c) =>
       c
-        .map((i) => (i.id === id ? { ...i, qty: i.qty + delta } : i))
+        .map((i) => {
+          if (i.id !== id) return i;
+          const next = i.qty + delta;
+          if (delta > 0 && i.stock != null && next > i.stock) {
+            toast.error(t("storeMaxStockReached"));
+            return i;
+          }
+          return { ...i, qty: next };
+        })
         .filter((i) => i.qty > 0)
     );
   };
@@ -945,6 +1014,7 @@ function StoreTab({
       products: lines.join("\n"),
       fulfillmentType: "delivery",
       storeItems: cart.map((i) => ({
+        productId: i.id,
         name: i.name,
         qty: i.qty,
         price: i.price,
@@ -1033,17 +1103,21 @@ function StoreTab({
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {visible.map((p) => {
           const inCart = cart.find((i) => i.id === p.id);
+          const saleOn = isSaleActive(p, nowTs);
+          const outOfStock = p.stockQuantity === 0;
           return (
             <Card
               key={p.id}
-              className="overflow-hidden border-0 shadow-sm hover:shadow-md transition-shadow rounded-2xl"
+              className={`overflow-hidden border-0 shadow-sm hover:shadow-md transition-shadow rounded-2xl ${
+                outOfStock ? "opacity-75" : ""
+              }`}
             >
               <div className="relative aspect-square bg-gradient-to-br from-violet-50 to-sky-50">
                 {p.imageUrl ? (
                   <img
                     src={p.imageUrl}
                     alt={p.name}
-                    className="w-full h-full object-cover"
+                    className={`w-full h-full object-cover ${outOfStock ? "grayscale" : ""}`}
                     loading="lazy"
                   />
                 ) : (
@@ -1051,11 +1125,18 @@ function StoreTab({
                     <Package className="w-10 h-10 text-violet-200" />
                   </div>
                 )}
-                {p.salePrice != null && (
+                {saleOn && (
                   <span className="absolute top-2 end-2 inline-flex items-center gap-0.5 rounded-full bg-gradient-to-br from-rose-500 to-red-600 text-white text-[10px] font-bold px-2 py-0.5 shadow-md shadow-rose-300/50">
                     {t("storeSpecialOffer")} −
                     {Math.round((1 - Number(p.salePrice) / Number(p.price)) * 100)}%
                   </span>
+                )}
+                {outOfStock && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-slate-900/40">
+                    <span className="rounded-full bg-slate-800/90 text-white text-[11px] font-bold px-3 py-1 shadow-md">
+                      {t("storeOutOfStock")}
+                    </span>
+                  </div>
                 )}
                 {p.category && (
                   <Badge className="absolute top-2 start-2 bg-white/90 text-violet-700 hover:bg-white/90 text-[10px] shadow-sm">
@@ -1068,8 +1149,11 @@ function StoreTab({
                 {p.description && (
                   <p className="text-[11px] text-muted-foreground line-clamp-1">{p.description}</p>
                 )}
+                {saleOn && p.saleEndsAt != null && (
+                  <SaleCountdown endsAt={p.saleEndsAt} label={t("storeSaleEndsIn")} />
+                )}
                 <div className="flex items-center justify-between gap-1 pt-0.5">
-                  {p.salePrice != null ? (
+                  {saleOn ? (
                     <p className="text-sm leading-tight" dir="ltr">
                       <span className="text-rose-600 font-bold">
                         {Number(p.salePrice).toFixed(3)} {t("currencyBHD")}
@@ -1084,7 +1168,11 @@ function StoreTab({
                       {Number(p.price).toFixed(3)} {t("currencyBHD")}
                     </p>
                   )}
-                  {inCart ? (
+                  {outOfStock ? (
+                    <span className="text-[10px] font-semibold text-slate-400 px-1.5">
+                      {t("storeOutOfStock")}
+                    </span>
+                  ) : inCart ? (
                     <div className="flex items-center gap-1.5 rounded-full bg-violet-50 border border-violet-200 px-1 py-0.5">
                       <button
                         className="h-6 w-6 rounded-full bg-white shadow-sm text-violet-600 font-bold text-sm active:scale-95 transition-transform"
