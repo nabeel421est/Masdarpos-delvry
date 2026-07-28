@@ -817,9 +817,85 @@ type HistoryOrder = {
   paymentMethod: string | null;
   notes: string | null;
   createdAt: Date | string | null;
+  acceptedAt: Date | string | null;
+  pickedUpAt: Date | string | null;
   deliveredAt: Date | string | null;
   driverName: string | null;
 };
+
+// خط زمني مرئي لمراحل تقدم الطلب داخل نافذة التفاصيل — بألوان الهوية السماوية
+function OrderProgressTimeline({ order }: { order: HistoryOrder }) {
+  const { t } = useLanguage();
+  const cancelled = order.status === "cancelled";
+  const steps = [
+    { key: "new", label: t("statusNew"), icon: Package, at: order.createdAt },
+    { key: "accepted", label: t("statusAccepted"), icon: CheckCircle2, at: order.acceptedAt },
+    { key: "in_delivery", label: t("statusInDelivery"), icon: Truck, at: order.pickedUpAt },
+    { key: "delivered", label: t("statusDelivered"), icon: PackageCheck, at: order.deliveredAt },
+  ];
+  const statusIndex = ["new", "accepted", "in_delivery", "delivered"].indexOf(order.status);
+  const currentIndex = cancelled ? 0 : statusIndex;
+  const fmtTime = (v: Date | string | null) =>
+    v ? new Date(v).toLocaleString(undefined, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
+
+  return (
+    <div className="rounded-lg border border-sky-100 bg-gradient-to-b from-sky-50/60 to-transparent p-3">
+      <p className="text-xs font-semibold text-muted-foreground mb-3 flex items-center gap-1">
+        <Timer className="w-3.5 h-3.5 text-sky-500" />
+        {t("orderProgress")}
+      </p>
+      <div className="flex items-start">
+        {steps.map((step, i) => {
+          const Icon = step.icon;
+          const done = i <= currentIndex;
+          const isCurrent = i === currentIndex && !cancelled && order.status !== "delivered";
+          const time = fmtTime(step.at);
+          return (
+            <div key={step.key} className="flex-1 flex flex-col items-center relative">
+              {i > 0 && (
+                <div
+                  className={`absolute top-4 h-0.5 w-full ${
+                    i <= currentIndex && !cancelled ? "bg-sky-500" : "bg-sky-100"
+                  }`}
+                  style={{ insetInlineStart: "-50%" }}
+                />
+              )}
+              <div
+                className={`w-8 h-8 rounded-full flex items-center justify-center z-10 transition-colors ${
+                  cancelled && i > 0
+                    ? "bg-gray-100 text-gray-300"
+                    : done
+                      ? "bg-sky-500 text-white shadow-sm shadow-sky-200"
+                      : "bg-sky-100 text-sky-400"
+                } ${isCurrent ? "ring-2 ring-sky-300 ring-offset-2" : ""}`}
+              >
+                <Icon className="w-4 h-4" />
+              </div>
+              <span
+                className={`text-[10px] mt-1 text-center leading-tight ${
+                  done && !cancelled ? "text-sky-700 font-medium" : "text-muted-foreground"
+                }`}
+              >
+                {step.label}
+              </span>
+              {time && (!cancelled || i === 0) && i <= currentIndex && (
+                <span className="text-[9px] text-muted-foreground/80 mt-0.5 text-center" dir="ltr">
+                  {time}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {cancelled && (
+        <div className="mt-3 flex items-center gap-1.5 rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] text-red-600">
+          <Ban className="w-3.5 h-3.5" />
+          {t("statusCancelled")}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function OrdersHistoryCard({ history }: { history: HistoryOrder[] }) {
   const { t } = useLanguage();
@@ -889,6 +965,8 @@ function OrdersHistoryCard({ history }: { history: HistoryOrder[] }) {
                 <span className="text-muted-foreground text-xs">{t("status")}</span>
                 <StatusBadge status={selected.status} />
               </div>
+              {/* الخط الزمني لمراحل تقدم الطلب */}
+              <OrderProgressTimeline order={selected} />
               <div className="rounded-lg border border-sky-100 p-3 space-y-1">
                 <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
                   <Package className="w-3.5 h-3.5 text-sky-500" />

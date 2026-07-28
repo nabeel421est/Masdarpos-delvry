@@ -560,6 +560,8 @@ export async function getOrdersByCustomerDetailed(customerId: number) {
       paymentMethod: orders.paymentMethod,
       notes: orders.notes,
       createdAt: orders.createdAt,
+      acceptedAt: orders.acceptedAt,
+      pickedUpAt: orders.pickedUpAt,
       deliveredAt: orders.deliveredAt,
       driverName: drivers.name,
     })
