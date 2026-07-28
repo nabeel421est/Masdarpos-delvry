@@ -3,11 +3,19 @@ import { afterAll, describe, expect, it } from "vitest";
 import * as db from "./db";
 
 const createdIds: number[] = [];
+const createdCatIds: number[] = [];
 
 afterAll(async () => {
   for (const id of createdIds) {
     try {
       await db.deleteStoreProduct(id);
+    } catch {
+      // ignore
+    }
+  }
+  for (const id of createdCatIds) {
+    try {
+      await db.deleteStoreCategory(id);
     } catch {
       // ignore
     }
@@ -75,5 +83,87 @@ describe("store products db helpers", () => {
     await db.deleteStoreProduct(id);
     const p = await db.getStoreProductById(id);
     expect(p).toBeUndefined();
+  });
+});
+
+describe("store sale price (special offers)", () => {
+  it("stores and reads salePrice on a product", async () => {
+    const id = await db.createStoreProduct({
+      name: "صنف عرض خاص اختبار",
+      price: "5.000",
+      salePrice: "3.500",
+      sortOrder: 999,
+      isActive: true,
+    });
+    createdIds.push(id);
+    const p = await db.getStoreProductById(id);
+    expect(Number(p?.price)).toBeCloseTo(5.0, 3);
+    expect(Number(p?.salePrice)).toBeCloseTo(3.5, 3);
+  });
+
+  it("clears salePrice when offer ends", async () => {
+    const id = await db.createStoreProduct({
+      name: "صنف انتهاء عرض",
+      price: "2.000",
+      salePrice: "1.000",
+      sortOrder: 999,
+      isActive: true,
+    });
+    createdIds.push(id);
+    await db.updateStoreProduct(id, { salePrice: null });
+    const p = await db.getStoreProductById(id);
+    expect(p?.salePrice).toBeNull();
+  });
+});
+
+describe("store categories db helpers", () => {
+  it("creates a category and finds it in listAll", async () => {
+    const id = await db.createStoreCategory({
+      name: "تصنيف اختبار",
+      imageUrl: null,
+      sortOrder: 999,
+      isActive: true,
+    });
+    createdCatIds.push(id);
+    expect(id).toBeGreaterThan(0);
+    const all = await db.getAllStoreCategories();
+    expect(all.find((c) => c.id === id)?.name).toBe("تصنيف اختبار");
+  });
+
+  it("active categories list excludes inactive ones", async () => {
+    const id = await db.createStoreCategory({
+      name: "تصنيف مخفي اختبار",
+      sortOrder: 999,
+      isActive: false,
+    });
+    createdCatIds.push(id);
+    const active = await db.getActiveStoreCategories();
+    expect(active.find((c) => c.id === id)).toBeUndefined();
+    await db.updateStoreCategory(id, { isActive: true });
+    const after = await db.getActiveStoreCategories();
+    expect(after.find((c) => c.id === id)).toBeDefined();
+  });
+
+  it("deleting a category unlinks its products without deleting them", async () => {
+    const catId = await db.createStoreCategory({
+      name: "تصنيف للحذف",
+      sortOrder: 999,
+      isActive: true,
+    });
+    const prodId = await db.createStoreProduct({
+      name: "صنف مرتبط بتصنيف",
+      price: "1.250",
+      category: "تصنيف للحذف",
+      categoryId: catId,
+      sortOrder: 999,
+      isActive: true,
+    });
+    createdIds.push(prodId);
+    await db.deleteStoreCategory(catId);
+    const p = await db.getStoreProductById(prodId);
+    expect(p).toBeDefined();
+    expect(p?.categoryId).toBeNull();
+    const all = await db.getAllStoreCategories();
+    expect(all.find((c) => c.id === catId)).toBeUndefined();
   });
 });

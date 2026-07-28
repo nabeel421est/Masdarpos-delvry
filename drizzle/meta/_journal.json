@@ -169,6 +169,20 @@
       "when": 1785262894695,
       "tag": "0023_milky_metal_master",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1785266715514,
+      "tag": "0024_short_thena",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1785266878743,
+      "tag": "0025_flimsy_korg",
+      "breakpoints": true
     }
   ]
 }

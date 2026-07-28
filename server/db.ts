@@ -27,6 +27,8 @@ import {
   users,
   storeProducts,
   type InsertStoreProduct,
+  storeCategories,
+  type InsertStoreCategory,
   type InsertAdmin,
   type InsertUser,
 } from "../drizzle/schema";
@@ -1594,4 +1596,54 @@ export async function deleteStoreProduct(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db.delete(storeProducts).where(eq(storeProducts.id, id));
+}
+
+// ==================== تصنيفات المتجر ====================
+
+/** جميع التصنيفات (للوحة الإدارة) */
+export async function getAllStoreCategories() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(storeCategories)
+    .orderBy(storeCategories.sortOrder, desc(storeCategories.createdAt));
+}
+
+/** التصنيفات المفعلة فقط (لبوابة العملاء) */
+export async function getActiveStoreCategories() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(storeCategories)
+    .where(eq(storeCategories.isActive, true))
+    .orderBy(storeCategories.sortOrder, desc(storeCategories.createdAt));
+}
+
+export async function createStoreCategory(data: InsertStoreCategory) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(storeCategories).values(data);
+  return (result as unknown as [{ insertId: number }])[0].insertId;
+}
+
+export async function updateStoreCategory(
+  id: number,
+  data: Partial<InsertStoreCategory>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(storeCategories).set(data).where(eq(storeCategories.id, id));
+}
+
+/** حذف تصنيف مع فك ربط الأصناف المرتبطة به */
+export async function deleteStoreCategory(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .update(storeProducts)
+    .set({ categoryId: null })
+    .where(eq(storeProducts.categoryId, id));
+  await db.delete(storeCategories).where(eq(storeCategories.id, id));
 }

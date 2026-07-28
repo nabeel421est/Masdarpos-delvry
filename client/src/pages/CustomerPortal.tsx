@@ -821,7 +821,17 @@ function PaymentMethodBadge({ method }: { method: string }) {
 }
 
 // ==================== المتجر الإلكتروني للعملاء ====================
-type CartItem = { id: number; name: string; price: number; qty: number; imageUrl: string | null };
+type CartItem = {
+  id: number;
+  name: string;
+  price: number;
+  salePrice: number | null;
+  qty: number;
+  imageUrl: string | null;
+};
+
+const cartUnitPrice = (i: { price: number; salePrice: number | null }) =>
+  i.salePrice ?? i.price;
 
 function StoreTab({
   token,
@@ -834,32 +844,71 @@ function StoreTab({
 }) {
   const { t } = useLanguage();
   const { data: products, isLoading } = trpc.store.listActive.useQuery();
+  const { data: storeCategories } = trpc.store.listActiveCategories.useQuery();
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [category, setCategory] = useState<string>("all");
 
+  // التصنيفات المصوّرة من الإدارة + توافق خلفي مع التصنيفات النصية القديمة
   const categories = useMemo(() => {
-    const set = new Set<string>();
-    (products ?? []).forEach((p: { category: string | null }) => p.category && set.add(p.category));
-    return Array.from(set);
-  }, [products]);
+    const managed = (storeCategories ?? []).map((c) => ({
+      key: `id:${c.id}`,
+      name: c.name,
+      imageUrl: c.imageUrl,
+      id: c.id,
+    }));
+    const managedNames = new Set(managed.map((c) => c.name));
+    const legacy = new Set<string>();
+    (products ?? []).forEach((p: { category: string | null; categoryId: number | null }) => {
+      if (p.category && p.categoryId == null && !managedNames.has(p.category)) {
+        legacy.add(p.category);
+      }
+    });
+    return [
+      ...managed,
+      ...Array.from(legacy).map((name) => ({
+        key: `name:${name}`,
+        name,
+        imageUrl: null as string | null,
+        id: null as number | null,
+      })),
+    ];
+  }, [products, storeCategories]);
 
   const visible = useMemo(
     () =>
-      (products ?? []).filter(
-        (p: { category: string | null }) => category === "all" || p.category === category
-      ),
+      (products ?? []).filter((p: { category: string | null; categoryId: number | null }) => {
+        if (category === "all") return true;
+        if (category.startsWith("id:")) return p.categoryId === Number(category.slice(3));
+        return p.category === category.slice(5);
+      }),
     [products, category]
   );
 
   const totalQty = cart.reduce((s, i) => s + i.qty, 0);
-  const totalPrice = cart.reduce((s, i) => s + i.qty * i.price, 0);
+  const totalPrice = cart.reduce((s, i) => s + i.qty * cartUnitPrice(i), 0);
 
-  const addToCart = (p: { id: number; name: string; price: string; imageUrl: string | null }) => {
+  const addToCart = (p: {
+    id: number;
+    name: string;
+    price: string;
+    salePrice: string | null;
+    imageUrl: string | null;
+  }) => {
     setCart((c) => {
       const found = c.find((i) => i.id === p.id);
       if (found) return c.map((i) => (i.id === p.id ? { ...i, qty: i.qty + 1 } : i));
-      return [...c, { id: p.id, name: p.name, price: Number(p.price), qty: 1, imageUrl: p.imageUrl }];
+      return [
+        ...c,
+        {
+          id: p.id,
+          name: p.name,
+          price: Number(p.price),
+          salePrice: p.salePrice != null ? Number(p.salePrice) : null,
+          qty: 1,
+          imageUrl: p.imageUrl,
+        },
+      ];
     });
   };
 
@@ -888,13 +937,19 @@ function StoreTab({
   const checkout = () => {
     if (cart.length === 0) return;
     const lines = cart.map(
-      (i) => `${i.name} × ${i.qty} (${(i.price * i.qty).toFixed(3)} ${t("currencyBHD")})`
+      (i) => `${i.name} × ${i.qty} (${(cartUnitPrice(i) * i.qty).toFixed(3)} ${t("currencyBHD")})`
     );
     lines.push(`${t("storeTotal")}: ${totalPrice.toFixed(3)} ${t("currencyBHD")}`);
     createMutation.mutate({
       token,
       products: lines.join("\n"),
       fulfillmentType: "delivery",
+      storeItems: cart.map((i) => ({
+        name: i.name,
+        qty: i.qty,
+        price: i.price,
+        salePrice: i.salePrice,
+      })),
     });
   };
 
@@ -921,28 +976,54 @@ function StoreTab({
     <div className="space-y-3 pb-20">
       {/* تصفية بالتصنيف */}
       {categories.length > 0 && (
-        <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+        <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 items-start">
           <button
             onClick={() => setCategory("all")}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              category === "all"
-                ? "bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-sm"
-                : "bg-white/80 border border-violet-100 text-muted-foreground"
-            }`}
+            className="shrink-0 flex flex-col items-center gap-1 w-16"
           >
-            {t("storeAllCategories")}
+            <span
+              className={`h-14 w-14 rounded-2xl flex items-center justify-center transition-all ${
+                category === "all"
+                  ? "bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-md shadow-violet-300/50 scale-105"
+                  : "bg-white/80 border border-violet-100 text-violet-400"
+              }`}
+            >
+              <Store className="w-6 h-6" />
+            </span>
+            <span
+              className={`text-[10px] font-semibold leading-tight line-clamp-1 ${
+                category === "all" ? "text-violet-700" : "text-muted-foreground"
+              }`}
+            >
+              {t("storeAllCategories")}
+            </span>
           </button>
           {categories.map((c) => (
             <button
-              key={c}
-              onClick={() => setCategory(c)}
-              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                category === c
-                  ? "bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-sm"
-                  : "bg-white/80 border border-violet-100 text-muted-foreground"
-              }`}
+              key={c.key}
+              onClick={() => setCategory(c.key)}
+              className="shrink-0 flex flex-col items-center gap-1 w-16"
             >
-              {c}
+              <span
+                className={`h-14 w-14 rounded-2xl overflow-hidden flex items-center justify-center transition-all ${
+                  category === c.key
+                    ? "ring-2 ring-violet-500 shadow-md shadow-violet-300/50 scale-105"
+                    : "border border-violet-100"
+                } ${c.imageUrl ? "bg-white" : "bg-gradient-to-br from-violet-50 to-sky-50"}`}
+              >
+                {c.imageUrl ? (
+                  <img src={c.imageUrl} alt={c.name} className="w-full h-full object-cover" />
+                ) : (
+                  <Package className="w-6 h-6 text-violet-300" />
+                )}
+              </span>
+              <span
+                className={`text-[10px] font-semibold leading-tight line-clamp-1 ${
+                  category === c.key ? "text-violet-700" : "text-muted-foreground"
+                }`}
+              >
+                {c.name}
+              </span>
             </button>
           ))}
         </div>
@@ -970,6 +1051,12 @@ function StoreTab({
                     <Package className="w-10 h-10 text-violet-200" />
                   </div>
                 )}
+                {p.salePrice != null && (
+                  <span className="absolute top-2 end-2 inline-flex items-center gap-0.5 rounded-full bg-gradient-to-br from-rose-500 to-red-600 text-white text-[10px] font-bold px-2 py-0.5 shadow-md shadow-rose-300/50">
+                    {t("storeSpecialOffer")} −
+                    {Math.round((1 - Number(p.salePrice) / Number(p.price)) * 100)}%
+                  </span>
+                )}
                 {p.category && (
                   <Badge className="absolute top-2 start-2 bg-white/90 text-violet-700 hover:bg-white/90 text-[10px] shadow-sm">
                     {p.category}
@@ -982,9 +1069,21 @@ function StoreTab({
                   <p className="text-[11px] text-muted-foreground line-clamp-1">{p.description}</p>
                 )}
                 <div className="flex items-center justify-between gap-1 pt-0.5">
-                  <p className="text-violet-600 font-bold text-sm" dir="ltr">
-                    {Number(p.price).toFixed(3)} {t("currencyBHD")}
-                  </p>
+                  {p.salePrice != null ? (
+                    <p className="text-sm leading-tight" dir="ltr">
+                      <span className="text-rose-600 font-bold">
+                        {Number(p.salePrice).toFixed(3)} {t("currencyBHD")}
+                      </span>
+                      <br />
+                      <span className="text-muted-foreground line-through text-[10px]">
+                        {Number(p.price).toFixed(3)}
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="text-violet-600 font-bold text-sm" dir="ltr">
+                      {Number(p.price).toFixed(3)} {t("currencyBHD")}
+                    </p>
+                  )}
                   {inCart ? (
                     <div className="flex items-center gap-1.5 rounded-full bg-violet-50 border border-violet-200 px-1 py-0.5">
                       <button
@@ -1073,8 +1172,15 @@ function StoreTab({
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold line-clamp-1">{i.name}</p>
-                      <p className="text-xs text-violet-600 font-bold" dir="ltr">
-                        {(i.price * i.qty).toFixed(3)} {t("currencyBHD")}
+                      <p className="text-xs font-bold" dir="ltr">
+                        <span className={i.salePrice != null ? "text-rose-600" : "text-violet-600"}>
+                          {(cartUnitPrice(i) * i.qty).toFixed(3)} {t("currencyBHD")}
+                        </span>
+                        {i.salePrice != null && (
+                          <span className="text-muted-foreground line-through text-[10px] ms-1">
+                            {(i.price * i.qty).toFixed(3)}
+                          </span>
+                        )}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">

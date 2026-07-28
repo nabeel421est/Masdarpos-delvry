@@ -108,6 +108,8 @@ export const orders = mysqlTable("orders", {
   customerId: int("customerId").notNull(),
   driverId: int("driverId"),
   products: text("products").notNull(),
+  /** أصناف المتجر (JSON) — عند وجودها فالطلب صادر من المتجر الإلكتروني: [{name, qty, price, salePrice?}] */
+  storeItems: text("storeItems"),
   deliveryAddress: text("deliveryAddress").notNull(),
   pickupAddress: text("pickupAddress").notNull(),
   notes: text("notes"),
@@ -344,10 +346,14 @@ export const storeProducts = mysqlTable("store_products", {
   description: varchar("description", { length: 500 }),
   /** السعر */
   price: decimal("price", { precision: 10, scale: 3 }).notNull(),
+  /** سعر العرض بعد الخصم (اختياري — عند وجوده يظهر السعر الأصلي مشطوباً) */
+  salePrice: decimal("salePrice", { precision: 10, scale: 3 }),
   /** رابط صورة الصنف (S3) */
   imageUrl: varchar("imageUrl", { length: 500 }),
   /** التصنيف (اختياري لتجميع الأصناف) */
   category: varchar("category", { length: 100 }),
+  /** معرف التصنيف من جدول التصنيفات (اختياري) */
+  categoryId: int("categoryId"),
   /** ترتيب العرض (الأصغر أولاً) */
   sortOrder: int("sortOrder").default(0).notNull(),
   /** مفعل: يظهر للعملاء */
@@ -357,6 +363,25 @@ export const storeProducts = mysqlTable("store_products", {
 });
 export type StoreProduct = typeof storeProducts.$inferSelect;
 export type InsertStoreProduct = typeof storeProducts.$inferInsert;
+
+/**
+ * تصنيفات المتجر — أقسام بصور وأيقونات مخصصة تُدار من لوحة الإدارة
+ */
+export const storeCategories = mysqlTable("store_categories", {
+  id: int("id").autoincrement().primaryKey(),
+  /** اسم التصنيف */
+  name: varchar("name", { length: 100 }).notNull(),
+  /** رابط صورة/أيقونة التصنيف (S3) */
+  imageUrl: varchar("imageUrl", { length: 500 }),
+  /** ترتيب العرض (الأصغر أولاً) */
+  sortOrder: int("sortOrder").default(0).notNull(),
+  /** مفعل: يظهر للعملاء */
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type StoreCategory = typeof storeCategories.$inferSelect;
+export type InsertStoreCategory = typeof storeCategories.$inferInsert;
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;

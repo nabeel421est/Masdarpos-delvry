@@ -1264,6 +1264,17 @@ const ordersRouter = router({
         products: z.string().min(1),
         notes: z.string().optional(),
         fulfillmentType: z.enum(["delivery", "pickup"]).default("delivery"),
+        // أصناف المتجر الإلكتروني (عند الطلب من تبويب المتجر)
+        storeItems: z
+          .array(
+            z.object({
+              name: z.string(),
+              qty: z.number().int().min(1),
+              price: z.number().min(0),
+              salePrice: z.number().min(0).nullable().optional(),
+            })
+          )
+          .optional(),
         // عنوان مخصص اختياري للطلب الحالي فقط (لا يغيّر عنوان العميل الأساسي)
         customAddress: z
           .object({
@@ -1368,13 +1379,26 @@ const ordersRouter = router({
         pickupLat,
         pickupLng,
         fulfillmentType: input.fulfillmentType,
+        storeItems: input.storeItems && input.storeItems.length > 0 ? JSON.stringify(input.storeItems) : null,
       });
+      const isStoreOrder = !!(input.storeItems && input.storeItems.length > 0);
+      const storeTotal = isStoreOrder
+        ? input
+            .storeItems!.reduce((s, i) => s + (i.salePrice ?? i.price) * i.qty, 0)
+            .toFixed(3)
+        : null;
       // إنشاء إشعار للإدارة والمندوبين
       await db.createNotification({
         targetType: "admin",
         orderId: id as number,
-        title: input.fulfillmentType === "pickup" ? "طلب جديد (استلام من المحل)" : "طلب جديد",
-        body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
+        title: isStoreOrder
+          ? "طلب متجر جديد"
+          : input.fulfillmentType === "pickup"
+            ? "طلب جديد (استلام من المحل)"
+            : "طلب جديد",
+        body: isStoreOrder
+          ? `طلب متجر #${orderNumber} — ${input.storeItems!.length} صنف بإجمالي ${storeTotal} د.ب — ${deliveryAddress}`
+          : `طلب جديد #${orderNumber} - ${deliveryAddress}`,
       });
       await db.createNotification({
         targetType: "driver",
@@ -1383,11 +1407,17 @@ const ordersRouter = router({
         body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
       });
       const newOrderPushTitle =
-        input.fulfillmentType === "pickup" ? "طلب جديد (استلام من المحل)" : "طلب جديد";
+        isStoreOrder
+          ? "🛒 طلب متجر جديد"
+          : input.fulfillmentType === "pickup"
+            ? "طلب جديد (استلام من المحل)"
+            : "طلب جديد";
       push
         .sendPushToAllAdmins({
           title: newOrderPushTitle,
-          body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
+          body: isStoreOrder
+            ? `طلب متجر #${orderNumber} — ${input.storeItems!.length} صنف بإجمالي ${storeTotal} د.ب — ${deliveryAddress}`
+            : `طلب جديد #${orderNumber} - ${deliveryAddress}`,
           url: "/orders",
           tag: `order-${id}`, kind: "order",
         })

@@ -615,7 +615,77 @@ export default function AdminOrders() {
                 </div>
                 <div className="bg-muted/50 rounded-lg p-3 col-span-2">
                   <p className="text-muted-foreground text-xs mb-1">{t("items")}</p>
-                  <p className="font-medium">{selectedOrder.products}</p>
+                  {(() => {
+                    let storeItems: { name: string; qty: number; price: number; salePrice?: number | null }[] | null = null;
+                    if (selectedOrder.storeItems) {
+                      try {
+                        const parsed = JSON.parse(selectedOrder.storeItems);
+                        if (Array.isArray(parsed) && parsed.length > 0) storeItems = parsed;
+                      } catch {
+                        // نص غير صالح — نعرض المنتجات كنص عادي
+                      }
+                    }
+                    if (!storeItems) {
+                      return <p className="font-medium whitespace-pre-line">{selectedOrder.products}</p>;
+                    }
+                    const total = storeItems.reduce(
+                      (s, i) => s + (i.salePrice ?? i.price) * i.qty,
+                      0
+                    );
+                    return (
+                      <div className="space-y-2">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 border border-violet-200">
+                          🛒 {t("storeOrderBadge")}
+                        </span>
+                        <div className="overflow-x-auto rounded-lg border border-border/60 bg-background">
+                          <table className="w-full text-xs">
+                            <thead>
+                              <tr className="bg-muted/60 text-muted-foreground">
+                                <th className="text-start px-2.5 py-1.5 font-medium">{t("storeItemName")}</th>
+                                <th className="text-center px-2 py-1.5 font-medium">{t("storeItemQty")}</th>
+                                <th className="text-end px-2.5 py-1.5 font-medium">{t("storeItemPrice")}</th>
+                                <th className="text-end px-2.5 py-1.5 font-medium">{t("storeItemSubtotal")}</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {storeItems.map((i, idx) => {
+                                const unit = i.salePrice ?? i.price;
+                                return (
+                                  <tr key={idx} className="border-t border-border/40">
+                                    <td className="px-2.5 py-1.5 font-medium">{i.name}</td>
+                                    <td className="px-2 py-1.5 text-center font-semibold">×{i.qty}</td>
+                                    <td className="px-2.5 py-1.5 text-end" dir="ltr">
+                                      {i.salePrice != null ? (
+                                        <>
+                                          <span className="text-rose-600 font-semibold">{unit.toFixed(3)}</span>{" "}
+                                          <span className="line-through text-muted-foreground text-[10px]">
+                                            {i.price.toFixed(3)}
+                                          </span>
+                                        </>
+                                      ) : (
+                                        unit.toFixed(3)
+                                      )}
+                                    </td>
+                                    <td className="px-2.5 py-1.5 text-end font-semibold" dir="ltr">
+                                      {(unit * i.qty).toFixed(3)}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                              <tr className="border-t border-border/60 bg-muted/40">
+                                <td colSpan={3} className="px-2.5 py-1.5 font-bold">
+                                  {t("storeTotal")}
+                                </td>
+                                <td className="px-2.5 py-1.5 text-end font-bold text-violet-700" dir="ltr">
+                                  {total.toFixed(3)} {t("currencyBHD")}
+                                </td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div className="bg-muted/50 rounded-lg p-3">
                   <p className="text-muted-foreground text-xs mb-1">{t("fulfillmentType")}</p>
