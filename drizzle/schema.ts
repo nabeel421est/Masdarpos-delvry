@@ -307,6 +307,32 @@ export const bannerSlides = mysqlTable("banner_slides", {
 export type BannerSlideRow = typeof bannerSlides.$inferSelect;
 export type InsertBannerSlide = typeof bannerSlides.$inferInsert;
 
+// الإشعارات الجماعية المجدولة — تُرسل تلقائياً في الموعد المحدد عبر cron دوري
+export const scheduledBroadcasts = mysqlTable("scheduled_broadcasts", {
+  id: int("id").autoincrement().primaryKey(),
+  /** الجمهور المستهدف */
+  audience: mysqlEnum("audience", ["customers", "drivers", "all"]).notNull(),
+  title: varchar("title", { length: 100 }).notNull(),
+  body: varchar("body", { length: 300 }).notNull(),
+  /** موعد الإرسال (Unix ms, UTC) */
+  scheduledAt: bigint("scheduledAt", { mode: "number" }).notNull(),
+  /** الحالة: معلّق / جارٍ الإرسال / أُرسل / مُلغى / فشل */
+  status: mysqlEnum("status", ["pending", "sending", "sent", "canceled", "failed"]).default("pending").notNull(),
+  /** اسم المدير الذي جدول الإشعار */
+  createdByName: varchar("createdByName", { length: 255 }),
+  /** وقت الإرسال الفعلي (Unix ms) */
+  sentAt: bigint("sentAt", { mode: "number" }),
+  /** نتيجة الإرسال: عدد النجاح/الفشل */
+  successCount: int("successCount").default(0).notNull(),
+  failedCount: int("failedCount").default(0).notNull(),
+  /** رسالة خطأ عند الفشل */
+  errorMessage: varchar("errorMessage", { length: 500 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type ScheduledBroadcastRow = typeof scheduledBroadcasts.$inferSelect;
+export type InsertScheduledBroadcast = typeof scheduledBroadcasts.$inferInsert;
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;

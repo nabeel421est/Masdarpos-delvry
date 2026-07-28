@@ -10,6 +10,7 @@ import { publicProcedure, router, t } from "./_core/trpc";
 import * as db from "./db";
 import { generateOrderNumber } from "./orderNumber";
 import * as push from "./push";
+import * as scheduled from "./scheduledBroadcasts";
 import { storagePut } from "./storage";
 
 // قراءة كوكي admin_session من رأس الطلب
@@ -2675,6 +2676,56 @@ const pushRouter = router({
         });
       }
       return { success: true, ...result };
+    }),
+  // لوحة الإدارة: جدولة إشعار جماعي لموعد مستقبلي
+  adminScheduleBroadcast: adminSessionProcedure
+    .input(
+      z.object({
+        audience: z.enum(["customers", "drivers", "all"]),
+        title: z.string().trim().min(1).max(100),
+        body: z.string().trim().min(1).max(300),
+        scheduledAt: z.number().int().positive(),
+      }),
+    )
+    .mutation(async ({ input, ctx }) => {
+      if (input.scheduledAt <= Date.now() + 30_000) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "يجب أن يكون موعد الإرسال في المستقبل (بعد دقيقة على الأقل)",
+        });
+      }
+      const { id } = await scheduled.createScheduledBroadcast({
+        audience: input.audience,
+        title: input.title,
+        body: input.body,
+        scheduledAt: input.scheduledAt,
+        createdByName: ctx.admin?.name ?? undefined,
+      });
+      return { success: true, id };
+    }),
+  // لوحة الإدارة: قائمة الإشعارات المجدولة
+  adminListScheduled: adminSessionProcedure
+    .input(
+      z.object({
+        page: z.number().int().min(1).default(1),
+        pageSize: z.number().int().min(5).max(100).default(20),
+      }),
+    )
+    .query(async ({ input }) => {
+      return scheduled.listScheduledBroadcasts(input);
+    }),
+  // لوحة الإدارة: إلغاء إشعار مجدول (المعلّق فقط)
+  adminCancelScheduled: adminSessionProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      const ok = await scheduled.cancelScheduledBroadcast(input.id);
+      if (!ok) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "لا يمكن إلغاء هذا الإشعار — ربما أُرسل أو أُلغي بالفعل",
+        });
+      }
+      return { success: true };
     }),
 });
 

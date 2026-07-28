@@ -6,7 +6,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
-import { archiveOldOrdersHandler } from "../scheduledHandlers";
+import { archiveOldOrdersHandler, sendDueBroadcastsHandler } from "../scheduledHandlers";
 import { registerPwaRoutes } from "../pwaManifest";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -42,6 +42,7 @@ async function startServer() {
   registerPwaRoutes(app);
   // معالجات المهام المجدولة (Heartbeat) — يجب تسجيلها قبل Vite/static fallthrough
   app.post("/api/scheduled/archiveOldOrders", archiveOldOrdersHandler);
+  app.post("/api/scheduled/sendDueBroadcasts", sendDueBroadcastsHandler);
   // tRPC API
   app.use(
     "/api/trpc",

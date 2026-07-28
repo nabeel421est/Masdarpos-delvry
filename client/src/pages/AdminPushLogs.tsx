@@ -30,6 +30,7 @@ import { trpc } from "@/lib/trpc";
 import {
   Bell,
   Bike,
+  CalendarClock,
   CheckCircle2,
   ChevronRight,
   ChevronLeft,
@@ -38,11 +39,14 @@ import {
   Loader2,
   Megaphone,
   Send,
+  Timer,
+  Trash2,
   Users,
   XCircle,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Switch } from "@/components/ui/switch";
 
 const PAGE_SIZE = 20;
 
@@ -65,9 +69,17 @@ export default function AdminPushLogs() {
   const [audience, setAudience] = useState<"customers" | "drivers" | "all">("customers");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [scheduleMode, setScheduleMode] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState("");
+  const [schedPage, setSchedPage] = useState(1);
 
   const { data, isLoading } = trpc.push.adminListPushLogs.useQuery(
     { page, pageSize: PAGE_SIZE },
+    { refetchInterval: 30_000 },
+  );
+
+  const { data: schedData, isLoading: schedLoading } = trpc.push.adminListScheduled.useQuery(
+    { page: schedPage, pageSize: 10 },
     { refetchInterval: 30_000 },
   );
 
@@ -85,8 +97,58 @@ export default function AdminPushLogs() {
     },
   });
 
+  const scheduleMutation = trpc.push.adminScheduleBroadcast.useMutation({
+    onSuccess: () => {
+      toast.success(t("pushScheduleSuccess"));
+      setTitle("");
+      setBody("");
+      setScheduleAt("");
+      utils.push.adminListScheduled.invalidate();
+    },
+    onError: (err) => {
+      toast.error(err.message || t("error"));
+    },
+  });
+
+  const cancelMutation = trpc.push.adminCancelScheduled.useMutation({
+    onSuccess: () => {
+      toast.success(t("pushScheduleCanceled"));
+      utils.push.adminListScheduled.invalidate();
+    },
+    onError: (err) => {
+      toast.error(err.message || t("error"));
+    },
+  });
+
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
-  const canSend = title.trim().length > 0 && body.trim().length > 0 && !broadcastMutation.isPending;
+  const scheduleTime = scheduleAt ? new Date(scheduleAt).getTime() : NaN;
+  const scheduleValid = Number.isFinite(scheduleTime) && scheduleTime > Date.now() + 60_000;
+  const canSend =
+    title.trim().length > 0 &&
+    body.trim().length > 0 &&
+    !broadcastMutation.isPending &&
+    !scheduleMutation.isPending &&
+    (!scheduleMode || scheduleValid);
+
+  const handleSubmit = () => {
+    if (scheduleMode) {
+      scheduleMutation.mutate({
+        audience,
+        title: title.trim(),
+        body: body.trim(),
+        scheduledAt: scheduleTime,
+      });
+    } else {
+      broadcastMutation.mutate({ audience, title: title.trim(), body: body.trim() });
+    }
+  };
+
+  // أدنى قيمة لحقل التاريخ: بعد دقيقتين من الآن بصيغة datetime-local المحلية
+  const minScheduleValue = (() => {
+    const d = new Date(Date.now() + 2 * 60_000);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  })();
 
   const ar = language === "ar";
   const audienceOptions = [
@@ -231,21 +293,200 @@ export default function AdminPushLogs() {
               </div>
             </div>
 
+            {/* الجدولة لوقت لاحق */}
+            <div className="rounded-xl border bg-muted/40 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                    <CalendarClock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold">{t("pushScheduleToggle")}</p>
+                    <p className="text-[11px] text-muted-foreground">{t("pushScheduleToggleDesc")}</p>
+                  </div>
+                </div>
+                <Switch checked={scheduleMode} onCheckedChange={setScheduleMode} />
+              </div>
+              {scheduleMode && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">{t("pushScheduleAtField")}</Label>
+                  <Input
+                    type="datetime-local"
+                    value={scheduleAt}
+                    min={minScheduleValue}
+                    onChange={(e) => setScheduleAt(e.target.value)}
+                    className="max-w-xs"
+                  />
+                  {scheduleAt && !scheduleValid && (
+                    <p className="text-[11px] text-red-600">{t("pushScheduleInvalidTime")}</p>
+                  )}
+                  {scheduleValid && (
+                    <p className="text-[11px] text-emerald-600">
+                      {t("pushScheduleWillSendAt")}{" "}
+                      <span dir="ltr">
+                        {new Date(scheduleTime).toLocaleString(ar ? "ar" : "en", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </span>
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="flex justify-end pt-1">
               <Button
                 size="lg"
                 className="gap-2 bg-gradient-to-l from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white shadow-lg shadow-sky-200 px-8"
                 disabled={!canSend}
-                onClick={() => broadcastMutation.mutate({ audience, title: title.trim(), body: body.trim() })}
+                onClick={handleSubmit}
               >
-                {broadcastMutation.isPending ? (
+                {broadcastMutation.isPending || scheduleMutation.isPending ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
+                ) : scheduleMode ? (
+                  <CalendarClock className="w-4 h-4" />
                 ) : (
                   <Send className="w-4 h-4" />
                 )}
-                {t("pushBroadcastSend")}
+                {scheduleMode ? t("pushScheduleSubmit") : t("pushBroadcastSend")}
               </Button>
             </div>
+          </CardContent>
+        </Card>
+
+        {/* بطاقة الإشعارات المجدولة */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Timer className="w-4 h-4 text-indigo-500" />
+              {t("pushScheduledListTitle")}
+            </CardTitle>
+            <CardDescription className="text-xs mt-1">{t("pushScheduledListDesc")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {schedLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
+              </div>
+            ) : !schedData || schedData.items.length === 0 ? (
+              <div className="text-center py-8 text-sm text-muted-foreground">
+                {t("pushScheduledListEmpty")}
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="text-start">{t("pushLogContent")}</TableHead>
+                        <TableHead className="text-start">{t("pushLogTarget")}</TableHead>
+                        <TableHead className="text-start">{t("pushScheduleAtField")}</TableHead>
+                        <TableHead className="text-start">{t("pushScheduledStatus")}</TableHead>
+                        <TableHead className="text-start">{t("pushLogResult")}</TableHead>
+                        <TableHead className="text-start"></TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {schedData.items.map((item) => {
+                        const statusMap: Record<string, { label: string; cls: string }> = {
+                          pending: { label: t("pushScheduledPending"), cls: "bg-amber-100 text-amber-700 hover:bg-amber-100" },
+                          sending: { label: t("pushScheduledSending"), cls: "bg-sky-100 text-sky-700 hover:bg-sky-100" },
+                          sent: { label: t("pushScheduledSent"), cls: "bg-emerald-100 text-emerald-700 hover:bg-emerald-100" },
+                          canceled: { label: t("pushScheduledCanceledStatus"), cls: "bg-slate-100 text-slate-600 hover:bg-slate-100" },
+                          failed: { label: t("pushScheduledFailed"), cls: "bg-red-100 text-red-700 hover:bg-red-100" },
+                        };
+                        const st = statusMap[item.status] ?? statusMap.pending;
+                        const audienceType =
+                          item.audience === "customers"
+                            ? "all_customers"
+                            : item.audience === "drivers"
+                              ? "all_drivers"
+                              : "broadcast_all";
+                        return (
+                          <TableRow key={item.id}>
+                            <TableCell className="max-w-[280px]">
+                              <div className="font-medium text-sm truncate">{item.title}</div>
+                              <div className="text-xs text-muted-foreground truncate">{item.body}</div>
+                            </TableCell>
+                            <TableCell>{targetBadge(audienceType, t as never)}</TableCell>
+                            <TableCell className="text-xs whitespace-nowrap" dir="ltr">
+                              {new Date(item.scheduledAt).toLocaleString(ar ? "ar" : "en", {
+                                dateStyle: "medium",
+                                timeStyle: "short",
+                              })}
+                            </TableCell>
+                            <TableCell>
+                              <Badge className={st.cls}>{st.label}</Badge>
+                            </TableCell>
+                            <TableCell>
+                              {item.status === "sent" ? (
+                                <div className="flex items-center gap-2 text-xs whitespace-nowrap">
+                                  <span className="flex items-center gap-1 text-emerald-600">
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    {item.successCount}
+                                  </span>
+                                  <span className={`flex items-center gap-1 ${item.failedCount > 0 ? "text-red-600" : "text-muted-foreground"}`}>
+                                    <XCircle className="w-3.5 h-3.5" />
+                                    {item.failedCount}
+                                  </span>
+                                </div>
+                              ) : item.status === "failed" && item.errorMessage ? (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <span className="text-xs text-red-600 cursor-default">!</span>
+                                  </TooltipTrigger>
+                                  <TooltipContent className="max-w-[260px] text-xs">{item.errorMessage}</TooltipContent>
+                                </Tooltip>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">—</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              {item.status === "pending" && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-red-600 hover:text-red-700 hover:bg-red-50 gap-1.5"
+                                  disabled={cancelMutation.isPending}
+                                  onClick={() => cancelMutation.mutate({ id: item.id })}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  {t("pushScheduleCancel")}
+                                </Button>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+                {Math.ceil((schedData.total ?? 0) / 10) > 1 && (
+                  <div className="flex items-center justify-center gap-3 mt-4">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={schedPage <= 1}
+                      onClick={() => setSchedPage((p) => Math.max(1, p - 1))}
+                    >
+                      {ar ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                    </Button>
+                    <span className="text-xs text-muted-foreground">
+                      {schedPage} / {Math.ceil((schedData.total ?? 0) / 10)}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={schedPage >= Math.ceil((schedData.total ?? 0) / 10)}
+                      onClick={() => setSchedPage((p) => p + 1)}
+                    >
+                      {ar ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
           </CardContent>
         </Card>
 
