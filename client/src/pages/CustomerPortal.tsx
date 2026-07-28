@@ -9,6 +9,12 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import SocialLinksCards from "@/components/SocialLinksCards";
@@ -57,6 +63,7 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  Eye,
   History,
   Loader2,
   LogOut,
@@ -531,7 +538,8 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
 function CustomerHome({ token, customer, onLogout }: { token: string; customer: CustomerInfo; onLogout: () => void }) {
   const { t } = useLanguage();
   const utils = trpc.useUtils();
-  const [tab, setTab] = useState<string>("track");
+  // "طلب جديد" هو التبويب الافتراضي عند دخول العميل
+  const [tab, setTab] = useState<string>("new");
   const [soundEnabled, setSoundEnabled] = useState(getCustomerSoundPref);
 
   const logoutMutation = trpc.auth.customerLogout.useMutation();
@@ -681,18 +689,43 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
         <SocialLinksCards className="mb-4" />
 
         <Tabs value={tab} onValueChange={setTab} className="w-full">
-          <TabsList className="w-full grid grid-cols-3 bg-sky-100">
-            <TabsTrigger value="new" className="data-[state=active]:bg-white">
-              <Package className="w-4 h-4 me-1" />
-              {t("newOrder")}
+          {/* تطوير بصري مميز للتبويبات: أيقونات دائرية متدرجة اللون مع نص أسفلها */}
+          <TabsList className="w-full grid grid-cols-3 h-auto gap-2 bg-transparent p-0">
+            <TabsTrigger
+              value="new"
+              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-sky-100 bg-white/80 py-3 shadow-sm transition-all data-[state=active]:border-sky-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-sky-50 data-[state=active]:to-white data-[state=active]:shadow-md"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-100 text-sky-600 transition-all group-data-[state=active]:bg-gradient-to-br group-data-[state=active]:from-sky-400 group-data-[state=active]:to-blue-600 group-data-[state=active]:text-white group-data-[state=active]:shadow-lg group-data-[state=active]:shadow-sky-200">
+                <Package className="w-4.5 h-4.5" />
+              </span>
+              <span className="text-xs font-semibold text-muted-foreground group-data-[state=active]:text-sky-700">
+                {t("newOrder")}
+              </span>
             </TabsTrigger>
-            <TabsTrigger value="track" className="data-[state=active]:bg-white">
-              <Truck className="w-4 h-4 me-1" />
-              {t("trackMyOrder")}
+            <TabsTrigger
+              value="track"
+              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-sky-100 bg-white/80 py-3 shadow-sm transition-all data-[state=active]:border-amber-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-amber-50 data-[state=active]:to-white data-[state=active]:shadow-md"
+            >
+              <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-600 transition-all group-data-[state=active]:bg-gradient-to-br group-data-[state=active]:from-amber-400 group-data-[state=active]:to-orange-500 group-data-[state=active]:text-white group-data-[state=active]:shadow-lg group-data-[state=active]:shadow-amber-200">
+                <Truck className="w-4.5 h-4.5" />
+                {activeOrder && (
+                  <span className="absolute -top-0.5 -end-0.5 h-2.5 w-2.5 rounded-full bg-green-500 ring-2 ring-white" />
+                )}
+              </span>
+              <span className="text-xs font-semibold text-muted-foreground group-data-[state=active]:text-amber-700">
+                {t("trackMyOrder")}
+              </span>
             </TabsTrigger>
-            <TabsTrigger value="address" className="data-[state=active]:bg-white">
-              <MapPin className="w-4 h-4 me-1" />
-              {t("myAddress")}
+            <TabsTrigger
+              value="address"
+              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-sky-100 bg-white/80 py-3 shadow-sm transition-all data-[state=active]:border-emerald-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-emerald-50 data-[state=active]:to-white data-[state=active]:shadow-md"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 transition-all group-data-[state=active]:bg-gradient-to-br group-data-[state=active]:from-emerald-400 group-data-[state=active]:to-green-600 group-data-[state=active]:text-white group-data-[state=active]:shadow-lg group-data-[state=active]:shadow-emerald-200">
+                <MapPin className="w-4.5 h-4.5" />
+              </span>
+              <span className="text-xs font-semibold text-muted-foreground group-data-[state=active]:text-emerald-700">
+                {t("myAddress")}
+              </span>
             </TabsTrigger>
           </TabsList>
 
@@ -745,46 +778,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
 
             {/* سجل الطلبات */}
             {history && history.length > 0 && (
-              <Card className="border-0 shadow-sm">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm flex items-center gap-2">
-                    <History className="w-4 h-4 text-sky-500" />
-                    {t("myOrdersHistory")}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {history.slice(0, 10).map((o) => (
-                    <div key={o.id} className="text-sm border-b border-sky-50 pb-2 last:border-0 last:pb-0 space-y-1">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-medium text-sky-700">{o.orderNumber}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {o.createdAt ? new Date(o.createdAt).toLocaleString() : ""}
-                          </p>
-                        </div>
-                        <StatusBadge status={o.status} />
-                      </div>
-                      {/* رقم الفاتورة وطريقة الدفع للطلبات المسلّمة - للشفافية */}
-                      {o.status === "delivered" && (o.invoiceNumber || o.paymentMethod) && (
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground bg-sky-50/70 rounded-lg px-2.5 py-1.5">
-                          {o.invoiceNumber && (
-                            <span className="inline-flex items-center gap-1">
-                              <Receipt className="w-3.5 h-3.5 text-sky-500" />
-                              {t("invoiceNumber")}: <span className="font-medium text-foreground" dir="ltr">{o.invoiceNumber}</span>
-                            </span>
-                          )}
-                          {o.paymentMethod && (
-                            <span className="inline-flex items-center gap-1">
-                              <CreditCard className="w-3.5 h-3.5 text-green-600" />
-                              {t("paymentMethod")}: <PaymentMethodBadge method={o.paymentMethod} />
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
+              <OrdersHistoryCard history={history} />
             )}
           </TabsContent>
 
@@ -809,6 +803,152 @@ function PaymentMethodBadge({ method }: { method: string }) {
   };
   const item = map[method] ?? { label: method, cls: "bg-gray-100 text-gray-700" };
   return <Badge className={`${item.cls} border-0 text-[11px] px-1.5 py-0`}>{item.label}</Badge>;
+}
+
+// ==================== سجل الطلبات مع نافذة تفاصيل الطلب السابق ====================
+type HistoryOrder = {
+  id: number;
+  orderNumber: string | null;
+  products: string | null;
+  deliveryAddress: string | null;
+  status: string;
+  fulfillmentType: string | null;
+  invoiceNumber: string | null;
+  paymentMethod: string | null;
+  notes: string | null;
+  createdAt: Date | string | null;
+  deliveredAt: Date | string | null;
+  driverName: string | null;
+};
+
+function OrdersHistoryCard({ history }: { history: HistoryOrder[] }) {
+  const { t } = useLanguage();
+  const [selected, setSelected] = useState<HistoryOrder | null>(null);
+  return (
+    <Card className="border-0 shadow-sm">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm flex items-center gap-2">
+          <History className="w-4 h-4 text-sky-500" />
+          {t("myOrdersHistory")}
+        </CardTitle>
+        <p className="text-[11px] text-muted-foreground">{t("tapOrderNumberForDetails")}</p>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {history.slice(0, 10).map((o) => (
+          <div key={o.id} className="text-sm border-b border-sky-50 pb-2 last:border-0 last:pb-0 space-y-1">
+            <div className="flex items-center justify-between">
+              <div>
+                {/* الضغط على رقم الطلب يعرض تفاصيل الطلب السابق */}
+                <button
+                  type="button"
+                  onClick={() => setSelected(o)}
+                  className="inline-flex items-center gap-1 font-medium text-sky-700 underline decoration-sky-300 decoration-dotted underline-offset-4 transition-colors hover:text-sky-900 active:scale-[0.97]"
+                >
+                  {o.orderNumber}
+                  <Eye className="w-3.5 h-3.5 opacity-60" />
+                </button>
+                <p className="text-xs text-muted-foreground">
+                  {o.createdAt ? new Date(o.createdAt).toLocaleString() : ""}
+                </p>
+              </div>
+              <StatusBadge status={o.status} />
+            </div>
+            {/* رقم الفاتورة وطريقة الدفع للطلبات المسلّمة - للشفافية */}
+            {o.status === "delivered" && (o.invoiceNumber || o.paymentMethod) && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground bg-sky-50/70 rounded-lg px-2.5 py-1.5">
+                {o.invoiceNumber && (
+                  <span className="inline-flex items-center gap-1">
+                    <Receipt className="w-3.5 h-3.5 text-sky-500" />
+                    {t("invoiceNumber")}: <span className="font-medium text-foreground" dir="ltr">{o.invoiceNumber}</span>
+                  </span>
+                )}
+                {o.paymentMethod && (
+                  <span className="inline-flex items-center gap-1">
+                    <CreditCard className="w-3.5 h-3.5 text-green-600" />
+                    {t("paymentMethod")}: <PaymentMethodBadge method={o.paymentMethod} />
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+      </CardContent>
+
+      {/* نافذة تفاصيل الطلب السابق */}
+      <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
+        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Receipt className="w-4 h-4 text-sky-500" />
+              {t("orderDetails")} <span dir="ltr" className="text-sky-600">{selected?.orderNumber}</span>
+            </DialogTitle>
+          </DialogHeader>
+          {selected && (
+            <div className="space-y-3 text-sm">
+              <div className="flex items-center justify-between rounded-lg bg-sky-50/70 px-3 py-2">
+                <span className="text-muted-foreground text-xs">{t("status")}</span>
+                <StatusBadge status={selected.status} />
+              </div>
+              <div className="rounded-lg border border-sky-100 p-3 space-y-1">
+                <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
+                  <Package className="w-3.5 h-3.5 text-sky-500" />
+                  {t("productsLabel")}
+                </p>
+                <p className="whitespace-pre-wrap leading-relaxed">{selected.products || "—"}</p>
+              </div>
+              {selected.deliveryAddress && (
+                <div className="rounded-lg border border-sky-100 p-3 space-y-1">
+                  <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-emerald-500" />
+                    {t("deliveryAddress")}
+                  </p>
+                  <p className="leading-relaxed">{selected.deliveryAddress}</p>
+                </div>
+              )}
+              {selected.notes && (
+                <div className="rounded-lg border border-amber-100 bg-amber-50/50 p-3 space-y-1">
+                  <p className="text-xs font-semibold text-muted-foreground">{t("notes")}</p>
+                  <p className="leading-relaxed">{selected.notes}</p>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-lg bg-muted/50 px-3 py-2 space-y-0.5">
+                  <p className="text-muted-foreground">{t("orderDate")}</p>
+                  <p className="font-medium">
+                    {selected.createdAt ? new Date(selected.createdAt).toLocaleString() : "—"}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-muted/50 px-3 py-2 space-y-0.5">
+                  <p className="text-muted-foreground">{t("deliveredAtLabel")}</p>
+                  <p className="font-medium">
+                    {selected.deliveredAt ? new Date(selected.deliveredAt).toLocaleString() : "—"}
+                  </p>
+                </div>
+                {selected.driverName && (
+                  <div className="rounded-lg bg-muted/50 px-3 py-2 space-y-0.5">
+                    <p className="text-muted-foreground">{t("driver")}</p>
+                    <p className="font-medium">{selected.driverName}</p>
+                  </div>
+                )}
+                {selected.invoiceNumber && (
+                  <div className="rounded-lg bg-muted/50 px-3 py-2 space-y-0.5">
+                    <p className="text-muted-foreground">{t("invoiceNumber")}</p>
+                    <p className="font-medium" dir="ltr">{selected.invoiceNumber}</p>
+                  </div>
+                )}
+                {selected.paymentMethod && (
+                  <div className="rounded-lg bg-muted/50 px-3 py-2 space-y-0.5">
+                    <p className="text-muted-foreground">{t("paymentMethod")}</p>
+                    <PaymentMethodBadge method={selected.paymentMethod} />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </Card>
+  );
 }
 
 // ==================== نموذج تعديل العنوان والموقع ====================

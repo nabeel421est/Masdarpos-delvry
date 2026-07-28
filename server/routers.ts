@@ -1464,7 +1464,7 @@ const ordersRouter = router({
     .query(async ({ input }) => {
       const session = await db.getSession(input.token);
       if (!session || session.userType !== "customer") return [];
-      return db.getOrdersByCustomer(session.userId);
+      return db.getOrdersByCustomerDetailed(session.userId);
     }),
 
   // للعميل: إلغاء طلبه (فقط بحالة new قبل قبول أي مندوب)
