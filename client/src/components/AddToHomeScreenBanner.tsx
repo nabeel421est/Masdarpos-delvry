@@ -53,7 +53,11 @@ export default function AddToHomeScreenBanner() {
   const [entered, setEntered] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIOSSteps, setShowIOSSteps] = useState(false);
-  const { data: logoData } = trpc.settings.logo.useQuery(undefined, {
+  const [logoScope] = useState<"system" | "driver" | "customer">(() => {
+    const p = typeof window !== "undefined" ? window.location.pathname : "/";
+    return p.startsWith("/driver") ? "driver" : p.startsWith("/customer") ? "customer" : "system";
+  });
+  const { data: logoData } = trpc.settings.logo.useQuery({ scope: logoScope }, {
     staleTime: 5 * 60 * 1000,
   });
 

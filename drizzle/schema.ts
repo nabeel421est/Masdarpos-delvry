@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   decimal,
   int,
@@ -226,6 +227,7 @@ export const pushSubscriptions = mysqlTable("push_subscriptions", {
   endpoint: varchar("endpoint", { length: 500 }).notNull().unique(),
   p256dh: varchar("p256dh", { length: 255 }).notNull(),
   auth: varchar("auth", { length: 255 }).notNull(),
+  userAgent: varchar("userAgent", { length: 400 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
@@ -274,6 +276,36 @@ export const pushLogs = mysqlTable("push_logs", {
 });
 
 export type PushLogRow = typeof pushLogs.$inferSelect;
+
+// شرائح البنر الإعلاني المتحرك — لبوابتي المندوب والعميل
+// تدعم: رابط عند النقر، جدولة زمنية (بداية/نهاية)، وإحصائيات مشاهدات/نقرات
+export const bannerSlides = mysqlTable("banner_slides", {
+  id: int("id").autoincrement().primaryKey(),
+  /** الجمهور المستهدف: بوابة المندوب أو بوابة العميل */
+  audience: mysqlEnum("audience", ["driver", "customer"]).notNull(),
+  /** ترتيب العرض (تصاعدي) */
+  sortOrder: int("sortOrder").default(0).notNull(),
+  imageUrl: varchar("imageUrl", { length: 800 }).default("").notNull(),
+  title: varchar("title", { length: 100 }).default("").notNull(),
+  text: varchar("text", { length: 300 }).default("").notNull(),
+  /** رابط يُفتح عند النقر على الشريحة (اختياري) */
+  linkUrl: varchar("linkUrl", { length: 800 }).default("").notNull(),
+  /** تفعيل الشريحة */
+  enabled: int("enabled").default(1).notNull(),
+  /** جدولة: بداية الظهور (اختياري، Unix ms) */
+  startAt: bigint("startAt", { mode: "number" }),
+  /** جدولة: نهاية الظهور (اختياري، Unix ms) */
+  endAt: bigint("endAt", { mode: "number" }),
+  /** إحصائيات: عدد المشاهدات */
+  views: int("views").default(0).notNull(),
+  /** إحصائيات: عدد النقرات */
+  clicks: int("clicks").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type BannerSlideRow = typeof bannerSlides.$inferSelect;
+export type InsertBannerSlide = typeof bannerSlides.$inferInsert;
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;

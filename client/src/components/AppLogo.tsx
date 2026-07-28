@@ -13,6 +13,7 @@ export default function AppLogo({
   fallbackIcon: FallbackIcon = Truck,
   fallbackClassName,
   iconClassName,
+  scope = "system",
 }: {
   /** أصناف الحاوية عند عرض الشعار المخصص */
   className?: string;
@@ -24,8 +25,10 @@ export default function AppLogo({
   fallbackClassName?: string;
   /** أصناف الأيقونة الافتراضية نفسها */
   iconClassName?: string;
+  /** نطاق الشعار: system (الإدارة/العام) / driver (بوابة المندوب) / customer (بوابة العملاء) */
+  scope?: "system" | "driver" | "customer";
 }) {
-  const { data } = trpc.settings.logo.useQuery(undefined, {
+  const { data } = trpc.settings.logo.useQuery({ scope }, {
     staleTime: 5 * 60 * 1000,
   });
 

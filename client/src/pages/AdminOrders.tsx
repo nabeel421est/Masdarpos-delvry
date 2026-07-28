@@ -95,6 +95,7 @@ export default function AdminOrders() {
   // نافذة إنشاء طلب جديد من الإدارة
   const [createOpen, setCreateOpen] = useState(false);
   const [newCustomerId, setNewCustomerId] = useState<string>("");
+  const [customerSearch, setCustomerSearch] = useState<string>("");
   const [newProducts, setNewProducts] = useState("");
   const [newFulfillment, setNewFulfillment] = useState<"delivery" | "pickup">("delivery");
   const [newNotes, setNewNotes] = useState("");
@@ -893,16 +894,52 @@ export default function AdminOrders() {
               <TabsContent value="existing" className="mt-3">
                 <div className="space-y-1.5">
                   <Label>{t("selectCustomer")} *</Label>
-                  <Select value={newCustomerId} onValueChange={setNewCustomerId}>
+                  <Select
+                    value={newCustomerId}
+                    onValueChange={setNewCustomerId}
+                    onOpenChange={(open) => {
+                      if (!open) setCustomerSearch("");
+                    }}
+                  >
                     <SelectTrigger className="w-full">
                       <SelectValue placeholder={t("selectCustomerPlaceholder")} />
                     </SelectTrigger>
                     <SelectContent>
-                      {(customersList ?? []).map((c: any) => (
-                        <SelectItem key={c.id} value={String(c.id)}>
-                          {c.name} — {c.phone}
-                        </SelectItem>
-                      ))}
+                      {/* حقل بحث بالاسم أو رقم الهاتف */}
+                      <div className="sticky top-0 z-10 bg-popover p-2 border-b" onKeyDown={(e) => e.stopPropagation()}>
+                        <div className="relative">
+                          <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                          <Input
+                            value={customerSearch}
+                            onChange={(e) => setCustomerSearch(e.target.value)}
+                            placeholder={dir === "rtl" ? "ابحث بالاسم أو رقم الهاتف..." : "Search by name or phone..."}
+                            className="h-8 ps-8 text-sm"
+                            autoFocus
+                          />
+                        </div>
+                      </div>
+                      {(() => {
+                        const q = customerSearch.trim().toLowerCase();
+                        const filtered = (customersList ?? []).filter((c: any) => {
+                          if (!q) return true;
+                          return (
+                            (c.name || "").toLowerCase().includes(q) ||
+                            (c.phone || "").toLowerCase().includes(q)
+                          );
+                        });
+                        if (filtered.length === 0) {
+                          return (
+                            <div className="py-4 text-center text-xs text-muted-foreground">
+                              {dir === "rtl" ? "لا نتائج مطابقة" : "No matching results"}
+                            </div>
+                          );
+                        }
+                        return filtered.map((c: any) => (
+                          <SelectItem key={c.id} value={String(c.id)}>
+                            {c.name} — {c.phone}
+                          </SelectItem>
+                        ));
+                      })()}
                     </SelectContent>
                   </Select>
                 </div>

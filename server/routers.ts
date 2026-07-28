@@ -1965,10 +1965,21 @@ const settingsRouter = router({
     }),
 
   // عام: شعار النظام المخصص (يظهر في كافة الشاشات بدلاً من أيقونة الشاحنة)
-  logo: publicProcedure.query(async () => {
-    const raw = await db.getAppSetting("app_logo_url");
-    return { url: raw && raw.trim() ? raw.trim() : null };
-  }),
+  // يدعم نطاقات منفصلة: system (الإدارة/العام) / driver (بوابة المندوب) / customer (بوابة العملاء)
+  // شعار البوابة يسقط تلقائياً لشعار النظام إن لم يُحدَّد شعار خاص بها
+  logo: publicProcedure
+    .input(z.object({ scope: z.enum(["system", "driver", "customer"]).optional() }).optional())
+    .query(async ({ input }) => {
+      const scope = input?.scope ?? "system";
+      const keyFor = (s: string) => (s === "system" ? "app_logo_url" : `app_logo_url_${s}`);
+      const raw = await db.getAppSetting(keyFor(scope));
+      if (raw && raw.trim()) return { url: raw.trim() };
+      if (scope !== "system") {
+        const fallback = await db.getAppSetting("app_logo_url");
+        return { url: fallback && fallback.trim() ? fallback.trim() : null };
+      }
+      return { url: null };
+    }),
 
   // إداري: رفع شعار مخصص (base64) إلى التخزين وحفظ الرابط
   setLogo: adminSessionProcedure
@@ -1977,6 +1988,7 @@ const settingsRouter = router({
         // بيانات الصورة بترميز base64 (بدون بادئة data:)
         base64: z.string().min(1).max(3_000_000),
         mimeType: z.enum(["image/png", "image/jpeg", "image/webp", "image/svg+xml"]),
+        scope: z.enum(["system", "driver", "customer"]).optional(),
       }),
     )
     .mutation(async ({ input }) => {
@@ -1988,57 +2000,106 @@ const settingsRouter = router({
         input.mimeType === "image/png" ? "png" :
         input.mimeType === "image/jpeg" ? "jpg" :
         input.mimeType === "image/webp" ? "webp" : "svg";
-      const fileKey = `branding/app-logo-${Date.now()}.${ext}`;
+      const scope = input.scope ?? "system";
+      const fileKey = `branding/app-logo-${scope}-${Date.now()}.${ext}`;
       const { url } = await storagePut(fileKey, buffer, input.mimeType);
-      await db.setAppSetting("app_logo_url", url);
+      const settingKey = scope === "system" ? "app_logo_url" : `app_logo_url_${scope}`;
+      await db.setAppSetting(settingKey, url);
       return { success: true, url };
     }),
 
   // إداري: إزالة الشعار المخصص والعودة للأيقونة الافتراضية
-  removeLogo: adminSessionProcedure.mutation(async () => {
-    await db.setAppSetting("app_logo_url", "");
-    return { success: true };
-  }),
-  // عام: شرائح البنر المتحرك في بوابة المندوب (حتى 5 شرائح)
-  driverBanner: publicProcedure.query(async () => {
-    const raw = await db.getAppSetting("driver_banner_slides");
-    if (!raw) return { enabled: false, slides: [] as { imageUrl: string; title: string; text: string }[] };
-    try {
-      const parsed = JSON.parse(raw) as {
-        enabled?: boolean;
-        slides?: { imageUrl?: string; title?: string; text?: string }[];
-      };
-      const slides = (parsed.slides ?? [])
-        .filter((s) => (s.imageUrl && s.imageUrl.trim()) || (s.title && s.title.trim()) || (s.text && s.text.trim()))
-        .slice(0, 5)
+  removeLogo: adminSessionProcedure
+    .input(z.object({ scope: z.enum(["system", "driver", "customer"]).optional() }).optional())
+    .mutation(async ({ input }) => {
+      const scope = input?.scope ?? "system";
+      const settingKey = scope === "system" ? "app_logo_url" : `app_logo_url_${scope}`;
+      await db.setAppSetting(settingKey, "");
+      return { success: true };
+    }),
+  // عام: شرائح البنر المتحرك النشطة (مفعّلة وضمن الجدولة) لجمهور معين
+  banner: publicProcedure
+    .input(z.object({ audience: z.enum(["driver", "customer"]) }))
+    .query(async ({ input }) => {
+      const rows = await db.listActiveBannerSlides(input.audience);
+      const slides = rows
+        .filter((s) => s.imageUrl.trim() || s.title.trim() || s.text.trim())
         .map((s) => ({
-          imageUrl: (s.imageUrl ?? "").trim(),
-          title: (s.title ?? "").trim(),
-          text: (s.text ?? "").trim(),
+          id: s.id,
+          imageUrl: s.imageUrl,
+          title: s.title,
+          text: s.text,
+          linkUrl: s.linkUrl,
         }));
-      return { enabled: parsed.enabled === true && slides.length > 0, slides };
-    } catch {
-      return { enabled: false, slides: [] };
-    }
-  }),
-  // إداري: حفظ شرائح البنر المتحرك لبوابة المندوب
-  setDriverBanner: adminSessionProcedure
+      return { enabled: slides.length > 0, slides };
+    }),
+  // عام: تسجيل مشاهدة شرائح البنر (تُستدعى مرة عند عرض البنر)
+  bannerView: publicProcedure
+    .input(z.object({ slideIds: z.array(z.number().int().positive()).max(10) }))
+    .mutation(async ({ input }) => {
+      await db.recordBannerViews(input.slideIds);
+      return { success: true };
+    }),
+  // عام: تسجيل نقرة على شريحة بنر
+  bannerClick: publicProcedure
+    .input(z.object({ slideId: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      await db.recordBannerClick(input.slideId);
+      return { success: true };
+    }),
+  // إداري: جلب جميع شرائح جمهور معين (تشمل المعطلة وخارج الجدولة + الإحصائيات)
+  adminListBanner: adminSessionProcedure
+    .input(z.object({ audience: z.enum(["driver", "customer"]) }))
+    .query(async ({ input }) => {
+      return db.listBannerSlides(input.audience);
+    }),
+  // إداري: حفظ شرائح البنر لجمهور معين (استبدال كامل مع الحفاظ على إحصائيات الشرائح الموجودة)
+  setBanner: adminSessionProcedure
     .input(
       z.object({
-        enabled: z.boolean(),
+        audience: z.enum(["driver", "customer"]),
         slides: z
           .array(
             z.object({
-              imageUrl: z.union([z.string().trim().url().max(800), z.literal("")]).default(""),
+              id: z.number().int().positive().optional(),
+              // يقبل روابط مطلقة أو مسارات نسبية مثل /manus-storage/...
+              imageUrl: z.string().trim().max(800).default(""),
               title: z.string().trim().max(100).default(""),
               text: z.string().trim().max(300).default(""),
+              linkUrl: z.string().trim().max(800).default(""),
+              enabled: z.boolean().default(true),
+              startAt: z.number().int().positive().nullable().default(null),
+              endAt: z.number().int().positive().nullable().default(null),
             }),
           )
           .max(5),
       }),
     )
     .mutation(async ({ input }) => {
-      await db.setAppSetting("driver_banner_slides", JSON.stringify(input));
+      for (const s of input.slides) {
+        if (s.imageUrl && !s.imageUrl.startsWith("/") && !/^https?:\/\//.test(s.imageUrl)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "رابط الصورة غير صالح" });
+        }
+        if (s.linkUrl && !s.linkUrl.startsWith("/") && !/^https?:\/\//.test(s.linkUrl)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "رابط الشريحة غير صالح — يجب أن يبدأ بـ https:// أو /" });
+        }
+        if (s.startAt && s.endAt && s.endAt <= s.startAt) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "تاريخ نهاية الجدولة يجب أن يكون بعد تاريخ البداية" });
+        }
+      }
+      await db.replaceBannerSlides(
+        input.audience,
+        input.slides.map((s) => ({
+          id: s.id,
+          imageUrl: s.imageUrl,
+          title: s.title,
+          text: s.text,
+          linkUrl: s.linkUrl,
+          enabled: s.enabled ? 1 : 0,
+          startAt: s.startAt,
+          endAt: s.endAt,
+        })),
+      );
       return { success: true };
     }),
   // إداري: رفع صورة شريحة بنر (base64) إلى التخزين وإرجاع الرابط
@@ -2349,13 +2410,14 @@ const pushRouter = router({
         endpoint: input.endpoint,
         p256dh: input.p256dh,
         auth: input.auth,
+        userAgent: (ctx.req?.headers?.["user-agent"] as string | undefined)?.slice(0, 400) ?? null,
       });
       return { success: true };
     }),
   // اشتراك جهاز المندوب/المشرف (token)
   driverSubscribe: publicProcedure
     .input(pushSubscriptionInput.extend({ token: z.string() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const session = await requireDriverSession(input.token);
       await push.savePushSubscription({
         userType: "driver",
@@ -2363,13 +2425,14 @@ const pushRouter = router({
         endpoint: input.endpoint,
         p256dh: input.p256dh,
         auth: input.auth,
+        userAgent: (ctx.req?.headers?.["user-agent"] as string | undefined)?.slice(0, 400) ?? null,
       });
       return { success: true };
     }),
   // اشتراك جهاز العميل (token)
   customerSubscribe: publicProcedure
     .input(pushSubscriptionInput.extend({ token: z.string() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const session = await db.getSession(input.token);
       if (!session || session.userType !== "customer") {
         throw new TRPCError({ code: "UNAUTHORIZED" });
@@ -2380,6 +2443,7 @@ const pushRouter = router({
         endpoint: input.endpoint,
         p256dh: input.p256dh,
         auth: input.auth,
+        userAgent: (ctx.req?.headers?.["user-agent"] as string | undefined)?.slice(0, 400) ?? null,
       });
       return { success: true };
     }),
@@ -2495,6 +2559,7 @@ const pushRouter = router({
         userId: s.userId,
         ownerName,
         ownerRole,
+        userAgent: s.userAgent ?? null,
         createdAt: s.createdAt,
       };
     });

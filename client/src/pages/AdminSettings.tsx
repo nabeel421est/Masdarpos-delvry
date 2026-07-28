@@ -227,7 +227,8 @@ function SettingsContent() {
       <AppLogoSettingsCard />
 
       {/* بنر بوابة المندوب (سلايد متحرك) */}
-      <DriverBannerSettingsCard />
+      <BannerSettingsCard audience="driver" />
+      <BannerSettingsCard audience="customer" />
 
       {/* إدارة مستخدمي النظام والصلاحيات — للمدير العام فقط */}
       <SystemUsersCard />
@@ -266,17 +267,41 @@ function SettingsContent() {
 const LOGO_MIME_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"] as const;
 type LogoMime = (typeof LOGO_MIME_TYPES)[number];
 
-// ==================== بنر بوابة المندوب (سلايد متحرك من 5 شرائح) ====================
+// ==================== البنر الإعلاني المتحرك (مندوب + عميل) ====================
 const BANNER_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 type BannerMime = (typeof BANNER_MIME_TYPES)[number];
-type BannerSlide = { imageUrl: string; title: string; text: string };
+type BannerSlide = {
+  id?: number;
+  imageUrl: string;
+  title: string;
+  text: string;
+  linkUrl: string;
+  enabled: boolean;
+  startAt: number | null;
+  endAt: number | null;
+  views?: number;
+  clicks?: number;
+};
 
-function DriverBannerSettingsCard() {
+/** تحويل timestamp إلى قيمة حقل datetime-local بالمنطقة المحلية */
+function tsToLocalInput(ts: number | null): string {
+  if (!ts) return "";
+  const d = new Date(ts);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function localInputToTs(v: string): number | null {
+  if (!v) return null;
+  const t = new Date(v).getTime();
+  return Number.isFinite(t) ? t : null;
+}
+
+function BannerSettingsCard({ audience }: { audience: "driver" | "customer" }) {
   const { language } = useLanguage();
   const ar = language === "ar";
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.settings.driverBanner.useQuery();
-  const [enabled, setEnabled] = useState(false);
+  const { data, isLoading } = trpc.settings.adminListBanner.useQuery({ audience });
   const [slides, setSlides] = useState<BannerSlide[]>([]);
   const [initialized, setInitialized] = useState(false);
   const [uploadingIndex, setUploadingIndex] = useState<number | null>(null);
@@ -285,16 +310,29 @@ function DriverBannerSettingsCard() {
 
   useEffect(() => {
     if (!isLoading && !initialized && data) {
-      setEnabled(data.enabled);
-      setSlides(data.slides.length > 0 ? data.slides : []);
+      setSlides(
+        data.map((s) => ({
+          id: s.id,
+          imageUrl: s.imageUrl,
+          title: s.title,
+          text: s.text,
+          linkUrl: s.linkUrl,
+          enabled: s.enabled === 1,
+          startAt: s.startAt,
+          endAt: s.endAt,
+          views: s.views,
+          clicks: s.clicks,
+        })),
+      );
       setInitialized(true);
     }
   }, [isLoading, initialized, data]);
 
-  const saveMutation = trpc.settings.setDriverBanner.useMutation({
+  const saveMutation = trpc.settings.setBanner.useMutation({
     onSuccess: () => {
       toast.success(ar ? "تم حفظ إعدادات البنر" : "Banner settings saved");
-      utils.settings.driverBanner.invalidate();
+      utils.settings.adminListBanner.invalidate();
+      utils.settings.banner.invalidate();
     },
     onError: (err) => toast.error(err.message),
   });
@@ -338,12 +376,14 @@ function DriverBannerSettingsCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <ImagePlus className="w-4 h-4 text-amber-500" />
-          {ar ? "بنر بوابة المندوب (سلايد متحرك)" : "Driver Portal Banner (Carousel)"}
+          {audience === "driver"
+            ? ar ? "بنر بوابة المندوب (سلايد متحرك)" : "Driver Portal Banner (Carousel)"
+            : ar ? "بنر بوابة العملاء (سلايد متحرك)" : "Customer Portal Banner (Carousel)"}
         </CardTitle>
         <CardDescription className="text-xs">
           {ar
-            ? "حتى 5 شرائح تظهر أعلى بوابة المندوب وتتحرك تلقائياً. لكل شريحة صورة و/أو عنوان ونص."
-            : "Up to 5 slides shown at the top of the driver portal, auto-rotating. Each slide has an image and/or title and text."}
+            ? `حتى 5 شرائح تظهر أعلى ${audience === "driver" ? "بوابة المندوب" : "بوابة العملاء"} وتتحرك تلقائياً. لكل شريحة صورة وعنوان ونص ورابط اختياري وجدولة زمنية.`
+            : `Up to 5 slides shown at the top of the ${audience === "driver" ? "driver" : "customer"} portal, auto-rotating. Each slide supports an image, title, text, optional link, and scheduling.`}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -363,31 +403,37 @@ function DriverBannerSettingsCard() {
                 e.target.value = "";
               }}
             />
-            <div className="flex items-center justify-between rounded-lg border p-3">
-              <div>
-                <p className="text-sm font-medium">{ar ? "تفعيل البنر" : "Enable banner"}</p>
-                <p className="text-xs text-muted-foreground">
-                  {ar ? "إظهار السلايد في بوابة المندوب" : "Show the carousel in the driver portal"}
-                </p>
-              </div>
-              <Switch checked={enabled} onCheckedChange={setEnabled} />
-            </div>
             <div className="space-y-3">
               {slides.map((slide, idx) => (
                 <div key={idx} className="rounded-lg border p-3 space-y-2">
                   <div className="flex items-center justify-between">
-                    <p className="text-sm font-semibold">
-                      {ar ? `الشريحة ${idx + 1}` : `Slide ${idx + 1}`}
-                    </p>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="text-red-600 hover:bg-red-50"
-                      onClick={() => setSlides((prev) => prev.filter((_, i) => i !== idx))}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                    <div className="flex items-center gap-3">
+                      <p className="text-sm font-semibold">
+                        {ar ? `الشريحة ${idx + 1}` : `Slide ${idx + 1}`}
+                      </p>
+                      {slide.id ? (
+                        <span className="text-[11px] text-muted-foreground bg-muted rounded-full px-2 py-0.5">
+                          {ar
+                            ? `${slide.views ?? 0} مشاهدة · ${slide.clicks ?? 0} نقرة`
+                            : `${slide.views ?? 0} views · ${slide.clicks ?? 0} clicks`}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Switch
+                        checked={slide.enabled}
+                        onCheckedChange={(v) => updateSlide(idx, { enabled: v })}
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="text-red-600 hover:bg-red-50"
+                        onClick={() => setSlides((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="w-28 h-16 rounded-lg border border-dashed bg-muted/40 flex items-center justify-center overflow-hidden shrink-0">
@@ -438,6 +484,35 @@ function DriverBannerSettingsCard() {
                     maxLength={300}
                     onChange={(e) => updateSlide(idx, { text: e.target.value })}
                   />
+                  <Input
+                    placeholder={ar ? "رابط عند النقر (اختياري) https://..." : "Link on click (optional) https://..."}
+                    value={slide.linkUrl}
+                    maxLength={800}
+                    dir="ltr"
+                    onChange={(e) => updateSlide(idx, { linkUrl: e.target.value })}
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] text-muted-foreground block mb-1">
+                        {ar ? "بداية الظهور (اختياري)" : "Show from (optional)"}
+                      </label>
+                      <Input
+                        type="datetime-local"
+                        value={tsToLocalInput(slide.startAt)}
+                        onChange={(e) => updateSlide(idx, { startAt: localInputToTs(e.target.value) })}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-muted-foreground block mb-1">
+                        {ar ? "نهاية الظهور (اختياري)" : "Show until (optional)"}
+                      </label>
+                      <Input
+                        type="datetime-local"
+                        value={tsToLocalInput(slide.endAt)}
+                        onChange={(e) => updateSlide(idx, { endAt: localInputToTs(e.target.value) })}
+                      />
+                    </div>
+                  </div>
                 </div>
               ))}
               {slides.length < 5 && (
@@ -446,7 +521,12 @@ function DriverBannerSettingsCard() {
                   variant="outline"
                   size="sm"
                   className="w-full border-dashed"
-                  onClick={() => setSlides((prev) => [...prev, { imageUrl: "", title: "", text: "" }])}
+                  onClick={() =>
+                    setSlides((prev) => [
+                      ...prev,
+                      { imageUrl: "", title: "", text: "", linkUrl: "", enabled: true, startAt: null, endAt: null },
+                    ])
+                  }
                 >
                   + {ar ? "إضافة شريحة" : "Add slide"} ({slides.length}/5)
                 </Button>
@@ -456,7 +536,21 @@ function DriverBannerSettingsCard() {
               type="button"
               className="bg-sky-500 hover:bg-sky-600 text-white"
               disabled={saveMutation.isPending}
-              onClick={() => saveMutation.mutate({ enabled, slides })}
+              onClick={() =>
+                saveMutation.mutate({
+                  audience,
+                  slides: slides.map((s) => ({
+                    id: s.id,
+                    imageUrl: s.imageUrl,
+                    title: s.title,
+                    text: s.text,
+                    linkUrl: s.linkUrl,
+                    enabled: s.enabled,
+                    startAt: s.startAt,
+                    endAt: s.endAt,
+                  })),
+                })
+              }
             >
               {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin me-2" /> : null}
               {ar ? "حفظ البنر" : "Save banner"}
@@ -477,10 +571,16 @@ function DriverBannerSettingsCard() {
   );
 }
 
-function AppLogoSettingsCard() {
+// نطاقات الشعار: النظام (الإدارة/العام) / بوابة المناديب / بوابة العملاء
+const LOGO_SCOPES = ["system", "driver", "customer"] as const;
+type LogoScope = (typeof LOGO_SCOPES)[number];
+
+function LogoScopeRow({ scope }: { scope: LogoScope }) {
   const { t } = useLanguage();
+  const { language } = useLanguage();
+  const ar = language === "ar";
   const utils = trpc.useUtils();
-  const { data: logoData, isLoading } = trpc.settings.logo.useQuery();
+  const { data: logoData, isLoading } = trpc.settings.logo.useQuery({ scope });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const setLogoMutation = trpc.settings.setLogo.useMutation({
@@ -516,24 +616,29 @@ function AppLogoSettingsCard() {
         toast.error(t("logoInvalid"));
         return;
       }
-      setLogoMutation.mutate({ base64, mimeType: file.type as LogoMime });
+      setLogoMutation.mutate({ base64, mimeType: file.type as LogoMime, scope });
     };
     reader.readAsDataURL(file);
   };
 
   const pending = setLogoMutation.isPending || removeLogoMutation.isPending;
 
+  const scopeLabel =
+    scope === "system"
+      ? ar ? "شعار النظام (الإدارة والصفحات العامة)" : "System logo (admin & public pages)"
+      : scope === "driver"
+        ? ar ? "شعار بوابة المناديب" : "Drivers portal logo"
+        : ar ? "شعار بوابة العملاء" : "Customers portal logo";
+  const scopeHint =
+    scope === "system"
+      ? ar ? "يُستخدم افتراضياً في كل البوابات ما لم يُحدَّد شعار خاص بها" : "Used everywhere unless a portal-specific logo is set"
+      : ar ? "إن لم يُرفع شعار خاص، يُعرض شعار النظام تلقائياً" : "Falls back to the system logo if not set";
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <ImagePlus className="w-4 h-4 text-sky-500" />
-          {t("logoSettingsTitle")}
-        </CardTitle>
-        <CardDescription className="text-xs">{t("logoSettingsDesc")}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="flex flex-wrap items-center gap-4">
+    <div className="rounded-xl border p-4">
+      <p className="text-sm font-semibold mb-0.5">{scopeLabel}</p>
+      <p className="text-xs text-muted-foreground mb-3">{scopeHint}</p>
+      <div className="flex flex-wrap items-center gap-4">
           {/* المعاينة الحالية */}
           <div className="w-20 h-20 rounded-2xl border border-dashed border-sky-300 bg-sky-50/60 flex items-center justify-center overflow-hidden">
             {isLoading ? (
@@ -579,7 +684,7 @@ function AppLogoSettingsCard() {
                   variant="outline"
                   className="text-red-600 border-red-200 hover:bg-red-50"
                   disabled={pending}
-                  onClick={() => removeLogoMutation.mutate()}
+                  onClick={() => removeLogoMutation.mutate({ scope })}
                 >
                   {removeLogoMutation.isPending ? (
                     <Loader2 className="w-4 h-4 animate-spin me-2" />
@@ -592,7 +697,26 @@ function AppLogoSettingsCard() {
             </div>
             <p className="text-xs text-muted-foreground">{t("logoHint")}</p>
           </div>
-        </div>
+      </div>
+    </div>
+  );
+}
+
+function AppLogoSettingsCard() {
+  const { t } = useLanguage();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <ImagePlus className="w-4 h-4 text-sky-500" />
+          {t("logoSettingsTitle")}
+        </CardTitle>
+        <CardDescription className="text-xs">{t("logoSettingsDesc")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {LOGO_SCOPES.map((s) => (
+          <LogoScopeRow key={s} scope={s} />
+        ))}
       </CardContent>
     </Card>
   );

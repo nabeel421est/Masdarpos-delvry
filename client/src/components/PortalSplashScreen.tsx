@@ -81,7 +81,11 @@ export default function PortalSplashScreen() {
   const [show] = useState<boolean>(() => isStandaloneMode());
   const [fading, setFading] = useState(false);
   const [gone, setGone] = useState(false);
-  const { data: logo } = trpc.settings.logo.useQuery(undefined, {
+  const [logoScope] = useState<"system" | "driver" | "customer">(() => {
+    const p = portalFromPath(typeof window !== "undefined" ? window.location.pathname : "/");
+    return p === "driver" ? "driver" : p === "customer" ? "customer" : "system";
+  });
+  const { data: logo } = trpc.settings.logo.useQuery({ scope: logoScope }, {
     enabled: show,
     staleTime: 60_000,
   });

@@ -32,6 +32,7 @@ import ChatDialog from "@/components/ChatDialog";
 import { PushToggle } from "@/components/PushToggle";
 import AppLogo from "@/components/AppLogo";
 import SiteFooter from "@/components/SiteFooter";
+import { BannerCarousel } from "@/components/BannerCarousel";
 import { PushTestButton } from "@/components/PushTestButton";
 import { NotificationPrefsCard } from "@/components/NotificationPrefsCard";
 import { LocationPicker } from "@/components/LocationPicker";
@@ -77,70 +78,6 @@ function toWhatsAppNumber(phone: string): string {
   else if (digits.startsWith("0")) digits = digits.slice(1);
   if (digits.length === 8) digits = "973" + digits;
   return digits;
-}
-
-// ==================== بنر سلايد متحرك (يُدار من إعدادات الإدارة) ====================
-function DriverBannerCarousel({
-  slides,
-}: {
-  slides: { imageUrl: string; title: string; text: string }[];
-}) {
-  const [current, setCurrent] = useState(0);
-  // تقدّم تلقائي كل 5 ثوانٍ
-  useEffect(() => {
-    if (slides.length <= 1) return;
-    const timer = setInterval(() => {
-      setCurrent((c) => (c + 1) % slides.length);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [slides.length]);
-  if (slides.length === 0) return null;
-  return (
-    <Card className="border-0 shadow-sm mb-4 overflow-hidden">
-      <div className="relative">
-        <div
-          className="flex transition-transform duration-500"
-          style={{ transform: `translateX(${document.dir === "rtl" ? "" : "-"}${current * 100}%)` }}
-        >
-          {slides.map((slide, i) => (
-            <div key={i} className="w-full shrink-0">
-              {slide.imageUrl ? (
-                <div className="relative h-36 sm:h-44 w-full">
-                  <img src={slide.imageUrl} alt={slide.title || `slide-${i + 1}`} className="w-full h-full object-cover" />
-                  {(slide.title || slide.text) && (
-                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 text-white">
-                      {slide.title && <p className="font-bold text-sm">{slide.title}</p>}
-                      {slide.text && <p className="text-xs opacity-90">{slide.text}</p>}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="h-36 sm:h-44 w-full bg-gradient-to-br from-sky-500 to-blue-600 flex flex-col items-center justify-center text-white p-4 text-center">
-                  {slide.title && <p className="font-bold text-base mb-1">{slide.title}</p>}
-                  {slide.text && <p className="text-sm opacity-90">{slide.text}</p>}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-        {slides.length > 1 && (
-          <div className="absolute bottom-2 inset-x-0 flex justify-center gap-1.5">
-            {slides.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                aria-label={`slide ${i + 1}`}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  i === current ? "w-5 bg-white" : "w-1.5 bg-white/60"
-                }`}
-                onClick={() => setCurrent(i)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    </Card>
-  );
 }
 
 // رابط محادثة واتساب مع العميل (مع رسالة مسبقة اختيارية)
@@ -261,7 +198,7 @@ function DriverLogin({ onLogin }: { onLogin: (token: string, info: { id: number;
         <LanguageSwitcher />
       </div>
       <div className="flex flex-col items-center mb-8">
-        <AppLogo
+        <AppLogo scope="driver"
           className="w-24 h-24 mb-4"
           imgClassName="max-w-full max-h-full drop-shadow-md"
           fallbackIcon={Bike}
@@ -405,11 +342,6 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
     { token },
     { refetchInterval: 5000 }
   );
-
-  // شرائح البنر المتحرك (تُدار من إعدادات الإدارة)
-  const { data: bannerData } = trpc.settings.driverBanner.useQuery(undefined, {
-    staleTime: 60 * 1000,
-  });
 
   const updateLocationMutation = trpc.drivers.updateLocation.useMutation();
 
@@ -783,7 +715,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className="flex items-center gap-2 rounded-lg px-1 py-0.5 hover:bg-sky-50 transition-colors" type="button">
-                <AppLogo
+                <AppLogo scope="driver"
                   className="w-9 h-9 rounded-xl"
                   imgClassName="max-w-full max-h-full"
                   fallbackIcon={Bike}
@@ -879,9 +811,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
 
       <main className="max-w-2xl mx-auto px-4 mt-4">
         {/* بنر سلايد متحرك — يُدار من إعدادات الإدارة */}
-        {bannerData?.enabled && bannerData.slides.length > 0 && (
-          <DriverBannerCarousel slides={bannerData.slides} />
-        )}
+        <BannerCarousel audience="driver" />
 
         {/* بطاقة عنوان وموقع المحل */}
         {storeInfo && storeInfo.address && (

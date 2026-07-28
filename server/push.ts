@@ -70,6 +70,7 @@ export async function savePushSubscription(params: {
   endpoint: string;
   p256dh: string;
   auth: string;
+  userAgent?: string | null;
 }) {
   const db = await getDb();
   if (!db) return;
@@ -87,6 +88,7 @@ export async function savePushSubscription(params: {
         userId: params.userId,
         p256dh: params.p256dh,
         auth: params.auth,
+        ...(params.userAgent ? { userAgent: params.userAgent } : {}),
       })
       .where(eq(pushSubscriptions.endpoint, params.endpoint));
   } else {

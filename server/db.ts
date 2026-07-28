@@ -3,10 +3,12 @@ import { drizzle } from "drizzle-orm/mysql2";
 import {
   admins,
   appSettings,
+  bannerSlides,
   branches,
   Customer,
   Driver,
   driverLocationHistory,
+  type InsertBannerSlide,
   InsertCustomer,
   InsertDriver,
   InsertNotification,
@@ -1147,6 +1149,94 @@ export async function setAppSetting(key: string, value: string) {
     .insert(appSettings)
     .values({ settingKey: key, settingValue: value })
     .onDuplicateKeyUpdate({ set: { settingValue: value } });
+}
+
+// ==================== شرائح البنر الإعلاني ====================
+// جلب جميع شرائح جمهور معين (للإدارة — تشمل المعطلة وخارج الجدولة)
+export async function listBannerSlides(audience: "driver" | "customer") {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(bannerSlides)
+    .where(eq(bannerSlides.audience, audience))
+    .orderBy(bannerSlides.sortOrder, bannerSlides.id);
+}
+
+// جلب الشرائح النشطة فقط (مفعّلة وضمن نافذة الجدولة) — للعرض العام
+export async function listActiveBannerSlides(audience: "driver" | "customer") {
+  const db = await getDb();
+  if (!db) return [];
+  const now = Date.now();
+  return db
+    .select()
+    .from(bannerSlides)
+    .where(
+      and(
+        eq(bannerSlides.audience, audience),
+        eq(bannerSlides.enabled, 1),
+        or(isNull(bannerSlides.startAt), lte(bannerSlides.startAt, now)),
+        or(isNull(bannerSlides.endAt), gte(bannerSlides.endAt, now)),
+      ),
+    )
+    .orderBy(bannerSlides.sortOrder, bannerSlides.id)
+    .limit(5);
+}
+
+// استبدال كامل شرائح جمهور معين (حفظ من الإدارة) مع الإبقاء على الإحصائيات للشرائح الموجودة
+export async function replaceBannerSlides(
+  audience: "driver" | "customer",
+  slides: Array<Omit<InsertBannerSlide, "audience" | "sortOrder" | "views" | "clicks"> & { id?: number }>,
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const existing = await db.select().from(bannerSlides).where(eq(bannerSlides.audience, audience));
+  const keptIds = new Set<number>();
+  for (let i = 0; i < slides.length; i++) {
+    const s = slides[i];
+    const values = {
+      imageUrl: s.imageUrl ?? "",
+      title: s.title ?? "",
+      text: s.text ?? "",
+      linkUrl: s.linkUrl ?? "",
+      enabled: s.enabled ?? 1,
+      startAt: s.startAt ?? null,
+      endAt: s.endAt ?? null,
+      sortOrder: i,
+    };
+    if (s.id && existing.some((e) => e.id === s.id)) {
+      keptIds.add(s.id);
+      await db.update(bannerSlides).set(values).where(eq(bannerSlides.id, s.id));
+    } else {
+      const result = await db.insert(bannerSlides).values({ ...values, audience });
+      const newId = Number((result as unknown as [{ insertId: number }])[0]?.insertId ?? 0);
+      if (newId) keptIds.add(newId);
+    }
+  }
+  const toDelete = existing.filter((e) => !keptIds.has(e.id)).map((e) => e.id);
+  if (toDelete.length > 0) {
+    await db.delete(bannerSlides).where(inArray(bannerSlides.id, toDelete));
+  }
+}
+
+// تسجيل مشاهدات لمجموعة شرائح (تُستدعى عند عرض البنر)
+export async function recordBannerViews(slideIds: number[]) {
+  const db = await getDb();
+  if (!db || slideIds.length === 0) return;
+  await db
+    .update(bannerSlides)
+    .set({ views: sql`${bannerSlides.views} + 1` })
+    .where(inArray(bannerSlides.id, slideIds));
+}
+
+// تسجيل نقرة على شريحة
+export async function recordBannerClick(slideId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(bannerSlides)
+    .set({ clicks: sql`${bannerSlides.clicks} + 1` })
+    .where(eq(bannerSlides.id, slideId));
 }
 
 // ==================== الأرشفة التلقائية وحذف البيانات التجريبية ====================

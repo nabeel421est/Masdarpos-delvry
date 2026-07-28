@@ -43,6 +43,7 @@ import { MapView } from "@/components/Map";
 import { PushToggle } from "@/components/PushToggle";
 import AppLogo from "@/components/AppLogo";
 import SiteFooter from "@/components/SiteFooter";
+import { BannerCarousel } from "@/components/BannerCarousel";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { COUNTRIES } from "@/lib/countries";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -301,7 +302,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
         <LanguageSwitcher />
       </div>
       <div className="flex flex-col items-center mb-8">
-        <AppLogo
+        <AppLogo scope="customer"
           className="w-24 h-24 mb-4"
           imgClassName="max-w-full max-h-full drop-shadow-md"
           fallbackIcon={ShoppingBag}
@@ -638,7 +639,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
       <header className="bg-white/80 backdrop-blur border-b border-sky-100 sticky top-0 z-10">
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <AppLogo
+            <AppLogo scope="customer"
               className="w-9 h-9 rounded-xl"
               imgClassName="max-w-full max-h-full"
               fallbackIcon={ShoppingBag}
@@ -673,6 +674,9 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
       </header>
 
       <main className="max-w-2xl mx-auto px-4 mt-4">
+        {/* البنر الإعلاني المتحرك (يُدار من إعدادات الإدارة) */}
+        <BannerCarousel audience="customer" />
+
         {/* بطاقات التواصل الاجتماعي */}
         <SocialLinksCards className="mb-4" />
 

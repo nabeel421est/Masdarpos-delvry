@@ -12,13 +12,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -34,7 +27,20 @@ import {
 } from "@/components/ui/tooltip";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { CheckCircle2, ChevronRight, ChevronLeft, History, Loader2, Megaphone, Send, XCircle } from "lucide-react";
+import {
+  Bell,
+  Bike,
+  CheckCircle2,
+  ChevronRight,
+  ChevronLeft,
+  Globe,
+  History,
+  Loader2,
+  Megaphone,
+  Send,
+  Users,
+  XCircle,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -82,55 +88,156 @@ export default function AdminPushLogs() {
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
   const canSend = title.trim().length > 0 && body.trim().length > 0 && !broadcastMutation.isPending;
 
+  const ar = language === "ar";
+  const audienceOptions = [
+    {
+      value: "customers" as const,
+      icon: Users,
+      label: t("pushBroadcastCustomers"),
+      desc: ar ? "جميع العملاء المشتركين" : "All subscribed customers",
+      activeCls: "border-violet-400 bg-violet-50 text-violet-700 shadow-md shadow-violet-100",
+      iconCls: "bg-violet-100 text-violet-600",
+    },
+    {
+      value: "drivers" as const,
+      icon: Bike,
+      label: t("pushBroadcastDrivers"),
+      desc: ar ? "جميع المناديب المشتركين" : "All subscribed drivers",
+      activeCls: "border-emerald-400 bg-emerald-50 text-emerald-700 shadow-md shadow-emerald-100",
+      iconCls: "bg-emerald-100 text-emerald-600",
+    },
+    {
+      value: "all" as const,
+      icon: Globe,
+      label: t("pushBroadcastAll"),
+      desc: ar ? "العملاء والمناديب معاً" : "Customers and drivers together",
+      activeCls: "border-amber-400 bg-amber-50 text-amber-700 shadow-md shadow-amber-100",
+      iconCls: "bg-amber-100 text-amber-600",
+    },
+  ];
+
   return (
     <AdminLayout>
       <div className="space-y-6">
-        {/* بطاقة إرسال إشعار جماعي */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Megaphone className="w-4 h-4 text-sky-500" />
-              {t("pushBroadcastTitle")}
-            </CardTitle>
-            <CardDescription className="text-xs mt-1">{t("pushBroadcastDesc")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label className="text-xs">{t("pushBroadcastAudience")}</Label>
-                <Select value={audience} onValueChange={(v) => setAudience(v as typeof audience)}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="customers">{t("pushBroadcastCustomers")}</SelectItem>
-                    <SelectItem value="drivers">{t("pushBroadcastDrivers")}</SelectItem>
-                    <SelectItem value="all">{t("pushBroadcastAll")}</SelectItem>
-                  </SelectContent>
-                </Select>
+        {/* بطاقة إرسال إشعار جماعي — تصميم مميز برأس متدرج ومعاينة حية */}
+        <Card className="overflow-hidden border-0 shadow-lg">
+          <div className="bg-gradient-to-l from-sky-600 via-blue-600 to-indigo-600 px-6 py-5 text-white relative">
+            <div className="absolute inset-0 opacity-10" aria-hidden>
+              <Megaphone className="absolute -top-4 -start-4 w-28 h-28 rotate-12" />
+              <Bell className="absolute bottom-2 end-8 w-16 h-16 -rotate-12" />
+            </div>
+            <div className="relative flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center shrink-0">
+                <Megaphone className="w-5 h-5" />
               </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">{t("pushBroadcastTitleField")}</Label>
-                <Input
-                  value={title}
-                  maxLength={100}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={t("pushBroadcastTitlePlaceholder")}
-                />
+              <div>
+                <h2 className="font-bold text-lg leading-tight">{t("pushBroadcastTitle")}</h2>
+                <p className="text-xs text-white/80 mt-0.5">{t("pushBroadcastDesc")}</p>
               </div>
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">{t("pushBroadcastBodyField")}</Label>
-              <Textarea
-                value={body}
-                maxLength={500}
-                rows={3}
-                onChange={(e) => setBody(e.target.value)}
-                placeholder={t("pushBroadcastBodyPlaceholder")}
-              />
+          </div>
+          <CardContent className="p-6 space-y-5">
+            {/* اختيار الجمهور — بطاقات تفاعلية */}
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold">{t("pushBroadcastAudience")}</Label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {audienceOptions.map((opt) => {
+                  const Icon = opt.icon;
+                  const active = audience === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setAudience(opt.value)}
+                      className={`rounded-xl border-2 p-3.5 text-start transition-all duration-200 active:scale-[0.97] ${
+                        active
+                          ? opt.activeCls
+                          : "border-border bg-card hover:border-muted-foreground/30"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${active ? opt.iconCls : "bg-muted text-muted-foreground"}`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold truncate">{opt.label}</p>
+                          <p className="text-[11px] text-muted-foreground truncate">{opt.desc}</p>
+                        </div>
+                        {active && <CheckCircle2 className="w-4 h-4 ms-auto shrink-0" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="flex justify-end">
-              <Button className="gap-2" disabled={!canSend} onClick={() => broadcastMutation.mutate({ audience, title: title.trim(), body: body.trim() })}>
+
+            <div className="grid gap-5 lg:grid-cols-2">
+              {/* حقول الإدخال */}
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-semibold">{t("pushBroadcastTitleField")}</Label>
+                    <span className="text-[10px] text-muted-foreground tabular-nums">{title.length}/100</span>
+                  </div>
+                  <Input
+                    value={title}
+                    maxLength={100}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder={t("pushBroadcastTitlePlaceholder")}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-semibold">{t("pushBroadcastBodyField")}</Label>
+                    <span className="text-[10px] text-muted-foreground tabular-nums">{body.length}/500</span>
+                  </div>
+                  <Textarea
+                    value={body}
+                    maxLength={500}
+                    rows={4}
+                    onChange={(e) => setBody(e.target.value)}
+                    placeholder={t("pushBroadcastBodyPlaceholder")}
+                  />
+                </div>
+              </div>
+
+              {/* معاينة حية للإشعار */}
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-muted-foreground">
+                  {ar ? "معاينة الإشعار" : "Notification preview"}
+                </Label>
+                <div className="rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 p-4 h-[calc(100%-1.6rem)] min-h-[150px] flex items-center justify-center">
+                  <div className="w-full max-w-sm rounded-xl bg-white/95 backdrop-blur shadow-2xl p-3.5">
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-sky-500 flex items-center justify-center shrink-0">
+                        <Bell className="w-4 h-4 text-white" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-bold text-slate-900 truncate">
+                            {title.trim() || (ar ? "عنوان الإشعار" : "Notification title")}
+                          </p>
+                          <span className="text-[10px] text-slate-400 shrink-0">{ar ? "الآن" : "now"}</span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-0.5 line-clamp-3 whitespace-pre-wrap">
+                          {body.trim() || (ar ? "نص الإشعار سيظهر هنا كما سيراه المستلم على جهازه." : "Notification body will appear here as recipients will see it.")}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <Button
+                size="lg"
+                className="gap-2 bg-gradient-to-l from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white shadow-lg shadow-sky-200 px-8"
+                disabled={!canSend}
+                onClick={() => broadcastMutation.mutate({ audience, title: title.trim(), body: body.trim() })}
+              >
                 {broadcastMutation.isPending ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
