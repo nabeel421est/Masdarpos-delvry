@@ -2059,6 +2059,8 @@ const settingsRouter = router({
     .input(
       z.object({
         audience: z.enum(["driver", "customer"]),
+        // إرسال إشعار تلقائي لجمهور البنر عند تفعيل شريحة جديدة لأول مرة
+        autoNotify: z.boolean().default(true),
         slides: z
           .array(
             z.object({
@@ -2088,7 +2090,7 @@ const settingsRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: "تاريخ نهاية الجدولة يجب أن يكون بعد تاريخ البداية" });
         }
       }
-      await db.replaceBannerSlides(
+      const newlyActive = await db.replaceBannerSlides(
         input.audience,
         input.slides.map((s) => ({
           id: s.id,
@@ -2101,7 +2103,35 @@ const settingsRouter = router({
           endAt: s.endAt,
         })),
       );
-      return { success: true };
+      // إشعار تلقائي لجمهور البنر عند تفعيل شرائح جديدة (لكل شريحة مرة واحدة فقط)
+      let notified = 0;
+      if (input.autoNotify && newlyActive.length > 0) {
+        const now = Date.now();
+        // فقط الشرائح الظاهرة فعلاً الآن (ضمن نطاق الجدولة إن وُجد) وذات محتوى
+        const toNotify = newlyActive.filter(
+          (s) =>
+            (s.title.trim() || s.text.trim()) &&
+            (!s.startAt || s.startAt <= now) &&
+            (!s.endAt || s.endAt > now),
+        );
+        const audienceParam = input.audience === "customer" ? ("customers" as const) : ("drivers" as const);
+        const portalUrl = input.audience === "customer" ? "/customer" : "/driver";
+        for (const slide of toNotify) {
+          try {
+            await push.broadcastPush({
+              audience: audienceParam,
+              title: slide.title.trim() || "عرض جديد",
+              body: slide.text.trim() || "اطّلع على العرض الترويجي الجديد",
+              url: slide.linkUrl.trim() || portalUrl,
+            });
+            await db.markBannerSlidesNotified([slide.id]);
+            notified++;
+          } catch (err) {
+            console.error("[Banner] auto-notify failed for slide", slide.id, err);
+          }
+        }
+      }
+      return { success: true, notified };
     }),
   // إداري: رفع صورة شريحة بنر (base64) إلى التخزين وإرجاع الرابط
   uploadBannerImage: adminSessionProcedure

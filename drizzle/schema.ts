@@ -300,6 +300,8 @@ export const bannerSlides = mysqlTable("banner_slides", {
   views: int("views").default(0).notNull(),
   /** إحصائيات: عدد النقرات */
   clicks: int("clicks").default(0).notNull(),
+  /** وقت إرسال الإشعار التلقائي عند تفعيل الشريحة (Unix ms) — null يعني لم يُرسل بعد */
+  notifiedAt: bigint("notifiedAt", { mode: "number" }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

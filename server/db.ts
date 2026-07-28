@@ -1184,6 +1184,7 @@ export async function listActiveBannerSlides(audience: "driver" | "customer") {
 }
 
 // استبدال كامل شرائح جمهور معين (حفظ من الإدارة) مع الإبقاء على الإحصائيات للشرائح الموجودة
+// يعيد قائمة الشرائح المفعّلة التي لم يُرسل لها إشعار تلقائي بعد (للربط مع نظام الإشعارات)
 export async function replaceBannerSlides(
   audience: "driver" | "customer",
   slides: Array<Omit<InsertBannerSlide, "audience" | "sortOrder" | "views" | "clicks"> & { id?: number }>,
@@ -1217,6 +1218,20 @@ export async function replaceBannerSlides(
   if (toDelete.length > 0) {
     await db.delete(bannerSlides).where(inArray(bannerSlides.id, toDelete));
   }
+  // الشرائح المفعّلة حالياً (بعد الحفظ) التي لم يُرسل لها إشعار من قبل
+  if (keptIds.size === 0) return [];
+  const current = await db
+    .select()
+    .from(bannerSlides)
+    .where(and(eq(bannerSlides.audience, audience), inArray(bannerSlides.id, Array.from(keptIds))));
+  return current.filter((s) => s.enabled === 1 && !s.notifiedAt);
+}
+
+// تعليم شرائح بنر بأن الإشعار التلقائي أُرسل لها
+export async function markBannerSlidesNotified(slideIds: number[]) {
+  const db = await getDb();
+  if (!db || slideIds.length === 0) return;
+  await db.update(bannerSlides).set({ notifiedAt: Date.now() }).where(inArray(bannerSlides.id, slideIds));
 }
 
 // تسجيل مشاهدات لمجموعة شرائح (تُستدعى عند عرض البنر)

@@ -304,6 +304,7 @@ function BannerSettingsCard({ audience }: { audience: "driver" | "customer" }) {
   const { data, isLoading } = trpc.settings.adminListBanner.useQuery({ audience });
   const [slides, setSlides] = useState<BannerSlide[]>([]);
   const [initialized, setInitialized] = useState(false);
+  const [autoNotify, setAutoNotify] = useState(true);
   const [uploadingIndex, setUploadingIndex] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadTargetRef = useRef<number>(0);
@@ -329,8 +330,16 @@ function BannerSettingsCard({ audience }: { audience: "driver" | "customer" }) {
   }, [isLoading, initialized, data]);
 
   const saveMutation = trpc.settings.setBanner.useMutation({
-    onSuccess: () => {
-      toast.success(ar ? "تم حفظ إعدادات البنر" : "Banner settings saved");
+    onSuccess: (res) => {
+      if (res && typeof res.notified === "number" && res.notified > 0) {
+        toast.success(
+          ar
+            ? `تم حفظ البنر وإرسال ${res.notified} إشعار تلقائي`
+            : `Banner saved — ${res.notified} auto-notification(s) sent`,
+        );
+      } else {
+        toast.success(ar ? "تم حفظ إعدادات البنر" : "Banner settings saved");
+      }
       utils.settings.adminListBanner.invalidate();
       utils.settings.banner.invalidate();
     },
@@ -532,6 +541,21 @@ function BannerSettingsCard({ audience }: { audience: "driver" | "customer" }) {
                 </Button>
               )}
             </div>
+            {/* إشعار تلقائي عند تفعيل شريحة جديدة */}
+            <div className="flex items-center justify-between rounded-lg border p-3 gap-3">
+              <div className="space-y-0.5">
+                <p className="text-sm font-medium flex items-center gap-1.5">
+                  <Bell className="w-3.5 h-3.5 text-sky-500" />
+                  {ar ? "إشعار تلقائي عند تفعيل شريحة جديدة" : "Auto-notify on new slide activation"}
+                </p>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  {ar
+                    ? `عند الحفظ، يُرسل إشعار جماعي لجميع ${audience === "driver" ? "المناديب" : "العملاء"} المشتركين عن كل شريحة جديدة مفعّلة (مرة واحدة فقط لكل شريحة، وتحتاج الشريحة عنواناً أو نصاً).`
+                    : `On save, a broadcast push is sent to all subscribed ${audience === "driver" ? "drivers" : "customers"} for each newly activated slide (once per slide; the slide needs a title or text).`}
+                </p>
+              </div>
+              <Switch checked={autoNotify} onCheckedChange={setAutoNotify} />
+            </div>
             <Button
               type="button"
               className="bg-sky-500 hover:bg-sky-600 text-white"
@@ -539,6 +563,7 @@ function BannerSettingsCard({ audience }: { audience: "driver" | "customer" }) {
               onClick={() =>
                 saveMutation.mutate({
                   audience,
+                  autoNotify,
                   slides: slides.map((s) => ({
                     id: s.id,
                     imageUrl: s.imageUrl,

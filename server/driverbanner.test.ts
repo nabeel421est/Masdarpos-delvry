@@ -166,3 +166,53 @@ describe("logo scopes", () => {
     }
   });
 });
+
+describe("banner auto-notify (notifiedAt)", () => {
+  it("replaceBannerSlides returns newly enabled slides that were never notified", async () => {
+    await captureOriginal("driver");
+    const returned = await db.replaceBannerSlides("driver", [
+      { imageUrl: "", title: "TST إشعار تلقائي", text: "شريحة جديدة", linkUrl: "", enabled: 1, startAt: null, endAt: null },
+      { imageUrl: "", title: "TST معطلة", text: "", linkUrl: "", enabled: 0, startAt: null, endAt: null },
+    ]);
+    const titles = returned.map((s) => s.title);
+    expect(titles).toContain("TST إشعار تلقائي");
+    expect(titles).not.toContain("TST معطلة");
+    expect(returned.every((s) => !s.notifiedAt)).toBe(true);
+  });
+
+  it("markBannerSlidesNotified prevents re-notification on subsequent saves", async () => {
+    await captureOriginal("driver");
+    const first = await db.replaceBannerSlides("driver", [
+      { imageUrl: "", title: "TST مرة واحدة", text: "لا تكرار", linkUrl: "", enabled: 1, startAt: null, endAt: null },
+    ]);
+    const slide = first.find((s) => s.title === "TST مرة واحدة");
+    expect(slide).toBeDefined();
+    await db.markBannerSlidesNotified([slide!.id]);
+    // الحفظ الثاني للشريحة نفسها (بمعرّفها) يجب ألا يعيدها ضمن الشرائح غير المُشعَر عنها
+    const second = await db.replaceBannerSlides("driver", [
+      { id: slide!.id, imageUrl: "", title: "TST مرة واحدة", text: "لا تكرار", linkUrl: "", enabled: 1, startAt: null, endAt: null },
+    ]);
+    expect(second.some((s) => s.id === slide!.id)).toBe(false);
+    const rows = await db.listBannerSlides("driver");
+    const persisted = rows.find((s) => s.id === slide!.id);
+    expect(persisted?.notifiedAt).toBeTruthy();
+  });
+
+  it("skipping notification (autoNotify=false path) keeps notifiedAt null so it can notify later", async () => {
+    await captureOriginal("customer");
+    // يحاكي setBanner مع autoNotify=false: حفظ بدون استدعاء markBannerSlidesNotified
+    const returned = await db.replaceBannerSlides("customer", [
+      { imageUrl: "", title: "TST بدون إشعار", text: "حفظ صامت", linkUrl: "", enabled: 1, startAt: null, endAt: null },
+    ]);
+    const slide = returned.find((s) => s.title === "TST بدون إشعار");
+    expect(slide).toBeDefined();
+    const rows = await db.listBannerSlides("customer");
+    const persisted = rows.find((s) => s.id === slide!.id);
+    expect(persisted?.notifiedAt ?? null).toBeNull();
+    // حفظ لاحق بالمعرّف نفسه يعيد الشريحة كمرشّحة للإشعار (لأنها لم تُشعَر بعد)
+    const again = await db.replaceBannerSlides("customer", [
+      { id: slide!.id, imageUrl: "", title: "TST بدون إشعار", text: "حفظ صامت", linkUrl: "", enabled: 1, startAt: null, endAt: null },
+    ]);
+    expect(again.some((s) => s.id === slide!.id)).toBe(true);
+  });
+});
