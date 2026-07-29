@@ -36,13 +36,23 @@ describe("progressiveTotal — التسعير التدريجي (التراكمي
     expect(progressiveTotal([], 2, 1.25)).toBe(2.5);
   });
 
-  it("شرائح تبدأ من كمية أعلى: ما قبلها بسعر الأساس", () => {
-    const t = [{ minQty: 5, maxQty: null, price: 1 }];
-    // 6 حبات: 4 بسعر الأساس 2 + 2×1 = 10... تصحيح: 4×2 + 2×1 = 10
-    expect(progressiveTotal(t, 6, 2)).toBe(10);
+ it("شرائح تبدأ من كمية أعلى: ما قبلها بسعر الأساس", () => {
+   const t = [{ minQty: 5, maxQty: null, price: 1 }];
+   // 6 حبات: 4 بسعر الأساس 2 + 2×1 = 10... تصحيح: 4×2 + 2×1 = 10
+   expect(progressiveTotal(t, 6, 2)).toBe(10);
+ });
+
+  it("عرض ساري مع شرائح تبدأ من 4: الوحدات خارج الشرائح بسعر العرض (fallback) وليس السعر الأساسي", () => {
+    // صنف price=2.150 sale=1.990 وشريحة 4-6=2.09 — يُمرَّر سعر العرض كأساس
+    const t = [{ minQty: 4, maxQty: 6, price: 2.09 }];
+    expect(progressiveTotal(t, 1, 1.99)).toBe(1.99);
+    expect(progressiveTotal(t, 3, 1.99)).toBe(round3(3 * 1.99));
+    expect(progressiveTotal(t, 5, 1.99)).toBe(round3(3 * 1.99 + 2 * 2.09));
+    // وما بعد آخر شريحة يعود لسعر العرض أيضاً
+    expect(progressiveTotal(t, 8, 1.99)).toBe(round3(3 * 1.99 + 3 * 2.09 + 2 * 1.99));
   });
 
-  it("qty 0 أو أقل = 0", () => {
+ it("qty 0 أو أقل = 0", () => {
     expect(progressiveTotal(TIERS, 0, 2)).toBe(0);
   });
 });
@@ -155,5 +165,61 @@ describe("قيد العرض مرة واحدة يومياً — saleOncePerDay", 
       (baseLine.salePrice != null && baseLine.salePrice < baseLine.price) ||
       (baseLine.lineTotal != null && baseLine.lineTotal < round3(baseLine.qty * baseLine.price));
     expect(baseUsed).toBe(false);
+  });
+});
+
+describe("الحد الأقصى للكمية في الطلب الواحد — maxPerOrder", () => {
+  const ids: number[] = [];
+  afterAll(async () => {
+    for (const id of ids) await db.deleteStoreProduct(id);
+  });
+
+  it("يُخزَّن maxPerOrder عند الإنشاء والتعديل ويُمسح بـ null", async () => {
+    const id = await db.createStoreProduct({
+      name: "صنف حد الطلب",
+      price: "3.000",
+      maxPerOrder: 5,
+      sortOrder: 992,
+      isActive: true,
+    });
+    ids.push(id);
+    let p = await db.getStoreProductById(id);
+    expect(p?.maxPerOrder).toBe(5);
+    await db.updateStoreProduct(id, { maxPerOrder: null });
+    p = await db.getStoreProductById(id);
+    expect(p?.maxPerOrder).toBeNull();
+  });
+});
+
+describe("سجل استفادة العروض — saleUsageLog", () => {
+  it("logSaleUsage يُدرج سجلات وgetSaleUsageLog يرجعها مع بيانات العميل والترقيم", async () => {
+    const marker = `صنف-سجل-${Date.now()}`;
+    await db.logSaleUsage([
+      {
+        customerId: 999999998,
+        productId: 999999998,
+        productName: marker,
+        orderId: 999999998,
+        orderNumber: "TST-USAGE",
+        qty: 4,
+        basePrice: "2.000",
+        lineTotal: "5.260",
+        savedAmount: "2.740",
+        promoType: "tiers",
+      },
+    ]);
+    const res = await db.getSaleUsageLog({ page: 1, pageSize: 10, customerId: 999999998 });
+    expect(res.total).toBeGreaterThanOrEqual(1);
+    const row = res.rows.find((r) => r.productName === marker);
+    expect(row).toBeTruthy();
+    expect(row?.promoType).toBe("tiers");
+    expect(Number(row?.savedAmount)).toBeCloseTo(2.74, 3);
+    // تنظيف: لا توجد دالة حذف — السجل تجريبي بمعرّف عميل غير حقيقي ولن يظهر بالتقارير الفعلية
+  });
+
+  it("getSaleUsageLog يرجع صفراً لعميل بلا سجلات", async () => {
+    const res = await db.getSaleUsageLog({ page: 1, pageSize: 10, customerId: 111111111 });
+    expect(res.total).toBe(0);
+    expect(res.rows).toHaveLength(0);
   });
 });

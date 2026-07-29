@@ -1257,6 +1257,44 @@ const ordersRouter = router({
       return { success: true };
     }),
 
+  // للعميل: الأصناف التي استفاد منها اليوم من عرض/شرائح — لعرض تنبيه القيد اليومي في السلة
+  promoStatus: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer" || session.expiresAt < new Date()) {
+        return { usedProductIds: [] as number[] };
+      }
+      const usedProductIds = new Set<number>();
+      try {
+        const todayOrders = await db.getCustomerStoreOrdersToday(session.userId);
+        for (const o of todayOrders) {
+          if (!o.storeItems) continue;
+          try {
+            const items = JSON.parse(o.storeItems) as {
+              productId?: number | null;
+              qty: number;
+              price: number;
+              salePrice?: number | null;
+              lineTotal?: number;
+            }[];
+            for (const it of items) {
+              if (it.productId == null) continue;
+              const promoUsed =
+                (it.salePrice != null && it.salePrice < it.price) ||
+                (it.lineTotal != null && it.lineTotal < round3(it.qty * it.price));
+              if (promoUsed) usedProductIds.add(it.productId);
+            }
+          } catch {
+            // تجاهل JSON غير صالح
+          }
+        }
+      } catch {
+        // عند تعذّر الجلب لا نعرض التنبيه
+      }
+      return { usedProductIds: Array.from(usedProductIds) };
+    }),
+
   // للعميل: إنشاء طلب جديد
   create: publicProcedure
     .input(
@@ -1372,6 +1410,17 @@ const ordersRouter = router({
       const orderNumber = await generateOrderNumber();
       // إعادة احتساب الإجمالي من قاعدة البيانات (شرائح تدريجية / سعر العرض بكمية محدودة) — لا نثق بسعر الواجهة
       let normalizedStoreItems = input.storeItems;
+      // أسطر سجل استفادة العروض المعلّقة (تُدرج بعد إنشاء الطلب)
+      let pendingUsageRows: {
+        customerId: number;
+        productId: number;
+        productName: string;
+        qty: number;
+        basePrice: string;
+        lineTotal: string;
+        savedAmount: string;
+        promoType: "sale" | "tiers";
+      }[] = [];
       if (input.storeItems && input.storeItems.length > 0) {
         // الأصناف التي استفاد منها العميل اليوم من تسعير ترويجي (لقيد "مرة واحدة يومياً")
         const usedPromoToday = new Set<number>();
@@ -1398,15 +1447,33 @@ const ordersRouter = router({
               // تجاهل JSON غير صالح
             }
           }
-        } catch {
-          // في حال تعذّر الجلب لا نمنع الطلب — يُطبق التسعير الاعتيادي
-        }
+       } catch {
+         // في حال تعذّر الجلب لا نمنع الطلب — يُطبق التسعير الاعتيادي
+       }
+        // بيانات سجل استفادة العروض — تُدرج بعد إنشاء الطلب
+        const usageRows: {
+          customerId: number;
+          productId: number;
+          productName: string;
+          qty: number;
+          basePrice: string;
+          lineTotal: string;
+          savedAmount: string;
+          promoType: "sale" | "tiers";
+        }[] = [];
         normalizedStoreItems = await Promise.all(
           input.storeItems.map(async (item) => {
             if (item.productId == null) return item;
             const product = await db.getStoreProductById(item.productId).catch(() => null);
             if (!product) return item;
             const basePrice = Number(product.price);
+            // فرض الحد الأقصى للكمية المسموح بها في الطلب الواحد (لمنع استنزاف العرض)
+            if (product.maxPerOrder != null && item.qty > product.maxPerOrder) {
+              throw new TRPCError({
+                code: "BAD_REQUEST",
+                message: `الحد الأقصى المسموح لصنف "${product.name}" في الطلب الواحد هو ${product.maxPerOrder}`,
+              });
+            }
             // قيد "مرة واحدة يومياً": إن استفاد العميل اليوم من عرض هذا الصنف تُحسب الطلبات اللاحقة بالسعر الأساسي فقط
             const promoBlockedToday =
               !!product.saleOncePerDay && usedPromoToday.has(item.productId);
@@ -1420,12 +1487,14 @@ const ordersRouter = router({
               product.salePrice != null &&
               (!product.saleEndsAt || new Date(product.saleEndsAt).getTime() > Date.now()) &&
               (saleRemaining == null || saleRemaining > 0);
-            const tiers = promoBlockedToday ? null : parseTiers(product.tierPrices);
-            let lineTotal: number;
-            if (tiers) {
-              // الشرائح تدريجية (تراكمية): كل وحدة بسعر شريحتها، وما بعد آخر شريحة بسعر الأساس
-              lineTotal = progressiveTotal(tiers, item.qty, basePrice);
-            } else if (saleActive) {
+           const tiers = promoBlockedToday ? null : parseTiers(product.tierPrices);
+           let lineTotal: number;
+           if (tiers) {
+              // الشرائح تدريجية (تراكمية): كل وحدة بسعر شريحتها،
+              // والوحدات خارج الشرائح بسعر العرض الساري (إن وُجد) وإلا بالسعر الأساسي
+              const fallbackUnit = saleActive ? Number(product.salePrice) : basePrice;
+              lineTotal = progressiveTotal(tiers, item.qty, fallbackUnit);
+           } else if (saleActive) {
               // العرض يغطي الوحدات المتبقية من كمية العرض فقط، والباقي بالسعر الأصلي
               const saleUnits =
                 saleRemaining == null ? item.qty : Math.min(item.qty, saleRemaining);
@@ -1436,6 +1505,20 @@ const ordersRouter = router({
               lineTotal = round3(item.qty * basePrice);
             }
             const avgUnit = round3(lineTotal / item.qty);
+            // تسجيل الاستفادة من التسعير الترويجي في سجل العروض
+            const fullBase = round3(item.qty * basePrice);
+            if (lineTotal < fullBase) {
+              usageRows.push({
+                customerId: session.userId,
+                productId: item.productId,
+                productName: product.name,
+                qty: item.qty,
+                basePrice: String(basePrice),
+                lineTotal: String(lineTotal),
+                savedAmount: String(round3(fullBase - lineTotal)),
+                promoType: tiers ? "tiers" : "sale",
+              });
+            }
             return {
               ...item,
               price: basePrice,
@@ -1444,6 +1527,7 @@ const ordersRouter = router({
             };
           })
         );
+        pendingUsageRows = usageRows;
       }
       const id = await db.createOrder({
         orderNumber,
@@ -1486,6 +1570,18 @@ const ordersRouter = router({
               .map((i) => ({ productId: i.productId!, qty: i.qty }))
           )
           .catch(() => {});
+        // تسجيل استفادة العميل من العروض في سجل الاستفادة (للتقرير الإداري)
+        if (pendingUsageRows.length > 0) {
+          await db
+            .logSaleUsage(
+              pendingUsageRows.map((r) => ({
+                ...r,
+                orderId: id as number,
+                orderNumber,
+              }))
+            )
+            .catch(() => {});
+        }
       }
       const storeTotal = isStoreOrder
         ? normalizedStoreItems!

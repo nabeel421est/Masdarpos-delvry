@@ -20,6 +20,7 @@ const productInput = z.object({
   saleEndsAt: z.number().int().optional().nullable(),
   saleQuantity: z.number().int().min(0).max(9999999).optional().nullable(),
   saleOncePerDay: z.boolean().default(false),
+  maxPerOrder: z.number().int().min(1).max(9999999).optional().nullable(),
   stockQuantity: z.number().int().min(0).max(9999999).optional().nullable(),
   outOfStockBehavior: z.enum(["badge", "hide"]).default("badge"),
   barcode: z.string().max(64).optional().nullable(),
@@ -112,6 +113,7 @@ export const storeRouter = router({
       saleEndsAt: input.saleEndsAt != null ? new Date(input.saleEndsAt) : null,
       saleQuantity: input.saleQuantity ?? null,
       saleOncePerDay: input.saleOncePerDay,
+      maxPerOrder: input.maxPerOrder ?? null,
       stockQuantity: input.stockQuantity ?? null,
       outOfStockBehavior: input.outOfStockBehavior,
       barcode: input.barcode?.trim() || null,
@@ -147,6 +149,7 @@ export const storeRouter = router({
         saleEndsAt: input.saleEndsAt != null ? new Date(input.saleEndsAt) : null,
         saleQuantity: input.saleQuantity ?? null,
         saleOncePerDay: input.saleOncePerDay,
+        maxPerOrder: input.maxPerOrder ?? null,
         ...(saleChanged ? { saleSoldCount: 0 } : {}),
         stockQuantity: input.stockQuantity ?? null,
         outOfStockBehavior: input.outOfStockBehavior,
@@ -174,6 +177,29 @@ export const storeRouter = router({
         input.fromTs != null ? new Date(input.fromTs) : null,
         input.toTs != null ? new Date(input.toTs) : null
       );
+    }),
+
+  /** تقرير استفادة العملاء من العروض اليومية — اسم العميل والصنف والكمية والوفر والتاريخ */
+  saleUsageReport: adminSessionProcedure
+    .input(
+      z.object({
+        page: z.number().int().min(1).default(1),
+        pageSize: z.number().int().min(5).max(100).default(20),
+        customerId: z.number().int().optional().nullable(),
+        productId: z.number().int().optional().nullable(),
+        fromTs: z.number().int().optional().nullable(),
+        toTs: z.number().int().optional().nullable(),
+      })
+    )
+    .query(async ({ input }) => {
+      return db.getSaleUsageLog({
+        page: input.page,
+        pageSize: input.pageSize,
+        customerId: input.customerId ?? undefined,
+        productId: input.productId ?? undefined,
+        from: input.fromTs != null ? new Date(input.fromTs) : undefined,
+        to: input.toTs != null ? new Date(input.toTs) : undefined,
+      });
     }),
 
   toggleActive: adminSessionProcedure

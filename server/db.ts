@@ -29,6 +29,7 @@ import {
   type InsertStoreProduct,
   storeCategories,
   type InsertStoreCategory,
+  saleUsageLog,
   type InsertAdmin,
   type InsertUser,
 } from "../drizzle/schema";
@@ -573,6 +574,73 @@ export async function getCustomerStoreOrdersToday(customerId: number) {
 }
 
 // سجل طلبات عميل مفصل مع اسم المندوب (للإدارة)
+
+/** تسجيل استفادة عميل من عرض/شرائح في سجل الاستفادة */
+export async function logSaleUsage(
+  rows: {
+    customerId: number;
+    productId: number;
+    productName: string;
+    orderId: number;
+    orderNumber: string;
+    qty: number;
+    basePrice: string;
+    lineTotal: string;
+    savedAmount: string;
+    promoType: "sale" | "tiers";
+  }[]
+) {
+  if (rows.length === 0) return;
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(saleUsageLog).values(rows);
+}
+
+/** جلب سجل استفادة العملاء من العروض مع اسم العميل — مع ترقيم صفحات وفلترة اختيارية */
+export async function getSaleUsageLog(opts: {
+  page: number;
+  pageSize: number;
+  customerId?: number;
+  productId?: number;
+  from?: Date;
+  to?: Date;
+}) {
+  const db = await getDb();
+  if (!db) return { rows: [], total: 0 };
+  const conds = [] as ReturnType<typeof eq>[];
+  if (opts.customerId != null) conds.push(eq(saleUsageLog.customerId, opts.customerId));
+  if (opts.productId != null) conds.push(eq(saleUsageLog.productId, opts.productId));
+  if (opts.from) conds.push(gte(saleUsageLog.createdAt, opts.from));
+  if (opts.to) conds.push(lte(saleUsageLog.createdAt, opts.to));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [rows, totalRes] = await Promise.all([
+    db
+      .select({
+        id: saleUsageLog.id,
+        customerId: saleUsageLog.customerId,
+        customerName: customers.name,
+        customerPhone: customers.phone,
+        productId: saleUsageLog.productId,
+        productName: saleUsageLog.productName,
+        orderId: saleUsageLog.orderId,
+        orderNumber: saleUsageLog.orderNumber,
+        qty: saleUsageLog.qty,
+        basePrice: saleUsageLog.basePrice,
+        lineTotal: saleUsageLog.lineTotal,
+        savedAmount: saleUsageLog.savedAmount,
+        promoType: saleUsageLog.promoType,
+        createdAt: saleUsageLog.createdAt,
+      })
+      .from(saleUsageLog)
+      .leftJoin(customers, eq(saleUsageLog.customerId, customers.id))
+      .where(where)
+      .orderBy(desc(saleUsageLog.createdAt))
+      .limit(opts.pageSize)
+      .offset((opts.page - 1) * opts.pageSize),
+    db.select({ n: sql<number>`count(*)` }).from(saleUsageLog).where(where),
+  ]);
+  return { rows, total: Number(totalRes[0]?.n ?? 0) };
+}
 export async function getOrdersByCustomerDetailed(customerId: number) {
   const db = await getDb();
   if (!db) return [];

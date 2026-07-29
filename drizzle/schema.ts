@@ -356,6 +356,8 @@ export const storeProducts = mysqlTable("store_products", {
   saleSoldCount: int("saleSoldCount").default(0).notNull(),
   /** قيد الاستفادة من العرض/الشرائح مرة واحدة يومياً لكل عميل — الطلبات اللاحقة في نفس اليوم بالسعر الأساسي */
   saleOncePerDay: boolean("saleOncePerDay").default(false).notNull(),
+  /** الحد الأقصى للكمية المسموح بطلبها في الطلب الواحد (NULL = بلا حد) — لمنع استنزاف العرض */
+  maxPerOrder: int("maxPerOrder"),
   /** كمية المخزون المتاحة (NULL = غير محدود) */
   stockQuantity: int("stockQuantity"),
   /** سلوك نفاد المخزون: badge = شارة "نفدت الكمية"، hide = إخفاء الصنف */
@@ -399,6 +401,33 @@ export const storeCategories = mysqlTable("store_categories", {
 export type StoreCategory = typeof storeCategories.$inferSelect;
 export type InsertStoreCategory = typeof storeCategories.$inferInsert;
 
+/** سجل استفادة العملاء من العروض والتسعير الترويجي — يُسجَّل تلقائياً عند إنشاء طلب متجر بسعر مخفّض */
+export const saleUsageLog = mysqlTable("sale_usage_log", {
+  id: int("id").autoincrement().primaryKey(),
+  /** معرف العميل المستفيد */
+  customerId: int("customerId").notNull(),
+  /** معرف الصنف */
+  productId: int("productId").notNull(),
+  /** اسم الصنف وقت الاستفادة (توثيق ثابت حتى لو حُذف الصنف) */
+  productName: varchar("productName", { length: 200 }).notNull(),
+  /** معرف الطلب المرتبط */
+  orderId: int("orderId").notNull(),
+  /** رقم الطلب المرتبط */
+  orderNumber: varchar("orderNumber", { length: 20 }).notNull(),
+  /** الكمية المطلوبة */
+  qty: int("qty").notNull(),
+  /** السعر الأساسي للوحدة وقت الاستفادة */
+  basePrice: decimal("basePrice", { precision: 10, scale: 3 }).notNull(),
+  /** إجمالي السطر بعد التخفيض */
+  lineTotal: decimal("lineTotal", { precision: 10, scale: 3 }).notNull(),
+  /** قيمة الوفر (الفرق عن السعر الأساسي × الكمية) */
+  savedAmount: decimal("savedAmount", { precision: 10, scale: 3 }).notNull(),
+  /** نوع الاستفادة: sale = سعر عرض، tiers = شرائح كمية */
+  promoType: mysqlEnum("promoType", ["sale", "tiers"]).default("sale").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export type SaleUsageLogRow = typeof saleUsageLog.$inferSelect;
+export type InsertSaleUsageLog = typeof saleUsageLog.$inferInsert;
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;

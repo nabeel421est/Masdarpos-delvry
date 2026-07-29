@@ -834,6 +834,10 @@ type CartItem = {
   tiers: PriceTier[] | null;
   /** المتبقي من كمية العرض المحدودة (null = بلا حد) */
   saleRemaining: number | null;
+  /** الحد الأقصى المسموح به في الطلب الواحد (null = بلا حد) */
+  maxPerOrder: number | null;
+  /** هل استفاد العميل اليوم من عرض هذا الصنف؟ (يُحسب بالسعر الأساسي) */
+  promoUsedToday: boolean;
 };
 
 /**
@@ -848,7 +852,14 @@ const cartLineTotal = (i: {
   qty: number;
   saleRemaining?: number | null;
 }) => {
-  if (i.tiers && i.tiers.length > 0) return progressiveTotal(i.tiers, i.qty, i.price);
+  if (i.tiers && i.tiers.length > 0) {
+    // الوحدات خارج الشرائح تُسعَّر بسعر العرض الساري إن وُجد، وإلا بالسعر الأساسي
+    const fallbackUnit =
+      i.salePrice != null && (i.saleRemaining == null || i.saleRemaining > 0)
+        ? i.salePrice
+        : i.price;
+    return progressiveTotal(i.tiers, i.qty, fallbackUnit);
+  }
   if (i.salePrice != null) {
     const saleUnits =
       i.saleRemaining == null ? i.qty : Math.min(i.qty, Math.max(i.saleRemaining, 0));
@@ -918,6 +929,13 @@ function StoreTab({
   const { t } = useLanguage();
   const { data: products, isLoading } = trpc.store.listActive.useQuery();
   const { data: storeCategories } = trpc.store.listActiveCategories.useQuery();
+  const utils = trpc.useUtils();
+  // الأصناف التي استفاد منها العميل اليوم من عرض/شرائح (لأصناف القيد اليومي)
+  const { data: promoStatus } = trpc.orders.promoStatus.useQuery({ token });
+  const usedPromoIds = useMemo(
+    () => new Set(promoStatus?.usedProductIds ?? []),
+    [promoStatus]
+  );
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [category, setCategory] = useState<string>("all");
@@ -984,16 +1002,23 @@ function StoreTab({
     saleEndsAt: Date | string | null;
     saleQuantity?: number | null;
     saleSoldCount?: number | null;
+    saleOncePerDay?: boolean;
+    maxPerOrder?: number | null;
     stockQuantity: number | null;
     imageUrl: string | null;
     tierPrices: string | null;
   }) => {
-    const saleOn = isSaleActive(p, Date.now());
+    const promoUsedToday = !!p.saleOncePerDay && usedPromoIds.has(p.id);
+    const saleOn = !promoUsedToday && isSaleActive(p, Date.now());
     setCart((c) => {
       const found = c.find((i) => i.id === p.id);
       if (found) {
         if (found.stock != null && found.qty >= found.stock) {
           toast.error(t("storeMaxStockReached"));
+          return c;
+        }
+        if (found.maxPerOrder != null && found.qty >= found.maxPerOrder) {
+          toast.error(t("storeMaxPerOrderReached").replace("{n}", String(found.maxPerOrder)));
           return c;
         }
         return c.map((i) => (i.id === p.id ? { ...i, qty: i.qty + 1 } : i));
@@ -1009,11 +1034,13 @@ function StoreTab({
           qty: 1,
           imageUrl: p.imageUrl,
           stock: p.stockQuantity,
-          tiers: parseTiers(p.tierPrices),
+          tiers: promoUsedToday ? null : parseTiers(p.tierPrices),
           saleRemaining:
             saleOn && p.saleQuantity != null
               ? Math.max(p.saleQuantity - (p.saleSoldCount ?? 0), 0)
               : null,
+          maxPerOrder: p.maxPerOrder ?? null,
+          promoUsedToday,
         },
       ];
     });
@@ -1029,6 +1056,10 @@ function StoreTab({
             toast.error(t("storeMaxStockReached"));
             return i;
           }
+          if (delta > 0 && i.maxPerOrder != null && next > i.maxPerOrder) {
+            toast.error(t("storeMaxPerOrderReached").replace("{n}", String(i.maxPerOrder)));
+            return i;
+          }
           return { ...i, qty: next };
         })
         .filter((i) => i.qty > 0)
@@ -1040,6 +1071,7 @@ function StoreTab({
       toast.success(t("storeOrderPlaced"));
       setCart([]);
       setCartOpen(false);
+      utils.orders.promoStatus.invalidate();
       onOrdered();
     },
     onError: (err) => {
@@ -1150,7 +1182,8 @@ function StoreTab({
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {visible.map((p) => {
           const inCart = cart.find((i) => i.id === p.id);
-          const saleOn = isSaleActive(p, nowTs);
+          const promoBlocked = !!p.saleOncePerDay && usedPromoIds.has(p.id);
+          const saleOn = !promoBlocked && isSaleActive(p, nowTs);
           const outOfStock = p.stockQuantity === 0;
           return (
             <Card
@@ -1375,6 +1408,11 @@ function StoreTab({
                             "{price}",
                             cartAvgUnit(i).toFixed(3)
                           )}
+                        </p>
+                      )}
+                      {i.promoUsedToday && (
+                        <p className="text-[9px] text-sky-700 font-semibold bg-sky-50 rounded px-1 py-0.5 mt-0.5">
+                          {t("cartDailyPromoUsed")}
                         </p>
                       )}
                     </div>

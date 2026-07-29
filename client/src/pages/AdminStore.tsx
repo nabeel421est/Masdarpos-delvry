@@ -42,7 +42,10 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
 import {
   Barcode,
+  BadgePercent,
   CalendarClock,
+  ChevronLeft,
+  ChevronRight,
   FolderTree,
   ImagePlus,
   Layers,
@@ -54,6 +57,14 @@ import {
   Tag,
   Trash2,
 } from "lucide-react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -67,6 +78,7 @@ type ProductRow = {
   saleQuantity: number | null;
   saleSoldCount: number;
   saleOncePerDay: boolean;
+  maxPerOrder: number | null;
   stockQuantity: number | null;
   outOfStockBehavior: "badge" | "hide";
   barcode: string | null;
@@ -96,6 +108,7 @@ const emptyForm = {
   saleEndsAt: "",
   saleQuantity: "",
   saleOncePerDay: false,
+  maxPerOrder: "",
   stockQuantity: "",
   outOfStockBehavior: "badge" as "badge" | "hide",
   barcode: "",
@@ -234,6 +247,7 @@ export default function AdminStore() {
       saleEndsAt: p.saleEndsAt ? toLocalInputValue(new Date(p.saleEndsAt)) : "",
       saleQuantity: p.saleQuantity != null ? String(p.saleQuantity) : "",
       saleOncePerDay: p.saleOncePerDay ?? false,
+      maxPerOrder: p.maxPerOrder != null ? String(p.maxPerOrder) : "",
       stockQuantity: p.stockQuantity != null ? String(p.stockQuantity) : "",
       outOfStockBehavior: p.outOfStockBehavior ?? "badge",
       barcode: p.barcode ?? "",
@@ -370,6 +384,11 @@ export default function AdminStore() {
       toast.error(t("storeStockInvalid"));
       return;
     }
+    const maxPerOrder = form.maxPerOrder.trim() ? Number(form.maxPerOrder) : null;
+    if (maxPerOrder != null && (isNaN(maxPerOrder) || maxPerOrder < 1)) {
+      toast.error(t("storeStockInvalid"));
+      return;
+    }
     // تجميع شرائح التسعير والتحقق منها
     const cleanTiers = form.tiers
       .filter((tr) => tr.minQty.trim() && tr.price.trim())
@@ -409,6 +428,7 @@ export default function AdminStore() {
       saleEndsAt,
       saleQuantity,
       saleOncePerDay: form.saleOncePerDay,
+      maxPerOrder,
       stockQuantity,
       outOfStockBehavior: form.outOfStockBehavior,
       barcode: form.barcode.trim() || null,
@@ -451,6 +471,10 @@ export default function AdminStore() {
             <TabsTrigger value="categories" className="gap-1.5">
               <FolderTree className="w-4 h-4" />
               {t("storeCategoriesTab")}
+            </TabsTrigger>
+            <TabsTrigger value="usage" className="gap-1.5">
+              <BadgePercent className="w-4 h-4" />
+              {t("saleUsageReport")}
             </TabsTrigger>
           </TabsList>
 
@@ -584,6 +608,14 @@ export default function AdminStore() {
                     >
                       <CalendarClock className="w-3 h-3" />
                       {t("storeOncePerDayBadge")}
+                    </Badge>
+                  )}
+                  {p.maxPerOrder != null && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] gap-0.5 border-sky-300 text-sky-700 bg-sky-50"
+                    >
+                      {t("storeMaxPerOrderBadge").replace("{n}", String(p.maxPerOrder))}
                     </Badge>
                   )}
                   {p.salePrice != null && p.saleQuantity != null && p.saleQuantity > 0 && (
@@ -726,6 +758,10 @@ export default function AdminStore() {
               </div>
             )}
           </TabsContent>
+
+          <TabsContent value="usage" className="space-y-4 pt-3">
+            <SaleUsageReport />
+          </TabsContent>
         </Tabs>
       </div>
 
@@ -850,6 +886,18 @@ export default function AdminStore() {
                 </div>
               </>
             )}
+            <div className="space-y-1.5">
+              <Label>{t("storeMaxPerOrder")}</Label>
+              <Input
+                type="number"
+                min="1"
+                dir="ltr"
+                value={form.maxPerOrder}
+                onChange={(e) => setForm((f) => ({ ...f, maxPerOrder: e.target.value }))}
+                placeholder={t("storeStockUnlimitedPh")}
+              />
+              <p className="text-[11px] text-muted-foreground">{t("storeMaxPerOrderHint")}</p>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1.5">
                 <Label>{t("storeStockQuantity")}</Label>
@@ -1177,5 +1225,138 @@ export default function AdminStore() {
         </AlertDialogContent>
       </AlertDialog>
     </AdminLayout>
+  );
+}
+
+// ==================== تقرير استفادة العملاء من العروض ====================
+function SaleUsageReport() {
+  const { t, language } = useLanguage();
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+  const { data, isLoading } = trpc.store.saleUsageReport.useQuery({ page, pageSize });
+  const rows = data?.rows ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = Math.max(Math.ceil(total / pageSize), 1);
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
+      </div>
+    );
+  }
+
+  return (
+    <Card className="border-0 shadow-sm">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base flex items-center gap-2">
+          <BadgePercent className="w-4 h-4 text-rose-500" />
+          {t("saleUsageReport")}
+        </CardTitle>
+        <p className="text-xs text-muted-foreground">{t("saleUsageReportDesc")}</p>
+      </CardHeader>
+      <CardContent>
+        {rows.length === 0 ? (
+          <p className="text-center text-sm text-muted-foreground py-10">
+            {t("saleUsageEmpty")}
+          </p>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("usageCustomer")}</TableHead>
+                    <TableHead>{t("usagePhone")}</TableHead>
+                    <TableHead>{t("usageProduct")}</TableHead>
+                    <TableHead className="text-center">{t("usageQty")}</TableHead>
+                    <TableHead className="text-center">{t("usageLineTotal")}</TableHead>
+                    <TableHead className="text-center">{t("usageSaved")}</TableHead>
+                    <TableHead className="text-center">{t("usageType")}</TableHead>
+                    <TableHead className="text-center">{t("usageOrder")}</TableHead>
+                    <TableHead>{t("usageDate")}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((r) => (
+                    <TableRow key={r.id}>
+                      <TableCell className="font-medium whitespace-nowrap">
+                        {r.customerName ?? "—"}
+                      </TableCell>
+                      <TableCell dir="ltr" className="text-xs whitespace-nowrap">
+                        {r.customerPhone ?? "—"}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">{r.productName}</TableCell>
+                      <TableCell className="text-center">{r.qty}</TableCell>
+                      <TableCell className="text-center whitespace-nowrap" dir="ltr">
+                        {Number(r.lineTotal).toFixed(3)}
+                      </TableCell>
+                      <TableCell className="text-center whitespace-nowrap" dir="ltr">
+                        <span className="text-emerald-600 font-semibold">
+                          {Number(r.savedAmount).toFixed(3)}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <Badge
+                          variant="outline"
+                          className={
+                            r.promoType === "tiers"
+                              ? "text-[10px] border-amber-300 text-amber-700 bg-amber-50"
+                              : "text-[10px] border-rose-300 text-rose-700 bg-rose-50"
+                          }
+                        >
+                          {r.promoType === "tiers" ? t("usageTypeTiers") : t("usageTypeSale")}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-center whitespace-nowrap" dir="ltr">
+                        #{r.orderNumber}
+                      </TableCell>
+                      <TableCell className="text-xs whitespace-nowrap" dir="ltr">
+                        {new Date(r.createdAt).toLocaleString(
+                          language === "ar" ? "ar-BH" : "en-GB",
+                          { dateStyle: "short", timeStyle: "short" }
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <div className="flex items-center justify-between pt-3">
+              <p className="text-xs text-muted-foreground">
+                {t("usageTotalCount")}: {total}
+              </p>
+              {totalPages > 1 && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-7 w-7"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => p - 1)}
+                  >
+                    <ChevronRight className="w-4 h-4 rtl:hidden" />
+                    <ChevronLeft className="w-4 h-4 ltr:hidden" />
+                  </Button>
+                  <span className="text-xs font-medium tabular-nums">
+                    {page} / {totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-7 w-7"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    <ChevronLeft className="w-4 h-4 rtl:hidden" />
+                    <ChevronRight className="w-4 h-4 ltr:hidden" />
+                  </Button>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
