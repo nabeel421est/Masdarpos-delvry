@@ -1188,31 +1188,31 @@ function StoreTab({
           return (
             <Card
               key={p.id}
-              className={`overflow-hidden border-0 shadow-sm hover:shadow-md transition-shadow rounded-2xl ${
+              className={`overflow-hidden border-0 shadow-sm hover:shadow-md transition-shadow rounded-xl flex flex-col h-full py-0 gap-0 ${
                 outOfStock ? "opacity-75" : ""
               }`}
             >
-              <div className="relative aspect-square bg-gradient-to-br from-violet-50 to-sky-50">
+              <div className="relative aspect-[4/3] w-full shrink-0 bg-gradient-to-br from-violet-50 to-sky-50 overflow-hidden">
                 {p.imageUrl ? (
                   <img
                     src={p.imageUrl}
                     alt={p.name}
-                    className={`w-full h-full object-contain p-1.5 ${outOfStock ? "grayscale" : ""}`}
+                    className={`absolute inset-0 w-full h-full object-cover ${outOfStock ? "grayscale" : ""}`}
                     loading="lazy"
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center">
-                    <Package className="w-10 h-10 text-violet-200" />
+                    <Package className="w-8 h-8 text-violet-200" />
                   </div>
                 )}
                 {saleOn && (
-                  <div className="absolute top-2 end-2 flex flex-col items-end gap-1">
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-br from-rose-500 to-red-600 text-white text-[10px] font-bold px-2 py-0.5 shadow-md shadow-rose-300/50">
+                  <div className="absolute top-1 end-1 flex flex-col items-end gap-0.5">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-br from-rose-500 to-red-600 text-white text-[9px] font-bold px-1.5 py-0.5 shadow-md shadow-rose-300/50">
                       {t("storeSpecialOffer")} −
                       {Math.round((1 - Number(p.salePrice) / Number(p.price)) * 100)}%
                     </span>
                     {p.saleQuantity != null && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white text-[9px] font-bold px-2 py-0.5 shadow-md shadow-amber-300/50">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white text-[8px] font-bold px-1.5 py-0.5 shadow-md shadow-amber-300/50">
                         {t("storeLimitedQty")}
                       </span>
                     )}
@@ -1220,29 +1220,29 @@ function StoreTab({
                 )}
                 {outOfStock && (
                   <div className="absolute inset-0 flex items-center justify-center bg-slate-900/40">
-                    <span className="rounded-full bg-slate-800/90 text-white text-[11px] font-bold px-3 py-1 shadow-md">
+                    <span className="rounded-full bg-slate-800/90 text-white text-[10px] font-bold px-2.5 py-0.5 shadow-md">
                       {t("storeOutOfStock")}
                     </span>
                   </div>
                 )}
                 {p.category && (
-                  <Badge className="absolute top-2 start-2 bg-white/90 text-violet-700 hover:bg-white/90 text-[10px] shadow-sm">
+                  <Badge className="absolute top-1 start-1 bg-white/90 text-violet-700 hover:bg-white/90 text-[8px] px-1.5 py-0 shadow-sm">
                     {p.category}
                   </Badge>
                 )}
               </div>
-              <CardContent className="p-2.5 space-y-1.5">
+              <CardContent className="p-2 flex flex-col flex-1 gap-1">
                 {p.barcode && (
                   <p
-                    className="text-[9px] text-slate-400 font-medium tabular-nums tracking-wide line-clamp-1"
+                    className="text-[8px] text-slate-400 font-medium tabular-nums tracking-wide line-clamp-1 leading-none"
                     dir="ltr"
                   >
                     {p.barcode}
                   </p>
                 )}
-                <p className="text-sm font-semibold leading-tight line-clamp-1">{p.name}</p>
+                <p className="text-[13px] font-semibold leading-snug line-clamp-2">{p.name}</p>
                 {p.description && (
-                  <p className="text-[11px] text-muted-foreground line-clamp-1">{p.description}</p>
+                  <p className="text-[10px] text-muted-foreground line-clamp-1 leading-tight">{p.description}</p>
                 )}
                 {saleOn && p.saleEndsAt != null && (
                   <SaleCountdown endsAt={p.saleEndsAt} label={t("storeSaleEndsIn")} />
@@ -1276,19 +1276,19 @@ function StoreTab({
                     </div>
                   );
                 })()}
-                <div className="flex items-center justify-between gap-1 pt-0.5">
+                <div className="flex items-center justify-between gap-1 mt-auto pt-1">
                   {saleOn ? (
-                    <p className="text-sm leading-tight" dir="ltr">
-                      <span className="text-rose-600 font-bold">
+                    <p className="text-[13px] leading-tight" dir="ltr">
+                      <span className="text-rose-600 font-bold whitespace-nowrap">
                         {Number(p.salePrice).toFixed(3)} {t("currencyBHD")}
                       </span>
                       <br />
-                      <span className="text-muted-foreground line-through text-[10px]">
+                      <span className="text-muted-foreground line-through text-[9px]">
                         {Number(p.price).toFixed(3)}
                       </span>
                     </p>
                   ) : (
-                    <p className="text-violet-600 font-bold text-sm" dir="ltr">
+                    <p className="text-violet-600 font-bold text-[13px] whitespace-nowrap" dir="ltr">
                       {Number(p.price).toFixed(3)} {t("currencyBHD")}
                     </p>
                   )}
