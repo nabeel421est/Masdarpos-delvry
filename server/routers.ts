@@ -15,6 +15,7 @@ import * as scheduled from "./scheduledBroadcasts";
 import { storagePut } from "./storage";
 import { storeRouter } from "./routers/store";
 import { adminSessionProcedure, getAdminTokenFromReq } from "./adminProcedures";
+import * as wa from "./whatsappService";
 
 // إجراء خاص بالمدير العام فقط (superadmin) — لإدارة مستخدمي النظام والصلاحيات
 const superadminProcedure = adminSessionProcedure.use(({ ctx, next }) => {
@@ -136,6 +137,12 @@ const authRouter = router({
       }
       const token = nanoid(64);
       await db.createSession(token, "customer", customer.id);
+      // إشعار دخول عبر واتساب (تلقائي إن كانت الجلسة متصلة — لا يعطل الدخول عند الفشل)
+      wa.trySendWhatsAppMessage(
+        customer.phone,
+        `مرحباً ${customer.name}، تم تسجيل الدخول إلى حسابك بنجاح. إذا لم تكن أنت من قام بذلك، يرجى تغيير كلمة المرور فوراً.`,
+        "login"
+      ).catch(() => {});
       return {
         token,
         customer: {
@@ -158,26 +165,36 @@ const authRouter = router({
       const code = String(Math.floor(100000 + Math.random() * 900000));
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
       await db.setCustomerResetCode(customer.id, code, expiresAt);
-      // إشعار الإدارة برمز التحقق لإرساله للعميل عبر واتساب (مرتبط بنظام الواتساب في لوحة الإدارة)
       const waNumber = customer.phone.replace(/\D/g, "");
+      // 1) محاولة إرسال الرمز مباشرة لواتساب العميل عبر الخدمة المرتبطة
+      const sentDirectly = await wa.trySendWhatsAppMessage(
+        customer.phone,
+        `رمز التحقق الخاص بك لاسترجاع كلمة المرور: ${code} (صالح لمدة 15 دقيقة)`,
+        "reset_code"
+      );
+      // 2) إشعار الإدارة (احتياطي يدوي إن لم تكن جلسة واتساب متصلة)
       await db.createNotification({
         targetType: "admin",
         targetId: null,
         orderId: null,
         title: "طلب استرجاع كلمة مرور عميل",
-        body: `العميل ${customer.name} (${customer.phone}) طلب استرجاع كلمة المرور. رمز التحقق: ${code} — صالح 15 دقيقة. أرسله عبر واتساب: https://wa.me/${waNumber}?text=${encodeURIComponent(`رمز التحقق الخاص بك لاسترجاع كلمة المرور: ${code} (صالح لمدة 15 دقيقة)`)}`,
+        body: sentDirectly
+          ? `العميل ${customer.name} (${customer.phone}) طلب استرجاع كلمة المرور. أُرسل رمز التحقق ${code} تلقائياً عبر واتساب.`
+          : `العميل ${customer.name} (${customer.phone}) طلب استرجاع كلمة المرور. رمز التحقق: ${code} — صالح 15 دقيقة. أرسله عبر واتساب: https://wa.me/${waNumber}?text=${encodeURIComponent(`رمز التحقق الخاص بك لاسترجاع كلمة المرور: ${code} (صالح لمدة 15 دقيقة)`)}`,
       });
       // إشعار مالك المشروع أيضاً
       try {
         const { notifyOwner } = await import("./_core/notification");
         await notifyOwner({
           title: "طلب استرجاع كلمة مرور",
-          content: `العميل ${customer.name} (${customer.phone}) طلب رمز استرجاع كلمة المرور عبر واتساب.`,
+          content: sentDirectly
+            ? `العميل ${customer.name} (${customer.phone}) طلب رمز الاسترجاع — أُرسل تلقائياً عبر واتساب.`
+            : `العميل ${customer.name} (${customer.phone}) طلب رمز استرجاع كلمة المرور عبر واتساب.`,
         });
       } catch {
         // الإشعار الخارجي اختياري
       }
-      return { success: true };
+      return { success: true, sentViaWhatsApp: sentDirectly };
     }),
 
   // تعيين كلمة مرور جديدة بعد التحقق من الرمز المرسل عبر واتساب
@@ -204,6 +221,12 @@ const authRouter = router({
       }
       const passwordHash = await bcrypt.hash(input.newPassword, 10);
       await db.resetCustomerPassword(customer.id, passwordHash);
+      // تأكيد تغيير كلمة المرور عبر واتساب
+      wa.trySendWhatsAppMessage(
+        customer.phone,
+        `تم تغيير كلمة المرور لحسابك بنجاح. إذا لم تكن أنت من قام بذلك، تواصل مع الدعم فوراً.`,
+        "reset_done"
+      ).catch(() => {});
       return { success: true };
     }),
 
@@ -247,6 +270,12 @@ const authRouter = router({
       });
       const token = nanoid(64);
       await db.createSession(token, "customer", id as number);
+      // رسالة ترحيب عبر واتساب عند التسجيل (تلقائية إن كانت الجلسة متصلة)
+      wa.trySendWhatsAppMessage(
+        input.phone,
+        `مرحباً ${input.name}! تم إنشاء حسابك بنجاح في نظام التوصيل. يسعدنا خدمتك، ويمكنك الآن الطلب ومتابعة توصيلك لحظة بلحظة.`,
+        "register"
+      ).catch(() => {});
       return { token, customer: { id, name: input.name, phone: input.phone } };
     }),
 
@@ -3031,9 +3060,94 @@ const pushRouter = router({
     }),
 });
 
+// ==================== راوتر واتساب (ربط مباشر عبر الحاسوب السحابي) ====================
+const whatsappRouter = router({
+  // حالة الاتصال الحالية
+  status: adminSessionProcedure.query(async () => {
+    if (!wa.isWhatsAppConfigured()) {
+      return { configured: false, status: "disconnected" as const, number: null, name: null, error: null, queueLength: 0 };
+    }
+    try {
+      const s = await wa.getWhatsAppStatus();
+      return { configured: true, ...s };
+    } catch (err) {
+      return {
+        configured: true,
+        status: "disconnected" as const,
+        number: null,
+        name: null,
+        error: err instanceof Error ? err.message : "service unreachable",
+        queueLength: 0,
+      };
+    }
+  }),
+  // جلب رمز QR للربط
+  qr: adminSessionProcedure.query(async () => {
+    try {
+      return await wa.getWhatsAppQR();
+    } catch {
+      return { status: "disconnected", qr: null };
+    }
+  }),
+  // بدء الاتصال (توليد QR جديد)
+  connect: adminSessionProcedure.mutation(async () => {
+    await wa.connectWhatsApp();
+    return { success: true };
+  }),
+  // فصل الجلسة ومسح بياناتها
+  disconnect: adminSessionProcedure.mutation(async () => {
+    await wa.disconnectWhatsApp();
+    return { success: true };
+  }),
+  // إرسال رسالة اختبار/فردية
+  sendTest: adminSessionProcedure
+    .input(z.object({ phone: z.string().min(5), message: z.string().min(1).max(2000) }))
+    .mutation(async ({ input }) => {
+      await wa.sendWhatsAppMessage(input.phone, input.message, "test");
+      return { success: true };
+    }),
+  // إرسال رسالة تذكيرية جماعية لعملاء محددين أو الكل
+  sendReminder: adminSessionProcedure
+    .input(
+      z.object({
+        customerIds: z.array(z.number()).optional(),
+        message: z.string().min(1).max(2000),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const all = await db.listAllCustomers();
+      const targets = input.customerIds?.length
+        ? all.filter((c) => input.customerIds!.includes(c.id))
+        : all;
+      if (targets.length === 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "لا يوجد عملاء مستهدفون" });
+      }
+      const recipients = targets.map((c) => ({ phone: c.phone, name: c.name }));
+      const result = await wa.sendWhatsAppBulk(recipients, input.message, "reminder");
+      return { success: true, queued: result.queued };
+    }),
+  // سجل الرسائل المرسلة من الخدمة
+  log: adminSessionProcedure.query(async () => {
+    try {
+      const r = await wa.getWhatsAppLog();
+      return r.log as {
+        phone: string;
+        message: string;
+        status: string;
+        type?: string;
+        error?: string;
+        at: number;
+      }[];
+    } catch {
+      return [];
+    }
+  }),
+});
+
 export const appRouter = router({
   system: systemRouter,
   auth: authRouter,
+  whatsapp: whatsappRouter,
   drivers: driversRouter,
   orders: ordersRouter,
   notifications: notificationsRouter,

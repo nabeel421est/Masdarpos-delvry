@@ -14,6 +14,7 @@ import {
   LogOut,
   Map,
   Menu,
+  MessageCircle,
   Package,
   Settings,
   ShieldCheck,
@@ -122,13 +123,16 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/archive", icon: Archive, labelKey: "ordersArchive" },
   { path: "/push-devices", icon: Smartphone, labelKey: "pushDevices" },
   { path: "/push-logs", icon: BellRing, labelKey: "pushLogsNav" },
+  { path: "/whatsapp", icon: MessageCircle, labelKey: "whatsappNav" },
   { path: "/settings", icon: Settings, labelKey: "settings" },
 ];
 
 // استخراج مفتاح الصلاحية من المسار: /dashboard → dashboard، /archive → archive...
 // أجهزة الإشعارات تتبع صلاحية الإعدادات
 const pathToPermission = (path: string) =>
-  path === "/push-devices" || path === "/push-logs" ? "settings" : path.replace("/", "");
+  path === "/push-devices" || path === "/push-logs" || path === "/whatsapp"
+    ? "settings"
+    : path.replace("/", "");
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { admin: user, logout } = useAdminAuth();

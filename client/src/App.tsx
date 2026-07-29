@@ -15,6 +15,7 @@ import AdminOrders from "./pages/AdminOrders";
 import AdminPushDevices from "./pages/AdminPushDevices";
 import AdminPushLogs from "./pages/AdminPushLogs";
 import AdminSettings from "./pages/AdminSettings";
+import AdminWhatsApp from "./pages/AdminWhatsApp";
 import AdminStats from "./pages/AdminStats";
 import AdminSupervision from "./pages/AdminSupervision";
 import CustomerPortal from "./pages/CustomerPortal";
@@ -42,6 +43,7 @@ function Router() {
       <Route path="/stats" component={AdminStats} />
       <Route path="/archive" component={AdminArchive} />
       <Route path="/settings" component={AdminSettings} />
+      <Route path="/whatsapp" component={AdminWhatsApp} />
       <Route path="/push-devices" component={AdminPushDevices} />
       <Route path="/push-logs" component={AdminPushLogs} />
       <Route path="/404" component={NotFound} />

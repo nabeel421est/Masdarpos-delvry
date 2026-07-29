@@ -1,0 +1,463 @@
+// صفحة إعدادات واتساب — ربط مباشر عبر QR + رسائل تذكيرية + سجل الإرسال
+import AdminLayout from "@/components/AdminLayout";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { trpc } from "@/lib/trpc";
+import {
+  CheckCircle2,
+  Loader2,
+  MessageCircle,
+  Power,
+  QrCode,
+  RefreshCw,
+  Send,
+  Smartphone,
+  Unplug,
+  Users,
+  XCircle,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { useLocation } from "wouter";
+import { toast } from "sonner";
+
+export default function AdminWhatsApp() {
+  const { isAuthenticated, loading } = useAdminAuth();
+  const [, navigate] = useLocation();
+  const { language } = useLanguage();
+  const ar = language === "ar";
+
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
+  const [testPhone, setTestPhone] = useState("");
+  const [testMessage, setTestMessage] = useState("");
+  const [reminderMessage, setReminderMessage] = useState("");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [sendToAll, setSendToAll] = useState(true);
+
+  useEffect(() => {
+    if (!loading && !isAuthenticated) navigate("/admin");
+  }, [isAuthenticated, loading, navigate]);
+
+  const utils = trpc.useUtils();
+  const { data: status, isLoading: statusLoading } = trpc.whatsapp.status.useQuery(undefined, {
+    refetchInterval: 5000,
+  });
+  const connected = status?.status === "connected";
+  // جلب QR فقط عندما تكون الحالة غير متصلة
+  const { data: qrData } = trpc.whatsapp.qr.useQuery(undefined, {
+    refetchInterval: connected ? false : 4000,
+    enabled: !!status && !connected,
+  });
+  const { data: log } = trpc.whatsapp.log.useQuery(undefined, { refetchInterval: 15000 });
+  const { data: customers } = trpc.customers.list.useQuery();
+
+  const connectMutation = trpc.whatsapp.connect.useMutation({
+    onSuccess: () => {
+      toast.success(ar ? "جاري توليد رمز QR..." : "Generating QR code...");
+      utils.whatsapp.qr.invalidate();
+      utils.whatsapp.status.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const disconnectMutation = trpc.whatsapp.disconnect.useMutation({
+    onSuccess: () => {
+      toast.success(ar ? "تم فصل الجلسة" : "Session disconnected");
+      setDisconnectOpen(false);
+      utils.whatsapp.status.invalidate();
+      utils.whatsapp.qr.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const sendTestMutation = trpc.whatsapp.sendTest.useMutation({
+    onSuccess: () => {
+      toast.success(ar ? "تم إرسال الرسالة بنجاح" : "Message sent successfully");
+      setTestMessage("");
+      utils.whatsapp.log.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const reminderMutation = trpc.whatsapp.sendReminder.useMutation({
+    onSuccess: (r) => {
+      toast.success(
+        ar ? `تمت جدولة ${r.queued} رسالة للإرسال` : `${r.queued} messages queued for sending`
+      );
+      setReminderMessage("");
+      setSelectedIds([]);
+      utils.whatsapp.log.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const statusBadge = () => {
+    const s = status?.status;
+    if (s === "connected")
+      return (
+        <Badge className="bg-green-600 text-white gap-1">
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          {ar ? "متصل" : "Connected"}
+        </Badge>
+      );
+    if (s === "qr")
+      return (
+        <Badge className="bg-amber-500 text-white gap-1">
+          <QrCode className="h-3.5 w-3.5" />
+          {ar ? "بانتظار المسح" : "Awaiting scan"}
+        </Badge>
+      );
+    if (s === "connecting")
+      return (
+        <Badge className="bg-sky-500 text-white gap-1">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          {ar ? "جاري الاتصال" : "Connecting"}
+        </Badge>
+      );
+    return (
+      <Badge variant="secondary" className="gap-1">
+        <XCircle className="h-3.5 w-3.5" />
+        {ar ? "غير متصل" : "Disconnected"}
+      </Badge>
+    );
+  };
+
+  const toggleCustomer = (id: number) =>
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  return (
+    <AdminLayout>
+      <div className="p-6 space-y-6">
+        {/* الترويسة */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-emerald-700 via-emerald-600 to-green-500 p-6 text-white shadow-lg shadow-emerald-200/60">
+          <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+          <div className="relative flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-2xl font-bold flex items-center gap-2">
+                <MessageCircle className="h-6 w-6" />
+                {ar ? "ربط واتساب" : "WhatsApp Connection"}
+              </h2>
+              <p className="text-sm mt-1 text-emerald-100">
+                {ar
+                  ? "اربط واتساب هاتفك عبر رمز QR لإرسال رموز التحقق والرسائل التذكيرية تلقائياً"
+                  : "Link your phone's WhatsApp via QR to send verification codes and reminders automatically"}
+              </p>
+            </div>
+            {statusBadge()}
+          </div>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* بطاقة الاتصال / QR */}
+          <Card className="border-0 shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Smartphone className="h-5 w-5 text-emerald-600" />
+                {ar ? "حالة الاتصال" : "Connection"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {statusLoading ? (
+                <Skeleton className="h-40 rounded-xl" />
+              ) : connected ? (
+                <div className="text-center space-y-3 py-6">
+                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
+                    <CheckCircle2 className="h-8 w-8 text-green-600" />
+                  </div>
+                  <p className="font-semibold text-lg">
+                    {ar ? "واتساب متصل" : "WhatsApp connected"}
+                  </p>
+                  <p className="text-sm text-muted-foreground" dir="ltr">
+                    {status?.name ? `${status.name} — ` : ""}+{status?.number}
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="text-red-600 border-red-200 hover:bg-red-50 gap-1.5"
+                    onClick={() => setDisconnectOpen(true)}
+                  >
+                    <Unplug className="h-4 w-4" />
+                    {ar ? "فصل الجلسة" : "Disconnect"}
+                  </Button>
+                </div>
+              ) : qrData?.qr ? (
+                <div className="text-center space-y-3 py-2">
+                  <img
+                    src={qrData.qr}
+                    alt="WhatsApp QR"
+                    className="mx-auto h-64 w-64 rounded-xl border shadow-sm bg-white"
+                  />
+                  <p className="text-sm text-muted-foreground max-w-xs mx-auto">
+                    {ar
+                      ? "افتح واتساب في هاتفك ← الإعدادات ← الأجهزة المرتبطة ← ربط جهاز، ثم امسح الرمز"
+                      : "Open WhatsApp on your phone → Settings → Linked Devices → Link a Device, then scan"}
+                  </p>
+                  <p className="text-xs text-amber-600">
+                    {ar ? "الرمز يتجدد تلقائياً كل بضع ثوانٍ" : "QR refreshes automatically"}
+                  </p>
+                </div>
+              ) : (
+                <div className="text-center space-y-4 py-8">
+                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-muted">
+                    <QrCode className="h-8 w-8 text-muted-foreground" />
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {status?.error
+                      ? (ar ? "تعذر الوصول للخدمة: " : "Service error: ") + status.error
+                      : ar
+                        ? "اضغط الزر لبدء الربط وتوليد رمز QR"
+                        : "Click to start linking and generate a QR code"}
+                  </p>
+                  <Button
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                    disabled={connectMutation.isPending || status?.status === "connecting"}
+                    onClick={() => connectMutation.mutate()}
+                  >
+                    {connectMutation.isPending || status?.status === "connecting" ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Power className="h-4 w-4" />
+                    )}
+                    {ar ? "بدء الربط" : "Start linking"}
+                  </Button>
+                </div>
+              )}
+              <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">
+                {ar
+                  ? "تنبيه: يعتمد الربط على بروتوكول واتساب ويب. تجنب الإرسال الجماعي المكثف لأرقام غير معروفة لتفادي حظر الرقم، ويُفضّل استخدام رقم مخصص للنظام."
+                  : "Note: This uses the WhatsApp Web protocol. Avoid heavy bulk messaging to unknown numbers to prevent your number being banned; a dedicated number is recommended."}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* رسالة اختبار */}
+          <Card className="border-0 shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Send className="h-5 w-5 text-emerald-600" />
+                {ar ? "رسالة اختبار" : "Test message"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-2">
+                <Label>{ar ? "رقم الهاتف (بالصيغة الدولية)" : "Phone (international format)"}</Label>
+                <Input
+                  dir="ltr"
+                  placeholder="+97333xxxxxx"
+                  value={testPhone}
+                  onChange={(e) => setTestPhone(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>{ar ? "نص الرسالة" : "Message"}</Label>
+                <Textarea
+                  rows={3}
+                  placeholder={ar ? "اكتب رسالة الاختبار..." : "Write a test message..."}
+                  value={testMessage}
+                  onChange={(e) => setTestMessage(e.target.value)}
+                />
+              </div>
+              <Button
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                disabled={!connected || !testPhone.trim() || !testMessage.trim() || sendTestMutation.isPending}
+                onClick={() => sendTestMutation.mutate({ phone: testPhone.trim(), message: testMessage.trim() })}
+              >
+                {sendTestMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {ar ? "جاري الإرسال..." : "Sending..."}
+                  </>
+                ) : (
+                  <>
+                    <Send className="h-4 w-4" />
+                    {ar ? "إرسال" : "Send"}
+                  </>
+                )}
+              </Button>
+              {!connected && (
+                <p className="text-xs text-muted-foreground text-center">
+                  {ar ? "يجب ربط واتساب أولاً" : "Connect WhatsApp first"}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* الرسائل التذكيرية */}
+        <Card className="border-0 shadow-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Users className="h-5 w-5 text-emerald-600" />
+              {ar ? "رسالة تذكيرية للعملاء" : "Customer reminder message"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label>
+                {ar ? "نص الرسالة — استخدم {name} لإدراج اسم العميل" : "Message — use {name} for customer name"}
+              </Label>
+              <Textarea
+                rows={3}
+                placeholder={
+                  ar ? "مرحباً {name}، نذكّرك بعروضنا الجديدة..." : "Hi {name}, check our new offers..."
+                }
+                value={reminderMessage}
+                onChange={(e) => setReminderMessage(e.target.value)}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="send-all"
+                checked={sendToAll}
+                onCheckedChange={(v) => {
+                  setSendToAll(v === true);
+                  if (v === true) setSelectedIds([]);
+                }}
+              />
+              <Label htmlFor="send-all" className="cursor-pointer">
+                {ar ? `إرسال لجميع العملاء (${customers?.length ?? 0})` : `Send to all customers (${customers?.length ?? 0})`}
+              </Label>
+            </div>
+            {!sendToAll && (
+              <div className="max-h-48 overflow-y-auto rounded-lg border divide-y">
+                {(customers ?? []).map((c) => (
+                  <label
+                    key={c.id}
+                    className="flex items-center gap-3 p-2.5 text-sm cursor-pointer hover:bg-muted/50"
+                  >
+                    <Checkbox
+                      checked={selectedIds.includes(c.id)}
+                      onCheckedChange={() => toggleCustomer(c.id)}
+                    />
+                    <span className="font-medium">{c.name}</span>
+                    <span className="text-xs text-muted-foreground" dir="ltr">
+                      {c.phone}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+              disabled={
+                !connected ||
+                !reminderMessage.trim() ||
+                reminderMutation.isPending ||
+                (!sendToAll && selectedIds.length === 0)
+              }
+              onClick={() =>
+                reminderMutation.mutate({
+                  message: reminderMessage.trim(),
+                  customerIds: sendToAll ? undefined : selectedIds,
+                })
+              }
+            >
+              {reminderMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  {ar ? "جاري الجدولة..." : "Queueing..."}
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4" />
+                  {ar
+                    ? `إرسال التذكير${!sendToAll && selectedIds.length ? ` (${selectedIds.length})` : ""}`
+                    : `Send reminder${!sendToAll && selectedIds.length ? ` (${selectedIds.length})` : ""}`}
+                </>
+              )}
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* سجل الإرسال */}
+        <Card className="border-0 shadow-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between text-base">
+              <span className="flex items-center gap-2">
+                <RefreshCw className="h-5 w-5 text-emerald-600" />
+                {ar ? "سجل الرسائل المرسلة" : "Sent messages log"}
+              </span>
+              <Badge variant="outline">{log?.length ?? 0}</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!log || log.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-6">
+                {ar ? "لا توجد رسائل مرسلة بعد" : "No messages sent yet"}
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-72 overflow-y-auto">
+                {log.map((entry, i) => (
+                  <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5 text-sm">
+                    {entry.status === "sent" ? (
+                      <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" />
+                    ) : (
+                      <XCircle className="h-4 w-4 text-red-500 shrink-0" />
+                    )}
+                    <span dir="ltr" className="font-medium">
+                      {entry.phone}
+                    </span>
+                    <span className="text-muted-foreground truncate max-w-[280px]">{entry.message}</span>
+                    <Badge variant="outline" className="text-[10px]">
+                      {entry.type || "manual"}
+                    </Badge>
+                    <span className="ms-auto text-[11px] text-muted-foreground">
+                      {new Date(entry.at).toLocaleString(ar ? "ar" : "en", {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* تأكيد فصل الجلسة */}
+        <AlertDialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{ar ? "فصل جلسة واتساب؟" : "Disconnect WhatsApp?"}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {ar
+                  ? "سيتم تسجيل الخروج ومسح بيانات الجلسة. ستحتاج لمسح رمز QR جديد لإعادة الربط."
+                  : "This will log out and clear the session. You'll need to scan a new QR to reconnect."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{ar ? "إلغاء" : "Cancel"}</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-red-600 hover:bg-red-700"
+                onClick={() => disconnectMutation.mutate()}
+              >
+                {disconnectMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : ar ? (
+                  "فصل"
+                ) : (
+                  "Disconnect"
+                )}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+    </AdminLayout>
+  );
+}
