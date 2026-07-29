@@ -3,6 +3,7 @@ import * as bcrypt from "bcryptjs";
 import { nanoid } from "nanoid";
 import { appRouter } from "./routers";
 import * as db from "./db";
+import { registerVerifiedCustomer } from "./test-helpers";
 
 function makeCtx() {
   return {
@@ -36,7 +37,7 @@ describe("إدارة العملاء من لوحة التحكم", () => {
 
     // تسجيل عميل تجريبي
     const pubCaller = appRouter.createCaller(makeCtx() as any);
-    const reg = await pubCaller.auth.customerRegister({
+    const reg = await registerVerifiedCustomer(pubCaller, {
       name: "عميل لوحة الإدارة",
       phone,
       password: "test123456",
@@ -54,7 +55,7 @@ describe("إدارة العملاء من لوحة التحكم", () => {
 
     // عميل آخر لاختبار تعارض الهاتف
     otherPhone = `0772${suffix}2`;
-    await pubCaller.auth.customerRegister({
+    await registerVerifiedCustomer(pubCaller, {
       name: "عميل آخر",
       phone: otherPhone,
       password: "test123456",

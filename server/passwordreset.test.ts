@@ -19,6 +19,10 @@ describe("استرجاع كلمة المرور عبر واتساب", () => {
 
   beforeAll(async () => {
     const caller = appRouter.createCaller(makeCtx() as any);
+    // اجتياز اشتراط التحقق من الرقم قبل التسجيل
+    await caller.auth.requestRegistrationCode({ phone });
+    const rec = await db.getPhoneVerification(phone);
+    await caller.auth.verifyRegistrationCode({ phone, code: rec!.code });
     const reg = await caller.auth.customerRegister({
       name: `عميل استرجاع ${nanoid(4)}`,
       phone,

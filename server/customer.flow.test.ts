@@ -3,6 +3,7 @@ import * as bcrypt from "bcryptjs";
 import { nanoid } from "nanoid";
 import { appRouter } from "./routers";
 import * as db from "./db";
+import { registerVerifiedCustomer } from "./test-helpers";
 
 function makeCtx() {
   const cookies: Record<string, string> = {};
@@ -27,7 +28,7 @@ describe("تدفق العميل الكامل (تسجيل → طلب → تتبع
 
   it("يسجل عميلاً جديداً برقم الهاتف", async () => {
     const caller = appRouter.createCaller(makeCtx() as any);
-    const res = await caller.auth.customerRegister({
+    const res = await registerVerifiedCustomer(caller, {
       name: "عميل اختبار",
       phone,
       password,
@@ -178,7 +179,7 @@ describe("إلغاء الطلب من العميل", () => {
 
   it("يلغي طلباً بحالة new بنجاح ويظهر في السجل كملغى", async () => {
     const caller = appRouter.createCaller(makeCtx() as any);
-    const reg = await caller.auth.customerRegister({ name: "عميل إلغاء", phone, password,
+    const reg = await registerVerifiedCustomer(caller, { name: "عميل إلغاء", phone, password,
       country: "البحرين",
       city: "المنامة",
       flat: "11",
@@ -243,7 +244,7 @@ describe("إلغاء الطلب من العميل", () => {
   it("يرفض إلغاء طلب لا يخص العميل", async () => {
     const caller = appRouter.createCaller(makeCtx() as any);
     const otherPhone = `076${Date.now().toString().slice(-8)}`;
-    const other = await caller.auth.customerRegister({
+    const other = await registerVerifiedCustomer(caller, {
       name: "عميل آخر",
       phone: otherPhone,
       password: "other12345",
@@ -266,5 +267,5 @@ describe("إلغاء الطلب من العميل", () => {
     ).rejects.toThrow();
     // تنظيف
     await caller.orders.customerCancel({ token: other.token, orderId: created.id as number });
-  });
+  }, 30000);
 });

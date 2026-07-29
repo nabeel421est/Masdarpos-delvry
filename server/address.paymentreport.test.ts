@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeAll } from "vitest";
 import { appRouter } from "./routers";
 import * as db from "./db";
+import { registerVerifiedCustomer } from "./test-helpers";
 
 function makeCtx(cookie?: string) {
   return { user: null, req: { headers: cookie ? { cookie } : {} } as any, res: {} as any };
@@ -14,7 +15,7 @@ describe("تعديل عنوان العميل وتقرير طرق الدفع", ()
 
   beforeAll(async () => {
     const caller = appRouter.createCaller(makeCtx() as any);
-    const reg = await caller.auth.customerRegister({
+    const reg = await registerVerifiedCustomer(caller, {
       name: "عميل عنوان",
       phone: `0761${suffix}5`,
       password: "test123456",

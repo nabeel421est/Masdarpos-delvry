@@ -17,6 +17,7 @@ import {
   Order,
   type InsertBranch,
   customers,
+  phoneVerifications,
   conversationMessages,
   drivers,
   notifications,
@@ -482,6 +483,45 @@ export async function setCustomerResetCode(id: number, code: string, expiresAt: 
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db.update(customers).set({ resetCode: code, resetCodeExpiresAt: expiresAt }).where(eq(customers.id, id));
+}
+
+// ===== التحقق من رقم الواتساب قبل التسجيل =====
+// حفظ/تحديث رمز التحقق لرقم هاتف (upsert على الرقم)
+export async function upsertPhoneVerification(phone: string, code: string, expiresAt: Date) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .insert(phoneVerifications)
+    .values({ phone, code, expiresAt, attempts: 0, verified: false })
+    .onDuplicateKeyUpdate({ set: { code, expiresAt, attempts: 0, verified: false, createdAt: new Date() } });
+}
+
+export async function getPhoneVerification(phone: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(phoneVerifications).where(eq(phoneVerifications.phone, phone)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function incrementPhoneVerificationAttempts(phone: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(phoneVerifications)
+    .set({ attempts: sql`${phoneVerifications.attempts} + 1` })
+    .where(eq(phoneVerifications.phone, phone));
+}
+
+export async function markPhoneVerified(phone: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(phoneVerifications).set({ verified: true }).where(eq(phoneVerifications.phone, phone));
+}
+
+export async function deletePhoneVerification(phone: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(phoneVerifications).where(eq(phoneVerifications.phone, phone));
 }
 
 // تحديث كلمة مرور العميل ومسح رمز الاسترجاع

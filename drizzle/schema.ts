@@ -104,6 +104,17 @@ export const customers = mysqlTable("customers", {
   locationLng: decimal("locationLng", { precision: 10, scale: 7 }),
 });
 
+// رموز التحقق من رقم الواتساب قبل تسجيل عميل جديد
+export const phoneVerifications = mysqlTable("phone_verifications", {
+  id: int("id").autoincrement().primaryKey(),
+  phone: varchar("phone", { length: 30 }).notNull().unique(),
+  code: varchar("code", { length: 10 }).notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  attempts: int("attempts").default(0).notNull(),
+  verified: boolean("verified").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
 // جدول الطلبات
 export const orders = mysqlTable("orders", {
   id: int("id").autoincrement().primaryKey(),

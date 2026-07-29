@@ -12,6 +12,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -391,6 +392,12 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
   const [forgotOpen, setForgotOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  // خطوة التحقق من رقم الواتساب
+  const [verifyStep, setVerifyStep] = useState(false);
+  const [verifyCode, setVerifyCode] = useState("");
+  const [codeSentViaWA, setCodeSentViaWA] = useState(true);
+  const [resendTimer, setResendTimer] = useState(0);
+  const resendRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // كشف دولة الزبون تلقائياً من موقعه (IP) لتحديد مفتاح الدولة — ما لم تكن محفوظة مسبقاً
   useEffect(() => {
@@ -437,6 +444,47 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
       persistRemember();
       onLogin(data.token, data.customer as CustomerInfo);
       toast.success(t("registerSuccess"));
+    },
+    onError: (err) => toast.error(err.message || t("error")),
+  });
+
+  // بدء عدّاد إعادة الإرسال (60 ثانية)
+  const startResendTimer = () => {
+    setResendTimer(60);
+    if (resendRef.current) clearInterval(resendRef.current);
+    resendRef.current = setInterval(() => {
+      setResendTimer((s) => {
+        if (s <= 1) {
+          if (resendRef.current) clearInterval(resendRef.current);
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+  };
+  useEffect(() => {
+    return () => {
+      if (resendRef.current) clearInterval(resendRef.current);
+    };
+  }, []);
+
+  // إرسال رمز التحقق من رقم الواتساب قبل إتمام التسجيل
+  const requestCodeMutation = trpc.auth.requestRegistrationCode.useMutation({
+    onSuccess: (data) => {
+      setCodeSentViaWA(data.sentViaWhatsApp);
+      setVerifyStep(true);
+      setVerifyCode("");
+      startResendTimer();
+      toast.success(data.sentViaWhatsApp ? t("verificationCodeSentWA") : t("verificationCodeAdminFallback"));
+    },
+    onError: (err) => toast.error(err.message || t("error")),
+  });
+
+  // التحقق من الرمز ثم إتمام التسجيل تلقائياً
+  const verifyCodeMutation = trpc.auth.verifyRegistrationCode.useMutation({
+    onSuccess: () => {
+      toast.success(t("codeVerified"));
+      submitRegistration();
     },
     onError: (err) => toast.error(err.message || t("error")),
   });
@@ -492,24 +540,33 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
         toast.error(t("passwordsDontMatch"));
         return;
       }
-      registerMutation.mutate({
-        name: name.trim(),
-        phone: fullPhone,
-        password,
-        country,
-        city: city.trim(),
-        flat: flat.trim(),
-        building: building.trim(),
-        road: road.trim(),
-        block: block.trim(),
-        area: area.trim(),
-        locationLat: location.lat,
-        locationLng: location.lng,
-      });
+      // خطوة التحقق من رقم الواتساب: إرسال رمز قبل إتمام التسجيل
+      requestCodeMutation.mutate({ phone: fullPhone });
     }
   };
 
-  const pending = loginMutation.isPending || registerMutation.isPending;
+  // إتمام التسجيل بعد نجاح التحقق من الرمز
+  const submitRegistration = () => {
+    const fullPhone = composeFullPhone(dialCountry, phone.trim());
+    if (!location) return;
+    registerMutation.mutate({
+      name: name.trim(),
+      phone: fullPhone,
+      password,
+      country,
+      city: city.trim(),
+      flat: flat.trim(),
+      building: building.trim(),
+      road: road.trim(),
+      block: block.trim(),
+      area: area.trim(),
+      locationLat: location.lat,
+      locationLng: location.lng,
+    });
+  };
+
+  const pending = loginMutation.isPending || registerMutation.isPending || requestCodeMutation.isPending;
+  const verifyPending = verifyCodeMutation.isPending || registerMutation.isPending;
   const selectedCountry = COUNTRIES.find((c) => c.code === country);
 
   return (
@@ -725,7 +782,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
               {pending ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin me-2" />
-                  {t("loggingIn")}
+                  {mode === "login" ? t("loggingIn") : t("sendingVerificationCode")}
                 </>
               ) : mode === "login" ? (
                 t("login")
@@ -753,6 +810,69 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
         initialDialCountry={dialCountry}
         initialPhone={phone}
       />
+
+      {/* نافذة التحقق من رقم الواتساب قبل إتمام التسجيل */}
+      <Dialog open={verifyStep} onOpenChange={(o) => { if (!verifyPending) setVerifyStep(o); }}>
+        <DialogContent className="max-w-sm" dir={language === "ar" ? "rtl" : "ltr"}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MessageCircle className="w-5 h-5 text-green-600" />
+              {t("verifyYourNumber")}
+            </DialogTitle>
+            <DialogDescription>
+              {codeSentViaWA ? t("verificationCodeSentWA") : t("verificationCodeAdminFallback")}
+              <span className="block mt-1 font-medium text-foreground" dir="ltr">
+                {composeFullPhone(dialCountry, phone.trim())}
+              </span>
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="verify-code">{t("enterVerificationCode")}</Label>
+              <Input
+                id="verify-code"
+                inputMode="numeric"
+                maxLength={6}
+                dir="ltr"
+                className="text-center text-2xl tracking-[0.5em] font-bold"
+                placeholder="••••••"
+                value={verifyCode}
+                onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ""))}
+                autoFocus
+              />
+            </div>
+            <Button
+              className="w-full bg-green-600 hover:bg-green-700 text-white"
+              disabled={verifyCode.length !== 6 || verifyPending}
+              onClick={() => {
+                verifyCodeMutation.mutate({
+                  phone: composeFullPhone(dialCountry, phone.trim()),
+                  code: verifyCode,
+                });
+              }}
+            >
+              {verifyPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin me-2" />
+                  {t("verifyingCode")}
+                </>
+              ) : (
+                t("verifyAndRegister")
+              )}
+            </Button>
+            <div className="text-center">
+              <button
+                type="button"
+                className="text-sm text-sky-600 hover:underline disabled:opacity-50 disabled:no-underline"
+                disabled={resendTimer > 0 || requestCodeMutation.isPending}
+                onClick={() => requestCodeMutation.mutate({ phone: composeFullPhone(dialCountry, phone.trim()) })}
+              >
+                {resendTimer > 0 ? `${t("resendIn")} ${resendTimer}` : t("resendCode")}
+              </button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* بطاقات التواصل الاجتماعي — مرئية للزوار قبل الدخول */}
       <div className="w-full max-w-md mt-6">

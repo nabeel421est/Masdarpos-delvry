@@ -2,6 +2,7 @@ import { describe, expect, it, beforeAll } from "vitest";
 import { appRouter } from "./routers";
 import * as db from "./db";
 import bcrypt from "bcryptjs";
+import { registerVerifiedCustomer } from "./test-helpers";
 
 function makeCtx() {
   return { user: null, req: {} as any, res: {} as any };
@@ -30,7 +31,7 @@ describe("تدفق رقم الفاتورة وطريقة الدفع", () => {
     driverToken = login.token;
 
     // تسجيل عميل وإنشاء طلب
-    const reg = await caller.auth.customerRegister({
+    const reg = await registerVerifiedCustomer(caller, {
       name: "عميل فاتورة",
       phone: `0781${suffix}7`,
       password: "test123456",

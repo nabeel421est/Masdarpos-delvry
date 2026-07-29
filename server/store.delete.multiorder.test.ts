@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as db from "./db";
 import { appRouter } from "./routers";
+import { registerVerifiedCustomer } from "./test-helpers";
 
 function makeCtx() {
   return {
@@ -34,7 +35,7 @@ beforeAll(async () => {
 
   // عميل بعنوان كامل
   const pubCaller = appRouter.createCaller(makeCtx() as any);
-  const reg = await pubCaller.auth.customerRegister({
+  const reg = await registerVerifiedCustomer(pubCaller, {
     name: "عميل اختبار المحل",
     phone: `0771${suffix}`,
     password: "test123456",

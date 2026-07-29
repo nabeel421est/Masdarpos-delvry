@@ -3,6 +3,7 @@ import * as bcrypt from "bcryptjs";
 import { nanoid } from "nanoid";
 import { appRouter } from "./routers";
 import * as db from "./db";
+import { registerVerifiedCustomer } from "./test-helpers";
 
 function createCaller() {
   return appRouter.createCaller({
@@ -15,7 +16,7 @@ function createCaller() {
 async function setupCustomer() {
   const caller = createCaller();
   const phone = `059${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`;
-  const reg = await caller.auth.customerRegister({
+  const reg = await registerVerifiedCustomer(caller, {
     name: "عميل تقييم",
     phone,
     password: "test123456",

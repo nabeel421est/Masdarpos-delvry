@@ -19,7 +19,7 @@ async function waFetch(path: string, init?: RequestInit): Promise<Response> {
       "x-api-key": API_KEY,
       ...(init?.headers || {}),
     },
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(5000),
   });
   return res;
 }

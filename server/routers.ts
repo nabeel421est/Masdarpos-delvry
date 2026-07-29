@@ -231,6 +231,62 @@ const authRouter = router({
     }),
 
   // تسجيل عميل جديد
+  // 1) إرسال رمز التحقق من رقم الواتساب قبل التسجيل
+  requestRegistrationCode: publicProcedure
+    .input(z.object({ phone: z.string().min(9) }))
+    .mutation(async ({ input }) => {
+      const phone = input.phone.trim();
+      const existing = await db.getCustomerByPhone(phone);
+      if (existing) {
+        throw new TRPCError({ code: "CONFLICT", message: "رقم الهاتف مسجل مسبقاً" });
+      }
+      // حد لإعادة الإرسال: 60 ثانية بين الطلبات
+      const prev = await db.getPhoneVerification(phone);
+      if (prev && Date.now() - new Date(prev.createdAt).getTime() < 60 * 1000 && !prev.verified) {
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "يرجى الانتظار قليلاً قبل طلب رمز جديد" });
+      }
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+      await db.upsertPhoneVerification(phone, code, expiresAt);
+      const sent = await wa.trySendWhatsAppMessage(
+        phone,
+        `رمز التحقق لتسجيل حسابك: ${code} (صالح لمدة 10 دقائق)`,
+        "register_code"
+      );
+      if (!sent) {
+        // احتياطي: إشعار الإدارة لإرسال الرمز يدوياً إن لم تكن جلسة واتساب متصلة
+        const waNumber = phone.replace(/\D/g, "");
+        await db.createNotification({
+          targetType: "admin",
+          targetId: null,
+          orderId: null,
+          title: "رمز تحقق تسجيل عميل جديد",
+          body: `الرقم ${phone} يحاول التسجيل. رمز التحقق: ${code} — صالح 10 دقائق. أرسله عبر واتساب: https://wa.me/${waNumber}?text=${encodeURIComponent(`رمز التحقق لتسجيل حسابك: ${code} (صالح لمدة 10 دقائق)`)}`,
+        });
+      }
+      return { success: true, sentViaWhatsApp: sent };
+    }),
+
+  // 2) التحقق من الرمز المدخل قبل إتمام التسجيل
+  verifyRegistrationCode: publicProcedure
+    .input(z.object({ phone: z.string().min(9), code: z.string().min(4).max(10) }))
+    .mutation(async ({ input }) => {
+      const phone = input.phone.trim();
+      const rec = await db.getPhoneVerification(phone);
+      if (!rec || new Date(rec.expiresAt) < new Date()) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "رمز التحقق غير موجود أو منتهي الصلاحية، اطلب رمزاً جديداً" });
+      }
+      if (rec.attempts >= 5) {
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "تجاوزت عدد المحاولات المسموح، اطلب رمزاً جديداً" });
+      }
+      if (rec.code !== input.code.trim()) {
+        await db.incrementPhoneVerificationAttempts(phone);
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "رمز التحقق غير صحيح" });
+      }
+      await db.markPhoneVerified(phone);
+      return { success: true };
+    }),
+
   customerRegister: publicProcedure
     .input(
       z.object({
@@ -253,6 +309,11 @@ const authRouter = router({
       if (existing) {
         throw new TRPCError({ code: "CONFLICT", message: "رقم الهاتف مسجل مسبقاً" });
       }
+      // اشتراط التحقق من رقم الواتساب قبل إنشاء الحساب
+      const verification = await db.getPhoneVerification(input.phone.trim());
+      if (!verification || !verification.verified || new Date(verification.expiresAt) < new Date()) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "يجب التحقق من رقم الواتساب أولاً" });
+      }
       const passwordHash = await bcrypt.hash(input.password, 10);
       const id = await db.createCustomer({
         name: input.name,
@@ -269,6 +330,8 @@ const authRouter = router({
         locationLng: String(input.locationLng),
       });
       const token = nanoid(64);
+      // تنظيف سجل التحقق بعد نجاح التسجيل
+      db.deletePhoneVerification(input.phone.trim()).catch(() => {});
       await db.createSession(token, "customer", id as number);
       // رسالة ترحيب عبر واتساب عند التسجيل (تلقائية إن كانت الجلسة متصلة)
       wa.trySendWhatsAppMessage(
