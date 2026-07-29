@@ -5,6 +5,13 @@ import { adminSessionProcedure } from "../adminProcedures";
 import * as db from "../db";
 import { storagePut } from "../storage";
 
+/** شريحة تسعير حسب الكمية */
+const tierSchema = z.object({
+  minQty: z.number().int().min(1),
+  maxQty: z.number().int().min(1).nullable(),
+  price: z.number().min(0).max(9999999),
+});
+
 const productInput = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(500).optional().nullable(),
@@ -13,6 +20,8 @@ const productInput = z.object({
   saleEndsAt: z.number().int().optional().nullable(),
   stockQuantity: z.number().int().min(0).max(9999999).optional().nullable(),
   outOfStockBehavior: z.enum(["badge", "hide"]).default("badge"),
+  barcode: z.string().max(64).optional().nullable(),
+  tierPrices: z.array(tierSchema).max(3).optional().nullable(),
   imageUrl: z.string().max(500).optional().nullable(),
   category: z.string().max(100).optional().nullable(),
   categoryId: z.number().int().optional().nullable(),
@@ -37,6 +46,41 @@ function validateSalePrice(price: number, salePrice: number | null | undefined) 
   }
 }
 
+/** التحقق من صحة شرائح التسعير: مرتبة، غير متداخلة، الأخيرة قد تكون مفتوحة (maxQty=null) */
+export function validateTiers(
+  tiers: { minQty: number; maxQty: number | null; price: number }[] | null | undefined
+) {
+  if (!tiers || tiers.length === 0) return;
+  const sorted = [...tiers].sort((a, b) => a.minQty - b.minQty);
+  for (let i = 0; i < sorted.length; i++) {
+    const t = sorted[i];
+    if (t.maxQty != null && t.maxQty < t.minQty) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "حد الكمية الأعلى يجب ألا يقل عن الحد الأدنى في الشريحة",
+      });
+    }
+    if (i < sorted.length - 1) {
+      const next = sorted[i + 1];
+      if (t.maxQty == null || next.minQty <= t.maxQty) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "شرائح التسعير متداخلة — يجب أن تكون نطاقات الكمية متتالية وغير متقاطعة",
+        });
+      }
+    }
+  }
+}
+
+/** تحويل الشرائح إلى JSON مخزّن (مرتبة تصاعدياً) */
+function tiersToJson(
+  tiers: { minQty: number; maxQty: number | null; price: number }[] | null | undefined
+): string | null {
+  if (!tiers || tiers.length === 0) return null;
+  const sorted = [...tiers].sort((a, b) => a.minQty - b.minQty);
+  return JSON.stringify(sorted);
+}
+
 export const storeRouter = router({
   // ==================== للعملاء ====================
   /** قائمة الأصناف المفعلة — عامة لعرضها في بوابة العملاء */
@@ -57,6 +101,7 @@ export const storeRouter = router({
 
   create: adminSessionProcedure.input(productInput).mutation(async ({ input }) => {
     validateSalePrice(input.price, input.salePrice);
+    validateTiers(input.tierPrices);
     const id = await db.createStoreProduct({
       name: input.name,
       description: input.description ?? null,
@@ -65,6 +110,8 @@ export const storeRouter = router({
       saleEndsAt: input.saleEndsAt != null ? new Date(input.saleEndsAt) : null,
       stockQuantity: input.stockQuantity ?? null,
       outOfStockBehavior: input.outOfStockBehavior,
+      barcode: input.barcode?.trim() || null,
+      tierPrices: tiersToJson(input.tierPrices),
       imageUrl: input.imageUrl ?? null,
       category: input.category ?? null,
       categoryId: input.categoryId ?? null,
@@ -82,6 +129,7 @@ export const storeRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "الصنف غير موجود" });
       }
       validateSalePrice(input.price, input.salePrice);
+      validateTiers(input.tierPrices);
       await db.updateStoreProduct(input.id, {
         name: input.name,
         description: input.description ?? null,
@@ -90,6 +138,8 @@ export const storeRouter = router({
         saleEndsAt: input.saleEndsAt != null ? new Date(input.saleEndsAt) : null,
         stockQuantity: input.stockQuantity ?? null,
         outOfStockBehavior: input.outOfStockBehavior,
+        barcode: input.barcode?.trim() || null,
+        tierPrices: tiersToJson(input.tierPrices),
         imageUrl: input.imageUrl ?? null,
         category: input.category ?? null,
         categoryId: input.categoryId ?? null,

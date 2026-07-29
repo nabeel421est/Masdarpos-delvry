@@ -77,6 +77,7 @@ import {
   ShoppingBag,
   Star,
   Store,
+  Layers,
   Timer,
   Truck,
   User,
@@ -829,10 +830,38 @@ type CartItem = {
   qty: number;
   imageUrl: string | null;
   stock: number | null;
+  tiers: PriceTier[] | null;
 };
 
-const cartUnitPrice = (i: { price: number; salePrice: number | null }) =>
-  i.salePrice ?? i.price;
+type PriceTier = { minQty: number; maxQty: number | null; price: number };
+
+/** تفكيك شرائح التسعير من JSON بأمان */
+const parseTiers = (raw: string | null): PriceTier[] | null => {
+  if (!raw) return null;
+  try {
+    const arr = JSON.parse(raw) as PriceTier[];
+    return Array.isArray(arr) && arr.length > 0 ? arr : null;
+  } catch {
+    return null;
+  }
+};
+
+/** سعر الوحدة حسب الكمية: شريحة مطابقة > سعر العرض > السعر الأساسي */
+const cartUnitPrice = (i: {
+  price: number;
+  salePrice: number | null;
+  tiers?: PriceTier[] | null;
+  qty?: number;
+}) => {
+  const qty = i.qty ?? 1;
+  if (i.tiers && i.tiers.length > 0) {
+    const tier = i.tiers.find(
+      (t) => qty >= t.minQty && (t.maxQty == null || qty <= t.maxQty)
+    );
+    if (tier) return tier.price;
+  }
+  return i.salePrice ?? i.price;
+};
 
 /** هل العرض الخاص فعّال الآن؟ (يعود السعر الأصلي تلقائياً بعد الانقضاء) */
 const isSaleActive = (
@@ -946,6 +975,7 @@ function StoreTab({
     saleEndsAt: Date | string | null;
     stockQuantity: number | null;
     imageUrl: string | null;
+    tierPrices: string | null;
   }) => {
     const saleOn = isSaleActive(p, Date.now());
     setCart((c) => {
@@ -968,6 +998,7 @@ function StoreTab({
           qty: 1,
           imageUrl: p.imageUrl,
           stock: p.stockQuantity,
+          tiers: parseTiers(p.tierPrices),
         },
       ];
     });
@@ -1018,7 +1049,7 @@ function StoreTab({
         name: i.name,
         qty: i.qty,
         price: i.price,
-        salePrice: i.salePrice,
+        salePrice: cartUnitPrice(i) !== i.price ? cartUnitPrice(i) : i.salePrice,
       })),
     });
   };
@@ -1117,7 +1148,7 @@ function StoreTab({
                   <img
                     src={p.imageUrl}
                     alt={p.name}
-                    className={`w-full h-full object-cover ${outOfStock ? "grayscale" : ""}`}
+                    className={`w-full h-full object-contain p-1.5 ${outOfStock ? "grayscale" : ""}`}
                     loading="lazy"
                   />
                 ) : (
@@ -1152,6 +1183,35 @@ function StoreTab({
                 {saleOn && p.saleEndsAt != null && (
                   <SaleCountdown endsAt={p.saleEndsAt} label={t("storeSaleEndsIn")} />
                 )}
+                {(() => {
+                  const tiers = parseTiers(p.tierPrices);
+                  if (!tiers) return null;
+                  return (
+                    <div className="rounded-lg bg-amber-50 border border-amber-200/70 px-1.5 py-1 space-y-0.5">
+                      <p className="text-[9px] font-bold text-amber-700 flex items-center gap-0.5">
+                        <Layers className="w-2.5 h-2.5 shrink-0" />
+                        {t("storeQtyPricing")}
+                      </p>
+                      {tiers.map((tr, i) => (
+                        <p
+                          key={i}
+                          className="text-[9px] text-amber-800 flex items-center justify-between gap-1"
+                        >
+                          <span>
+                            {tr.maxQty != null
+                              ? t("storeTierRange")
+                                  .replace("{min}", String(tr.minQty))
+                                  .replace("{max}", String(tr.maxQty))
+                              : t("storeTierFromOnly").replace("{min}", String(tr.minQty))}
+                          </span>
+                          <span className="font-bold tabular-nums" dir="ltr">
+                            {tr.price.toFixed(3)}
+                          </span>
+                        </p>
+                      ))}
+                    </div>
+                  );
+                })()}
                 <div className="flex items-center justify-between gap-1 pt-0.5">
                   {saleOn ? (
                     <p className="text-sm leading-tight" dir="ltr">
@@ -1261,15 +1321,31 @@ function StoreTab({
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold line-clamp-1">{i.name}</p>
                       <p className="text-xs font-bold" dir="ltr">
-                        <span className={i.salePrice != null ? "text-rose-600" : "text-violet-600"}>
+                        <span
+                          className={
+                            cartUnitPrice(i) < i.price
+                              ? "text-rose-600"
+                              : cartUnitPrice(i) > i.price
+                                ? "text-amber-700"
+                                : "text-violet-600"
+                          }
+                        >
                           {(cartUnitPrice(i) * i.qty).toFixed(3)} {t("currencyBHD")}
                         </span>
-                        {i.salePrice != null && (
+                        {cartUnitPrice(i) < i.price && (
                           <span className="text-muted-foreground line-through text-[10px] ms-1">
                             {(i.price * i.qty).toFixed(3)}
                           </span>
                         )}
                       </p>
+                      {i.tiers && (
+                        <p className="text-[9px] text-amber-700 font-semibold">
+                          {t("storeTierApplied").replace(
+                            "{price}",
+                            cartUnitPrice(i).toFixed(3)
+                          )}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button

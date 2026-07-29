@@ -40,8 +40,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
 import {
+  Barcode,
   FolderTree,
   ImagePlus,
+  Layers,
   Loader2,
   Package,
   Pencil,
@@ -62,6 +64,8 @@ type ProductRow = {
   saleEndsAt: Date | null;
   stockQuantity: number | null;
   outOfStockBehavior: "badge" | "hide";
+  barcode: string | null;
+  tierPrices: string | null;
   imageUrl: string | null;
   category: string | null;
   categoryId: number | null;
@@ -77,6 +81,8 @@ type CategoryRow = {
   isActive: boolean;
 };
 
+type TierForm = { minQty: string; maxQty: string; price: string };
+
 const emptyForm = {
   name: "",
   description: "",
@@ -85,6 +91,8 @@ const emptyForm = {
   saleEndsAt: "",
   stockQuantity: "",
   outOfStockBehavior: "badge" as "badge" | "hide",
+  barcode: "",
+  tiers: [] as TierForm[],
   imageUrl: "",
   categoryId: "none",
   sortOrder: "0",
@@ -194,6 +202,23 @@ export default function AdminStore() {
 
   const openEdit = (p: ProductRow) => {
     setEditing(p);
+    let tiers: TierForm[] = [];
+    if (p.tierPrices) {
+      try {
+        const parsed = JSON.parse(p.tierPrices) as {
+          minQty: number;
+          maxQty: number | null;
+          price: number;
+        }[];
+        tiers = parsed.map((t) => ({
+          minQty: String(t.minQty),
+          maxQty: t.maxQty != null ? String(t.maxQty) : "",
+          price: String(t.price),
+        }));
+      } catch {
+        tiers = [];
+      }
+    }
     setForm({
       name: p.name,
       description: p.description ?? "",
@@ -202,6 +227,8 @@ export default function AdminStore() {
       saleEndsAt: p.saleEndsAt ? toLocalInputValue(new Date(p.saleEndsAt)) : "",
       stockQuantity: p.stockQuantity != null ? String(p.stockQuantity) : "",
       outOfStockBehavior: p.outOfStockBehavior ?? "badge",
+      barcode: p.barcode ?? "",
+      tiers,
       imageUrl: p.imageUrl ?? "",
       categoryId: p.categoryId != null ? String(p.categoryId) : "none",
       sortOrder: String(p.sortOrder),
@@ -329,6 +356,35 @@ export default function AdminStore() {
       return;
     }
     const saleEndsAt = form.saleEndsAt ? new Date(form.saleEndsAt).getTime() : null;
+    // تجميع شرائح التسعير والتحقق منها
+    const cleanTiers = form.tiers
+      .filter((tr) => tr.minQty.trim() && tr.price.trim())
+      .map((tr) => ({
+        minQty: Number(tr.minQty),
+        maxQty: tr.maxQty.trim() ? Number(tr.maxQty) : null,
+        price: Number(tr.price),
+      }));
+    for (const tr of cleanTiers) {
+      if (
+        isNaN(tr.minQty) ||
+        tr.minQty < 1 ||
+        isNaN(tr.price) ||
+        tr.price < 0 ||
+        (tr.maxQty != null && (isNaN(tr.maxQty) || tr.maxQty < tr.minQty))
+      ) {
+        toast.error(t("storeTierInvalid"));
+        return;
+      }
+    }
+    const sortedTiers = [...cleanTiers].sort((a, b) => a.minQty - b.minQty);
+    for (let i = 0; i < sortedTiers.length - 1; i++) {
+      const cur = sortedTiers[i];
+      const next = sortedTiers[i + 1];
+      if (cur.maxQty == null || next.minQty <= cur.maxQty) {
+        toast.error(t("storeTierOverlap"));
+        return;
+      }
+    }
     const selectedCat =
       form.categoryId !== "none" ? categories?.find((c) => c.id === Number(form.categoryId)) : null;
     const payload = {
@@ -339,6 +395,8 @@ export default function AdminStore() {
       saleEndsAt,
       stockQuantity,
       outOfStockBehavior: form.outOfStockBehavior,
+      barcode: form.barcode.trim() || null,
+      tierPrices: sortedTiers.length > 0 ? sortedTiers : null,
       imageUrl: form.imageUrl || null,
       category: selectedCat?.name ?? null,
       categoryId: selectedCat?.id ?? null,
@@ -416,7 +474,7 @@ export default function AdminStore() {
                     <img
                       src={p.imageUrl}
                       alt={p.name}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-contain p-1.5"
                       loading="lazy"
                     />
                   ) : (
@@ -453,6 +511,15 @@ export default function AdminStore() {
                 </div>
                 <CardContent className="p-2.5 space-y-1.5">
                   <p className="text-sm font-semibold leading-tight line-clamp-1">{p.name}</p>
+                  {p.barcode && (
+                    <p
+                      className="text-[10px] text-muted-foreground flex items-center gap-1 font-mono"
+                      dir="ltr"
+                    >
+                      <Barcode className="w-3 h-3 shrink-0" />
+                      {p.barcode}
+                    </p>
+                  )}
                   {p.salePrice != null ? (
                     <p className="text-sm" dir="ltr">
                       <span className="text-rose-600 font-bold">
@@ -466,6 +533,15 @@ export default function AdminStore() {
                     <p className="text-sky-600 font-bold text-sm" dir="ltr">
                       {Number(p.price).toFixed(3)} {t("currencyBHD")}
                     </p>
+                  )}
+                  {p.tierPrices && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] gap-0.5 border-amber-300 text-amber-700 bg-amber-50"
+                    >
+                      <Layers className="w-3 h-3" />
+                      {t("storeQtyPricing")}
+                    </Badge>
                   )}
                   <div className="flex items-center justify-between pt-1">
                     <Switch
@@ -602,7 +678,7 @@ export default function AdminStore() {
               onClick={() => fileRef.current?.click()}
             >
               {form.imageUrl ? (
-                <img src={form.imageUrl} alt="" className="w-full h-full object-cover" />
+                <img src={form.imageUrl} alt="" className="w-full h-full object-contain" />
               ) : (
                 <div className="flex flex-col items-center gap-1.5 text-sky-400">
                   <ImagePlus className="w-8 h-8" />
@@ -713,6 +789,125 @@ export default function AdminStore() {
               </div>
             </div>
             <p className="text-[11px] text-muted-foreground -mt-1">{t("storeStockHint")}</p>
+            <div className="space-y-1.5">
+              <Label className="flex items-center gap-1.5">
+                <Barcode className="w-4 h-4 text-muted-foreground" />
+                {t("storeBarcode")}
+              </Label>
+              <Input
+                dir="ltr"
+                value={form.barcode}
+                onChange={(e) => setForm((f) => ({ ...f, barcode: e.target.value }))}
+                placeholder={t("storeBarcodePh")}
+                maxLength={64}
+              />
+            </div>
+            {/* محرر شرائح التسعير حسب الكمية */}
+            <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+              <div className="flex items-center justify-between">
+                <Label className="flex items-center gap-1.5 text-amber-800">
+                  <Layers className="w-4 h-4" />
+                  {t("storeTierPrices")}
+                </Label>
+                {form.tiers.length < 3 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 text-xs border-amber-300 text-amber-700 hover:bg-amber-100"
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        tiers: [...f.tiers, { minQty: "", maxQty: "", price: "" }],
+                      }))
+                    }
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {t("storeTierAdd")}
+                  </Button>
+                )}
+              </div>
+              {form.tiers.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground">{t("storeTierHint")}</p>
+              ) : (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-[1fr_1fr_1fr_28px] gap-1.5 text-[10px] text-muted-foreground px-0.5">
+                    <span>{t("storeTierFrom")}</span>
+                    <span>{t("storeTierTo")}</span>
+                    <span>{t("storeTierPrice")}</span>
+                    <span />
+                  </div>
+                  {form.tiers.map((tr, idx) => (
+                    <div key={idx} className="grid grid-cols-[1fr_1fr_1fr_28px] gap-1.5 items-center">
+                      <Input
+                        type="number"
+                        min="1"
+                        dir="ltr"
+                        className="h-8 text-xs"
+                        value={tr.minQty}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            tiers: f.tiers.map((x, i) =>
+                              i === idx ? { ...x, minQty: e.target.value } : x
+                            ),
+                          }))
+                        }
+                        placeholder="1"
+                      />
+                      <Input
+                        type="number"
+                        min="1"
+                        dir="ltr"
+                        className="h-8 text-xs"
+                        value={tr.maxQty}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            tiers: f.tiers.map((x, i) =>
+                              i === idx ? { ...x, maxQty: e.target.value } : x
+                            ),
+                          }))
+                        }
+                        placeholder={t("storeTierUnlimited")}
+                      />
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.001"
+                        dir="ltr"
+                        className="h-8 text-xs"
+                        value={tr.price}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            tiers: f.tiers.map((x, i) =>
+                              i === idx ? { ...x, price: e.target.value } : x
+                            ),
+                          }))
+                        }
+                        placeholder="0.000"
+                      />
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 text-red-500 hover:text-red-600"
+                        onClick={() =>
+                          setForm((f) => ({
+                            ...f,
+                            tiers: f.tiers.filter((_, i) => i !== idx),
+                          }))
+                        }
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                  <p className="text-[10px] text-muted-foreground">{t("storeTierExample")}</p>
+                </div>
+              )}
+            </div>
             <div className="space-y-1.5">
               <Label>{t("storeCategory")}</Label>
               <Select

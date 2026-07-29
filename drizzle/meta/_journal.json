@@ -190,6 +190,13 @@
       "when": 1785273652232,
       "tag": "0026_public_outlaw_kid",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "5",
+      "when": 1785277302414,
+      "tag": "0027_purple_sugar_man",
+      "breakpoints": true
     }
   ]
 }

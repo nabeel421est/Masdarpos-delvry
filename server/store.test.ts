@@ -250,3 +250,77 @@ describe("store categories db helpers", () => {
     expect(all.find((c) => c.id === catId)).toBeUndefined();
   });
 });
+
+describe("store product barcode & tiered pricing", () => {
+  it("stores barcode and tierPrices JSON on the product", async () => {
+    const tiers = [
+      { minQty: 1, maxQty: 3, price: 1.29 },
+      { minQty: 4, maxQty: 6, price: 1.39 },
+      { minQty: 7, maxQty: null, price: 1.55 },
+    ];
+    const id = await db.createStoreProduct({
+      name: "صنف باركود وشرائح",
+      price: "1.290",
+      barcode: "6291041500213",
+      tierPrices: JSON.stringify(tiers),
+      sortOrder: 998,
+      isActive: true,
+    });
+    createdIds.push(id);
+    const p = await db.getStoreProductById(id);
+    expect(p?.barcode).toBe("6291041500213");
+    const parsed = JSON.parse(p!.tierPrices!);
+    expect(parsed).toHaveLength(3);
+    expect(parsed[0].price).toBeCloseTo(1.29);
+    expect(parsed[2].maxQty).toBeNull();
+  });
+
+  it("validateTiers accepts valid consecutive tiers", async () => {
+    const { validateTiers } = await import("./routers/store");
+    expect(() =>
+      validateTiers([
+        { minQty: 1, maxQty: 3, price: 1.29 },
+        { minQty: 4, maxQty: 6, price: 1.39 },
+        { minQty: 7, maxQty: null, price: 1.55 },
+      ])
+    ).not.toThrow();
+    expect(() => validateTiers(null)).not.toThrow();
+    expect(() => validateTiers([])).not.toThrow();
+  });
+
+  it("validateTiers rejects overlapping or unordered tiers", async () => {
+    const { validateTiers } = await import("./routers/store");
+    // تداخل: 1-4 ثم 3-6
+    expect(() =>
+      validateTiers([
+        { minQty: 1, maxQty: 4, price: 1.29 },
+        { minQty: 3, maxQty: 6, price: 1.39 },
+      ])
+    ).toThrow();
+    // شريحة مفتوحة ليست الأخيرة
+    expect(() =>
+      validateTiers([
+        { minQty: 1, maxQty: null, price: 1.29 },
+        { minQty: 5, maxQty: 8, price: 1.39 },
+      ])
+    ).toThrow();
+    // حد أعلى أقل من الأدنى
+    expect(() => validateTiers([{ minQty: 5, maxQty: 2, price: 1.29 }])).toThrow();
+  });
+
+  it("clearing tierPrices and barcode sets them to null", async () => {
+    const id = await db.createStoreProduct({
+      name: "صنف لمسح الشرائح",
+      price: "2.000",
+      barcode: "123",
+      tierPrices: JSON.stringify([{ minQty: 1, maxQty: null, price: 1.9 }]),
+      sortOrder: 997,
+      isActive: true,
+    });
+    createdIds.push(id);
+    await db.updateStoreProduct(id, { barcode: null, tierPrices: null });
+    const p = await db.getStoreProductById(id);
+    expect(p?.barcode).toBeNull();
+    expect(p?.tierPrices).toBeNull();
+  });
+});

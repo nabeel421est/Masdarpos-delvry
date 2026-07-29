@@ -1368,6 +1368,40 @@ const ordersRouter = router({
         }
       }
       const orderNumber = await generateOrderNumber();
+      // إعادة احتساب سعر الوحدة من قاعدة البيانات (شرائح الكمية / سعر العرض) — لا نثق بسعر الواجهة
+      let normalizedStoreItems = input.storeItems;
+      if (input.storeItems && input.storeItems.length > 0) {
+        normalizedStoreItems = await Promise.all(
+          input.storeItems.map(async (item) => {
+            if (item.productId == null) return item;
+            const product = await db.getStoreProductById(item.productId).catch(() => null);
+            if (!product) return item;
+            const basePrice = Number(product.price);
+            // سعر العرض ساري فقط قبل تاريخ الانتهاء (إن وُجد)
+            const saleActive =
+              product.salePrice != null &&
+              (!product.saleEndsAt || new Date(product.saleEndsAt).getTime() > Date.now());
+            let unit = saleActive ? Number(product.salePrice) : basePrice;
+            // شرائح التسعير حسب الكمية لها الأولوية عند تطابق الكمية مع شريحة
+            if (product.tierPrices) {
+              try {
+                const tiers = JSON.parse(product.tierPrices) as {
+                  minQty: number;
+                  maxQty: number | null;
+                  price: number;
+                }[];
+                const match = tiers.find(
+                  (t) => item.qty >= t.minQty && (t.maxQty == null || item.qty <= t.maxQty)
+                );
+                if (match) unit = match.price;
+              } catch {
+                // تجاهل JSON غير صالح
+              }
+            }
+            return { ...item, price: basePrice, salePrice: unit !== basePrice ? unit : null };
+          })
+        );
+      }
       const id = await db.createOrder({
         orderNumber,
         customerId: session.userId,
@@ -1380,22 +1414,25 @@ const ordersRouter = router({
         pickupLat,
         pickupLng,
         fulfillmentType: input.fulfillmentType,
-        storeItems: input.storeItems && input.storeItems.length > 0 ? JSON.stringify(input.storeItems) : null,
+        storeItems:
+          normalizedStoreItems && normalizedStoreItems.length > 0
+            ? JSON.stringify(normalizedStoreItems)
+            : null,
       });
-      const isStoreOrder = !!(input.storeItems && input.storeItems.length > 0);
+      const isStoreOrder = !!(normalizedStoreItems && normalizedStoreItems.length > 0);
       // خصم المخزون تلقائياً لأصناف المتجر ذات الكمية المحددة
       if (isStoreOrder) {
         await db
           .decrementStoreStock(
-            input.storeItems!
+            normalizedStoreItems!
               .filter((i) => i.productId != null)
               .map((i) => ({ productId: i.productId!, qty: i.qty }))
           )
           .catch(() => {});
       }
       const storeTotal = isStoreOrder
-        ? input
-            .storeItems!.reduce((s, i) => s + (i.salePrice ?? i.price) * i.qty, 0)
+        ? normalizedStoreItems!
+            .reduce((s, i) => s + (i.salePrice ?? i.price) * i.qty, 0)
             .toFixed(3)
         : null;
       // إنشاء إشعار للإدارة والمندوبين
@@ -1408,7 +1445,7 @@ const ordersRouter = router({
             ? "طلب جديد (استلام من المحل)"
             : "طلب جديد",
         body: isStoreOrder
-          ? `طلب متجر #${orderNumber} — ${input.storeItems!.length} صنف بإجمالي ${storeTotal} د.ب — ${deliveryAddress}`
+          ? `طلب متجر #${orderNumber} — ${normalizedStoreItems!.length} صنف بإجمالي ${storeTotal} د.ب — ${deliveryAddress}`
           : `طلب جديد #${orderNumber} - ${deliveryAddress}`,
       });
       await db.createNotification({
@@ -1427,7 +1464,7 @@ const ordersRouter = router({
         .sendPushToAllAdmins({
           title: newOrderPushTitle,
           body: isStoreOrder
-            ? `طلب متجر #${orderNumber} — ${input.storeItems!.length} صنف بإجمالي ${storeTotal} د.ب — ${deliveryAddress}`
+            ? `طلب متجر #${orderNumber} — ${normalizedStoreItems!.length} صنف بإجمالي ${storeTotal} د.ب — ${deliveryAddress}`
             : `طلب جديد #${orderNumber} - ${deliveryAddress}`,
           url: "/orders",
           tag: `order-${id}`, kind: "order",

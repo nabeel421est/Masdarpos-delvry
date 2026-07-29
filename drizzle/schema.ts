@@ -354,6 +354,10 @@ export const storeProducts = mysqlTable("store_products", {
   stockQuantity: int("stockQuantity"),
   /** سلوك نفاد المخزون: badge = شارة "نفدت الكمية"، hide = إخفاء الصنف */
   outOfStockBehavior: mysqlEnum("outOfStockBehavior", ["badge", "hide"]).default("badge").notNull(),
+  /** رقم الباركود (اختياري) */
+  barcode: varchar("barcode", { length: 64 }),
+  /** شرائح التسعير حسب الكمية — JSON: [{minQty, maxQty|null, price}] (حتى 3 شرائح، الأولوية على السعر العادي/العرض) */
+  tierPrices: text("tierPrices"),
   /** رابط صورة الصنف (S3) */
   imageUrl: varchar("imageUrl", { length: 500 }),
   /** التصنيف (اختياري لتجميع الأصناف) */
