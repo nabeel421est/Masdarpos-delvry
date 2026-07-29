@@ -50,13 +50,16 @@ import {
 } from "@/components/ui/table";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { COUNTRIES } from "@/lib/countries";
+import PhoneInput, { composePhone, splitPhone } from "@/components/PhoneInput";
 import { trpc } from "@/lib/trpc";
 import {
   Check,
   ChevronsUpDown,
   History,
+  KeyRound,
   Loader2,
   MapPin,
+  MessageCircle,
   Package,
   Pencil,
   Phone,
@@ -65,6 +68,7 @@ import {
   Trash2,
   Truck,
   Users,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -123,6 +127,29 @@ export default function AdminCustomers() {
   });
 
   const utils = trpc.useUtils();
+  // طلبات استرجاع كلمة المرور المعلقة (تُحدَّث كل 15 ثانية)
+  const { data: pendingResets } = trpc.customers.pendingPasswordResets.useQuery(undefined, {
+    refetchInterval: 15000,
+  });
+  const cancelResetMutation = trpc.customers.cancelPasswordReset.useMutation({
+    onSuccess: () => {
+      toast.success(language === "ar" ? "تم إلغاء طلب الاسترجاع" : "Reset request cancelled");
+      utils.customers.pendingPasswordResets.invalidate();
+    },
+    onError: (err) => toast.error(err.message || t("error")),
+  });
+
+  // فتح واتساب برسالة رمز التحقق جاهزة للإرسال بنقرة واحدة
+  const sendResetViaWhatsApp = (r: { phone: string; resetCode: string | null }) => {
+    if (!r.resetCode) return;
+    const waNumber = r.phone.replace(/\D/g, "");
+    const msg =
+      language === "ar"
+        ? `رمز التحقق الخاص بك لاسترجاع كلمة المرور: ${r.resetCode} (صالح لمدة 15 دقيقة)`
+        : `Your password reset verification code: ${r.resetCode} (valid for 15 minutes)`;
+    window.open(`https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`, "_blank");
+  };
+
   const deleteMutation = trpc.customers.delete.useMutation({
     onSuccess: () => {
       toast.success(language === "ar" ? "تم حذف العميل بنجاح" : "Customer deleted successfully");
@@ -196,6 +223,75 @@ export default function AdminCustomers() {
         </div>
 
         {/* أدوات الترتيب والتصفية */}
+        {pendingResets && pendingResets.length > 0 && (
+          <Card className="border border-amber-200 bg-amber-50/70 shadow-sm">
+            <CardContent className="p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100">
+                  <KeyRound className="h-4 w-4 text-amber-700" />
+                </span>
+                <div>
+                  <p className="font-semibold text-amber-900">
+                    {language === "ar" ? "طلبات استرجاع كلمة المرور المعلقة" : "Pending password reset requests"}
+                  </p>
+                  <p className="text-xs text-amber-700">
+                    {language === "ar"
+                      ? "أرسل رمز التحقق للعميل عبر واتساب بنقرة واحدة"
+                      : "Send the verification code to the customer via WhatsApp in one click"}
+                  </p>
+                </div>
+                <Badge className="ms-auto bg-amber-600 text-white">{pendingResets.length}</Badge>
+              </div>
+              <div className="space-y-2">
+                {pendingResets.map((r) => (
+                  <div
+                    key={r.id}
+                    className="flex flex-wrap items-center gap-3 rounded-lg bg-white border border-amber-100 p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm">{r.name}</p>
+                      <p className="text-xs text-muted-foreground" dir="ltr">
+                        {r.phone}
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="font-mono tracking-widest text-sm" dir="ltr">
+                      {r.resetCode}
+                    </Badge>
+                    <span className="text-[11px] text-muted-foreground">
+                      {language === "ar" ? "ينتهي" : "Expires"}{" "}
+                      {r.resetCodeExpiresAt
+                        ? new Date(r.resetCodeExpiresAt).toLocaleTimeString(language === "ar" ? "ar" : "en", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : "-"}
+                    </span>
+                    <div className="ms-auto flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        className="bg-green-600 hover:bg-green-700 text-white gap-1.5"
+                        onClick={() => sendResetViaWhatsApp(r)}
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                        {language === "ar" ? "إرسال عبر واتساب" : "Send via WhatsApp"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-muted-foreground hover:text-red-600"
+                        disabled={cancelResetMutation.isPending}
+                        onClick={() => cancelResetMutation.mutate({ customerId: r.id })}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <Label className="text-xs text-muted-foreground whitespace-nowrap">
@@ -565,7 +661,9 @@ function EditCustomerForm({
   const utils = trpc.useUtils();
 
   const [name, setName] = useState(customer.name);
-  const [phone, setPhone] = useState(customer.phone);
+  const initialPhone = useMemo(() => splitPhone(customer.phone), [customer.phone]);
+  const [phone, setPhone] = useState(initialPhone.local);
+  const [dialCountry, setDialCountry] = useState(initialPhone.dial);
   const [country, setCountry] = useState(toCountryCode(customer.country));
   const [countryOpen, setCountryOpen] = useState(false);
   const [city, setCity] = useState(customer.city ?? "");
@@ -623,7 +721,7 @@ function EditCustomerForm({
     updateMutation.mutate({
       id: customer.id,
       name: name.trim(),
-      phone: phone.trim(),
+      phone: composePhone(dialCountry, phone.trim()),
       country,
       city: city.trim(),
       flat: flat.trim(),
@@ -652,15 +750,18 @@ function EditCustomerForm({
         {language === "ar" ? `عرض سجل الطلبات (${customer.ordersCount})` : `View orders history (${customer.ordersCount})`}
       </Button>
       {/* الاسم والهاتف */}
-      <div className="grid grid-cols-2 gap-2">
-        <div className="space-y-2">
-          <Label>{language === "ar" ? "الاسم" : "Name"} *</Label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div className="space-y-2">
-          <Label>{language === "ar" ? "رقم الهاتف" : "Phone"} *</Label>
-          <Input dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </div>
+      <div className="space-y-2">
+        <Label>{language === "ar" ? "الاسم" : "Name"} *</Label>
+        <Input value={name} onChange={(e) => setName(e.target.value)} />
+      </div>
+      <div className="space-y-2">
+        <Label>{language === "ar" ? "رقم الهاتف" : "Phone"} *</Label>
+        <PhoneInput
+          dialCountry={dialCountry}
+          onDialCountryChange={setDialCountry}
+          value={phone}
+          onChange={setPhone}
+        />
       </div>
       {/* اختيار الدولة (قائمة قابلة للبحث) */}
       <div className="space-y-2">

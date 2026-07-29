@@ -46,6 +46,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { COUNTRIES } from "@/lib/countries";
+import PhoneInput, { composePhone, splitPhone } from "@/components/PhoneInput";
 import { trpc } from "@/lib/trpc";
 import { Check, ChevronsUpDown, Loader2, MapPin, MessageSquare, Pencil, Phone, Plus, ShieldCheck, Star, Store, Trash2, Truck, UserCheck, UserX, Wifi, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -109,10 +110,12 @@ export default function AdminDrivers() {
   const { t, dir, language } = useLanguage();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", phone: "", username: "", password: "", country: "", city: "" });
+  const [formDial, setFormDial] = useState("BH");
   const [formBranchId, setFormBranchId] = useState<string>("none");
   const [editOpen, setEditOpen] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({ name: "", phone: "", username: "", password: "", country: "", city: "" });
+  const [editDial, setEditDial] = useState("BH");
   const [editBranchId, setEditBranchId] = useState<string>("none");
   const [ratingsOpen, setRatingsOpen] = useState(false);
   const [ratingsDriver, setRatingsDriver] = useState<{ id: number; name: string } | null>(null);
@@ -199,9 +202,11 @@ export default function AdminDrivers() {
 
   const openEdit = (driver: { id: number; name: string; phone: string; username: string; country?: string | null; city?: string | null; branchId?: number | null }) => {
     setEditId(driver.id);
+    const parts = splitPhone(driver.phone);
+    setEditDial(parts.dial);
     setEditForm({
       name: driver.name,
-      phone: driver.phone,
+      phone: parts.local,
       username: driver.username,
       password: "",
       country: driver.country ?? "",
@@ -244,7 +249,6 @@ export default function AdminDrivers() {
               <div className="space-y-4">
                 {[
                   { key: "name", placeholder: language === "ar" ? "أحمد محمد" : "John Smith" },
-                  { key: "phone", placeholder: "07XXXXXXXXX" },
                   { key: "username", placeholder: "ahmed123" },
                   { key: "password", placeholder: "••••••", type: "password" },
                 ].map(({ key, placeholder, type }) => (
@@ -258,6 +262,15 @@ export default function AdminDrivers() {
                     />
                   </div>
                 ))}
+                <div>
+                  <Label className="mb-1.5 block">{fieldLabels.phone}</Label>
+                  <PhoneInput
+                    dialCountry={formDial}
+                    onDialCountryChange={setFormDial}
+                    value={form.phone}
+                    onChange={(v) => setForm({ ...form, phone: v })}
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <Label className="mb-1.5 block">{t("country")}</Label>
@@ -293,6 +306,7 @@ export default function AdminDrivers() {
                   onClick={() =>
                     createMutation.mutate({
                       ...form,
+                      phone: composePhone(formDial, form.phone.trim()),
                       branchId: formBranchId === "none" ? null : Number(formBranchId),
                     })
                   }
@@ -329,11 +343,11 @@ export default function AdminDrivers() {
               </div>
               <div>
                 <Label className="mb-1.5 block">{t("driverPhone")}</Label>
-                <Input
-                  dir="ltr"
-                  className={dir === "rtl" ? "text-right" : ""}
+                <PhoneInput
+                  dialCountry={editDial}
+                  onDialCountryChange={setEditDial}
                   value={editForm.phone}
-                  onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                  onChange={(v) => setEditForm({ ...editForm, phone: v })}
                 />
               </div>
               <div>
@@ -399,6 +413,7 @@ export default function AdminDrivers() {
                     updateMutation.mutate({
                       id: editId,
                       ...editForm,
+                      phone: composePhone(editDial, editForm.phone.trim()),
                       branchId: editBranchId === "none" ? null : Number(editBranchId),
                     })
                   }

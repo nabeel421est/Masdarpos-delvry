@@ -2000,6 +2000,17 @@ const customersRouter = router({
   list: adminSessionProcedure.query(async () => {
     return db.listAllCustomers();
   }),
+  // طلبات استرجاع كلمة المرور المعلقة (رمز ساري المفعول) لعرضها في لوحة الإدارة
+  pendingPasswordResets: adminSessionProcedure.query(async () => {
+    return db.listPendingPasswordResets();
+  }),
+  // إلغاء طلب استرجاع معلق
+  cancelPasswordReset: adminSessionProcedure
+    .input(z.object({ customerId: z.number() }))
+    .mutation(async ({ input }) => {
+      await db.clearCustomerResetCode(input.customerId);
+      return { success: true };
+    }),
   // إنشاء عميل جديد من لوحة الإدارة (يُستخدم من نافذة "طلب جديد")
   adminCreate: adminSessionProcedure
     .input(

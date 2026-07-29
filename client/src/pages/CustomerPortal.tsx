@@ -52,6 +52,7 @@ import SiteFooter from "@/components/SiteFooter";
 import { BannerCarousel } from "@/components/BannerCarousel";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { COUNTRIES, DIAL_CODES, countryFlag, dialCodeFor } from "@/lib/countries";
+import PhoneInput, { composePhone } from "@/components/PhoneInput";
 import { parseTiers, progressiveTotal, round3, type PriceTier } from "@shared/storePricing";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
@@ -229,17 +230,8 @@ function loadRemembered(): { phone: string; dial: string } | null {
   }
 }
 
-/** تركيب الرقم الدولي الكامل من مفتاح الدولة والرقم المحلي */
-function composeFullPhone(dialCountry: string, local: string): string {
-  let digits = local.replace(/\D/g, "");
-  const dial = dialCodeFor(dialCountry);
-  // إذا أدخل العميل الرقم كاملاً بمفتاح الدولة (00... أو يبدأ بالمفتاح وطوله كبير) نتعامل معه كما هو
-  if (local.trim().startsWith("+")) return "+" + digits;
-  if (digits.startsWith("00")) return "+" + digits.slice(2);
-  // إزالة الصفر المحلي البادئ
-  if (digits.startsWith("0")) digits = digits.slice(1);
-  return "+" + dial + digits;
-}
+/** تركيب الرقم الدولي الكامل من مفتاح الدولة والرقم المحلي (موحّد عبر PhoneInput) */
+const composeFullPhone = composePhone;
 
 // ==================== نافذة استرجاع كلمة المرور عبر واتساب ====================
 function ForgotPasswordDialog({
@@ -256,16 +248,20 @@ function ForgotPasswordDialog({
   const { t } = useLanguage();
   const [step, setStep] = useState<"request" | "verify">("request");
   const [phone, setPhone] = useState(initialPhone);
+  const [dial, setDial] = useState(initialDialCountry);
   const [code, setCode] = useState("");
   const [newPass, setNewPass] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
 
   // مزامنة الرقم المبدئي عند فتح النافذة
   useEffect(() => {
     if (open) {
       setPhone(initialPhone);
+      setDial(initialDialCountry);
       setStep("request");
       setCode("");
       setNewPass("");
+      setSuccessMsg("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -273,6 +269,7 @@ function ForgotPasswordDialog({
   const requestMutation = trpc.auth.requestPasswordReset.useMutation({
     onSuccess: () => {
       toast.success(t("resetCodeSent"));
+      setSuccessMsg(t("resetCodeSent"));
       setStep("verify");
     },
     onError: (err) => toast.error(err.message || t("error")),
@@ -281,12 +278,13 @@ function ForgotPasswordDialog({
   const resetMutation = trpc.auth.resetPassword.useMutation({
     onSuccess: () => {
       toast.success(t("resetSuccess"));
-      onOpenChange(false);
+      setSuccessMsg(t("resetSuccess"));
+      setTimeout(() => onOpenChange(false), 1200);
     },
     onError: (err) => toast.error(err.message || t("error")),
   });
 
-  const fullPhone = () => composeFullPhone(initialDialCountry, phone.trim());
+  const fullPhone = () => composeFullPhone(dial, phone.trim());
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -299,30 +297,37 @@ function ForgotPasswordDialog({
             <p className="text-sm text-muted-foreground">{t("resetPasswordDesc")}</p>
             <div className="space-y-2">
               <Label htmlFor="fp-phone">{t("phoneNumber")}</Label>
-              <div className="relative">
-                <Phone className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input
-                  id="fp-phone"
-                  type="tel"
-                  dir="ltr"
-                  className="ps-9"
-                  placeholder={t("localPhonePlaceholder")}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-              </div>
+              <PhoneInput
+                id="fp-phone"
+                dialCountry={dial}
+                onDialCountryChange={setDial}
+                value={phone}
+                onChange={setPhone}
+              />
             </div>
             <Button
               className="w-full"
               disabled={!phone.trim() || requestMutation.isPending}
               onClick={() => requestMutation.mutate({ phone: fullPhone() })}
             >
-              {requestMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : t("sendResetCode")}
+              {requestMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin me-2" />
+                  {t("sendingResetCode")}
+                </>
+              ) : (
+                t("sendResetCode")
+              )}
             </Button>
           </div>
         ) : (
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">{t("resetCodeSent")}</p>
+            {successMsg && (
+              <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm text-green-700">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                {successMsg}
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="fp-code">{t("enterResetCode")}</Label>
               <Input
@@ -351,7 +356,14 @@ function ForgotPasswordDialog({
               disabled={code.length < 4 || newPass.length < 6 || resetMutation.isPending}
               onClick={() => resetMutation.mutate({ phone: fullPhone(), code, newPassword: newPass })}
             >
-              {resetMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : t("confirmReset")}
+              {resetMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin me-2" />
+                  {t("resettingPassword")}
+                </>
+              ) : (
+                t("confirmReset")
+              )}
             </Button>
             <button
               type="button"
@@ -375,7 +387,6 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
   const [phone, setPhone] = useState(remembered?.phone ?? "");
   // دولة مفتاح الهاتف (افتراضي البحرين، وتُحدَّث تلقائياً حسب موقع الزبون)
   const [dialCountry, setDialCountry] = useState(remembered?.dial ?? "BH");
-  const [dialOpen, setDialOpen] = useState(false);
   const [rememberMe, setRememberMe] = useState(!!remembered);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [password, setPassword] = useState("");
@@ -544,76 +555,14 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
             )}
             <div className="space-y-2">
               <Label htmlFor="phone">{t("phoneNumber")}</Label>
-              <div className="flex gap-2" dir="ltr">
-                {/* منتقي مفتاح الدولة مع العلم — يُحدَّد تلقائياً حسب موقع الزبون */}
-                <Popover open={dialOpen} onOpenChange={setDialOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      role="combobox"
-                      aria-expanded={dialOpen}
-                      className="shrink-0 px-2.5 bg-white font-normal gap-1"
-                    >
-                      <span className="text-base leading-none">{countryFlag(dialCountry)}</span>
-                      <span className="text-sm tabular-nums">+{dialCodeFor(dialCountry)}</span>
-                      <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-72 p-0" align="start">
-                    <Command
-                      filter={(value, search) => {
-                        const c = COUNTRIES.find((x) => x.code === value);
-                        if (!c) return 0;
-                        const q = search.toLowerCase();
-                        const dial = dialCodeFor(c.code);
-                        return c.ar.includes(search) ||
-                          c.en.toLowerCase().includes(q) ||
-                          dial.includes(q.replace("+", ""))
-                          ? 1
-                          : 0;
-                      }}
-                    >
-                      <CommandInput placeholder={t("searchCountry")} />
-                      <CommandList>
-                        <CommandEmpty>{t("noCountryFound")}</CommandEmpty>
-                        <CommandGroup>
-                          {COUNTRIES.filter((c) => dialCodeFor(c.code)).map((c) => (
-                            <CommandItem
-                              key={c.code}
-                              value={c.code}
-                              onSelect={(val) => {
-                                setDialCountry(val);
-                                setDialOpen(false);
-                              }}
-                            >
-                              <span className="me-2">{countryFlag(c.code)}</span>
-                              {language === "ar" ? c.ar : c.en}
-                              <span className="ms-auto text-xs text-muted-foreground tabular-nums" dir="ltr">
-                                +{dialCodeFor(c.code)}
-                              </span>
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-                <div className="relative flex-1">
-                  <Phone className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    id="phone"
-                    type="tel"
-                    dir="ltr"
-                    className="ps-9"
-                    placeholder={t("localPhonePlaceholder")}
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    autoComplete="tel-national"
-                  />
-                </div>
-              </div>
-              <p className="text-[11px] text-muted-foreground">{t("localPhoneHint")}</p>
+              <PhoneInput
+                id="phone"
+                dialCountry={dialCountry}
+                onDialCountryChange={setDialCountry}
+                value={phone}
+                onChange={setPhone}
+                showHint
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">{t("password")}</Label>

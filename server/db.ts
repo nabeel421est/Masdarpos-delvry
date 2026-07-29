@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNotNull, isNull, like, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lte, ne, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   admins,
@@ -491,6 +491,33 @@ export async function resetCustomerPassword(id: number, passwordHash: string) {
   await db
     .update(customers)
     .set({ passwordHash, resetCode: null, resetCodeExpiresAt: null })
+    .where(eq(customers.id, id));
+}
+
+// قائمة طلبات استرجاع كلمة المرور المعلقة (رمز غير منتهي الصلاحية) للوحة الإدارة
+export async function listPendingPasswordResets() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: customers.id,
+      name: customers.name,
+      phone: customers.phone,
+      resetCode: customers.resetCode,
+      resetCodeExpiresAt: customers.resetCodeExpiresAt,
+    })
+    .from(customers)
+    .where(and(isNotNull(customers.resetCode), gt(customers.resetCodeExpiresAt, new Date())))
+    .orderBy(desc(customers.resetCodeExpiresAt));
+}
+
+// إلغاء رمز استرجاع معلق (من لوحة الإدارة)
+export async function clearCustomerResetCode(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .update(customers)
+    .set({ resetCode: null, resetCodeExpiresAt: null })
     .where(eq(customers.id, id));
 }
 
