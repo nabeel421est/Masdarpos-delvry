@@ -906,10 +906,10 @@ function SaleCountdown({ endsAt, label }: { endsAt: Date | string; label: string
   const s = Math.floor((remain % 60000) / 1000);
   const pad = (n: number) => String(n).padStart(2, "0");
   return (
-    <div className="flex items-center justify-center gap-1 rounded-lg bg-gradient-to-l from-rose-500 to-red-600 text-white px-2 py-1 shadow-sm">
-      <Clock className="w-3 h-3 shrink-0" />
-      <span className="text-[10px] font-semibold">{label}</span>
-      <span className="text-[11px] font-bold tabular-nums tracking-wide" dir="ltr">
+    <div className="flex items-center justify-center gap-0.5 rounded-md bg-gradient-to-l from-rose-500 to-red-600 text-white px-1.5 py-0.5 shadow-sm">
+      <Clock className="w-2.5 h-2.5 shrink-0" />
+      <span className="text-[8px] font-semibold">{label}</span>
+      <span className="text-[9px] font-bold tabular-nums tracking-wide" dir="ltr">
         {d > 0 ? `${d}d ` : ""}
         {pad(h)}:{pad(m)}:{pad(s)}
       </span>
@@ -1192,12 +1192,12 @@ function StoreTab({
                 outOfStock ? "opacity-75" : ""
               }`}
             >
-              <div className="relative aspect-[4/3] w-full shrink-0 bg-gradient-to-br from-violet-50 to-sky-50 overflow-hidden">
+              <div className="relative aspect-[4/3] w-full shrink-0 bg-gradient-to-br from-violet-50 to-sky-50 overflow-hidden flex items-center justify-center">
                 {p.imageUrl ? (
                   <img
                     src={p.imageUrl}
                     alt={p.name}
-                    className={`absolute inset-0 w-full h-full object-cover ${outOfStock ? "grayscale" : ""}`}
+                    className={`max-w-[85%] max-h-[85%] object-contain mx-auto ${outOfStock ? "grayscale" : ""}`}
                     loading="lazy"
                   />
                 ) : (
@@ -1240,7 +1240,7 @@ function StoreTab({
                     {p.barcode}
                   </p>
                 )}
-                <p className="text-[13px] font-semibold leading-snug line-clamp-2">{p.name}</p>
+                <p className="text-[11px] font-semibold leading-snug line-clamp-2">{p.name}</p>
                 {p.description && (
                   <p className="text-[10px] text-muted-foreground line-clamp-1 leading-tight">{p.description}</p>
                 )}
@@ -1276,19 +1276,19 @@ function StoreTab({
                     </div>
                   );
                 })()}
-                <div className="flex items-center justify-between gap-1 mt-auto pt-1">
+                <div className="flex flex-col items-center gap-1 mt-auto pt-1">
                   {saleOn ? (
-                    <p className="text-[13px] leading-tight" dir="ltr">
+                    <p className="text-[12px] leading-tight text-center" dir="ltr">
                       <span className="text-rose-600 font-bold whitespace-nowrap">
                         {Number(p.salePrice).toFixed(3)} {t("currencyBHD")}
                       </span>
-                      <br />
-                      <span className="text-muted-foreground line-through text-[9px]">
+                      {" "}
+                      <span className="text-muted-foreground line-through text-[9px] whitespace-nowrap">
                         {Number(p.price).toFixed(3)}
                       </span>
                     </p>
                   ) : (
-                    <p className="text-violet-600 font-bold text-[13px] whitespace-nowrap" dir="ltr">
+                    <p className="text-violet-600 font-bold text-[12px] whitespace-nowrap text-center" dir="ltr">
                       {Number(p.price).toFixed(3)} {t("currencyBHD")}
                     </p>
                   )}
@@ -1315,7 +1315,7 @@ function StoreTab({
                   ) : (
                     <Button
                       size="sm"
-                      className="h-7 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 text-white text-[11px] px-2.5 shadow-sm"
+                      className="h-7 w-full max-w-[140px] rounded-full bg-gradient-to-br from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 text-white text-[11px] px-2.5 shadow-sm"
                       onClick={() => addToCart(p)}
                     >
                       + {t("storeAddToCart")}
