@@ -849,43 +849,62 @@ export default function AdminStore() {
                 </p>
               )}
             {form.salePrice.trim() && Number(form.salePrice) > 0 && (
-              <>
-                <div className="space-y-1.5">
-                  <Label className="text-rose-600">{t("storeSaleEndsAt")}</Label>
-                  <Input
-                    type="datetime-local"
-                    dir="ltr"
-                    value={form.saleEndsAt}
-                    onChange={(e) => setForm((f) => ({ ...f, saleEndsAt: e.target.value }))}
-                  />
-                  <p className="text-[11px] text-muted-foreground">{t("storeSaleEndsAtHint")}</p>
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-rose-600">{t("storeSaleQuantity")}</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    dir="ltr"
-                    value={form.saleQuantity}
-                    onChange={(e) => setForm((f) => ({ ...f, saleQuantity: e.target.value }))}
-                    placeholder={t("storeStockUnlimitedPh")}
-                  />
-                  <p className="text-[11px] text-muted-foreground">{t("storeSaleQuantityHint")}</p>
-                </div>
-                <div className="flex items-start justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50/50 p-3">
-                  <div className="space-y-0.5">
-                    <Label className="text-rose-600">{t("storeSaleOncePerDay")}</Label>
-                    <p className="text-[11px] text-muted-foreground leading-relaxed">
-                      {t("storeSaleOncePerDayHint")}
+              <div className="space-y-1.5">
+                <Label className="text-rose-600">{t("storeSaleEndsAt")}</Label>
+                <Input
+                  type="datetime-local"
+                  dir="ltr"
+                  value={form.saleEndsAt}
+                  onChange={(e) => setForm((f) => ({ ...f, saleEndsAt: e.target.value }))}
+                />
+                <p className="text-[11px] text-muted-foreground">{t("storeSaleEndsAtHint")}</p>
+              </div>
+            )}
+            {(() => {
+              const saleActive = form.salePrice.trim() !== "" && Number(form.salePrice) > 0;
+              return (
+                <>
+                  <div className={`space-y-1.5 ${saleActive ? "" : "opacity-50"}`}>
+                    <Label className={saleActive ? "text-rose-600" : "text-muted-foreground"}>
+                      {t("storeSaleQuantity")}
+                    </Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      dir="ltr"
+                      disabled={!saleActive}
+                      value={form.saleQuantity}
+                      onChange={(e) => setForm((f) => ({ ...f, saleQuantity: e.target.value }))}
+                      placeholder={t("storeStockUnlimitedPh")}
+                    />
+                    <p className="text-[11px] text-muted-foreground">
+                      {saleActive ? t("storeSaleQuantityHint") : t("storeSaleFieldsDisabledHint")}
                     </p>
                   </div>
-                  <Switch
-                    checked={form.saleOncePerDay}
-                    onCheckedChange={(v) => setForm((f) => ({ ...f, saleOncePerDay: v }))}
-                  />
-                </div>
-              </>
-            )}
+                  <div
+                    className={`flex items-start justify-between gap-3 rounded-lg border p-3 ${
+                      saleActive
+                        ? "border-rose-200 bg-rose-50/50"
+                        : "border-border bg-muted/30 opacity-50"
+                    }`}
+                  >
+                    <div className="space-y-0.5">
+                      <Label className={saleActive ? "text-rose-600" : "text-muted-foreground"}>
+                        {t("storeSaleOncePerDay")}
+                      </Label>
+                      <p className="text-[11px] text-muted-foreground leading-relaxed">
+                        {saleActive ? t("storeSaleOncePerDayHint") : t("storeSaleFieldsDisabledHint")}
+                      </p>
+                    </div>
+                    <Switch
+                      disabled={!saleActive}
+                      checked={form.saleOncePerDay}
+                      onCheckedChange={(v) => setForm((f) => ({ ...f, saleOncePerDay: v }))}
+                    />
+                  </div>
+                </>
+              );
+            })()}
             <div className="space-y-1.5">
               <Label>{t("storeMaxPerOrder")}</Label>
               <Input
