@@ -62,6 +62,8 @@ type ProductRow = {
   price: string;
   salePrice: string | null;
   saleEndsAt: Date | null;
+  saleQuantity: number | null;
+  saleSoldCount: number;
   stockQuantity: number | null;
   outOfStockBehavior: "badge" | "hide";
   barcode: string | null;
@@ -89,6 +91,7 @@ const emptyForm = {
   price: "",
   salePrice: "",
   saleEndsAt: "",
+  saleQuantity: "",
   stockQuantity: "",
   outOfStockBehavior: "badge" as "badge" | "hide",
   barcode: "",
@@ -225,6 +228,7 @@ export default function AdminStore() {
       price: String(Number(p.price)),
       salePrice: p.salePrice != null ? String(Number(p.salePrice)) : "",
       saleEndsAt: p.saleEndsAt ? toLocalInputValue(new Date(p.saleEndsAt)) : "",
+      saleQuantity: p.saleQuantity != null ? String(p.saleQuantity) : "",
       stockQuantity: p.stockQuantity != null ? String(p.stockQuantity) : "",
       outOfStockBehavior: p.outOfStockBehavior ?? "badge",
       barcode: p.barcode ?? "",
@@ -356,6 +360,11 @@ export default function AdminStore() {
       return;
     }
     const saleEndsAt = form.saleEndsAt ? new Date(form.saleEndsAt).getTime() : null;
+    const saleQuantity = form.saleQuantity.trim() ? Number(form.saleQuantity) : null;
+    if (saleQuantity != null && (isNaN(saleQuantity) || saleQuantity < 0)) {
+      toast.error(t("storeStockInvalid"));
+      return;
+    }
     // تجميع شرائح التسعير والتحقق منها
     const cleanTiers = form.tiers
       .filter((tr) => tr.minQty.trim() && tr.price.trim())
@@ -393,6 +402,7 @@ export default function AdminStore() {
       price,
       salePrice,
       saleEndsAt,
+      saleQuantity,
       stockQuantity,
       outOfStockBehavior: form.outOfStockBehavior,
       barcode: form.barcode.trim() || null,
@@ -488,10 +498,28 @@ export default function AdminStore() {
                     </Badge>
                   )}
                   {p.salePrice != null && (
-                    <Badge className="absolute top-2 end-2 bg-gradient-to-br from-rose-500 to-red-600 text-white hover:from-rose-500 hover:to-red-600 gap-0.5">
-                      <Tag className="w-3 h-3" />
-                      -{Math.round((1 - Number(p.salePrice) / Number(p.price)) * 100)}%
-                    </Badge>
+                    <div className="absolute top-2 end-2 flex flex-col items-end gap-1">
+                      <Badge className="bg-gradient-to-br from-rose-500 to-red-600 text-white hover:from-rose-500 hover:to-red-600 gap-0.5">
+                        <Tag className="w-3 h-3" />
+                        -{Math.round((1 - Number(p.salePrice) / Number(p.price)) * 100)}%
+                      </Badge>
+                      {p.saleQuantity != null && (
+                        <Badge
+                          className={`text-[10px] text-white gap-0.5 ${
+                            p.saleQuantity - p.saleSoldCount > 0
+                              ? "bg-gradient-to-br from-amber-400 to-orange-500 hover:from-amber-400 hover:to-orange-500"
+                              : "bg-slate-500/90 hover:bg-slate-500/90"
+                          }`}
+                        >
+                          {p.saleQuantity - p.saleSoldCount > 0
+                            ? t("storeSaleRemaining").replace(
+                                "{n}",
+                                String(p.saleQuantity - p.saleSoldCount)
+                              )
+                            : t("storeSaleSoldOut")}
+                        </Badge>
+                      )}
+                    </div>
                   )}
                   {p.stockQuantity === 0 && (
                     <Badge className="absolute bottom-2 end-2 bg-red-600/90 text-white hover:bg-red-600/90 text-[10px]">
@@ -747,16 +775,30 @@ export default function AdminStore() {
                 </p>
               )}
             {form.salePrice.trim() && Number(form.salePrice) > 0 && (
-              <div className="space-y-1.5">
-                <Label className="text-rose-600">{t("storeSaleEndsAt")}</Label>
-                <Input
-                  type="datetime-local"
-                  dir="ltr"
-                  value={form.saleEndsAt}
-                  onChange={(e) => setForm((f) => ({ ...f, saleEndsAt: e.target.value }))}
-                />
-                <p className="text-[11px] text-muted-foreground">{t("storeSaleEndsAtHint")}</p>
-              </div>
+              <>
+                <div className="space-y-1.5">
+                  <Label className="text-rose-600">{t("storeSaleEndsAt")}</Label>
+                  <Input
+                    type="datetime-local"
+                    dir="ltr"
+                    value={form.saleEndsAt}
+                    onChange={(e) => setForm((f) => ({ ...f, saleEndsAt: e.target.value }))}
+                  />
+                  <p className="text-[11px] text-muted-foreground">{t("storeSaleEndsAtHint")}</p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-rose-600">{t("storeSaleQuantity")}</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    dir="ltr"
+                    value={form.saleQuantity}
+                    onChange={(e) => setForm((f) => ({ ...f, saleQuantity: e.target.value }))}
+                    placeholder={t("storeStockUnlimitedPh")}
+                  />
+                  <p className="text-[11px] text-muted-foreground">{t("storeSaleQuantityHint")}</p>
+                </div>
+              </>
             )}
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1.5">

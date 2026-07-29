@@ -4,6 +4,7 @@ import { parse as parseCookies } from "cookie";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { COOKIE_NAME } from "../shared/const";
+import { parseTiers, progressiveTotal, round3 } from "../shared/storePricing";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, t } from "./_core/trpc";
@@ -1265,17 +1266,18 @@ const ordersRouter = router({
         notes: z.string().optional(),
         fulfillmentType: z.enum(["delivery", "pickup"]).default("delivery"),
         // أصناف المتجر الإلكتروني (عند الطلب من تبويب المتجر)
-        storeItems: z
-          .array(
-            z.object({
-              productId: z.number().int().optional(),
-              name: z.string(),
-              qty: z.number().int().min(1),
-              price: z.number().min(0),
-              salePrice: z.number().min(0).nullable().optional(),
-            })
-          )
-          .optional(),
+            storeItems: z
+              .array(
+                z.object({
+                  productId: z.number().int().optional(),
+                  name: z.string(),
+                  qty: z.number().int().min(1),
+                  price: z.number().min(0),
+                  salePrice: z.number().min(0).nullable().optional(),
+                  lineTotal: z.number().min(0).optional(),
+                })
+              )
+              .optional(),
         // عنوان مخصص اختياري للطلب الحالي فقط (لا يغيّر عنوان العميل الأساسي)
         customAddress: z
           .object({
@@ -1368,7 +1370,7 @@ const ordersRouter = router({
         }
       }
       const orderNumber = await generateOrderNumber();
-      // إعادة احتساب سعر الوحدة من قاعدة البيانات (شرائح الكمية / سعر العرض) — لا نثق بسعر الواجهة
+      // إعادة احتساب الإجمالي من قاعدة البيانات (شرائح تدريجية / سعر العرض بكمية محدودة) — لا نثق بسعر الواجهة
       let normalizedStoreItems = input.storeItems;
       if (input.storeItems && input.storeItems.length > 0) {
         normalizedStoreItems = await Promise.all(
@@ -1377,28 +1379,37 @@ const ordersRouter = router({
             const product = await db.getStoreProductById(item.productId).catch(() => null);
             if (!product) return item;
             const basePrice = Number(product.price);
-            // سعر العرض ساري فقط قبل تاريخ الانتهاء (إن وُجد)
+            // سعر العرض ساري فقط قبل تاريخ الانتهاء وقبل نفاد كمية العرض المحددة (إن وُجدت)
+            const saleRemaining =
+              product.saleQuantity != null
+                ? Math.max(product.saleQuantity - (product.saleSoldCount ?? 0), 0)
+                : null;
             const saleActive =
               product.salePrice != null &&
-              (!product.saleEndsAt || new Date(product.saleEndsAt).getTime() > Date.now());
-            let unit = saleActive ? Number(product.salePrice) : basePrice;
-            // شرائح التسعير حسب الكمية لها الأولوية عند تطابق الكمية مع شريحة
-            if (product.tierPrices) {
-              try {
-                const tiers = JSON.parse(product.tierPrices) as {
-                  minQty: number;
-                  maxQty: number | null;
-                  price: number;
-                }[];
-                const match = tiers.find(
-                  (t) => item.qty >= t.minQty && (t.maxQty == null || item.qty <= t.maxQty)
-                );
-                if (match) unit = match.price;
-              } catch {
-                // تجاهل JSON غير صالح
-              }
+              (!product.saleEndsAt || new Date(product.saleEndsAt).getTime() > Date.now()) &&
+              (saleRemaining == null || saleRemaining > 0);
+            const tiers = parseTiers(product.tierPrices);
+            let lineTotal: number;
+            if (tiers) {
+              // الشرائح تدريجية (تراكمية): كل وحدة بسعر شريحتها، وما بعد آخر شريحة بسعر الأساس
+              lineTotal = progressiveTotal(tiers, item.qty, basePrice);
+            } else if (saleActive) {
+              // العرض يغطي الوحدات المتبقية من كمية العرض فقط، والباقي بالسعر الأصلي
+              const saleUnits =
+                saleRemaining == null ? item.qty : Math.min(item.qty, saleRemaining);
+              lineTotal = round3(
+                saleUnits * Number(product.salePrice) + (item.qty - saleUnits) * basePrice
+              );
+            } else {
+              lineTotal = round3(item.qty * basePrice);
             }
-            return { ...item, price: basePrice, salePrice: unit !== basePrice ? unit : null };
+            const avgUnit = round3(lineTotal / item.qty);
+            return {
+              ...item,
+              price: basePrice,
+              salePrice: avgUnit !== basePrice ? avgUnit : null,
+              lineTotal,
+            };
           })
         );
       }
@@ -1429,10 +1440,18 @@ const ordersRouter = router({
               .map((i) => ({ productId: i.productId!, qty: i.qty }))
           )
           .catch(() => {});
+        // زيادة عداد المباع من كمية العرض للأصناف ذات العرض محدود الكمية
+        await db
+          .incrementSaleSoldCount(
+            normalizedStoreItems!
+              .filter((i) => i.productId != null)
+              .map((i) => ({ productId: i.productId!, qty: i.qty }))
+          )
+          .catch(() => {});
       }
       const storeTotal = isStoreOrder
         ? normalizedStoreItems!
-            .reduce((s, i) => s + (i.salePrice ?? i.price) * i.qty, 0)
+            .reduce((s, i) => s + (i.lineTotal ?? (i.salePrice ?? i.price) * i.qty), 0)
             .toFixed(3)
         : null;
       // إنشاء إشعار للإدارة والمندوبين

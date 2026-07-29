@@ -52,6 +52,7 @@ import SiteFooter from "@/components/SiteFooter";
 import { BannerCarousel } from "@/components/BannerCarousel";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { COUNTRIES } from "@/lib/countries";
+import { parseTiers, progressiveTotal, round3, type PriceTier } from "@shared/storePricing";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
 import { trpc } from "@/lib/trpc";
@@ -831,45 +832,53 @@ type CartItem = {
   imageUrl: string | null;
   stock: number | null;
   tiers: PriceTier[] | null;
+  /** المتبقي من كمية العرض المحدودة (null = بلا حد) */
+  saleRemaining: number | null;
 };
 
-type PriceTier = { minQty: number; maxQty: number | null; price: number };
-
-/** تفكيك شرائح التسعير من JSON بأمان */
-const parseTiers = (raw: string | null): PriceTier[] | null => {
-  if (!raw) return null;
-  try {
-    const arr = JSON.parse(raw) as PriceTier[];
-    return Array.isArray(arr) && arr.length > 0 ? arr : null;
-  } catch {
-    return null;
-  }
-};
-
-/** سعر الوحدة حسب الكمية: شريحة مطابقة > سعر العرض > السعر الأساسي */
-const cartUnitPrice = (i: {
+/**
+ * إجمالي سطر السلة — تسعير تدريجي (تراكمي):
+ * كل وحدة بسعر شريحتها (مثلاً بشرائح 1-3=1.290 و4-6=1.390 تكون 4 حبات = 3×1.290 + 1×1.390).
+ * بدون شرائح: وحدات العرض المتبقية بسعر العرض والباقي بالسعر الأصلي.
+ */
+const cartLineTotal = (i: {
   price: number;
   salePrice: number | null;
   tiers?: PriceTier[] | null;
-  qty?: number;
+  qty: number;
+  saleRemaining?: number | null;
 }) => {
-  const qty = i.qty ?? 1;
-  if (i.tiers && i.tiers.length > 0) {
-    const tier = i.tiers.find(
-      (t) => qty >= t.minQty && (t.maxQty == null || qty <= t.maxQty)
-    );
-    if (tier) return tier.price;
+  if (i.tiers && i.tiers.length > 0) return progressiveTotal(i.tiers, i.qty, i.price);
+  if (i.salePrice != null) {
+    const saleUnits =
+      i.saleRemaining == null ? i.qty : Math.min(i.qty, Math.max(i.saleRemaining, 0));
+    return round3(saleUnits * i.salePrice + (i.qty - saleUnits) * i.price);
   }
-  return i.salePrice ?? i.price;
+  return round3(i.qty * i.price);
 };
+
+/** متوسط سعر الوحدة الفعلي لسطر السلة */
+const cartAvgUnit = (i: {
+  price: number;
+  salePrice: number | null;
+  tiers?: PriceTier[] | null;
+  qty: number;
+  saleRemaining?: number | null;
+}) => (i.qty > 0 ? round3(cartLineTotal(i) / i.qty) : i.price);
 
 /** هل العرض الخاص فعّال الآن؟ (يعود السعر الأصلي تلقائياً بعد الانقضاء) */
 const isSaleActive = (
-  p: { salePrice: string | null; saleEndsAt: Date | string | null },
+  p: {
+    salePrice: string | null;
+    saleEndsAt: Date | string | null;
+    saleQuantity?: number | null;
+    saleSoldCount?: number | null;
+  },
   now: number
 ) =>
   p.salePrice != null &&
-  (p.saleEndsAt == null || new Date(p.saleEndsAt).getTime() > now);
+  (p.saleEndsAt == null || new Date(p.saleEndsAt).getTime() > now) &&
+  (p.saleQuantity == null || (p.saleSoldCount ?? 0) < p.saleQuantity);
 
 /** مؤقت تنازلي جذاب لانتهاء العرض */
 function SaleCountdown({ endsAt, label }: { endsAt: Date | string; label: string }) {
@@ -965,7 +974,7 @@ function StoreTab({
   );
 
   const totalQty = cart.reduce((s, i) => s + i.qty, 0);
-  const totalPrice = cart.reduce((s, i) => s + i.qty * cartUnitPrice(i), 0);
+  const totalPrice = round3(cart.reduce((s, i) => s + cartLineTotal(i), 0));
 
   const addToCart = (p: {
     id: number;
@@ -973,6 +982,8 @@ function StoreTab({
     price: string;
     salePrice: string | null;
     saleEndsAt: Date | string | null;
+    saleQuantity?: number | null;
+    saleSoldCount?: number | null;
     stockQuantity: number | null;
     imageUrl: string | null;
     tierPrices: string | null;
@@ -999,6 +1010,10 @@ function StoreTab({
           imageUrl: p.imageUrl,
           stock: p.stockQuantity,
           tiers: parseTiers(p.tierPrices),
+          saleRemaining:
+            saleOn && p.saleQuantity != null
+              ? Math.max(p.saleQuantity - (p.saleSoldCount ?? 0), 0)
+              : null,
         },
       ];
     });
@@ -1037,7 +1052,7 @@ function StoreTab({
   const checkout = () => {
     if (cart.length === 0) return;
     const lines = cart.map(
-      (i) => `${i.name} × ${i.qty} (${(cartUnitPrice(i) * i.qty).toFixed(3)} ${t("currencyBHD")})`
+      (i) => `${i.name} × ${i.qty} (${cartLineTotal(i).toFixed(3)} ${t("currencyBHD")})`
     );
     lines.push(`${t("storeTotal")}: ${totalPrice.toFixed(3)} ${t("currencyBHD")}`);
     createMutation.mutate({
@@ -1049,7 +1064,8 @@ function StoreTab({
         name: i.name,
         qty: i.qty,
         price: i.price,
-        salePrice: cartUnitPrice(i) !== i.price ? cartUnitPrice(i) : i.salePrice,
+        salePrice: cartAvgUnit(i) !== i.price ? cartAvgUnit(i) : i.salePrice,
+        lineTotal: cartLineTotal(i),
       })),
     });
   };
@@ -1131,7 +1147,7 @@ function StoreTab({
       )}
 
       {/* شبكة الأصناف */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {visible.map((p) => {
           const inCart = cart.find((i) => i.id === p.id);
           const saleOn = isSaleActive(p, nowTs);
@@ -1157,10 +1173,17 @@ function StoreTab({
                   </div>
                 )}
                 {saleOn && (
-                  <span className="absolute top-2 end-2 inline-flex items-center gap-0.5 rounded-full bg-gradient-to-br from-rose-500 to-red-600 text-white text-[10px] font-bold px-2 py-0.5 shadow-md shadow-rose-300/50">
-                    {t("storeSpecialOffer")} −
-                    {Math.round((1 - Number(p.salePrice) / Number(p.price)) * 100)}%
-                  </span>
+                  <div className="absolute top-2 end-2 flex flex-col items-end gap-1">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-br from-rose-500 to-red-600 text-white text-[10px] font-bold px-2 py-0.5 shadow-md shadow-rose-300/50">
+                      {t("storeSpecialOffer")} −
+                      {Math.round((1 - Number(p.salePrice) / Number(p.price)) * 100)}%
+                    </span>
+                    {p.saleQuantity != null && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white text-[9px] font-bold px-2 py-0.5 shadow-md shadow-amber-300/50">
+                        {t("storeLimitedQty")}
+                      </span>
+                    )}
+                  </div>
                 )}
                 {outOfStock && (
                   <div className="absolute inset-0 flex items-center justify-center bg-slate-900/40">
@@ -1176,6 +1199,14 @@ function StoreTab({
                 )}
               </div>
               <CardContent className="p-2.5 space-y-1.5">
+                {p.barcode && (
+                  <p
+                    className="text-[9px] text-slate-400 font-medium tabular-nums tracking-wide line-clamp-1"
+                    dir="ltr"
+                  >
+                    {p.barcode}
+                  </p>
+                )}
                 <p className="text-sm font-semibold leading-tight line-clamp-1">{p.name}</p>
                 {p.description && (
                   <p className="text-[11px] text-muted-foreground line-clamp-1">{p.description}</p>
@@ -1323,16 +1354,16 @@ function StoreTab({
                       <p className="text-xs font-bold" dir="ltr">
                         <span
                           className={
-                            cartUnitPrice(i) < i.price
+                            cartAvgUnit(i) < i.price
                               ? "text-rose-600"
-                              : cartUnitPrice(i) > i.price
+                              : cartAvgUnit(i) > i.price
                                 ? "text-amber-700"
                                 : "text-violet-600"
                           }
                         >
-                          {(cartUnitPrice(i) * i.qty).toFixed(3)} {t("currencyBHD")}
+                          {cartLineTotal(i).toFixed(3)} {t("currencyBHD")}
                         </span>
-                        {cartUnitPrice(i) < i.price && (
+                        {cartAvgUnit(i) < i.price && (
                           <span className="text-muted-foreground line-through text-[10px] ms-1">
                             {(i.price * i.qty).toFixed(3)}
                           </span>
@@ -1342,7 +1373,7 @@ function StoreTab({
                         <p className="text-[9px] text-amber-700 font-semibold">
                           {t("storeTierApplied").replace(
                             "{price}",
-                            cartUnitPrice(i).toFixed(3)
+                            cartAvgUnit(i).toFixed(3)
                           )}
                         </p>
                       )}

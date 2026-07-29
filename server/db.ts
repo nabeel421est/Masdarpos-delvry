@@ -1612,6 +1612,20 @@ export async function decrementStoreStock(items: { productId: number; qty: numbe
       .where(and(eq(storeProducts.id, item.productId), isNotNull(storeProducts.stockQuantity)));
   }
 }
+/** زيادة عداد المباع من كمية العرض (فقط للأصناف ذات saleQuantity محددة، مع سقف عند الكمية المحددة) */
+export async function incrementSaleSoldCount(items: { productId: number; qty: number }[]) {
+  const db = await getDb();
+  if (!db) return;
+  for (const item of items) {
+    if (!item.productId || item.qty <= 0) continue;
+    await db
+      .update(storeProducts)
+      .set({
+        saleSoldCount: sql`LEAST(COALESCE(${storeProducts.saleSoldCount}, 0) + ${item.qty}, COALESCE(${storeProducts.saleQuantity}, 0))`,
+      })
+      .where(and(eq(storeProducts.id, item.productId), isNotNull(storeProducts.saleQuantity)));
+  }
+}
 
 /** تقرير مبيعات المتجر: تجميع storeItems من الطلبات (غير الملغاة) ضمن نطاق زمني اختياري */
 export async function getStoreSalesReport(from: Date | null, to: Date | null) {

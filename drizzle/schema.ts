@@ -350,6 +350,10 @@ export const storeProducts = mysqlTable("store_products", {
   salePrice: decimal("salePrice", { precision: 10, scale: 3 }),
   /** تاريخ انتهاء العرض الخاص (اختياري — بعده يعود السعر الأصلي تلقائياً) */
   saleEndsAt: timestamp("saleEndsAt"),
+  /** كمية محددة للعرض (اختياري — عند نفادها يتوقف العرض ويعود السعر الأصلي) */
+  saleQuantity: int("saleQuantity"),
+  /** عدد الوحدات المباعة من كمية العرض الحالية */
+  saleSoldCount: int("saleSoldCount").default(0).notNull(),
   /** كمية المخزون المتاحة (NULL = غير محدود) */
   stockQuantity: int("stockQuantity"),
   /** سلوك نفاد المخزون: badge = شارة "نفدت الكمية"، hide = إخفاء الصنف */

@@ -18,6 +18,7 @@ const productInput = z.object({
   price: z.number().min(0).max(9999999),
   salePrice: z.number().min(0).max(9999999).optional().nullable(),
   saleEndsAt: z.number().int().optional().nullable(),
+  saleQuantity: z.number().int().min(0).max(9999999).optional().nullable(),
   stockQuantity: z.number().int().min(0).max(9999999).optional().nullable(),
   outOfStockBehavior: z.enum(["badge", "hide"]).default("badge"),
   barcode: z.string().max(64).optional().nullable(),
@@ -108,6 +109,7 @@ export const storeRouter = router({
       price: String(input.price),
       salePrice: input.salePrice != null ? String(input.salePrice) : null,
       saleEndsAt: input.saleEndsAt != null ? new Date(input.saleEndsAt) : null,
+      saleQuantity: input.saleQuantity ?? null,
       stockQuantity: input.stockQuantity ?? null,
       outOfStockBehavior: input.outOfStockBehavior,
       barcode: input.barcode?.trim() || null,
@@ -130,12 +132,19 @@ export const storeRouter = router({
       }
       validateSalePrice(input.price, input.salePrice);
       validateTiers(input.tierPrices);
+      // عند تغيير سعر العرض أو كمية العرض يُعاد تصفير عداد المباع (يُعد عرضاً جديداً)
+      const saleChanged =
+        (input.salePrice ?? null) !==
+          (existing.salePrice != null ? Number(existing.salePrice) : null) ||
+        (input.saleQuantity ?? null) !== (existing.saleQuantity ?? null);
       await db.updateStoreProduct(input.id, {
         name: input.name,
         description: input.description ?? null,
         price: String(input.price),
         salePrice: input.salePrice != null ? String(input.salePrice) : null,
         saleEndsAt: input.saleEndsAt != null ? new Date(input.saleEndsAt) : null,
+        saleQuantity: input.saleQuantity ?? null,
+        ...(saleChanged ? { saleSoldCount: 0 } : {}),
         stockQuantity: input.stockQuantity ?? null,
         outOfStockBehavior: input.outOfStockBehavior,
         barcode: input.barcode?.trim() || null,

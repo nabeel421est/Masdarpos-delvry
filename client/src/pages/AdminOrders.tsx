@@ -616,7 +616,7 @@ export default function AdminOrders() {
                 <div className="bg-muted/50 rounded-lg p-3 col-span-2">
                   <p className="text-muted-foreground text-xs mb-1">{t("items")}</p>
                   {(() => {
-                    let storeItems: { name: string; qty: number; price: number; salePrice?: number | null }[] | null = null;
+                    let storeItems: { name: string; qty: number; price: number; salePrice?: number | null; lineTotal?: number }[] | null = null;
                     if (selectedOrder.storeItems) {
                       try {
                         const parsed = JSON.parse(selectedOrder.storeItems);
@@ -629,7 +629,7 @@ export default function AdminOrders() {
                       return <p className="font-medium whitespace-pre-line">{selectedOrder.products}</p>;
                     }
                     const total = storeItems.reduce(
-                      (s, i) => s + (i.salePrice ?? i.price) * i.qty,
+                      (s, i) => s + (i.lineTotal ?? (i.salePrice ?? i.price) * i.qty),
                       0
                     );
                     return (
@@ -650,6 +650,7 @@ export default function AdminOrders() {
                             <tbody>
                               {storeItems.map((i, idx) => {
                                 const unit = i.salePrice ?? i.price;
+                                const line = i.lineTotal ?? unit * i.qty;
                                 return (
                                   <tr key={idx} className="border-t border-border/40">
                                     <td className="px-2.5 py-1.5 font-medium">{i.name}</td>
@@ -667,7 +668,7 @@ export default function AdminOrders() {
                                       )}
                                     </td>
                                     <td className="px-2.5 py-1.5 text-end font-semibold" dir="ltr">
-                                      {(unit * i.qty).toFixed(3)}
+                                      {line.toFixed(3)}
                                     </td>
                                   </tr>
                                 );
