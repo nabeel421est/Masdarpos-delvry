@@ -437,7 +437,23 @@ export async function setDriverOnlineStatus(id: number, isOnline: boolean) {
 export async function getCustomerByPhone(phone: string) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(customers).where(eq(customers.phone, phone)).limit(1);
+  // مطابقة مرنة لصيغ الرقم: كما هو، بدون +، بصيغة دولية، أو بالرقم المحلي فقط
+  const raw = phone.trim();
+  const digits = raw.replace(/\D/g, "");
+  const candidates = new Set<string>([raw]);
+  if (digits) {
+    candidates.add(digits);
+    candidates.add("+" + digits);
+    if (digits.startsWith("00")) {
+      candidates.add("+" + digits.slice(2));
+      candidates.add(digits.slice(2));
+    }
+  }
+  const result = await db
+    .select()
+    .from(customers)
+    .where(inArray(customers.phone, Array.from(candidates)))
+    .limit(1);
   return result[0];
 }
 
@@ -459,6 +475,23 @@ export async function updateCustomerPushToken(id: number, pushToken: string) {
   const db = await getDb();
   if (!db) return;
   await db.update(customers).set({ pushToken }).where(eq(customers.id, id));
+}
+
+// حفظ رمز استرجاع كلمة المرور للعميل
+export async function setCustomerResetCode(id: number, code: string, expiresAt: Date) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(customers).set({ resetCode: code, resetCodeExpiresAt: expiresAt }).where(eq(customers.id, id));
+}
+
+// تحديث كلمة مرور العميل ومسح رمز الاسترجاع
+export async function resetCustomerPassword(id: number, passwordHash: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .update(customers)
+    .set({ passwordHash, resetCode: null, resetCodeExpiresAt: null })
+    .where(eq(customers.id, id));
 }
 
 // تحديث عنوان العميل وموقعه على الخريطة

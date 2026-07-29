@@ -51,7 +51,7 @@ import AppLogo from "@/components/AppLogo";
 import SiteFooter from "@/components/SiteFooter";
 import { BannerCarousel } from "@/components/BannerCarousel";
 import { haversineKm, formatDistance } from "@/lib/geo";
-import { COUNTRIES } from "@/lib/countries";
+import { COUNTRIES, DIAL_CODES, countryFlag, dialCodeFor } from "@/lib/countries";
 import { parseTiers, progressiveTotal, round3, type PriceTier } from "@shared/storePricing";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
@@ -214,13 +214,193 @@ export default function CustomerPortal() {
 }
 
 // ==================== شاشة تسجيل الدخول / إنشاء حساب ====================
+// مفاتيح حفظ بيانات الدخول (تذكرني)
+const REMEMBER_KEY = "customer_remember_login";
+
+function loadRemembered(): { phone: string; dial: string } | null {
+  try {
+    const raw = localStorage.getItem(REMEMBER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.phone === "string" && typeof parsed?.dial === "string") return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** تركيب الرقم الدولي الكامل من مفتاح الدولة والرقم المحلي */
+function composeFullPhone(dialCountry: string, local: string): string {
+  let digits = local.replace(/\D/g, "");
+  const dial = dialCodeFor(dialCountry);
+  // إذا أدخل العميل الرقم كاملاً بمفتاح الدولة (00... أو يبدأ بالمفتاح وطوله كبير) نتعامل معه كما هو
+  if (local.trim().startsWith("+")) return "+" + digits;
+  if (digits.startsWith("00")) return "+" + digits.slice(2);
+  // إزالة الصفر المحلي البادئ
+  if (digits.startsWith("0")) digits = digits.slice(1);
+  return "+" + dial + digits;
+}
+
+// ==================== نافذة استرجاع كلمة المرور عبر واتساب ====================
+function ForgotPasswordDialog({
+  open,
+  onOpenChange,
+  initialDialCountry,
+  initialPhone,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  initialDialCountry: string;
+  initialPhone: string;
+}) {
+  const { t } = useLanguage();
+  const [step, setStep] = useState<"request" | "verify">("request");
+  const [phone, setPhone] = useState(initialPhone);
+  const [code, setCode] = useState("");
+  const [newPass, setNewPass] = useState("");
+
+  // مزامنة الرقم المبدئي عند فتح النافذة
+  useEffect(() => {
+    if (open) {
+      setPhone(initialPhone);
+      setStep("request");
+      setCode("");
+      setNewPass("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const requestMutation = trpc.auth.requestPasswordReset.useMutation({
+    onSuccess: () => {
+      toast.success(t("resetCodeSent"));
+      setStep("verify");
+    },
+    onError: (err) => toast.error(err.message || t("error")),
+  });
+
+  const resetMutation = trpc.auth.resetPassword.useMutation({
+    onSuccess: () => {
+      toast.success(t("resetSuccess"));
+      onOpenChange(false);
+    },
+    onError: (err) => toast.error(err.message || t("error")),
+  });
+
+  const fullPhone = () => composeFullPhone(initialDialCountry, phone.trim());
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{t("resetPasswordTitle")}</DialogTitle>
+        </DialogHeader>
+        {step === "request" ? (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">{t("resetPasswordDesc")}</p>
+            <div className="space-y-2">
+              <Label htmlFor="fp-phone">{t("phoneNumber")}</Label>
+              <div className="relative">
+                <Phone className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  id="fp-phone"
+                  type="tel"
+                  dir="ltr"
+                  className="ps-9"
+                  placeholder={t("localPhonePlaceholder")}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+            </div>
+            <Button
+              className="w-full"
+              disabled={!phone.trim() || requestMutation.isPending}
+              onClick={() => requestMutation.mutate({ phone: fullPhone() })}
+            >
+              {requestMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : t("sendResetCode")}
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">{t("resetCodeSent")}</p>
+            <div className="space-y-2">
+              <Label htmlFor="fp-code">{t("enterResetCode")}</Label>
+              <Input
+                id="fp-code"
+                dir="ltr"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder={t("resetCodePlaceholder")}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="fp-newpass">{t("newPassword")}</Label>
+              <Input
+                id="fp-newpass"
+                type="password"
+                placeholder={t("enterPassword")}
+                value={newPass}
+                onChange={(e) => setNewPass(e.target.value)}
+                autoComplete="new-password"
+              />
+            </div>
+            <Button
+              className="w-full"
+              disabled={code.length < 4 || newPass.length < 6 || resetMutation.isPending}
+              onClick={() => resetMutation.mutate({ phone: fullPhone(), code, newPassword: newPass })}
+            >
+              {resetMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : t("confirmReset")}
+            </Button>
+            <button
+              type="button"
+              className="w-full text-center text-sm text-sky-600 hover:underline"
+              onClick={() => setStep("request")}
+            >
+              {t("backToLogin")}
+            </button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo) => void }) {
   const { t, language } = useLanguage();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const remembered = useMemo(loadRemembered, []);
+  const [phone, setPhone] = useState(remembered?.phone ?? "");
+  // دولة مفتاح الهاتف (افتراضي البحرين، وتُحدَّث تلقائياً حسب موقع الزبون)
+  const [dialCountry, setDialCountry] = useState(remembered?.dial ?? "BH");
+  const [dialOpen, setDialOpen] = useState(false);
+  const [rememberMe, setRememberMe] = useState(!!remembered);
+  const [forgotOpen, setForgotOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+
+  // كشف دولة الزبون تلقائياً من موقعه (IP) لتحديد مفتاح الدولة — ما لم تكن محفوظة مسبقاً
+  useEffect(() => {
+    if (remembered?.dial) return;
+    let cancelled = false;
+    fetch("https://ipapi.co/json/")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const cc = data?.country_code;
+        if (!cancelled && typeof cc === "string" && DIAL_CODES[cc.toUpperCase()]) {
+          setDialCountry(cc.toUpperCase());
+        }
+      })
+      .catch(() => {
+        /* نبقى على الافتراضي BH */
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // حقول العنوان التفصيلي الإجبارية
   const [country, setCountry] = useState("");
   const [countryOpen, setCountryOpen] = useState(false);
@@ -234,6 +414,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
 
   const loginMutation = trpc.auth.customerLogin.useMutation({
     onSuccess: (data) => {
+      persistRemember();
       onLogin(data.token, data.customer);
       toast.success(`${t("welcomeBack")} ${data.customer.name}`);
     },
@@ -242,20 +423,35 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
 
   const registerMutation = trpc.auth.customerRegister.useMutation({
     onSuccess: (data) => {
+      persistRemember();
       onLogin(data.token, data.customer as CustomerInfo);
       toast.success(t("registerSuccess"));
     },
     onError: (err) => toast.error(err.message || t("error")),
   });
 
+  // حفظ/مسح بيانات الدخول حسب خيار "حفظ بيانات العميل"
+  const persistRemember = () => {
+    try {
+      if (rememberMe) {
+        localStorage.setItem(REMEMBER_KEY, JSON.stringify({ phone: phone.trim(), dial: dialCountry }));
+      } else {
+        localStorage.removeItem(REMEMBER_KEY);
+      }
+    } catch {
+      /* تجاهل أخطاء التخزين */
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const fullPhone = composeFullPhone(dialCountry, phone.trim());
     if (mode === "login") {
       if (!phone.trim() || !password.trim()) {
         toast.error(t("fillAllFields"));
         return;
       }
-      loginMutation.mutate({ phone: phone.trim(), password });
+      loginMutation.mutate({ phone: fullPhone, password });
     } else {
       if (!name.trim() || !phone.trim() || !password.trim()) {
         toast.error(t("fillAllFields"));
@@ -287,7 +483,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
       }
       registerMutation.mutate({
         name: name.trim(),
-        phone: phone.trim(),
+        phone: fullPhone,
         password,
         country,
         city: city.trim(),
@@ -348,19 +544,76 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
             )}
             <div className="space-y-2">
               <Label htmlFor="phone">{t("phoneNumber")}</Label>
-              <div className="relative">
-                <Phone className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input
-                  id="phone"
-                  type="tel"
-                  dir="ltr"
-                  className="ps-9"
-                  placeholder={t("enterPhoneNumber")}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  autoComplete="tel"
-                />
+              <div className="flex gap-2" dir="ltr">
+                {/* منتقي مفتاح الدولة مع العلم — يُحدَّد تلقائياً حسب موقع الزبون */}
+                <Popover open={dialOpen} onOpenChange={setDialOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      role="combobox"
+                      aria-expanded={dialOpen}
+                      className="shrink-0 px-2.5 bg-white font-normal gap-1"
+                    >
+                      <span className="text-base leading-none">{countryFlag(dialCountry)}</span>
+                      <span className="text-sm tabular-nums">+{dialCodeFor(dialCountry)}</span>
+                      <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-72 p-0" align="start">
+                    <Command
+                      filter={(value, search) => {
+                        const c = COUNTRIES.find((x) => x.code === value);
+                        if (!c) return 0;
+                        const q = search.toLowerCase();
+                        const dial = dialCodeFor(c.code);
+                        return c.ar.includes(search) ||
+                          c.en.toLowerCase().includes(q) ||
+                          dial.includes(q.replace("+", ""))
+                          ? 1
+                          : 0;
+                      }}
+                    >
+                      <CommandInput placeholder={t("searchCountry")} />
+                      <CommandList>
+                        <CommandEmpty>{t("noCountryFound")}</CommandEmpty>
+                        <CommandGroup>
+                          {COUNTRIES.filter((c) => dialCodeFor(c.code)).map((c) => (
+                            <CommandItem
+                              key={c.code}
+                              value={c.code}
+                              onSelect={(val) => {
+                                setDialCountry(val);
+                                setDialOpen(false);
+                              }}
+                            >
+                              <span className="me-2">{countryFlag(c.code)}</span>
+                              {language === "ar" ? c.ar : c.en}
+                              <span className="ms-auto text-xs text-muted-foreground tabular-nums" dir="ltr">
+                                +{dialCodeFor(c.code)}
+                              </span>
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+                <div className="relative flex-1">
+                  <Phone className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <Input
+                    id="phone"
+                    type="tel"
+                    dir="ltr"
+                    className="ps-9"
+                    placeholder={t("localPhonePlaceholder")}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    autoComplete="tel-national"
+                  />
+                </div>
               </div>
+              <p className="text-[11px] text-muted-foreground">{t("localPhoneHint")}</p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">{t("password")}</Label>
@@ -384,6 +637,27 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
                   onChange={(e) => setConfirm(e.target.value)}
                   autoComplete="new-password"
                 />
+              </div>
+            )}
+            {/* حفظ بيانات العميل (تذكرني) + نسيت كلمة المرور */}
+            {mode === "login" && (
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 rounded border-gray-300 text-sky-600 focus:ring-sky-500 accent-sky-500"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                  />
+                  {t("rememberMe")}
+                </label>
+                <button
+                  type="button"
+                  className="text-sm text-sky-600 hover:underline"
+                  onClick={() => setForgotOpen(true)}
+                >
+                  {t("forgotPassword")}
+                </button>
               </div>
             )}
             {mode === "register" && (
@@ -519,14 +793,17 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
             >
               {mode === "login" ? t("noAccount") : t("haveAccount")}
             </button>
-            <div>
-              <a href="/admin" className="text-xs text-muted-foreground hover:underline">
-                {t("goToAdminLogin")}
-              </a>
-            </div>
           </div>
         </CardContent>
       </Card>
+
+      {/* نافذة استرجاع كلمة المرور عبر واتساب */}
+      <ForgotPasswordDialog
+        open={forgotOpen}
+        onOpenChange={setForgotOpen}
+        initialDialCountry={dialCountry}
+        initialPhone={phone}
+      />
 
       {/* بطاقات التواصل الاجتماعي — مرئية للزوار قبل الدخول */}
       <div className="w-full max-w-md mt-6">

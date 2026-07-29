@@ -88,6 +88,9 @@ export const customers = mysqlTable("customers", {
   phone: varchar("phone", { length: 20 }).notNull().unique(),
   passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
   pushToken: text("pushToken"),
+  // رمز استرجاع كلمة المرور (يُرسل عبر واتساب) وتاريخ انتهاء صلاحيته
+  resetCode: varchar("resetCode", { length: 10 }),
+  resetCodeExpiresAt: timestamp("resetCodeExpiresAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   country: varchar("country", { length: 100 }),

@@ -146,6 +146,67 @@ const authRouter = router({
       };
     }),
 
+  // طلب استرجاع كلمة المرور: يولّد رمز تحقق ويُسجَّل لدى الإدارة لإرساله عبر واتساب العميل
+  requestPasswordReset: publicProcedure
+    .input(z.object({ phone: z.string().min(5) }))
+    .mutation(async ({ input }) => {
+      const customer = await db.getCustomerByPhone(input.phone);
+      if (!customer) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "رقم الهاتف غير مسجل" });
+      }
+      // رمز من 6 أرقام صالح لمدة 15 دقيقة
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+      await db.setCustomerResetCode(customer.id, code, expiresAt);
+      // إشعار الإدارة برمز التحقق لإرساله للعميل عبر واتساب (مرتبط بنظام الواتساب في لوحة الإدارة)
+      const waNumber = customer.phone.replace(/\D/g, "");
+      await db.createNotification({
+        targetType: "admin",
+        targetId: null,
+        orderId: null,
+        title: "طلب استرجاع كلمة مرور عميل",
+        body: `العميل ${customer.name} (${customer.phone}) طلب استرجاع كلمة المرور. رمز التحقق: ${code} — صالح 15 دقيقة. أرسله عبر واتساب: https://wa.me/${waNumber}?text=${encodeURIComponent(`رمز التحقق الخاص بك لاسترجاع كلمة المرور: ${code} (صالح لمدة 15 دقيقة)`)}`,
+      });
+      // إشعار مالك المشروع أيضاً
+      try {
+        const { notifyOwner } = await import("./_core/notification");
+        await notifyOwner({
+          title: "طلب استرجاع كلمة مرور",
+          content: `العميل ${customer.name} (${customer.phone}) طلب رمز استرجاع كلمة المرور عبر واتساب.`,
+        });
+      } catch {
+        // الإشعار الخارجي اختياري
+      }
+      return { success: true };
+    }),
+
+  // تعيين كلمة مرور جديدة بعد التحقق من الرمز المرسل عبر واتساب
+  resetPassword: publicProcedure
+    .input(
+      z.object({
+        phone: z.string().min(5),
+        code: z.string().min(4).max(10),
+        newPassword: z.string().min(6),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const customer = await db.getCustomerByPhone(input.phone);
+      if (!customer) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "رقم الهاتف غير مسجل" });
+      }
+      if (
+        !customer.resetCode ||
+        !customer.resetCodeExpiresAt ||
+        customer.resetCode !== input.code.trim() ||
+        customer.resetCodeExpiresAt < new Date()
+      ) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "رمز التحقق غير صحيح أو منتهي الصلاحية" });
+      }
+      const passwordHash = await bcrypt.hash(input.newPassword, 10);
+      await db.resetCustomerPassword(customer.id, passwordHash);
+      return { success: true };
+    }),
+
   // تسجيل عميل جديد
   customerRegister: publicProcedure
     .input(
