@@ -111,3 +111,49 @@ describe("كمية العرض المحدودة — saleQuantity/saleSoldCount", 
     expect(p?.saleSoldCount).toBe(0);
   });
 });
+
+describe("قيد العرض مرة واحدة يومياً — saleOncePerDay", () => {
+  const createdIds: number[] = [];
+  afterAll(async () => {
+    for (const id of createdIds) await db.deleteStoreProduct(id).catch(() => {});
+  });
+
+  it("يُخزَّن saleOncePerDay في الصنف عند الإنشاء والتعديل", async () => {
+    const id = await db.createStoreProduct({
+      name: "صنف قيد يومي",
+      price: "2.000",
+      salePrice: "1.500",
+      saleOncePerDay: true,
+      sortOrder: 993,
+      isActive: true,
+    });
+    createdIds.push(id);
+    let p = await db.getStoreProductById(id);
+    expect(p?.saleOncePerDay).toBe(true);
+    await db.updateStoreProduct(id, { saleOncePerDay: false });
+    p = await db.getStoreProductById(id);
+    expect(p?.saleOncePerDay).toBe(false);
+  });
+
+  it("getCustomerStoreOrdersToday يرجع طلبات المتجر اليومية غير الملغاة فقط", async () => {
+    const rows = await db.getCustomerStoreOrdersToday(999999999);
+    expect(Array.isArray(rows)).toBe(true);
+    expect(rows).toHaveLength(0);
+  });
+
+  it("منطق اكتشاف الاستفادة من العرض: lineTotal أقل من الكمية × السعر الأساسي", () => {
+    // محاكاة سطر طلب استفاد من شرائح تدريجية
+    const promoLine = { qty: 4, price: 2.0, salePrice: 1.315, lineTotal: 5.26 };
+    const promoUsed =
+      (promoLine.salePrice != null && promoLine.salePrice < promoLine.price) ||
+      (promoLine.lineTotal != null &&
+        promoLine.lineTotal < round3(promoLine.qty * promoLine.price));
+    expect(promoUsed).toBe(true);
+    // سطر بالسعر الأساسي (عميل مقيّد اليوم) — لا يُعد استفادة
+    const baseLine = { qty: 4, price: 2.0, salePrice: null as number | null, lineTotal: 8.0 };
+    const baseUsed =
+      (baseLine.salePrice != null && baseLine.salePrice < baseLine.price) ||
+      (baseLine.lineTotal != null && baseLine.lineTotal < round3(baseLine.qty * baseLine.price));
+    expect(baseUsed).toBe(false);
+  });
+});

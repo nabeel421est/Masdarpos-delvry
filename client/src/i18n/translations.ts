@@ -491,6 +491,11 @@ export const translations = {
     storeSaleQuantityHint: "عدد الوحدات المشمولة بالعرض — عند نفادها يتوقف العرض ويعود السعر الأصلي تلقائياً",
     storeSaleRemaining: "متبقي من العرض: {n}",
     storeSaleSoldOut: "انتهت كمية العرض",
+    storeSaleOncePerDay: "العرض مرة واحدة يومياً لكل عميل",
+    storeSaleOncePerDayHint:
+      "عند التفعيل: إذا استفاد العميل من العرض اليوم، تُحسب طلباته اللاحقة لهذا الصنف بالسعر الأساسي بدون عروض أو شرائح حتى اليوم التالي",
+    storeOncePerDayBadge: "مرة يومياً",
+    storeSaleProgressLabel: "استهلاك العرض",
     storeSalesReport: "تقرير مبيعات المتجر",
     storeSalesReportDesc: "الأصناف الأكثر طلباً وحجم الإيرادات من طلبات المتجر (باستثناء الملغاة)",
     storeSalesEmpty: "لا توجد مبيعات متجر في هذه الفترة بعد",
@@ -1281,6 +1286,11 @@ export const translations = {
     storeSaleQuantityHint: "Units covered by the offer — once sold out, the original price returns automatically",
     storeSaleRemaining: "Sale remaining: {n}",
     storeSaleSoldOut: "Sale quantity sold out",
+    storeSaleOncePerDay: "Offer once per day per customer",
+    storeSaleOncePerDayHint:
+      "When enabled: if a customer benefits from the offer today, their later orders of this item are charged at the base price without offers or tiers until the next day",
+    storeOncePerDayBadge: "Once daily",
+    storeSaleProgressLabel: "Offer usage",
     storeSalesReport: "Store Sales Report",
     storeSalesReportDesc: "Top-selling products and revenue from store orders (excluding cancelled)",
     storeSalesEmpty: "No store sales in this period yet",

@@ -354,6 +354,8 @@ export const storeProducts = mysqlTable("store_products", {
   saleQuantity: int("saleQuantity"),
   /** عدد الوحدات المباعة من كمية العرض الحالية */
   saleSoldCount: int("saleSoldCount").default(0).notNull(),
+  /** قيد الاستفادة من العرض/الشرائح مرة واحدة يومياً لكل عميل — الطلبات اللاحقة في نفس اليوم بالسعر الأساسي */
+  saleOncePerDay: boolean("saleOncePerDay").default(false).notNull(),
   /** كمية المخزون المتاحة (NULL = غير محدود) */
   stockQuantity: int("stockQuantity"),
   /** سلوك نفاد المخزون: badge = شارة "نفدت الكمية"، hide = إخفاء الصنف */

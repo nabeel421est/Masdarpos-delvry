@@ -548,6 +548,30 @@ export async function getOrdersByCustomer(customerId: number) {
   return db.select().from(orders).where(eq(orders.customerId, customerId)).orderBy(desc(orders.createdAt));
 }
 
+/**
+ * هل استفاد العميل اليوم من التسعير الترويجي (عرض/شرائح) لصنف معيّن؟
+ * تُفحص طلبات المتجر غير الملغاة المنشأة منذ بداية اليوم، ويُعد العميل مستفيداً
+ * إذا تضمن أي طلب الصنفَ نفسه بسطر lineTotal أقل من (الكمية × السعر الأساسي)
+ * أو بسعر وحدة مخفّض (salePrice).
+ */
+export async function getCustomerStoreOrdersToday(customerId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  return db
+    .select({ id: orders.id, storeItems: orders.storeItems })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.customerId, customerId),
+        gte(orders.createdAt, startOfDay),
+        ne(orders.status, "cancelled"),
+        isNotNull(orders.storeItems)
+      )
+    );
+}
+
 // سجل طلبات عميل مفصل مع اسم المندوب (للإدارة)
 export async function getOrdersByCustomerDetailed(customerId: number) {
   const db = await getDb();

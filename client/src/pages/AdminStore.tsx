@@ -36,11 +36,13 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
+import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
 import {
   Barcode,
+  CalendarClock,
   FolderTree,
   ImagePlus,
   Layers,
@@ -64,6 +66,7 @@ type ProductRow = {
   saleEndsAt: Date | null;
   saleQuantity: number | null;
   saleSoldCount: number;
+  saleOncePerDay: boolean;
   stockQuantity: number | null;
   outOfStockBehavior: "badge" | "hide";
   barcode: string | null;
@@ -92,6 +95,7 @@ const emptyForm = {
   salePrice: "",
   saleEndsAt: "",
   saleQuantity: "",
+  saleOncePerDay: false,
   stockQuantity: "",
   outOfStockBehavior: "badge" as "badge" | "hide",
   barcode: "",
@@ -229,6 +233,7 @@ export default function AdminStore() {
       salePrice: p.salePrice != null ? String(Number(p.salePrice)) : "",
       saleEndsAt: p.saleEndsAt ? toLocalInputValue(new Date(p.saleEndsAt)) : "",
       saleQuantity: p.saleQuantity != null ? String(p.saleQuantity) : "",
+      saleOncePerDay: p.saleOncePerDay ?? false,
       stockQuantity: p.stockQuantity != null ? String(p.stockQuantity) : "",
       outOfStockBehavior: p.outOfStockBehavior ?? "badge",
       barcode: p.barcode ?? "",
@@ -403,6 +408,7 @@ export default function AdminStore() {
       salePrice,
       saleEndsAt,
       saleQuantity,
+      saleOncePerDay: form.saleOncePerDay,
       stockQuantity,
       outOfStockBehavior: form.outOfStockBehavior,
       barcode: form.barcode.trim() || null,
@@ -570,6 +576,38 @@ export default function AdminStore() {
                       <Layers className="w-3 h-3" />
                       {t("storeQtyPricing")}
                     </Badge>
+                  )}
+                  {p.saleOncePerDay && p.salePrice != null && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] gap-0.5 border-violet-300 text-violet-700 bg-violet-50"
+                    >
+                      <CalendarClock className="w-3 h-3" />
+                      {t("storeOncePerDayBadge")}
+                    </Badge>
+                  )}
+                  {p.salePrice != null && p.saleQuantity != null && p.saleQuantity > 0 && (
+                    <div className="space-y-1 pt-0.5">
+                      <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                        <span>{t("storeSaleProgressLabel")}</span>
+                        <span dir="ltr" className="font-mono">
+                          {Math.min(p.saleSoldCount, p.saleQuantity)}/{p.saleQuantity} (
+                          {Math.min(
+                            Math.round((p.saleSoldCount / p.saleQuantity) * 100),
+                            100
+                          )}
+                          %)
+                        </span>
+                      </div>
+                      <Progress
+                        value={Math.min((p.saleSoldCount / p.saleQuantity) * 100, 100)}
+                        className={`h-1.5 ${
+                          p.saleSoldCount >= p.saleQuantity
+                            ? "[&>div]:bg-slate-400"
+                            : "[&>div]:bg-gradient-to-r [&>div]:from-amber-400 [&>div]:to-orange-500"
+                        }`}
+                      />
+                    </div>
                   )}
                   <div className="flex items-center justify-between pt-1">
                     <Switch
@@ -797,6 +835,18 @@ export default function AdminStore() {
                     placeholder={t("storeStockUnlimitedPh")}
                   />
                   <p className="text-[11px] text-muted-foreground">{t("storeSaleQuantityHint")}</p>
+                </div>
+                <div className="flex items-start justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50/50 p-3">
+                  <div className="space-y-0.5">
+                    <Label className="text-rose-600">{t("storeSaleOncePerDay")}</Label>
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      {t("storeSaleOncePerDayHint")}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={form.saleOncePerDay}
+                    onCheckedChange={(v) => setForm((f) => ({ ...f, saleOncePerDay: v }))}
+                  />
                 </div>
               </>
             )}

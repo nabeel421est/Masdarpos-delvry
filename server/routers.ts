@@ -1373,22 +1373,54 @@ const ordersRouter = router({
       // إعادة احتساب الإجمالي من قاعدة البيانات (شرائح تدريجية / سعر العرض بكمية محدودة) — لا نثق بسعر الواجهة
       let normalizedStoreItems = input.storeItems;
       if (input.storeItems && input.storeItems.length > 0) {
+        // الأصناف التي استفاد منها العميل اليوم من تسعير ترويجي (لقيد "مرة واحدة يومياً")
+        const usedPromoToday = new Set<number>();
+        try {
+          const todayOrders = await db.getCustomerStoreOrdersToday(session.userId);
+          for (const o of todayOrders) {
+            if (!o.storeItems) continue;
+            try {
+              const items = JSON.parse(o.storeItems) as {
+                productId?: number | null;
+                qty: number;
+                price: number;
+                salePrice?: number | null;
+                lineTotal?: number;
+              }[];
+              for (const it of items) {
+                if (it.productId == null) continue;
+                const promoUsed =
+                  (it.salePrice != null && it.salePrice < it.price) ||
+                  (it.lineTotal != null && it.lineTotal < round3(it.qty * it.price));
+                if (promoUsed) usedPromoToday.add(it.productId);
+              }
+            } catch {
+              // تجاهل JSON غير صالح
+            }
+          }
+        } catch {
+          // في حال تعذّر الجلب لا نمنع الطلب — يُطبق التسعير الاعتيادي
+        }
         normalizedStoreItems = await Promise.all(
           input.storeItems.map(async (item) => {
             if (item.productId == null) return item;
             const product = await db.getStoreProductById(item.productId).catch(() => null);
             if (!product) return item;
             const basePrice = Number(product.price);
+            // قيد "مرة واحدة يومياً": إن استفاد العميل اليوم من عرض هذا الصنف تُحسب الطلبات اللاحقة بالسعر الأساسي فقط
+            const promoBlockedToday =
+              !!product.saleOncePerDay && usedPromoToday.has(item.productId);
             // سعر العرض ساري فقط قبل تاريخ الانتهاء وقبل نفاد كمية العرض المحددة (إن وُجدت)
             const saleRemaining =
               product.saleQuantity != null
                 ? Math.max(product.saleQuantity - (product.saleSoldCount ?? 0), 0)
                 : null;
             const saleActive =
+              !promoBlockedToday &&
               product.salePrice != null &&
               (!product.saleEndsAt || new Date(product.saleEndsAt).getTime() > Date.now()) &&
               (saleRemaining == null || saleRemaining > 0);
-            const tiers = parseTiers(product.tierPrices);
+            const tiers = promoBlockedToday ? null : parseTiers(product.tierPrices);
             let lineTotal: number;
             if (tiers) {
               // الشرائح تدريجية (تراكمية): كل وحدة بسعر شريحتها، وما بعد آخر شريحة بسعر الأساس
@@ -1441,10 +1473,16 @@ const ordersRouter = router({
           )
           .catch(() => {});
         // زيادة عداد المباع من كمية العرض للأصناف ذات العرض محدود الكمية
+        // (فقط للأسطر التي استفادت فعلاً من تسعير مخفّض — لا تُحتسب أسطر السعر الأساسي)
         await db
           .incrementSaleSoldCount(
             normalizedStoreItems!
-              .filter((i) => i.productId != null)
+              .filter(
+                (i) =>
+                  i.productId != null &&
+                  ((i.salePrice != null && i.salePrice < i.price) ||
+                    (i.lineTotal != null && i.lineTotal < round3(i.qty * i.price)))
+              )
               .map((i) => ({ productId: i.productId!, qty: i.qty }))
           )
           .catch(() => {});
