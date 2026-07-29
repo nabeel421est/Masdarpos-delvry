@@ -127,6 +127,7 @@ const authRouter = router({
   customerLogin: publicProcedure
     .input(z.object({ phone: z.string(), password: z.string() }))
     .mutation(async ({ input }) => {
+      // تسجيل الدخول بكلمة المرور (الطريقة البديلة)
       const customer = await db.getCustomerByPhone(input.phone);
       if (!customer) {
         throw new TRPCError({ code: "UNAUTHORIZED", message: "رقم الهاتف غير مسجل" });
@@ -143,6 +144,72 @@ const authRouter = router({
         `مرحباً ${customer.name}، تم تسجيل الدخول إلى حسابك بنجاح. إذا لم تكن أنت من قام بذلك، يرجى تغيير كلمة المرور فوراً.`,
         "login"
       ).catch(() => {});
+      return {
+        token,
+        customer: {
+          id: customer.id,
+          name: customer.name,
+          phone: customer.phone,
+        },
+      };
+    }),
+
+  // إرسال رمز OTP (4 أرقام) لتسجيل الدخول عبر واتساب
+  requestLoginOtp: publicProcedure
+    .input(z.object({ phone: z.string().min(5) }))
+    .mutation(async ({ input }) => {
+      const phone = input.phone.trim();
+      const customer = await db.getCustomerByPhone(phone);
+      if (!customer) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "رقم الهاتف غير مسجل" });
+      }
+      // حد إعادة الإرسال: 60 ثانية
+      const prev = await db.getLoginOtp(phone);
+      if (prev && Date.now() - new Date(prev.createdAt).getTime() < 60 * 1000) {
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "يرجى الانتظار قليلاً قبل طلب رمز جديد" });
+      }
+      // رمز 4 أرقام صالح 5 دقائق
+      const code = String(Math.floor(1000 + Math.random() * 9000));
+      const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+      await db.upsertLoginOtp(phone, code, expiresAt);
+      // إرسال عبر واتساب
+      const sent = await wa.trySendWhatsAppMessage(
+        customer.phone,
+        `رمز الدخول الخاص بك: ${code} (صالح لمدة 5 دقائق)`,
+        "login_otp"
+      );
+      return { sent, expiresInSeconds: 300 };
+    }),
+
+  // التحقق من رمز OTP وإنشاء الجلسة
+  verifyLoginOtp: publicProcedure
+    .input(z.object({ phone: z.string().min(5), code: z.string().length(4) }))
+    .mutation(async ({ input }) => {
+      const phone = input.phone.trim();
+      const customer = await db.getCustomerByPhone(phone);
+      if (!customer) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "رقم الهاتف غير مسجل" });
+      }
+      const record = await db.getLoginOtp(phone);
+      if (!record) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "لم يُطلب رمز لهذا الرقم" });
+      }
+      if (new Date(record.expiresAt) < new Date()) {
+        await db.deleteLoginOtp(phone);
+        throw new TRPCError({ code: "BAD_REQUEST", message: "انتهت صلاحية الرمز" });
+      }
+      if (record.attempts >= 5) {
+        await db.deleteLoginOtp(phone);
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "تجاوزت الحد الأقصى للمحاولات" });
+      }
+      if (record.code !== input.code) {
+        await db.incrementLoginOtpAttempts(phone);
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "الرمز غير صحيح" });
+      }
+      // نجاح — إنشاء جلسة
+      await db.deleteLoginOtp(phone);
+      const token = nanoid(64);
+      await db.createSession(token, "customer", customer.id);
       return {
         token,
         customer: {

@@ -524,6 +524,42 @@ export async function deletePhoneVerification(phone: string) {
   await db.delete(phoneVerifications).where(eq(phoneVerifications.phone, phone));
 }
 
+// ===== OTP تسجيل الدخول عبر واتساب =====
+export async function upsertLoginOtp(phone: string, code: string, expiresAt: Date) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const { loginOtps } = await import("../drizzle/schema");
+  await db
+    .insert(loginOtps)
+    .values({ phone, code, expiresAt, attempts: 0 })
+    .onDuplicateKeyUpdate({ set: { code, expiresAt, attempts: 0, createdAt: new Date() } });
+}
+
+export async function getLoginOtp(phone: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const { loginOtps } = await import("../drizzle/schema");
+  const rows = await db.select().from(loginOtps).where(eq(loginOtps.phone, phone)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function incrementLoginOtpAttempts(phone: string) {
+  const db = await getDb();
+  if (!db) return;
+  const { loginOtps } = await import("../drizzle/schema");
+  await db
+    .update(loginOtps)
+    .set({ attempts: sql`${loginOtps.attempts} + 1` })
+    .where(eq(loginOtps.phone, phone));
+}
+
+export async function deleteLoginOtp(phone: string) {
+  const db = await getDb();
+  if (!db) return;
+  const { loginOtps } = await import("../drizzle/schema");
+  await db.delete(loginOtps).where(eq(loginOtps.phone, phone));
+}
+
 // تحديث كلمة مرور العميل ومسح رمز الاسترجاع
 export async function resetCustomerPassword(id: number, passwordHash: string) {
   const db = await getDb();

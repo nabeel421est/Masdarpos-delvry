@@ -115,6 +115,16 @@ export const phoneVerifications = mysqlTable("phone_verifications", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+// جدول رموز OTP لتسجيل الدخول عبر واتساب
+export const loginOtps = mysqlTable("login_otps", {
+  id: int("id").autoincrement().primaryKey(),
+  phone: varchar("phone", { length: 30 }).notNull().unique(),
+  code: varchar("code", { length: 6 }).notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  attempts: int("attempts").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
 // جدول الطلبات
 export const orders = mysqlTable("orders", {
   id: int("id").autoincrement().primaryKey(),

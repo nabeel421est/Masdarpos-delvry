@@ -54,6 +54,7 @@ import { BannerCarousel } from "@/components/BannerCarousel";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { COUNTRIES, DIAL_CODES, countryFlag, dialCodeFor } from "@/lib/countries";
 import PhoneInput, { composePhone } from "@/components/PhoneInput";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { parseTiers, progressiveTotal, round3, type PriceTier } from "@shared/storePricing";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
@@ -392,6 +393,13 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
   const [forgotOpen, setForgotOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  // طريقة الدخول: OTP عبر واتساب (أساسية) أو كلمة المرور (بديلة)
+  const [loginMethod, setLoginMethod] = useState<"otp" | "password">("otp");
+  // خطوة إدخال رمز OTP للدخول
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpResendTimer, setOtpResendTimer] = useState(0);
+  const otpResendRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // خطوة التحقق من رقم الواتساب
   const [verifyStep, setVerifyStep] = useState(false);
   const [verifyCode, setVerifyCode] = useState("");
@@ -468,6 +476,50 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
     };
   }, []);
 
+  // عدّاد إعادة إرسال رمز الدخول OTP (60 ثانية)
+  const startOtpResendTimer = () => {
+    setOtpResendTimer(60);
+    if (otpResendRef.current) clearInterval(otpResendRef.current);
+    otpResendRef.current = setInterval(() => {
+      setOtpResendTimer((s) => {
+        if (s <= 1) {
+          if (otpResendRef.current) clearInterval(otpResendRef.current);
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+  };
+  useEffect(() => {
+    return () => {
+      if (otpResendRef.current) clearInterval(otpResendRef.current);
+    };
+  }, []);
+
+  // إرسال رمز OTP للدخول عبر واتساب
+  const requestOtpMutation = trpc.auth.requestLoginOtp.useMutation({
+    onSuccess: (data) => {
+      setOtpStep(true);
+      setOtpCode("");
+      startOtpResendTimer();
+      toast.success(data.sent ? t("otpSentWA") : t("otpSendFailed"));
+    },
+    onError: (err) => toast.error(err.message || t("error")),
+  });
+
+  // التحقق من رمز OTP وإتمام الدخول
+  const verifyOtpMutation = trpc.auth.verifyLoginOtp.useMutation({
+    onSuccess: (data) => {
+      persistRemember();
+      onLogin(data.token, data.customer);
+      toast.success(`${t("welcomeBack")} ${data.customer.name}`);
+    },
+    onError: (err) => {
+      setOtpCode("");
+      toast.error(err.message || t("error"));
+    },
+  });
+
   // إرسال رمز التحقق من رقم الواتساب قبل إتمام التسجيل
   const requestCodeMutation = trpc.auth.requestRegistrationCode.useMutation({
     onSuccess: (data) => {
@@ -506,11 +558,19 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
     e.preventDefault();
     const fullPhone = composeFullPhone(dialCountry, phone.trim());
     if (mode === "login") {
-      if (!phone.trim() || !password.trim()) {
-        toast.error(t("fillAllFields"));
-        return;
+      if (loginMethod === "otp") {
+        if (!phone.trim()) {
+          toast.error(t("fillAllFields"));
+          return;
+        }
+        requestOtpMutation.mutate({ phone: fullPhone });
+      } else {
+        if (!phone.trim() || !password.trim()) {
+          toast.error(t("fillAllFields"));
+          return;
+        }
+        loginMutation.mutate({ phone: fullPhone, password });
       }
-      loginMutation.mutate({ phone: fullPhone, password });
     } else {
       if (!name.trim() || !phone.trim() || !password.trim()) {
         toast.error(t("fillAllFields"));
@@ -565,7 +625,11 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
     });
   };
 
-  const pending = loginMutation.isPending || registerMutation.isPending || requestCodeMutation.isPending;
+  const pending =
+    loginMutation.isPending ||
+    registerMutation.isPending ||
+    requestCodeMutation.isPending ||
+    requestOtpMutation.isPending;
   const verifyPending = verifyCodeMutation.isPending || registerMutation.isPending;
   const selectedCountry = COUNTRIES.find((c) => c.code === country);
 
@@ -621,17 +685,25 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
                 showHint
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">{t("password")}</Label>
-              <Input
-                id="password"
-                type="password"
-                placeholder={t("enterPassword")}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete={mode === "login" ? "current-password" : "new-password"}
-              />
-            </div>
+            {(mode === "register" || loginMethod === "password") && (
+              <div className="space-y-2">
+                <Label htmlFor="password">{t("password")}</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder={t("enterPassword")}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete={mode === "login" ? "current-password" : "new-password"}
+                />
+              </div>
+            )}
+            {mode === "login" && loginMethod === "otp" && (
+              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <MessageCircle className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                {t("otpLoginHint")}
+              </p>
+            )}
             {mode === "register" && (
               <div className="space-y-2">
                 <Label htmlFor="confirm">{t("confirmPassword")}</Label>
@@ -657,13 +729,15 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
                   />
                   {t("rememberMe")}
                 </label>
-                <button
-                  type="button"
-                  className="text-sm text-sky-600 hover:underline"
-                  onClick={() => setForgotOpen(true)}
-                >
-                  {t("forgotPassword")}
-                </button>
+                {loginMethod === "password" && (
+                  <button
+                    type="button"
+                    className="text-sm text-sky-600 hover:underline"
+                    onClick={() => setForgotOpen(true)}
+                  >
+                    {t("forgotPassword")}
+                  </button>
+                )}
               </div>
             )}
             {mode === "register" && (
@@ -782,16 +856,29 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
               {pending ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin me-2" />
-                  {mode === "login" ? t("loggingIn") : t("sendingVerificationCode")}
+                  {mode === "login"
+                    ? loginMethod === "otp"
+                      ? t("sendingOtp")
+                      : t("loggingIn")
+                    : t("sendingVerificationCode")}
                 </>
               ) : mode === "login" ? (
-                t("login")
+                loginMethod === "otp" ? t("sendOtpCode") : t("login")
               ) : (
                 t("register")
               )}
             </Button>
           </form>
           <div className="mt-4 text-center space-y-2">
+            {mode === "login" && (
+              <button
+                type="button"
+                className="text-sm text-sky-600 hover:underline block w-full"
+                onClick={() => setLoginMethod((m) => (m === "otp" ? "password" : "otp"))}
+              >
+                {loginMethod === "otp" ? t("loginWithPassword") : t("loginWithOtp")}
+              </button>
+            )}
             <button
               type="button"
               className="text-sm text-sky-600 hover:underline"
@@ -810,6 +897,91 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
         initialDialCountry={dialCountry}
         initialPhone={phone}
       />
+
+      {/* نافذة إدخال رمز الدخول OTP (4 أرقام عبر واتساب) — على نمط النموذج المرفق */}
+      <Dialog open={otpStep} onOpenChange={(o) => { if (!verifyOtpMutation.isPending) setOtpStep(o); }}>
+        <DialogContent className="max-w-sm" dir={language === "ar" ? "rtl" : "ltr"}>
+          <DialogHeader>
+            <DialogTitle className="text-xl">{t("enterOtpTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("otpSentWA")}
+              <span className="block mt-1 font-medium text-foreground" dir="ltr">
+                {composeFullPhone(dialCountry, phone.trim())}
+              </span>
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-5 pt-2">
+            <div className="flex justify-center" dir="ltr">
+              <InputOTP
+                maxLength={4}
+                value={otpCode}
+                onChange={(v) => setOtpCode(v.replace(/\D/g, ""))}
+                autoFocus
+                containerClassName="gap-3"
+              >
+                <InputOTPGroup className="gap-3">
+                  {[0, 1, 2, 3].map((i) => (
+                    <InputOTPSlot
+                      key={i}
+                      index={i}
+                      className="h-16 w-16 rounded-xl border text-2xl font-bold first:rounded-xl last:rounded-xl data-[active=true]:border-sky-500 data-[active=true]:ring-sky-300/50"
+                    />
+                  ))}
+                </InputOTPGroup>
+              </InputOTP>
+            </div>
+            <Button
+              className="w-full h-11 bg-sky-500 hover:bg-sky-600 text-white text-base"
+              disabled={otpCode.length !== 4 || verifyOtpMutation.isPending}
+              onClick={() => {
+                verifyOtpMutation.mutate({
+                  phone: composeFullPhone(dialCountry, phone.trim()),
+                  code: otpCode,
+                });
+              }}
+            >
+              {verifyOtpMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin me-2" />
+                  {t("verifyingCode")}
+                </>
+              ) : (
+                t("verify")
+              )}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full h-11 border-sky-300 text-sky-600 hover:bg-sky-50 text-base"
+              disabled={otpResendTimer > 0 || requestOtpMutation.isPending}
+              onClick={() => requestOtpMutation.mutate({ phone: composeFullPhone(dialCountry, phone.trim()) })}
+            >
+              {requestOtpMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin me-2" />
+                  {t("sendingOtp")}
+                </>
+              ) : otpResendTimer > 0 ? (
+                `${t("resendIn")} ${otpResendTimer}`
+              ) : (
+                t("sendAnotherCode")
+              )}
+            </Button>
+            <div className="text-center">
+              <button
+                type="button"
+                className="text-sm text-sky-600 hover:underline"
+                onClick={() => {
+                  setOtpStep(false);
+                  setLoginMethod("password");
+                }}
+              >
+                {t("loginWithPassword")}
+              </button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* نافذة التحقق من رقم الواتساب قبل إتمام التسجيل */}
       <Dialog open={verifyStep} onOpenChange={(o) => { if (!verifyPending) setVerifyStep(o); }}>
