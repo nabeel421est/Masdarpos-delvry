@@ -171,9 +171,54 @@ export const orders = mysqlTable("orders", {
   fulfillmentType: mysqlEnum("fulfillmentType", ["delivery", "pickup"])
     .default("delivery")
     .notNull(),
+  // تفاصيل مالية لطلبات المتجر (شاشة مراجعة الطلب قبل الإرسال)
+  subtotal: decimal("subtotal", { precision: 10, scale: 3 }),
+  deliveryFee: decimal("deliveryFee", { precision: 10, scale: 3 }),
+  couponCode: varchar("couponCode", { length: 50 }),
+  couponDiscount: decimal("couponDiscount", { precision: 10, scale: 3 }),
+  grandTotal: decimal("grandTotal", { precision: 10, scale: 3 }),
+  /** رابط فاتورة PDF المولدة (S3) */
+  invoicePdfUrl: text("invoicePdfUrl"),
   // أرشفة تلقائية للطلبات المسلّمة القديمة
   isArchived: boolean("isArchived").default(false).notNull(),
   archivedAt: timestamp("archivedAt"),
+});
+
+// جدول كوبونات الخصم لمتجر العملاء
+export const coupons = mysqlTable("coupons", {
+  id: int("id").autoincrement().primaryKey(),
+  code: varchar("code", { length: 50 }).notNull().unique(),
+  /** وصف اختياري للكوبون (يظهر للإدارة والعميل) */
+  description: varchar("description", { length: 200 }),
+  /** نوع الخصم: نسبة مئوية أو مبلغ ثابت */
+  discountType: mysqlEnum("discountType", ["percent", "fixed"]).notNull(),
+  discountValue: decimal("discountValue", { precision: 10, scale: 3 }).notNull(),
+  /** حد أدنى لقيمة الطلب لتفعيل الكوبون */
+  minOrderTotal: decimal("minOrderTotal", { precision: 10, scale: 3 }),
+  /** حد أقصى لمبلغ الخصم (للنسبة المئوية) */
+  maxDiscount: decimal("maxDiscount", { precision: 10, scale: 3 }),
+  /** أقصى عدد استخدامات إجمالي (null = غير محدود) */
+  maxUses: int("maxUses"),
+  usedCount: int("usedCount").default(0).notNull(),
+  /** أقصى استخدام لكل عميل (null = غير محدود) */
+  maxUsesPerCustomer: int("maxUsesPerCustomer"),
+  expiresAt: timestamp("expiresAt"),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type Coupon = typeof coupons.$inferSelect;
+
+// سجل استخدام الكوبونات
+export const couponUsageLog = mysqlTable("coupon_usage_log", {
+  id: int("id").autoincrement().primaryKey(),
+  couponId: int("couponId").notNull(),
+  couponCode: varchar("couponCode", { length: 50 }).notNull(),
+  customerId: int("customerId").notNull(),
+  orderId: int("orderId").notNull(),
+  orderNumber: varchar("orderNumber", { length: 20 }).notNull(),
+  discountAmount: decimal("discountAmount", { precision: 10, scale: 3 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
 // جدول الإشعارات

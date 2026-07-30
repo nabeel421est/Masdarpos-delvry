@@ -33,6 +33,8 @@ import {
   saleUsageLog,
   type InsertAdmin,
   type InsertUser,
+  coupons,
+  couponUsageLog,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -790,6 +792,7 @@ export async function getOrdersByCustomerDetailed(customerId: number) {
       fulfillmentType: orders.fulfillmentType,
       invoiceNumber: orders.invoiceNumber,
       paymentMethod: orders.paymentMethod,
+      invoicePdfUrl: orders.invoicePdfUrl,
       notes: orders.notes,
       createdAt: orders.createdAt,
       acceptedAt: orders.acceptedAt,
@@ -1965,4 +1968,88 @@ export async function deleteStoreCategory(id: number) {
     .set({ categoryId: null })
     .where(eq(storeProducts.categoryId, id));
   await db.delete(storeCategories).where(eq(storeCategories.id, id));
+}
+
+// ==================== كوبونات الخصم ====================
+
+/** جميع الكوبونات (للإدارة) */
+export async function getAllCoupons() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(coupons).orderBy(desc(coupons.createdAt));
+}
+
+export async function getCouponByCode(code: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select()
+    .from(coupons)
+    .where(eq(coupons.code, code.trim().toUpperCase()))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function createCoupon(data: typeof coupons.$inferInsert) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(coupons).values(data);
+  return (result as unknown as [{ insertId: number }])[0].insertId;
+}
+
+export async function updateCoupon(
+  id: number,
+  data: Partial<typeof coupons.$inferInsert>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(coupons).set(data).where(eq(coupons.id, id));
+}
+
+export async function deleteCoupon(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(coupons).where(eq(coupons.id, id));
+}
+
+/** عدد مرات استخدام العميل لكوبون معيّن */
+export async function getCouponUsageCountByCustomer(couponId: number, customerId: number) {
+  const db = await getDb();
+  if (!db) return 0;
+  const rows = await db
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(couponUsageLog)
+    .where(
+      and(eq(couponUsageLog.couponId, couponId), eq(couponUsageLog.customerId, customerId))
+    );
+  return Number(rows[0]?.n ?? 0);
+}
+
+/** تسجيل استخدام كوبون وزيادة العداد الإجمالي */
+export async function logCouponUsage(data: typeof couponUsageLog.$inferInsert) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(couponUsageLog).values(data);
+  await db
+    .update(coupons)
+    .set({ usedCount: sql`${coupons.usedCount} + 1` })
+    .where(eq(coupons.id, data.couponId));
+}
+
+/** سجل استخدام الكوبونات (للإدارة) */
+export async function getCouponUsageLog(limit = 100) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(couponUsageLog)
+    .orderBy(desc(couponUsageLog.createdAt))
+    .limit(limit);
+}
+
+/** حفظ رابط فاتورة PDF على الطلب */
+export async function setOrderInvoicePdfUrl(orderId: number, url: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(orders).set({ invoicePdfUrl: url }).where(eq(orders.id, orderId));
 }

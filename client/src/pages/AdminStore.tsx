@@ -67,6 +67,7 @@ import {
 } from "@/components/ui/table";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import CouponsManager from "@/components/CouponsManager";
 
 type ProductRow = {
   id: number;
@@ -476,6 +477,10 @@ export default function AdminStore() {
               <BadgePercent className="w-4 h-4" />
               {t("saleUsageReport")}
             </TabsTrigger>
+            <TabsTrigger value="coupons" className="gap-1.5">
+              <Tag className="w-4 h-4" />
+              {t("couponsTab")}
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="products" className="space-y-4 pt-3">
@@ -761,6 +766,10 @@ export default function AdminStore() {
 
           <TabsContent value="usage" className="space-y-4 pt-3">
             <SaleUsageReport />
+          </TabsContent>
+
+          <TabsContent value="coupons" className="space-y-4 pt-3">
+            <CouponsManager />
           </TabsContent>
         </Tabs>
       </div>

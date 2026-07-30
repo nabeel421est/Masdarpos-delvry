@@ -19,7 +19,7 @@ async function waFetch(path: string, init?: RequestInit): Promise<Response> {
       "x-api-key": API_KEY,
       ...(init?.headers || {}),
     },
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(path === "/send-document" ? 60000 : 5000),
   });
   return res;
 }
@@ -87,6 +87,40 @@ export async function getWhatsAppLog(): Promise<{ log: unknown[] }> {
   const res = await waFetch("/log");
   if (!res.ok) throw new Error(`WhatsApp service error: ${res.status}`);
   return res.json() as Promise<{ log: unknown[] }>;
+}
+
+// إرسال مستند (فاتورة PDF وغيرها) عبر واتساب — base64
+export async function sendWhatsAppDocument(
+  phone: string,
+  base64: string,
+  fileName: string,
+  caption?: string,
+  type = "invoice"
+): Promise<void> {
+  const res = await waFetch("/send-document", {
+    method: "POST",
+    body: JSON.stringify({ phone, base64, fileName, caption, type, mimetype: "application/pdf" }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || `WhatsApp document send failed: ${res.status}`);
+  }
+}
+
+// محاولة إرسال مستند دون رمي خطأ
+export async function trySendWhatsAppDocument(
+  phone: string,
+  base64: string,
+  fileName: string,
+  caption?: string,
+  type = "invoice"
+): Promise<boolean> {
+  try {
+    await sendWhatsAppDocument(phone, base64, fileName, caption, type);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // مقاييس الصحة الشاملة من الخدمة

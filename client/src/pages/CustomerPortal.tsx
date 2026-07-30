@@ -77,6 +77,7 @@ import {
   PackageCheck,
   Phone,
   Receipt,
+  FileText,
   Share2,
   ShoppingBag,
   Star,
@@ -1456,6 +1457,16 @@ function StoreTab({
   );
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  // شاشة مراجعة الطلب قبل الإرسال (طلبات المتجر فقط)
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [payMethod, setPayMethod] = useState<"cash" | "card" | "benefit">("cash");
+  const [fulfillType, setFulfillType] = useState<"delivery" | "pickup">("delivery");
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discount: number;
+    description?: string | null;
+  } | null>(null);
   const [category, setCategory] = useState<string>("all");
   // دقيقة واحدة كافية لإعادة تقييم فعالية العروض على مستوى الشبكة (المؤقت له مكوّنه الخاص بثانية)
   const [nowTs, setNowTs] = useState(() => Date.now());
@@ -1589,6 +1600,9 @@ function StoreTab({
       toast.success(t("storeOrderPlaced"));
       setCart([]);
       setCartOpen(false);
+      setReviewOpen(false);
+      setCouponInput("");
+      setAppliedCoupon(null);
       utils.orders.promoStatus.invalidate();
       onOrdered();
     },
@@ -1599,7 +1613,38 @@ function StoreTab({
     },
   });
 
+  // معلومات إتمام الطلب (رسوم التوصيل) — تُجلب عند فتح شاشة المراجعة
+  const { data: checkoutInfo } = trpc.coupons.checkoutInfo.useQuery(
+    { token },
+    { enabled: reviewOpen }
+  );
+  const validateCouponMutation = trpc.coupons.validate.useMutation({
+    onSuccess: (res) => {
+      if (res.valid) {
+        setAppliedCoupon({ code: res.code, discount: res.discount, description: res.description });
+        toast.success(t("reviewCouponApplied"));
+      } else {
+        setAppliedCoupon(null);
+        toast.error(res.reason ?? t("error"));
+      }
+    },
+    onError: (err) => {
+      setAppliedCoupon(null);
+      toast.error(err.message);
+    },
+  });
+
+  const deliveryFee = fulfillType === "delivery" ? (checkoutInfo?.deliveryFee ?? 0) : 0;
+  const couponDiscount = appliedCoupon?.discount ?? 0;
+  const grandTotal = round3(Math.max(totalPrice + deliveryFee - couponDiscount, 0));
+
   const checkout = () => {
+    if (cart.length === 0) return;
+    // فتح شاشة مراجعة الطلب بدل الإرسال المباشر
+    setReviewOpen(true);
+  };
+
+  const confirmOrder = () => {
     if (cart.length === 0) return;
     const lines = cart.map(
       (i) => `${i.name} × ${i.qty} (${cartLineTotal(i).toFixed(3)} ${t("currencyBHD")})`
@@ -1608,7 +1653,9 @@ function StoreTab({
     createMutation.mutate({
       token,
       products: lines.join("\n"),
-      fulfillmentType: "delivery",
+      fulfillmentType: fulfillType,
+      paymentMethod: payMethod,
+      couponCode: appliedCoupon?.code,
       storeItems: cart.map((i) => ({
         productId: i.id,
         name: i.name,
@@ -1974,6 +2021,216 @@ function StoreTab({
           )}
         </DialogContent>
       </Dialog>
+
+      {/* نافذة مراجعة الطلب قبل الإرسال */}
+      <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Receipt className="w-5 h-5 text-violet-600" />
+              {t("reviewOrderTitle")}
+            </DialogTitle>
+            <DialogDescription>{t("reviewOrderHint")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {/* ملخص الأصناف */}
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-muted-foreground">{t("reviewItems")}</p>
+              <div className="rounded-xl border border-violet-100 divide-y divide-violet-50 overflow-hidden">
+                {cart.map((i) => (
+                  <div key={i.id} className="flex items-center justify-between gap-2 px-3 py-2 bg-violet-50/30">
+                    <span className="text-sm line-clamp-1">
+                      {i.name} <span className="text-muted-foreground text-xs">× {i.qty}</span>
+                    </span>
+                    <span className="text-sm font-semibold shrink-0" dir="ltr">
+                      {cartLineTotal(i).toFixed(3)} {t("currencyBHD")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* وسيلة التوصيل */}
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-muted-foreground">{t("reviewFulfillment")}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFulfillType("delivery")}
+                  className={`flex items-center gap-2 rounded-xl border p-2.5 text-sm transition-all ${
+                    fulfillType === "delivery"
+                      ? "border-violet-500 bg-violet-50 text-violet-700 font-semibold"
+                      : "border-gray-200 text-muted-foreground"
+                  }`}
+                >
+                  <Truck className="w-4 h-4 shrink-0" />
+                  {t("reviewFulfillDelivery")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFulfillType("pickup")}
+                  className={`flex items-center gap-2 rounded-xl border p-2.5 text-sm transition-all ${
+                    fulfillType === "pickup"
+                      ? "border-violet-500 bg-violet-50 text-violet-700 font-semibold"
+                      : "border-gray-200 text-muted-foreground"
+                  }`}
+                >
+                  <Store className="w-4 h-4 shrink-0" />
+                  {t("reviewFulfillPickup")}
+                </button>
+              </div>
+            </div>
+
+            {/* وسيلة الدفع */}
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-muted-foreground">{t("reviewPayment")}</p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { key: "cash", label: t("payCashLabel"), icon: <ShoppingBag className="w-4 h-4" /> },
+                    { key: "card", label: t("payCardLabel"), icon: <CreditCard className="w-4 h-4" /> },
+                    { key: "benefit", label: t("payBenefitLabel"), icon: <Phone className="w-4 h-4" /> },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setPayMethod(m.key)}
+                    className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 text-xs transition-all ${
+                      payMethod === m.key
+                        ? "border-violet-500 bg-violet-50 text-violet-700 font-semibold"
+                        : "border-gray-200 text-muted-foreground"
+                    }`}
+                  >
+                    {m.icon}
+                    <span className="text-center leading-tight">{m.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* كوبون الخصم */}
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-muted-foreground">{t("reviewCoupon")}</p>
+              {appliedCoupon ? (
+                <div className="flex items-center justify-between rounded-xl border border-green-200 bg-green-50 px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
+                    <div>
+                      <p className="text-sm font-bold text-green-700" dir="ltr">
+                        {appliedCoupon.code}
+                      </p>
+                      <p className="text-xs text-green-600" dir="ltr">
+                        - {appliedCoupon.discount.toFixed(3)} {t("currencyBHD")}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="text-xs text-rose-600 hover:underline"
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponInput("");
+                    }}
+                  >
+                    {t("reviewCouponRemove")}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Input
+                    dir="ltr"
+                    placeholder={t("reviewCouponPh")}
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    className="flex-1"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="shrink-0 border-violet-300 text-violet-700"
+                    disabled={!couponInput.trim() || validateCouponMutation.isPending}
+                    onClick={() =>
+                      validateCouponMutation.mutate({
+                        token,
+                        code: couponInput.trim(),
+                        subtotal: totalPrice,
+                      })
+                    }
+                  >
+                    {validateCouponMutation.isPending ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      t("reviewCouponApply")
+                    )}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* الإجماليات */}
+            <div className="rounded-xl bg-violet-50/60 border border-violet-100 p-3 space-y-1.5">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">{t("reviewSubtotal")}</span>
+                <span dir="ltr">
+                  {totalPrice.toFixed(3)} {t("currencyBHD")}
+                </span>
+              </div>
+              {fulfillType === "delivery" && (
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">{t("reviewDeliveryFee")}</span>
+                  <span dir="ltr">
+                    {deliveryFee > 0
+                      ? `${deliveryFee.toFixed(3)} ${t("currencyBHD")}`
+                      : t("reviewFreeDelivery")}
+                  </span>
+                </div>
+              )}
+              {couponDiscount > 0 && (
+                <div className="flex items-center justify-between text-sm text-green-600">
+                  <span>{t("reviewCouponDiscount")}</span>
+                  <span dir="ltr">
+                    - {couponDiscount.toFixed(3)} {t("currencyBHD")}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between border-t border-violet-200 pt-1.5">
+                <span className="text-sm font-bold">{t("reviewGrandTotal")}</span>
+                <span className="text-base font-bold text-violet-700" dir="ltr">
+                  {grandTotal.toFixed(3)} {t("currencyBHD")}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-muted-foreground bg-sky-50 border border-sky-100 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
+              <MessageCircle className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+              {t("reviewInvoiceNote")}
+            </p>
+
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                className="flex-1 border-gray-300"
+                onClick={() => setReviewOpen(false)}
+                disabled={createMutation.isPending}
+              >
+                {t("reviewBack")}
+              </Button>
+              <Button
+                className="flex-1 bg-gradient-to-br from-violet-600 to-purple-700 hover:from-violet-700 hover:to-purple-800"
+                disabled={createMutation.isPending || hasActiveOrder || cart.length === 0}
+                onClick={confirmOrder}
+              >
+                {createMutation.isPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  t("reviewConfirm")
+                )}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -2001,6 +2258,7 @@ type HistoryOrder = {
   fulfillmentType: string | null;
   invoiceNumber: string | null;
   paymentMethod: string | null;
+  invoicePdfUrl: string | null;
   notes: string | null;
   createdAt: Date | string | null;
   acceptedAt: Date | string | null;
@@ -2132,6 +2390,17 @@ function OrdersHistoryCard({ history }: { history: HistoryOrder[] }) {
                 )}
               </div>
             )}
+            {/* زر عرض فاتورة PDF لطلبات المتجر التي وُلّدت لها فاتورة */}
+            {o.invoicePdfUrl && (
+              <button
+                type="button"
+                onClick={() => window.open(o.invoicePdfUrl!, "_blank", "noopener")}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-700 bg-violet-50 hover:bg-violet-100 rounded-lg px-2.5 py-1.5 transition-colors active:scale-[0.97]"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                {t("viewInvoicePdf")}
+              </button>
+            )}
           </div>
         ))}
       </CardContent>
@@ -2153,6 +2422,16 @@ function OrdersHistoryCard({ history }: { history: HistoryOrder[] }) {
               </div>
               {/* الخط الزمني لمراحل تقدم الطلب */}
               <OrderProgressTimeline order={selected} />
+              {selected.invoicePdfUrl && (
+                <Button
+                  variant="outline"
+                  className="w-full border-violet-200 bg-violet-50/60 text-violet-700 hover:bg-violet-100"
+                  onClick={() => window.open(selected.invoicePdfUrl!, "_blank", "noopener")}
+                >
+                  <FileText className="w-4 h-4" />
+                  {t("viewInvoicePdf")}
+                </Button>
+              )}
               <div className="rounded-lg border border-sky-100 p-3 space-y-1">
                 <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
                   <Package className="w-3.5 h-3.5 text-sky-500" />

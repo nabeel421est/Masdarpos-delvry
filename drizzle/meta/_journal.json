@@ -204,6 +204,13 @@
       "when": 1785342443816,
       "tag": "0028_modern_avengers",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1785447843429,
+      "tag": "0029_unique_wasp",
+      "breakpoints": true
     }
   ]
 }

@@ -16,7 +16,7 @@ import { storagePut } from "./storage";
 import { storeRouter } from "./routers/store";
 import { adminSessionProcedure, getAdminTokenFromReq } from "./adminProcedures";
 import * as wa from "./whatsappService";
-
+import { generateInvoicePdf, uploadInvoicePdf, type InvoiceItem } from "./invoicePdf";
 // إجراء خاص بالمدير العام فقط (superadmin) — لإدارة مستخدمي النظام والصلاحيات
 const superadminProcedure = adminSessionProcedure.use(({ ctx, next }) => {
   if ((ctx as { admin: { role: string } }).admin.role !== "superadmin") {
@@ -24,6 +24,126 @@ const superadminProcedure = adminSessionProcedure.use(({ ctx, next }) => {
   }
   return next({ ctx });
 });
+
+// ==================== كوبونات الخصم: تحقق مشترك ====================
+type CouponRow = NonNullable<Awaited<ReturnType<typeof db.getCouponByCode>>>;
+
+/** التحقق من صلاحية كوبون لعميل معيّن وحساب قيمة الخصم على مجموع فرعي */
+export async function validateCouponForCustomer(
+  coupon: CouponRow | null,
+  customerId: number,
+  subtotal: number
+): Promise<{ ok: true; discount: number; coupon: CouponRow } | { ok: false; reason: string }> {
+  if (!coupon) return { ok: false, reason: "كوبون الخصم غير موجود" };
+  if (!coupon.isActive) return { ok: false, reason: "كوبون الخصم غير مفعّل" };
+  if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() < Date.now()) {
+    return { ok: false, reason: "انتهت صلاحية كوبون الخصم" };
+  }
+  if (coupon.maxUses != null && coupon.usedCount >= coupon.maxUses) {
+    return { ok: false, reason: "استُنفدت جميع استخدامات هذا الكوبون" };
+  }
+  if (coupon.minOrderTotal != null && subtotal < Number(coupon.minOrderTotal)) {
+    return {
+      ok: false,
+      reason: `الحد الأدنى للطلب لاستخدام هذا الكوبون هو ${Number(coupon.minOrderTotal).toFixed(3)} د.ب`,
+    };
+  }
+  if (coupon.maxUsesPerCustomer != null) {
+    const used = await db.getCouponUsageCountByCustomer(coupon.id, customerId);
+    if (used >= coupon.maxUsesPerCustomer) {
+      return { ok: false, reason: "لقد استخدمت هذا الكوبون بالحد الأقصى المسموح" };
+    }
+  }
+  let discount =
+    coupon.discountType === "percent"
+      ? round3((subtotal * Number(coupon.discountValue)) / 100)
+      : round3(Number(coupon.discountValue));
+  if (coupon.discountType === "percent" && coupon.maxDiscount != null) {
+    discount = Math.min(discount, round3(Number(coupon.maxDiscount)));
+  }
+  discount = Math.min(discount, subtotal);
+  if (discount <= 0) return { ok: false, reason: "لا ينطبق هذا الكوبون على طلبك" };
+  return { ok: true, discount, coupon };
+}
+
+// ==================== فاتورة PDF عبر واتساب (طلبات المتجر) ====================
+type InvoiceJob = {
+  orderId: number;
+  orderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  fulfillmentType: "delivery" | "pickup";
+  paymentMethod: string;
+  items: InvoiceItem[];
+  subtotal: number;
+  deliveryFee: number;
+  couponCode: string | null;
+  couponDiscount: number;
+  grandTotal: number;
+  notes: string | null;
+};
+
+/** توليد فاتورة PDF لطلب متجر، رفعها إلى S3، وإرسالها للعميل عبر واتساب */
+export async function generateAndSendInvoice(job: InvoiceJob): Promise<void> {
+  // بيانات المتجر من الإعدادات
+  let storeName = "المتجر";
+  let storePhone: string | null = null;
+  let storeAddress: string | null = null;
+  try {
+    const raw = await db.getAppSetting("store_info");
+    if (raw) {
+      const s = JSON.parse(raw) as { name?: string; address?: string; phone?: string };
+      if (s.name) storeName = s.name;
+      if (s.address) storeAddress = s.address;
+      if (s.phone) storePhone = s.phone;
+    }
+  } catch {
+    // تجاهل
+  }
+  const pdf = await generateInvoicePdf({
+    orderNumber: job.orderNumber,
+    createdAt: new Date(),
+    storeName,
+    storePhone,
+    storeAddress,
+    logoBase64: null,
+    customerName: job.customerName,
+    customerPhone: job.customerPhone,
+    deliveryAddress: job.deliveryAddress,
+    fulfillmentType: job.fulfillmentType,
+    paymentMethod: job.paymentMethod,
+    items: job.items,
+    subtotal: job.subtotal,
+    deliveryFee: job.deliveryFee,
+    couponCode: job.couponCode,
+    couponDiscount: job.couponDiscount,
+    grandTotal: job.grandTotal,
+    notes: job.notes,
+  });
+  // رفع إلى S3 وحفظ الرابط على الطلب
+  try {
+    const { url } = await uploadInvoicePdf(job.orderNumber, pdf);
+    await db.setOrderInvoicePdfUrl(job.orderId, url);
+  } catch (err) {
+    console.warn("[Invoice] upload failed:", err);
+  }
+  // إرسال عبر واتساب
+  if (wa.isWhatsAppConfigured()) {
+    const caption = `فاتورة طلبك رقم ${job.orderNumber} من ${storeName} — الإجمالي ${job.grandTotal.toFixed(3)} د.ب. شكراً لتسوقكم معنا`;
+    await wa
+      .trySendWhatsAppDocument(
+        job.customerPhone,
+        pdf.toString("base64"),
+        `فاتورة-${job.orderNumber}.pdf`,
+        caption,
+        "invoice"
+      )
+      .then((ok) => {
+        if (!ok) console.warn("[Invoice] WhatsApp send failed for", job.orderNumber);
+      });
+  }
+}
 
 // ==================== AUTH ROUTER ====================
 const authRouter = router({
@@ -1523,6 +1643,9 @@ const ordersRouter = router({
         products: z.string().min(1),
         notes: z.string().optional(),
         fulfillmentType: z.enum(["delivery", "pickup"]).default("delivery"),
+        // وسيلة الدفع وكوبون الخصم — لطلبات المتجر فقط
+        paymentMethod: z.enum(["cash", "card", "benefit", "deferred"]).optional(),
+        couponCode: z.string().max(50).optional(),
         // أصناف المتجر الإلكتروني (عند الطلب من تبويب المتجر)
             storeItems: z
               .array(
@@ -1749,6 +1872,35 @@ const ordersRouter = router({
         );
         pendingUsageRows = usageRows;
       }
+      const isStoreOrderPre = !!(normalizedStoreItems && normalizedStoreItems.length > 0);
+      // ==== الإجماليات + كوبون الخصم (طلبات المتجر فقط) ====
+      let subtotalNum = 0;
+      let deliveryFeeNum = 0;
+      let couponDiscountNum = 0;
+      let appliedCoupon: Awaited<ReturnType<typeof db.getCouponByCode>> = null;
+      let grandTotalNum: number | null = null;
+      if (isStoreOrderPre) {
+        subtotalNum = round3(
+          normalizedStoreItems!.reduce(
+            (s, i) => s + (i.lineTotal ?? (i.salePrice ?? i.price) * i.qty),
+            0
+          )
+        );
+        if (input.fulfillmentType === "delivery") {
+          const feeRaw = await db.getAppSetting("store_delivery_fee").catch(() => null);
+          deliveryFeeNum = feeRaw != null && feeRaw !== "" && !isNaN(Number(feeRaw)) ? round3(Number(feeRaw)) : 0;
+        }
+        if (input.couponCode && input.couponCode.trim()) {
+          const coupon = await db.getCouponByCode(input.couponCode);
+          const validation = await validateCouponForCustomer(coupon, session.userId, subtotalNum);
+          if (!validation.ok) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: validation.reason });
+          }
+          appliedCoupon = coupon;
+          couponDiscountNum = validation.discount;
+        }
+        grandTotalNum = round3(Math.max(subtotalNum + deliveryFeeNum - couponDiscountNum, 0));
+      }
       const id = await db.createOrder({
         orderNumber,
         customerId: session.userId,
@@ -1761,12 +1913,31 @@ const ordersRouter = router({
         pickupLat,
         pickupLng,
         fulfillmentType: input.fulfillmentType,
+        paymentMethod: isStoreOrderPre ? (input.paymentMethod ?? "cash") : undefined,
+        subtotal: isStoreOrderPre ? String(subtotalNum) : undefined,
+        deliveryFee: isStoreOrderPre ? String(deliveryFeeNum) : undefined,
+        couponCode: appliedCoupon ? appliedCoupon.code : undefined,
+        couponDiscount: appliedCoupon ? String(couponDiscountNum) : undefined,
+        grandTotal: grandTotalNum != null ? String(grandTotalNum) : undefined,
         storeItems:
           normalizedStoreItems && normalizedStoreItems.length > 0
             ? JSON.stringify(normalizedStoreItems)
             : null,
       });
       const isStoreOrder = !!(normalizedStoreItems && normalizedStoreItems.length > 0);
+      // تسجيل استخدام الكوبون
+      if (appliedCoupon) {
+        await db
+          .logCouponUsage({
+            couponId: appliedCoupon.id,
+            couponCode: appliedCoupon.code,
+            customerId: session.userId,
+            orderId: id as number,
+            orderNumber,
+            discountAmount: String(couponDiscountNum),
+          })
+          .catch(() => {});
+      }
       // خصم المخزون تلقائياً لأصناف المتجر ذات الكمية المحددة
       if (isStoreOrder) {
         await db
@@ -1804,10 +1975,32 @@ const ordersRouter = router({
         }
       }
       const storeTotal = isStoreOrder
-        ? normalizedStoreItems!
-            .reduce((s, i) => s + (i.lineTotal ?? (i.salePrice ?? i.price) * i.qty), 0)
-            .toFixed(3)
+        ? (grandTotalNum ?? subtotalNum).toFixed(3)
         : null;
+      // توليد فاتورة PDF وإرسالها للعميل عبر واتساب — في الخلفية دون تعطيل الاستجابة
+      if (isStoreOrder) {
+        generateAndSendInvoice({
+          orderId: id as number,
+          orderNumber,
+          customerName: customer.name,
+          customerPhone: customer.phone,
+          deliveryAddress,
+          fulfillmentType: input.fulfillmentType,
+          paymentMethod: input.paymentMethod ?? "cash",
+          items: normalizedStoreItems!.map((i) => ({
+            name: i.name,
+            qty: i.qty,
+            unitPrice: i.salePrice ?? i.price,
+            lineTotal: i.lineTotal ?? round3((i.salePrice ?? i.price) * i.qty),
+          })),
+          subtotal: subtotalNum,
+          deliveryFee: deliveryFeeNum,
+          couponCode: appliedCoupon?.code ?? null,
+          couponDiscount: couponDiscountNum,
+          grandTotal: grandTotalNum ?? subtotalNum,
+          notes: input.notes ?? null,
+        }).catch((err) => console.warn("[Invoice] generation failed:", err));
+      }
       // إنشاء إشعار للإدارة والمندوبين
       await db.createNotification({
         targetType: "admin",
@@ -3289,6 +3482,137 @@ const whatsappRouter = router({
   }),
 });
 
+// ==================== COUPONS ROUTER ====================
+const couponsRouter = router({
+  // --- إدارة (لوحة التحكم) ---
+  list: adminSessionProcedure.query(async () => {
+    return db.getAllCoupons();
+  }),
+  create: adminSessionProcedure
+    .input(
+      z.object({
+        code: z.string().min(2).max(50),
+        description: z.string().max(200).optional(),
+        discountType: z.enum(["percent", "fixed"]),
+        discountValue: z.number().positive(),
+        maxDiscount: z.number().positive().nullable().optional(),
+        minOrderTotal: z.number().min(0).nullable().optional(),
+        maxUses: z.number().int().positive().nullable().optional(),
+        maxUsesPerCustomer: z.number().int().positive().nullable().optional(),
+        expiresAt: z.number().nullable().optional(),
+        isActive: z.boolean().default(true),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const code = input.code.trim().toUpperCase();
+      if (input.discountType === "percent" && input.discountValue > 100) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "نسبة الخصم لا تتجاوز 100%" });
+      }
+      const existing = await db.getCouponByCode(code);
+      if (existing) {
+        throw new TRPCError({ code: "CONFLICT", message: "يوجد كوبون بهذا الرمز مسبقاً" });
+      }
+      const id = await db.createCoupon({
+        code,
+        description: input.description || null,
+        discountType: input.discountType,
+        discountValue: String(input.discountValue),
+        maxDiscount: input.maxDiscount != null ? String(input.maxDiscount) : null,
+        minOrderTotal: input.minOrderTotal != null ? String(input.minOrderTotal) : null,
+        maxUses: input.maxUses ?? null,
+        maxUsesPerCustomer: input.maxUsesPerCustomer ?? null,
+        expiresAt: input.expiresAt != null ? new Date(input.expiresAt) : null,
+        isActive: input.isActive,
+      });
+      return { id };
+    }),
+  update: adminSessionProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        description: z.string().max(200).optional(),
+        discountType: z.enum(["percent", "fixed"]).optional(),
+        discountValue: z.number().positive().optional(),
+        maxDiscount: z.number().positive().nullable().optional(),
+        minOrderTotal: z.number().min(0).nullable().optional(),
+        maxUses: z.number().int().positive().nullable().optional(),
+        maxUsesPerCustomer: z.number().int().positive().nullable().optional(),
+        expiresAt: z.number().nullable().optional(),
+        isActive: z.boolean().optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const { id, ...rest } = input;
+      await db.updateCoupon(id, {
+        ...(rest.description !== undefined ? { description: rest.description || null } : {}),
+        ...(rest.discountType !== undefined ? { discountType: rest.discountType } : {}),
+        ...(rest.discountValue !== undefined ? { discountValue: String(rest.discountValue) } : {}),
+        ...(rest.maxDiscount !== undefined
+          ? { maxDiscount: rest.maxDiscount != null ? String(rest.maxDiscount) : null }
+          : {}),
+        ...(rest.minOrderTotal !== undefined
+          ? { minOrderTotal: rest.minOrderTotal != null ? String(rest.minOrderTotal) : null }
+          : {}),
+        ...(rest.maxUses !== undefined ? { maxUses: rest.maxUses } : {}),
+        ...(rest.maxUsesPerCustomer !== undefined ? { maxUsesPerCustomer: rest.maxUsesPerCustomer } : {}),
+        ...(rest.expiresAt !== undefined
+          ? { expiresAt: rest.expiresAt != null ? new Date(rest.expiresAt) : null }
+          : {}),
+        ...(rest.isActive !== undefined ? { isActive: rest.isActive } : {}),
+      });
+      return { success: true };
+    }),
+  remove: adminSessionProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
+    await db.deleteCoupon(input.id);
+    return { success: true };
+  }),
+  usageLog: adminSessionProcedure
+    .query(async () => {
+      return db.getCouponUsageLog(200);
+    }),
+  // --- العميل: التحقق من كوبون قبل إتمام الطلب ---
+  validate: publicProcedure
+    .input(z.object({ token: z.string(), code: z.string().min(1).max(50), subtotal: z.number().min(0) }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer") {
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+      const coupon = await db.getCouponByCode(input.code);
+      const result = await validateCouponForCustomer(coupon, session.userId, round3(input.subtotal));
+      if (!result.ok) return { valid: false as const, reason: result.reason };
+      return {
+        valid: true as const,
+        code: result.coupon.code,
+        description: result.coupon.description,
+        discountType: result.coupon.discountType,
+        discount: result.discount,
+      };
+    }),
+  // --- العميل: معلومات إتمام الطلب (رسوم التوصيل) ---
+  checkoutInfo: publicProcedure.input(z.object({ token: z.string() })).query(async ({ input }) => {
+    const session = await db.getSession(input.token);
+    if (!session || session.userType !== "customer") {
+      throw new TRPCError({ code: "UNAUTHORIZED" });
+    }
+    const feeRaw = await db.getAppSetting("store_delivery_fee").catch(() => null);
+    const deliveryFee =
+      feeRaw != null && feeRaw !== "" && !isNaN(Number(feeRaw)) ? round3(Number(feeRaw)) : 0;
+    return { deliveryFee };
+  }),
+  // --- إدارة: رسوم توصيل المتجر ---
+  getDeliveryFee: adminSessionProcedure.query(async () => {
+    const feeRaw = await db.getAppSetting("store_delivery_fee").catch(() => null);
+    return { deliveryFee: feeRaw != null && feeRaw !== "" && !isNaN(Number(feeRaw)) ? Number(feeRaw) : 0 };
+  }),
+  setDeliveryFee: adminSessionProcedure
+    .input(z.object({ deliveryFee: z.number().min(0) }))
+    .mutation(async ({ input }) => {
+      await db.setAppSetting("store_delivery_fee", String(round3(input.deliveryFee)));
+      return { success: true };
+    }),
+});
+
 export const appRouter = router({
   system: systemRouter,
   auth: authRouter,
@@ -3305,5 +3629,6 @@ export const appRouter = router({
   chat: chatRouter,
   push: pushRouter,
   store: storeRouter,
+  coupons: couponsRouter,
 });
 export type AppRouter = typeof appRouter;
