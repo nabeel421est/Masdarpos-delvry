@@ -52,7 +52,7 @@ describe("استرجاع كلمة المرور عبر واتساب", () => {
     const res = await caller.auth.requestPasswordReset({ phone });
     expect(res.success).toBe(true);
     const customer = await db.getCustomerById(customerId);
-    expect(customer?.resetCode).toMatch(/^\d{6}$/);
+    expect(customer?.resetCode).toMatch(/^\d{4}$/);
     expect(customer?.resetCodeExpiresAt).toBeInstanceOf(Date);
     expect(customer!.resetCodeExpiresAt!.getTime()).toBeGreaterThan(Date.now());
   });

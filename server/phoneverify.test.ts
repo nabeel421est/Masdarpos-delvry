@@ -44,7 +44,7 @@ describe("التحقق من رقم الواتساب عند تسجيل عميل �
     expect(res.success).toBe(true);
     const rec = await db.getPhoneVerification(phone);
     expect(rec).toBeTruthy();
-    expect(rec!.code).toMatch(/^\d{6}$/);
+    expect(rec!.code).toMatch(/^\d{4}$/);
     expect(new Date(rec!.expiresAt).getTime()).toBeGreaterThan(Date.now());
     expect(rec!.verified).toBeFalsy();
   });

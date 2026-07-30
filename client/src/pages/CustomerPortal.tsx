@@ -1736,19 +1736,15 @@ function StoreTab({
                     )}
                   </div>
                 )}
-                {outOfStock && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-slate-900/40">
-                    <span className="rounded-full bg-slate-800/90 text-white text-[10px] font-bold px-2.5 py-0.5 shadow-md">
-                      {t("storeOutOfStock")}
-                    </span>
-                  </div>
-                )}
-                {p.category && (
-                  <Badge className="absolute top-1 start-1 bg-white/90 text-violet-700 hover:bg-white/90 text-[8px] px-1.5 py-0 shadow-sm">
-                    {p.category}
-                  </Badge>
-                )}
-              </div>
+               {outOfStock && (
+                 <div className="absolute inset-0 flex items-center justify-center bg-slate-900/40">
+                   <span className="rounded-full bg-slate-800/90 text-white text-[10px] font-bold px-2.5 py-0.5 shadow-md">
+                     {t("storeOutOfStock")}
+                   </span>
+                 </div>
+               )}
+                {/* اسم التصنيف مخفي عن العميل في المتجر — يُستخدم داخلياً للفلترة فقط */}
+             </div>
               <CardContent className="p-2 flex flex-col flex-1 gap-1">
                 {p.barcode && (
                   <p

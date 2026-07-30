@@ -224,14 +224,14 @@ const authRouter = router({
   requestPasswordReset: publicProcedure
     .input(z.object({ phone: z.string().min(5) }))
     .mutation(async ({ input }) => {
-      const customer = await db.getCustomerByPhone(input.phone);
-      if (!customer) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "رقم الهاتف غير مسجل" });
-      }
-      // رمز من 6 أرقام صالح لمدة 15 دقيقة
-      const code = String(Math.floor(100000 + Math.random() * 900000));
-      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-      await db.setCustomerResetCode(customer.id, code, expiresAt);
+     const customer = await db.getCustomerByPhone(input.phone);
+     if (!customer) {
+       throw new TRPCError({ code: "NOT_FOUND", message: "رقم الهاتف غير مسجل" });
+     }
+      // رمز من 4 أرقام صالح لمدة 15 دقيقة
+      const code = String(Math.floor(1000 + Math.random() * 9000));
+     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+     await db.setCustomerResetCode(customer.id, code, expiresAt);
       const waNumber = customer.phone.replace(/\D/g, "");
       // 1) محاولة إرسال الرمز مباشرة لواتساب العميل عبر الخدمة المرتبطة
       const sentDirectly = await wa.trySendWhatsAppMessage(
@@ -308,12 +308,12 @@ const authRouter = router({
         throw new TRPCError({ code: "CONFLICT", message: "رقم الهاتف مسجل مسبقاً" });
       }
       // حد لإعادة الإرسال: 60 ثانية بين الطلبات
-      const prev = await db.getPhoneVerification(phone);
-      if (prev && Date.now() - new Date(prev.createdAt).getTime() < 60 * 1000 && !prev.verified) {
-        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "يرجى الانتظار قليلاً قبل طلب رمز جديد" });
-      }
-      const code = String(Math.floor(100000 + Math.random() * 900000));
-      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+     const prev = await db.getPhoneVerification(phone);
+     if (prev && Date.now() - new Date(prev.createdAt).getTime() < 60 * 1000 && !prev.verified) {
+       throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "يرجى الانتظار قليلاً قبل طلب رمز جديد" });
+     }
+      const code = String(Math.floor(1000 + Math.random() * 9000));
+     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
       await db.upsertPhoneVerification(phone, code, expiresAt);
       const sent = await wa.trySendWhatsAppMessage(
         phone,
