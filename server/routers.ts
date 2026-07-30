@@ -16,7 +16,7 @@ import { storagePut } from "./storage";
 import { storeRouter } from "./routers/store";
 import { adminSessionProcedure, getAdminTokenFromReq } from "./adminProcedures";
 import * as wa from "./whatsappService";
-import { generateInvoicePdf, uploadInvoicePdf, type InvoiceItem } from "./invoicePdf";
+import { generateInvoicePdf, uploadInvoicePdf, fetchLogoBase64, type InvoiceItem } from "./invoicePdf";
 // إجراء خاص بالمدير العام فقط (superadmin) — لإدارة مستخدمي النظام والصلاحيات
 const superadminProcedure = adminSessionProcedure.use(({ ctx, next }) => {
   if ((ctx as { admin: { role: string } }).admin.role !== "superadmin") {
@@ -101,13 +101,21 @@ export async function generateAndSendInvoice(job: InvoiceJob): Promise<void> {
   } catch {
     // تجاهل
   }
+  // شعار المتجر من الإعدادات (إن وُجد) — يُحوَّل إلى PNG base64 مع كاش داخلي
+  let logoBase64: string | null = null;
+  try {
+    const logoUrl = await db.getAppSetting("app_logo_url");
+    logoBase64 = await fetchLogoBase64(logoUrl);
+  } catch {
+    // الفاتورة تعمل دون شعار
+  }
   const pdf = await generateInvoicePdf({
     orderNumber: job.orderNumber,
     createdAt: new Date(),
     storeName,
     storePhone,
     storeAddress,
-    logoBase64: null,
+    logoBase64,
     customerName: job.customerName,
     customerPhone: job.customerPhone,
     deliveryAddress: job.deliveryAddress,

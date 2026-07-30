@@ -110,6 +110,17 @@ export type InvoiceData = {
 
 const fmt = (n: number) => `${n.toFixed(3)} د.ب`;
 
+// ألوان هوية المتجر (متوافقة مع الأزرق الأساسي في واجهات النظام)
+const BRAND = {
+  primary: "#1d4ed8", // blue-700 — اللون الأساسي للهوية
+  primaryDark: "#1e40af", // blue-800
+  light: "#eff6ff", // blue-50 — خلفيات فاتحة
+  border: "#bfdbfe", // blue-200 — حدود
+  muted: "#64748b",
+  mutedDark: "#475569",
+  success: "#16a34a",
+};
+
 const PAYMENT_LABELS: Record<string, string> = {
   cash: "نقداً عند الاستلام",
   card: "بطاقة (شبكة)",
@@ -146,12 +157,12 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
           ? [{ text: data.couponCode + "  " }, { text: rtl("خصم الكوبون:") }]
           : [{ text: rtl("خصم الكوبون") }],
         `- ${fmt(data.couponDiscount)}`,
-        { color: "#16a34a" }
+        { color: BRAND.success }
       )
     );
   }
-  totalsRows.push({ canvas: [{ type: "line", x1: 0, y1: 4, x2: 200, y2: 4, lineWidth: 1, lineColor: "#cbd5e1" }], alignment: "left" });
-  totalsRows.push(totalLine(rtl("الإجمالي المستحق"), fmt(data.grandTotal), { bold: true }));
+  totalsRows.push({ canvas: [{ type: "line", x1: 0, y1: 4, x2: 200, y2: 4, lineWidth: 1, lineColor: BRAND.border }], alignment: "left" });
+  totalsRows.push(totalLine(rtl("الإجمالي المستحق"), fmt(data.grandTotal), { bold: true, color: BRAND.primaryDark }));
 
   // تنسيق التاريخ يدوياً بأرقام لاتينية لتفادي مشاكل الاتجاه
   const bh = new Date(data.createdAt.toLocaleString("en-US", { timeZone: "Asia/Bahrain" }));
@@ -160,13 +171,20 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
 
   const doc: TDocumentDefinitions = {
     pageSize: "A4",
-    pageMargins: [40, 40, 40, 50],
+    pageMargins: [40, 52, 40, 50],
     defaultStyle: { font: "Cairo", fontSize: 10, alignment: "right" },
+    // شريط علوي بلون الهوية على امتداد عرض الصفحة
+    background: () => ({
+      canvas: [
+        { type: "rect", x: 0, y: 0, w: 595.28, h: 10, color: BRAND.primary },
+        { type: "rect", x: 0, y: 10, w: 595.28, h: 3, color: BRAND.border },
+      ],
+    }),
     footer: {
       text: rtl("شكراً لتسوقكم معنا — فاتورة مولدة إلكترونياً"),
       alignment: "center",
       fontSize: 8,
-      color: "#94a3b8",
+      color: BRAND.muted,
       margin: [0, 10, 0, 0],
     },
     content: [
@@ -174,22 +192,22 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
       {
         columns: [
           data.logoBase64
-            ? { image: `data:image/png;base64,${data.logoBase64}`, width: 56, alignment: "left" as const }
-            : { text: "", width: 56 },
+            ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [64, 64] as [number, number], alignment: "left" as const, width: 70 }
+            : { text: "", width: 70 },
           [
-            { text: rtl(data.storeName), fontSize: 18, bold: true, alignment: "right" as const },
-            data.storeAddress ? { text: rtl(data.storeAddress), fontSize: 9, color: "#64748b", alignment: "right" as const } : "",
-            data.storePhone ? { text: rtl(`هاتف: ${data.storePhone}`), fontSize: 9, color: "#64748b", alignment: "right" as const } : "",
+            { text: rtl(data.storeName), fontSize: 18, bold: true, color: BRAND.primaryDark, alignment: "right" as const },
+            data.storeAddress ? { text: rtl(data.storeAddress), fontSize: 9, color: BRAND.muted, alignment: "right" as const } : "",
+            data.storePhone ? { text: rtl(`هاتف: ${data.storePhone}`), fontSize: 9, color: BRAND.muted, alignment: "right" as const } : "",
           ],
         ],
         margin: [0, 0, 0, 12],
       },
-      { canvas: [{ type: "line", x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 2, lineColor: "#0f766e" }], margin: [0, 0, 0, 12] },
+      { canvas: [{ type: "line", x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 2, lineColor: BRAND.primary }], margin: [0, 0, 0, 12] },
       // عنوان الفاتورة ورقمها
       {
         columns: [
           [
-            { text: rtl(`التاريخ: ${dateStr}`), fontSize: 9, color: "#475569", alignment: "left" as const },
+            { text: rtl(`التاريخ: ${dateStr}`), fontSize: 9, color: BRAND.mutedDark, alignment: "left" as const },
           ],
           [
             { text: rtl("فاتورة طلب"), fontSize: 15, bold: true, alignment: "right" as const },
@@ -197,7 +215,7 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
               // أجزاء منفصلة: المعرف اللاتيني يُعرض كما هو دون معالجة عكس
               text: [{ text: data.orderNumber + "  " }, { text: rtl("رقم الطلب:") }],
               fontSize: 11,
-              color: "#0f766e",
+              color: BRAND.primary,
               bold: true,
               alignment: "right" as const,
             },
@@ -224,7 +242,7 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
                   },
                   { text: rtl(`وسيلة الدفع: ${PAYMENT_LABELS[data.paymentMethod] || data.paymentMethod}`) },
                 ],
-                fillColor: "#f8fafc",
+                fillColor: BRAND.light,
                 margin: [10, 8, 10, 8] as [number, number, number, number],
               },
             ],
@@ -240,10 +258,10 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
           widths: [80, 80, 45, "*"],
           body: [
             [
-              { text: rtl("الإجمالي"), bold: true, alignment: "center" as const, fillColor: "#0f766e", color: "#ffffff" },
-              { text: rtl("سعر الوحدة"), bold: true, alignment: "center" as const, fillColor: "#0f766e", color: "#ffffff" },
-              { text: rtl("الكمية"), bold: true, alignment: "center" as const, fillColor: "#0f766e", color: "#ffffff" },
-              { text: rtl("الصنف"), bold: true, alignment: "right" as const, fillColor: "#0f766e", color: "#ffffff" },
+              { text: rtl("الإجمالي"), bold: true, alignment: "center" as const, fillColor: BRAND.primary, color: "#ffffff" },
+              { text: rtl("سعر الوحدة"), bold: true, alignment: "center" as const, fillColor: BRAND.primary, color: "#ffffff" },
+              { text: rtl("الكمية"), bold: true, alignment: "center" as const, fillColor: BRAND.primary, color: "#ffffff" },
+              { text: rtl("الصنف"), bold: true, alignment: "right" as const, fillColor: BRAND.primary, color: "#ffffff" },
             ],
             ...itemRows,
           ],
@@ -251,8 +269,8 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
         layout: {
           hLineWidth: () => 0.5,
           vLineWidth: () => 0.5,
-          hLineColor: () => "#e2e8f0",
-          vLineColor: () => "#e2e8f0",
+          hLineColor: () => BRAND.border,
+          vLineColor: () => BRAND.border,
           paddingTop: () => 5,
           paddingBottom: () => 5,
         },
@@ -270,7 +288,7 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
             {
               text: rtl(`ملاحظات: ${data.notes}`),
               fontSize: 9,
-              color: "#64748b",
+              color: BRAND.muted,
               margin: [0, 14, 0, 0] as [number, number, number, number],
             } as Content,
           ]
@@ -289,4 +307,41 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
 /** رفع فاتورة إلى S3 وإرجاع المسار */
 export async function uploadInvoicePdf(orderNumber: string, pdf: Buffer) {
   return storagePut(`invoices/${orderNumber}.pdf`, pdf, "application/pdf");
+}
+
+// كاش لشعار المتجر المحوَّل (base64 PNG) حسب رابط المصدر لتفادي إعادة التحويل لكل فاتورة
+let cachedLogo: { sourceUrl: string; base64: string } | null = null;
+
+/**
+ * جلب شعار المتجر من رابطه (كما هو مخزن في إعدادات app_logo_url)
+ * وتحويله إلى PNG base64 صالح لـ pdfmake (يدعم PNG/JPEG فقط).
+ * يعيد null عند غياب الشعار أو فشل الجلب/التحويل — الفاتورة تعمل دونه.
+ */
+export async function fetchLogoBase64(logoUrl: string | null | undefined): Promise<string | null> {
+  if (!logoUrl || !logoUrl.trim()) return null;
+  const url = logoUrl.trim();
+  if (cachedLogo && cachedLogo.sourceUrl === url) return cachedLogo.base64;
+  try {
+    // الرابط المخزن قد يكون مسار /manus-storage/... نسبياً — نحوله لرابط موقّع من S3
+    let fetchUrl = url;
+    if (!/^https?:\/\//i.test(url)) {
+      const key = url.replace(/^\/?manus-storage\//, "").replace(/^\//, "");
+      fetchUrl = await storageGetSignedUrl(key);
+    }
+    const res = await fetch(fetchUrl);
+    if (!res.ok) return null;
+    const raw = Buffer.from(await res.arrayBuffer());
+    // تحويل أي صيغة (webp/svg/jpg/png) إلى PNG بحجم مناسب للترويسة
+    const { default: sharp } = await import("sharp");
+    const png = await sharp(raw, { density: 300 })
+      .resize(256, 256, { fit: "inside", withoutEnlargement: true })
+      .png()
+      .toBuffer();
+    const base64 = png.toString("base64");
+    cachedLogo = { sourceUrl: url, base64 };
+    return base64;
+  } catch (err) {
+    console.warn("[Invoice] logo fetch/convert failed:", err);
+    return null;
+  }
 }
