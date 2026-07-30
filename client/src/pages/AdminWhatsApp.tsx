@@ -22,6 +22,9 @@ import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
 import {
+  Activity,
+  AlertTriangle,
+  Paintbrush,
   CheckCircle2,
   Loader2,
   MessageCircle,
@@ -67,6 +70,8 @@ export default function AdminWhatsApp() {
   });
   const { data: log } = trpc.whatsapp.log.useQuery(undefined, { refetchInterval: 15000 });
   const { data: customers } = trpc.customers.list.useQuery();
+  const { data: healthData } = trpc.whatsapp.health.useQuery(undefined, { refetchInterval: 15000 });
+  const health = healthData?.available ? healthData.health : null;
 
   const connectMutation = trpc.whatsapp.connect.useMutation({
     onSuccess: () => {
@@ -104,6 +109,30 @@ export default function AdminWhatsApp() {
     },
     onError: (e) => toast.error(e.message),
   });
+  const cleanupMutation = trpc.whatsapp.cleanupNow.useMutation({
+    onSuccess: (r) => {
+      toast.success(
+        ar
+          ? `تم التنظيف: حُذف ${r.removed} ملفاً قديماً من أصل ${r.total}`
+          : `Cleanup done: removed ${r.removed} of ${r.total} files`
+      );
+      utils.whatsapp.health.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // تنسيق وقت نسبي مختصر للمؤشرات
+  const timeAgo = (ts: number | null | undefined) => {
+    if (!ts) return ar ? "—" : "—";
+    const diff = Date.now() - ts;
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return ar ? "الآن" : "now";
+    if (mins < 60) return ar ? `قبل ${mins} د` : `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return ar ? `قبل ${hrs} س` : `${hrs}h ago`;
+    const days = Math.floor(hrs / 24);
+    return ar ? `قبل ${days} يوم` : `${days}d ago`;
+  };
 
   const statusBadge = () => {
     const s = status?.status;
@@ -240,6 +269,133 @@ export default function AdminWhatsApp() {
                   ? "تنبيه: يعتمد الربط على بروتوكول واتساب ويب. تجنب الإرسال الجماعي المكثف لأرقام غير معروفة لتفادي حظر الرقم، ويُفضّل استخدام رقم مخصص للنظام."
                   : "Note: This uses the WhatsApp Web protocol. Avoid heavy bulk messaging to unknown numbers to prevent your number being banned; a dedicated number is recommended."}
               </div>
+            </CardContent>
+          </Card>
+
+          {/* مؤشر صحة الإرسال */}
+          <Card className="border-0 shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center justify-between text-base">
+                <span className="flex items-center gap-2">
+                  <Activity className="h-5 w-5 text-emerald-600" />
+                  {ar ? "صحة الإرسال" : "Sending health"}
+                </span>
+                {health && health.failed24h >= 3 && (
+                  <Badge className="bg-red-100 text-red-700 gap-1">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    {ar ? "فشل متكرر" : "Repeated failures"}
+                  </Badge>
+                )}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {!health ? (
+                <p className="text-sm text-muted-foreground text-center py-6">
+                  {ar ? "تعذر جلب مقاييس الصحة من الخدمة" : "Health metrics unavailable"}
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded-xl bg-green-50 border border-green-100 p-3 text-center">
+                      <p className="text-2xl font-bold text-green-700">{health.sent24h}</p>
+                      <p className="text-[11px] text-green-800 mt-0.5">
+                        {ar ? "ناجحة (24 س)" : "Sent (24h)"}
+                      </p>
+                    </div>
+                    <div
+                      className={`rounded-xl border p-3 text-center ${
+                        health.failed24h > 0
+                          ? "bg-red-50 border-red-100"
+                          : "bg-muted/40 border-transparent"
+                      }`}
+                    >
+                      <p
+                        className={`text-2xl font-bold ${
+                          health.failed24h > 0 ? "text-red-600" : "text-muted-foreground"
+                        }`}
+                      >
+                        {health.failed24h}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {ar ? "فاشلة (24 س)" : "Failed (24h)"}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-muted/40 p-3 text-center">
+                      <p className="text-2xl font-bold">{health.queueLength}</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {ar ? "في الطابور" : "Queued"}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-muted/40 p-3 text-center">
+                      <p className="text-2xl font-bold">{health.authFileCount.toLocaleString()}</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {ar ? "ملفات الجلسة" : "Session files"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border divide-y text-sm">
+                    <div className="flex items-center justify-between p-2.5">
+                      <span className="text-muted-foreground">
+                        {ar ? "آخر رسالة ناجحة" : "Last successful send"}
+                      </span>
+                      <span className="font-medium">{timeAgo(health.lastSentAt)}</span>
+                    </div>
+                    <div className="flex items-center justify-between p-2.5">
+                      <span className="text-muted-foreground">
+                        {ar ? "آخر رسالة فاشلة" : "Last failed send"}
+                      </span>
+                      <span className={`font-medium ${health.lastFailedAt && (!health.lastSentAt || health.lastFailedAt > health.lastSentAt) ? "text-red-600" : ""}`}>
+                        {timeAgo(health.lastFailedAt)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between p-2.5">
+                      <span className="text-muted-foreground">
+                        {ar ? "متصل منذ" : "Connected since"}
+                      </span>
+                      <span className="font-medium">{timeAgo(health.lastConnectedAt)}</span>
+                    </div>
+                    <div className="flex items-center justify-between p-2.5">
+                      <span className="text-muted-foreground">
+                        {ar ? "إعادة اتصال تلقائية (معالجة جلسة معلقة)" : "Auto force-reconnects"}
+                      </span>
+                      <span className="font-medium">
+                        {health.forceReconnectCount}
+                        {health.lastForceReconnectAt ? ` — ${timeAgo(health.lastForceReconnectAt)}` : ""}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between p-2.5">
+                      <span className="text-muted-foreground">
+                        {ar ? "آخر تنظيف للجلسة" : "Last session cleanup"}
+                      </span>
+                      <span className="font-medium">
+                        {timeAgo(health.lastCleanupAt)}
+                        {health.lastCleanupAt ? ` (${health.lastCleanupRemoved})` : ""}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/30 p-3">
+                    <p className="text-xs text-muted-foreground">
+                      {ar
+                        ? "يعمل تنظيف تلقائي يومياً (3:30 فجراً UTC) لملفات الجلسة الأقدم من 14 يوماً، ويمكنك تنفيذه فوراً"
+                        : "Automatic daily cleanup (03:30 UTC) removes session files older than 14 days; you can also run it now"}
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0 gap-1.5"
+                      disabled={cleanupMutation.isPending}
+                      onClick={() => cleanupMutation.mutate()}
+                    >
+                      {cleanupMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Paintbrush className="h-4 w-4" />
+                      )}
+                      {ar ? "تنظيف الآن" : "Clean now"}
+                    </Button>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
 

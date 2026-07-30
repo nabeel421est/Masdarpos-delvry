@@ -89,6 +89,50 @@ export async function getWhatsAppLog(): Promise<{ log: unknown[] }> {
   return res.json() as Promise<{ log: unknown[] }>;
 }
 
+// مقاييس الصحة الشاملة من الخدمة
+export type WhatsAppHealth = {
+  status: "disconnected" | "connecting" | "qr" | "connected";
+  number: string | null;
+  name: string | null;
+  queueLength: number;
+  consecutiveTimeouts: number;
+  authFileCount: number;
+  sent24h: number;
+  failed24h: number;
+  serviceStartedAt: number;
+  lastConnectedAt: number | null;
+  lastDisconnectAt: number | null;
+  lastSentAt: number | null;
+  lastFailedAt: number | null;
+  sentCount: number;
+  failedCount: number;
+  reconnectCount: number;
+  forceReconnectCount: number;
+  lastForceReconnectAt: number | null;
+  lastForceReconnectReason: string | null;
+  lastCleanupAt: number | null;
+  lastCleanupRemoved: number;
+};
+
+export async function getWhatsAppHealth(): Promise<WhatsAppHealth> {
+  const res = await waFetch("/health");
+  if (!res.ok) throw new Error(`WhatsApp service error: ${res.status}`);
+  return res.json() as Promise<WhatsAppHealth>;
+}
+
+// تنظيف ملفات الجلسة القديمة على الخدمة
+export async function cleanupWhatsAppSession(maxAgeDays = 14): Promise<{ removed: number; kept: number; total: number }> {
+  const res = await waFetch("/cleanup-session", {
+    method: "POST",
+    body: JSON.stringify({ maxAgeDays }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || `WhatsApp cleanup failed: ${res.status}`);
+  }
+  return res.json() as Promise<{ removed: number; kept: number; total: number }>;
+}
+
 export function isWhatsAppConfigured(): boolean {
   return Boolean(BASE_URL && API_KEY);
 }

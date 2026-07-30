@@ -3272,6 +3272,21 @@ const whatsappRouter = router({
       return [];
     }
   }),
+  // مؤشر صحة الإرسال الشامل (للوحة الإدارة)
+  health: adminSessionProcedure.query(async () => {
+    if (!wa.isWhatsAppConfigured()) return { available: false as const, health: null };
+    try {
+      const h = await wa.getWhatsAppHealth();
+      return { available: true as const, health: h };
+    } catch {
+      return { available: false as const, health: null };
+    }
+  }),
+  // تنظيف فوري لملفات الجلسة القديمة (يدوي من لوحة الإدارة)
+  cleanupNow: adminSessionProcedure.mutation(async () => {
+    const result = await wa.cleanupWhatsAppSession(14);
+    return { success: true, ...result };
+  }),
 });
 
 export const appRouter = router({
