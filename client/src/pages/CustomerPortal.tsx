@@ -1646,6 +1646,85 @@ function StoreTab({
   const enabledPaymentMethods = checkoutOptions?.paymentMethods ?? [];
   const selectedZone = zones.find((z) => z.id === selectedZoneId) ?? null;
   const selectedPaymentConfig = enabledPaymentMethods.find((m) => m.code === payMethod) ?? null;
+
+  // ===== اقتراح منطقة التوصيل تلقائياً من موقع العميل =====
+  // الموقع المحفوظ في ملف العميل يُستخدم كأساس، مع إمكانية تحديثه لحظياً من GPS الجهاز
+  const { data: customerProfile } = trpc.auth.customerProfile.useQuery(
+    { token },
+    { enabled: reviewOpen }
+  );
+  const [gpsPoint, setGpsPoint] = useState<{ lat: number; lng: number } | null>(null);
+  const [zoneAutoState, setZoneAutoState] = useState<{
+    zoneId: number | null;
+    exact: boolean;
+    distanceKm: number | null;
+  }>({ zoneId: null, exact: false, distanceKm: null });
+  const [zoneAutoApplied, setZoneAutoApplied] = useState(false);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const customerPoint = useMemo(() => {
+    if (gpsPoint) return gpsPoint;
+    const lat = customerProfile?.locationLat;
+    const lng = customerProfile?.locationLng;
+    if (lat == null || lng == null) return null;
+    const latNum = Number(lat);
+    const lngNum = Number(lng);
+    if (isNaN(latNum) || isNaN(lngNum)) return null;
+    return { lat: latNum, lng: lngNum };
+  }, [gpsPoint, customerProfile?.locationLat, customerProfile?.locationLng]);
+
+  // حساب المنطقة الأنسب: داخل النطاق أولاً، وإلا الأقرب لمركز منطقة مُعرّفة
+  const zoneSuggestion = useMemo(() => {
+    if (!customerPoint) return { zoneId: null, exact: false, distanceKm: null };
+    const geoZones = zones.filter((z) => z.centerLat != null && z.centerLng != null);
+    if (geoZones.length === 0) return { zoneId: null, exact: false, distanceKm: null };
+    const scored = geoZones
+      .map((z) => ({
+        zone: z,
+        distanceKm: haversineKm(customerPoint.lat, customerPoint.lng, z.centerLat!, z.centerLng!),
+      }))
+      .sort((a, b) => a.distanceKm - b.distanceKm);
+    const inside = scored.find((s) => s.zone.radiusKm != null && s.distanceKm <= s.zone.radiusKm!);
+    if (inside) {
+      return { zoneId: inside.zone.id, exact: true, distanceKm: inside.distanceKm };
+    }
+    return { zoneId: scored[0].zone.id, exact: false, distanceKm: scored[0].distanceKm };
+  }, [customerPoint, zones]);
+
+  useEffect(() => {
+    setZoneAutoState(zoneSuggestion);
+  }, [zoneSuggestion]);
+
+  // تطبيق الاقتراح تلقائياً مرة واحدة عند فتح نافذة وسائل التوصيل الأخرى دون اختيار مسبق
+  useEffect(() => {
+    if (!otherDeliveryOpen) return;
+    if (zoneAutoApplied) return;
+    if (selectedZoneId != null) return;
+    if (zoneSuggestion.zoneId == null || !zoneSuggestion.exact) return;
+    setZoneDraft(String(zoneSuggestion.zoneId));
+    setZoneAutoApplied(true);
+  }, [otherDeliveryOpen, zoneAutoApplied, selectedZoneId, zoneSuggestion]);
+
+  // إعادة تحديد الموقع من GPS الجهاز عند طلب العميل
+  const detectZoneFromGps = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      toast.error(t("zoneAutoNoMatch"));
+      return;
+    }
+    setGpsLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsLoading(false);
+        setGpsPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setZoneAutoApplied(false);
+      },
+      () => {
+        setGpsLoading(false);
+        toast.error(t("zoneAutoNoMatch"));
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  };
+  const suggestedZone = zones.find((z) => z.id === zoneAutoState.zoneId) ?? null;
   const validateCouponMutation = trpc.coupons.validate.useMutation({
     onSuccess: (res) => {
       if (res.valid) {
@@ -2185,6 +2264,12 @@ function StoreTab({
                     {selectedZone
                       ? `${t("selectedZone")}: ${isEn ? (selectedZone.nameEn ?? selectedZone.name) : selectedZone.name}`
                       : t("otherDeliveryZoneRequired")}
+                    {selectedZone && zoneAutoState.exact && zoneAutoState.zoneId === selectedZone.id && (
+                      <span className="ms-1 inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-700">
+                        <MapPin className="w-3 h-3" />
+                        {t("zoneAutoSuggestedBadge")}
+                      </span>
+                    )}
                   </span>
                   <button
                     type="button"
@@ -2403,6 +2488,49 @@ function StoreTab({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            {/* الاقتراح التلقائي حسب موقع العميل */}
+            <div className="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/60 p-2.5 space-y-2">
+              {suggestedZone ? (
+                <div className="flex items-start gap-2">
+                  <MapPin className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div className="flex-1 space-y-0.5">
+                    <p className="text-[12px] font-semibold text-emerald-800">
+                      {zoneAutoState.exact ? t("zoneAutoSuggested") : t("zoneAutoNearest")}:{" "}
+                      {isEn ? (suggestedZone.nameEn ?? suggestedZone.name) : suggestedZone.name}
+                    </p>
+                    {zoneAutoState.distanceKm != null && (
+                      <p className="text-[11px] text-emerald-700" dir="ltr">
+                        {formatDistance(zoneAutoState.distanceKm, isEn ? "en" : "ar")}
+                      </p>
+                    )}
+                    {zoneDraft !== String(suggestedZone.id) && (
+                      <button
+                        type="button"
+                        className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                        onClick={() => setZoneDraft(String(suggestedZone.id))}
+                      >
+                        {t("zoneAutoSuggestedBadge")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">{t("zoneAutoNoMatch")}</p>
+              )}
+              <button
+                type="button"
+                disabled={gpsLoading}
+                onClick={detectZoneFromGps}
+                className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-white/70 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 disabled:opacity-60"
+              >
+                {gpsLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <MapPin className="w-3.5 h-3.5" />
+                )}
+                {t("zoneAutoRecheck")}
+              </button>
             </div>
             <div className="flex gap-2">
               <Button

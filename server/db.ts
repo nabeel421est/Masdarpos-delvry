@@ -2092,6 +2092,9 @@ export async function createDeliveryZone(data: {
   name: string;
   nameEn?: string | null;
   fee: string;
+  centerLat?: string | null;
+  centerLng?: string | null;
+  radiusKm?: string | null;
   isActive?: boolean;
   sortOrder?: number;
 }) {
@@ -2107,6 +2110,9 @@ export async function updateDeliveryZone(
     name: string;
     nameEn: string | null;
     fee: string;
+    centerLat: string | null;
+    centerLng: string | null;
+    radiusKm: string | null;
     isActive: boolean;
     sortOrder: number;
   }>

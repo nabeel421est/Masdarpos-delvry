@@ -205,6 +205,11 @@ export const deliveryZones = mysqlTable("delivery_zones", {
   name: varchar("name", { length: 120 }).notNull(),
   nameEn: varchar("nameEn", { length: 120 }),
   fee: decimal("fee", { precision: 10, scale: 3 }).notNull(),
+  /** مركز المنطقة جغرافياً — لاقتراح المنطقة تلقائياً من موقع العميل */
+  centerLat: decimal("centerLat", { precision: 10, scale: 7 }),
+  centerLng: decimal("centerLng", { precision: 10, scale: 7 }),
+  /** نطاق المنطقة بالكيلومتر (يُستخدم لتحديد إن كان موقع العميل داخلها) */
+  radiusKm: decimal("radiusKm", { precision: 6, scale: 2 }),
   isActive: boolean("isActive").default(true).notNull(),
   sortOrder: int("sortOrder").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

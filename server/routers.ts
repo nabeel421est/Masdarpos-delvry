@@ -2184,6 +2184,23 @@ const ordersRouter = router({
           body: `تمت الموافقة على طلبك #${order.orderNumber} وجارٍ تجهيزه`,
         })
         .catch(() => {});
+      // رسالة واتساب تلقائية للعميل بالموافقة (لا تعطّل العملية عند الفشل)
+      const approvedCustomer = await db.getCustomerById(order.customerId).catch(() => null);
+      if (approvedCustomer?.phone) {
+        const totalLine =
+          order.grandTotal != null
+            ? `\nالإجمالي: ${Number(order.grandTotal).toFixed(3)} د.ب`
+            : "";
+        const nextLine =
+          order.fulfillmentType === "pickup"
+            ? "\nيمكنك استلام طلبك من المحل بعد التجهيز."
+            : "\nسيتم إسناد الطلب إلى أحد مناديب التوصيل وسيصلك تحديث بحالته.";
+        wa.trySendWhatsAppMessage(
+          approvedCustomer.phone,
+          `مرحباً ${approvedCustomer.name}، تمت الموافقة على طلبك رقم #${order.orderNumber} وجارٍ تجهيزه.${totalLine}${nextLine}\n\nشكراً لثقتك بنا.`,
+          "order_approved"
+        ).catch(() => {});
+      }
       if (order.fulfillmentType !== "pickup") {
         await db
           .createNotification({
@@ -2225,6 +2242,15 @@ const ordersRouter = router({
           body: `تم رفض الطلب #${order.orderNumber}: ${input.reason.trim()}`,
         })
         .catch(() => {});
+      // رسالة واتساب تلقائية للعميل بالرفض مع توضيح السبب
+      const rejectedCustomer = await db.getCustomerById(order.customerId).catch(() => null);
+      if (rejectedCustomer?.phone) {
+        wa.trySendWhatsAppMessage(
+          rejectedCustomer.phone,
+          `مرحباً ${rejectedCustomer.name}، نعتذر — تم رفض طلبك رقم #${order.orderNumber}.\nسبب الرفض: ${input.reason.trim()}\n\nيمكنك تعديل بيانات الدفع وإعادة إرسال الطلب، أو التواصل مع خدمة العملاء للمساعدة.`,
+          "order_rejected"
+        ).catch(() => {});
+      }
       return { success: true };
     }),
 
@@ -3948,6 +3974,9 @@ const deliveryRouter = router({
         name: z.string().min(1).max(120),
         nameEn: z.string().max(120).optional(),
         fee: z.number().min(0),
+        centerLat: z.number().min(-90).max(90).nullable().optional(),
+        centerLng: z.number().min(-180).max(180).nullable().optional(),
+        radiusKm: z.number().min(0.1).max(500).nullable().optional(),
         isActive: z.boolean().default(true),
         sortOrder: z.number().int().min(0).default(0),
       })
@@ -3957,6 +3986,9 @@ const deliveryRouter = router({
         name: input.name.trim(),
         nameEn: input.nameEn?.trim() || null,
         fee: String(round3(input.fee)),
+        centerLat: input.centerLat != null ? String(input.centerLat) : null,
+        centerLng: input.centerLng != null ? String(input.centerLng) : null,
+        radiusKm: input.radiusKm != null ? String(input.radiusKm) : null,
         isActive: input.isActive,
         sortOrder: input.sortOrder,
       });
@@ -3969,6 +4001,9 @@ const deliveryRouter = router({
         name: z.string().min(1).max(120).optional(),
         nameEn: z.string().max(120).nullable().optional(),
         fee: z.number().min(0).optional(),
+        centerLat: z.number().min(-90).max(90).nullable().optional(),
+        centerLng: z.number().min(-180).max(180).nullable().optional(),
+        radiusKm: z.number().min(0.1).max(500).nullable().optional(),
         isActive: z.boolean().optional(),
         sortOrder: z.number().int().min(0).optional(),
       })
@@ -3979,6 +4014,15 @@ const deliveryRouter = router({
         ...(rest.name !== undefined ? { name: rest.name.trim() } : {}),
         ...(rest.nameEn !== undefined ? { nameEn: rest.nameEn?.trim() || null } : {}),
         ...(rest.fee !== undefined ? { fee: String(round3(rest.fee)) } : {}),
+        ...(rest.centerLat !== undefined
+          ? { centerLat: rest.centerLat != null ? String(rest.centerLat) : null }
+          : {}),
+        ...(rest.centerLng !== undefined
+          ? { centerLng: rest.centerLng != null ? String(rest.centerLng) : null }
+          : {}),
+        ...(rest.radiusKm !== undefined
+          ? { radiusKm: rest.radiusKm != null ? String(rest.radiusKm) : null }
+          : {}),
         ...(rest.isActive !== undefined ? { isActive: rest.isActive } : {}),
         ...(rest.sortOrder !== undefined ? { sortOrder: rest.sortOrder } : {}),
       });
@@ -4090,6 +4134,9 @@ const deliveryRouter = router({
         name: z.name,
         nameEn: z.nameEn,
         fee: round3(Number(z.fee)),
+        centerLat: z.centerLat != null ? Number(z.centerLat) : null,
+        centerLng: z.centerLng != null ? Number(z.centerLng) : null,
+        radiusKm: z.radiusKm != null ? Number(z.radiusKm) : null,
       })),
       localDeliveryFee,
       benefitAccount,

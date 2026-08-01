@@ -93,10 +93,28 @@ export default function AdminDeliveryPayments() {
   const { data: zones, isLoading: zonesLoading } = trpc.delivery.zonesList.useQuery();
   const [zoneDialogOpen, setZoneDialogOpen] = useState(false);
   const [editingZoneId, setEditingZoneId] = useState<number | null>(null);
-  const [zoneForm, setZoneForm] = useState({ name: "", nameEn: "", fee: "0", isActive: true, sortOrder: 0 });
+  const [zoneForm, setZoneForm] = useState({
+    name: "",
+    nameEn: "",
+    fee: "0",
+    centerLat: "",
+    centerLng: "",
+    radiusKm: "",
+    isActive: true,
+    sortOrder: 0,
+  });
 
   const resetZoneForm = () =>
-    setZoneForm({ name: "", nameEn: "", fee: "0", isActive: true, sortOrder: 0 });
+    setZoneForm({
+      name: "",
+      nameEn: "",
+      fee: "0",
+      centerLat: "",
+      centerLng: "",
+      radiusKm: "",
+      isActive: true,
+      sortOrder: 0,
+    });
 
   const zoneCreate = trpc.delivery.zoneCreate.useMutation({
     onSuccess: () => {
@@ -135,12 +153,37 @@ export default function AdminDeliveryPayments() {
       toast.error(t("zoneFee"));
       return;
     }
+    // الإحداثيات ونصف القطر اختيارية — تُستخدم لاقتراح المنطقة تلقائياً من موقع العميل
+    const latRaw = zoneForm.centerLat.trim();
+    const lngRaw = zoneForm.centerLng.trim();
+    const radRaw = zoneForm.radiusKm.trim();
+    const centerLat = latRaw === "" ? null : Number(latRaw);
+    const centerLng = lngRaw === "" ? null : Number(lngRaw);
+    const radiusKm = radRaw === "" ? null : Number(radRaw);
+    if (
+      (centerLat != null && (isNaN(centerLat) || centerLat < -90 || centerLat > 90)) ||
+      (centerLng != null && (isNaN(centerLng) || centerLng < -180 || centerLng > 180))
+    ) {
+      toast.error(t("zoneGeoInvalid"));
+      return;
+    }
+    if (radiusKm != null && (isNaN(radiusKm) || radiusKm < 0.1 || radiusKm > 500)) {
+      toast.error(t("zoneRadiusInvalid"));
+      return;
+    }
+    if ((centerLat == null) !== (centerLng == null)) {
+      toast.error(t("zoneGeoInvalid"));
+      return;
+    }
     if (editingZoneId != null) {
       zoneUpdate.mutate({
         id: editingZoneId,
         name: zoneForm.name.trim(),
         nameEn: zoneForm.nameEn.trim() || null,
         fee: feeNum,
+        centerLat,
+        centerLng,
+        radiusKm,
         isActive: zoneForm.isActive,
         sortOrder: zoneForm.sortOrder,
       });
@@ -149,6 +192,9 @@ export default function AdminDeliveryPayments() {
         name: zoneForm.name.trim(),
         nameEn: zoneForm.nameEn.trim() || undefined,
         fee: feeNum,
+        centerLat,
+        centerLng,
+        radiusKm,
         isActive: zoneForm.isActive,
         sortOrder: zoneForm.sortOrder,
       });
@@ -408,6 +454,17 @@ export default function AdminDeliveryPayments() {
                                   {z.nameEn}
                                 </span>
                               )}
+                              {z.centerLat != null && z.centerLng != null ? (
+                                <span className="mt-1 inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 rounded px-1.5 py-0.5">
+                                  <MapPin className="w-3 h-3" />
+                                  {t("zoneGeoSet")}
+                                  {z.radiusKm != null ? ` · ${Number(z.radiusKm)} km` : ""}
+                                </span>
+                              ) : (
+                                <span className="mt-1 inline-flex items-center gap-1 text-[10px] text-muted-foreground bg-muted rounded px-1.5 py-0.5">
+                                  {t("zoneGeoUnset")}
+                                </span>
+                              )}
                             </TableCell>
                             <TableCell dir="ltr" className="font-semibold">
                               {Number(z.fee).toFixed(3)} {t("currencyBHD")}
@@ -435,6 +492,9 @@ export default function AdminDeliveryPayments() {
                                       name: z.name,
                                       nameEn: z.nameEn ?? "",
                                       fee: String(Number(z.fee)),
+                                      centerLat: z.centerLat != null ? String(Number(z.centerLat)) : "",
+                                      centerLng: z.centerLng != null ? String(Number(z.centerLng)) : "",
+                                      radiusKm: z.radiusKm != null ? String(Number(z.radiusKm)) : "",
                                       isActive: z.isActive,
                                       sortOrder: z.sortOrder ?? 0,
                                     });
@@ -740,6 +800,48 @@ export default function AdminDeliveryPayments() {
                 value={zoneForm.fee}
                 onChange={(e) => setZoneForm((f) => ({ ...f, fee: e.target.value }))}
               />
+            </div>
+            <div className="rounded-lg border border-dashed p-3 space-y-2">
+              <p className="text-xs font-medium">{t("zoneGeoTitle")}</p>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                {t("zoneGeoDesc")}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">{t("zoneCenterLat")}</Label>
+                  <Input
+                    type="number"
+                    step="0.0000001"
+                    dir="ltr"
+                    placeholder="26.2361"
+                    value={zoneForm.centerLat}
+                    onChange={(e) => setZoneForm((f) => ({ ...f, centerLat: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">{t("zoneCenterLng")}</Label>
+                  <Input
+                    type="number"
+                    step="0.0000001"
+                    dir="ltr"
+                    placeholder="50.6114"
+                    value={zoneForm.centerLng}
+                    onChange={(e) => setZoneForm((f) => ({ ...f, centerLng: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">{t("zoneRadiusKm")}</Label>
+                <Input
+                  type="number"
+                  step="0.1"
+                  min="0.1"
+                  dir="ltr"
+                  placeholder="6"
+                  value={zoneForm.radiusKm}
+                  onChange={(e) => setZoneForm((f) => ({ ...f, radiusKm: e.target.value }))}
+                />
+              </div>
             </div>
             <label className="flex items-center gap-2 text-xs">
               <Switch

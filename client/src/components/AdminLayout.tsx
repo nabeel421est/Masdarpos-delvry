@@ -193,6 +193,11 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     refetchInterval: 15000,
   });
   const unreadCount = notifications?.filter((n) => !n.isRead).length ?? 0;
+  // عدد الطلبات المعلّقة بانتظار الموافقة الإدارية — لشارة قسم وسائل النقل والدفع
+  const { data: pendingApprovals } = trpc.orders.pendingApprovalsCount.useQuery(undefined, {
+    refetchInterval: 15000,
+  });
+  const pendingApprovalsCount = pendingApprovals?.count ?? 0;
 
   return (
     <div className="flex h-screen bg-background overflow-hidden" dir={dir}>
@@ -260,6 +265,14 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                   {path === "/orders" && unreadCount > 0 && (
                     <Badge className="ms-auto bg-red-500 text-white text-xs px-1.5 py-0.5 min-w-[20px] text-center">
                       {unreadCount}
+                    </Badge>
+                  )}
+                  {path === "/delivery-payments" && pendingApprovalsCount > 0 && (
+                    <Badge
+                      title={t("pendingApprovalsBadgeTitle")}
+                      className="ms-auto bg-amber-500 text-white text-xs px-1.5 py-0.5 min-w-[20px] text-center animate-pulse"
+                    >
+                      {pendingApprovalsCount}
                     </Badge>
                   )}
                 </div>
