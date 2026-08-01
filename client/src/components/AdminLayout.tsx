@@ -21,6 +21,7 @@ import {
   ShoppingBag,
   Smartphone,
   BellRing,
+  Bike,
   Truck,
   Users,
 } from "lucide-react";
@@ -118,6 +119,7 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/customers", icon: Users, labelKey: "customers" },
   { path: "/map", icon: Map, labelKey: "map" },
   { path: "/store", icon: ShoppingBag, labelKey: "storeNav" },
+  { path: "/delivery-payments", icon: Bike, labelKey: "deliveryPaymentsNav" },
   { path: "/supervision", icon: ShieldCheck, labelKey: "supervision" },
   { path: "/stats", icon: BarChart3, labelKey: "stats" },
   { path: "/archive", icon: Archive, labelKey: "ordersArchive" },
@@ -130,7 +132,10 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
 // استخراج مفتاح الصلاحية من المسار: /dashboard → dashboard، /archive → archive...
 // أجهزة الإشعارات تتبع صلاحية الإعدادات
 const pathToPermission = (path: string) =>
-  path === "/push-devices" || path === "/push-logs" || path === "/whatsapp"
+  path === "/push-devices" ||
+  path === "/push-logs" ||
+  path === "/whatsapp" ||
+  path === "/delivery-payments"
     ? "settings"
     : path.replace("/", "");
 

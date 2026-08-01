@@ -35,6 +35,7 @@ import {
   type InsertUser,
   coupons,
   couponUsageLog,
+  deliveryZones,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -876,7 +877,14 @@ export async function getAvailableOrders() {
   return db
     .select()
     .from(orders)
-    .where(and(eq(orders.status, "new"), isNull(orders.driverId)))
+    .where(
+      and(
+        eq(orders.status, "new"),
+        isNull(orders.driverId),
+        ne(orders.approvalStatus, "pending"),
+        ne(orders.approvalStatus, "rejected")
+      )
+    )
     .orderBy(desc(orders.createdAt));
 }
 
@@ -2052,4 +2060,147 @@ export async function setOrderInvoicePdfUrl(orderId: number, url: string) {
   const db = await getDb();
   if (!db) return;
   await db.update(orders).set({ invoicePdfUrl: url }).where(eq(orders.id, orderId));
+}
+
+// ==================== DELIVERY ZONES (مناطق التوصيل المدفوعة) ====================
+/** جميع مناطق التوصيل (للإدارة) */
+export async function getDeliveryZones() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(deliveryZones).orderBy(deliveryZones.sortOrder, deliveryZones.id);
+}
+
+/** المناطق المفعّلة فقط (للعميل) */
+export async function getActiveDeliveryZones() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(deliveryZones)
+    .where(eq(deliveryZones.isActive, true))
+    .orderBy(deliveryZones.sortOrder, deliveryZones.id);
+}
+
+export async function getDeliveryZoneById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(deliveryZones).where(eq(deliveryZones.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function createDeliveryZone(data: {
+  name: string;
+  nameEn?: string | null;
+  fee: string;
+  isActive?: boolean;
+  sortOrder?: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(deliveryZones).values(data);
+  return result[0].insertId;
+}
+
+export async function updateDeliveryZone(
+  id: number,
+  data: Partial<{
+    name: string;
+    nameEn: string | null;
+    fee: string;
+    isActive: boolean;
+    sortOrder: number;
+  }>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(deliveryZones).set(data).where(eq(deliveryZones.id, id));
+}
+
+export async function deleteDeliveryZone(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(deliveryZones).where(eq(deliveryZones.id, id));
+}
+
+// ==================== ORDER APPROVAL (الموافقة الإدارية على الطلبات) ====================
+/** الطلبات المعلّقة بانتظار موافقة الإدارة */
+export async function getPendingApprovalOrders() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      customerId: orders.customerId,
+      products: orders.products,
+      storeItems: orders.storeItems,
+      notes: orders.notes,
+      status: orders.status,
+      fulfillmentType: orders.fulfillmentType,
+      deliveryOption: orders.deliveryOption,
+      deliveryZoneName: orders.deliveryZoneName,
+      deliveryAddress: orders.deliveryAddress,
+      paymentMethod: orders.paymentMethod,
+      paymentReceiptUrl: orders.paymentReceiptUrl,
+      subtotal: orders.subtotal,
+      deliveryFee: orders.deliveryFee,
+      couponCode: orders.couponCode,
+      couponDiscount: orders.couponDiscount,
+      grandTotal: orders.grandTotal,
+      approvalStatus: orders.approvalStatus,
+      createdAt: orders.createdAt,
+      customerName: customers.name,
+      customerPhone: customers.phone,
+    })
+    .from(orders)
+    .leftJoin(customers, eq(orders.customerId, customers.id))
+    .where(eq(orders.approvalStatus, "pending"))
+    .orderBy(desc(orders.createdAt));
+}
+
+export async function countPendingApprovalOrders() {
+  const db = await getDb();
+  if (!db) return 0;
+  const rows = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(orders)
+    .where(eq(orders.approvalStatus, "pending"));
+  return Number(rows[0]?.n ?? 0);
+}
+
+/** موافقة الإدارة على طلب معلّق (يصبح متاحاً للمناديب) */
+export async function approveOrder(orderId: number, adminId?: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(orders)
+    .set({
+      approvalStatus: "approved",
+      approvedAt: new Date(),
+      approvedBy: adminId ?? null,
+    })
+    .where(eq(orders.id, orderId));
+}
+
+/** رفض الطلب المعلّق مع سبب (يُلغى الطلب) */
+export async function rejectOrder(orderId: number, adminId?: number, reason?: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(orders)
+    .set({
+      approvalStatus: "rejected",
+      approvedAt: new Date(),
+      approvedBy: adminId ?? null,
+      rejectionReason: reason ?? null,
+      status: "cancelled",
+    })
+    .where(eq(orders.id, orderId));
+}
+
+/** حفظ رابط إيصال الدفع المرفوع من العميل */
+export async function setOrderPaymentReceipt(orderId: number, url: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(orders).set({ paymentReceiptUrl: url }).where(eq(orders.id, orderId));
 }

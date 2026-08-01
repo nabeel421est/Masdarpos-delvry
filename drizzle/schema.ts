@@ -179,10 +179,38 @@ export const orders = mysqlTable("orders", {
   grandTotal: decimal("grandTotal", { precision: 10, scale: 3 }),
   /** رابط فاتورة PDF المولدة (S3) */
   invoicePdfUrl: text("invoicePdfUrl"),
+  /** خيار التوصيل المختار من العميل: توصيل للعنوان في الحد / وسيلة توصيل أخرى برسوم / استلام من المحل */
+  deliveryOption: mysqlEnum("deliveryOption", ["local", "paid_zone", "pickup"]),
+  /** معرّف منطقة التوصيل المدفوعة (delivery_zones) عند اختيار وسيلة توصيل أخرى */
+  deliveryZoneId: int("deliveryZoneId"),
+  /** اسم منطقة التوصيل لحظة الطلب (لحفظ السجل التاريخي) */
+  deliveryZoneName: varchar("deliveryZoneName", { length: 120 }),
+  /** حالة الموافقة الإدارية: الطلبات المعلّقة لا تظهر للمناديب */
+  approvalStatus: mysqlEnum("approvalStatus", ["not_required", "pending", "approved", "rejected"])
+    .default("not_required")
+    .notNull(),
+  approvedAt: timestamp("approvedAt"),
+  approvedBy: int("approvedBy"),
+  rejectionReason: varchar("rejectionReason", { length: 300 }),
+  /** رابط إيصال الدفع المرفوع من العميل (بنفت/تحويل) على S3 */
+  paymentReceiptUrl: text("paymentReceiptUrl"),
   // أرشفة تلقائية للطلبات المسلّمة القديمة
   isArchived: boolean("isArchived").default(false).notNull(),
   archivedAt: timestamp("archivedAt"),
 });
+
+// مناطق التوصيل المدفوعة (تُدار من لوحة الإدارة: وسائل النقل والتوصيل)
+export const deliveryZones = mysqlTable("delivery_zones", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  nameEn: varchar("nameEn", { length: 120 }),
+  fee: decimal("fee", { precision: 10, scale: 3 }).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type DeliveryZone = typeof deliveryZones.$inferSelect;
 
 // جدول كوبونات الخصم لمتجر العملاء
 export const coupons = mysqlTable("coupons", {

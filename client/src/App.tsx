@@ -11,6 +11,7 @@ import AdminDrivers from "./pages/AdminDrivers";
 import AdminCustomers from "./pages/AdminCustomers";
 import AdminMap from "@/pages/AdminMap";
 import AdminStore from "@/pages/AdminStore";
+import AdminDeliveryPayments from "@/pages/AdminDeliveryPayments";
 import AdminOrders from "./pages/AdminOrders";
 import AdminPushDevices from "./pages/AdminPushDevices";
 import AdminPushLogs from "./pages/AdminPushLogs";
@@ -39,6 +40,7 @@ function Router() {
       <Route path="/customers" component={AdminCustomers} />
       <Route path="/map" component={AdminMap} />
       <Route path="/store" component={AdminStore} />
+      <Route path="/delivery-payments" component={AdminDeliveryPayments} />
       <Route path="/supervision" component={AdminSupervision} />
       <Route path="/stats" component={AdminStats} />
       <Route path="/archive" component={AdminArchive} />

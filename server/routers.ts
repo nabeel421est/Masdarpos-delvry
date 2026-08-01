@@ -1663,6 +1663,16 @@ const ordersRouter = router({
         // وسيلة الدفع وكوبون الخصم — لطلبات المتجر فقط
         paymentMethod: z.enum(["cash", "card", "benefit", "deferred"]).optional(),
         couponCode: z.string().max(50).optional(),
+        // خيار التوصيل لطلبات المتجر: local (عنوان العميل) / paid_zone (منطقة برسوم) / pickup (استلام)
+        deliveryOption: z.enum(["local", "paid_zone", "pickup"]).optional(),
+        deliveryZoneId: z.number().int().positive().optional(),
+        // إيصال الدفع (base64) — إجباري لوسائل الدفع التي تتطلب إيصالاً مثل البنفت
+        paymentReceipt: z
+          .object({
+            base64: z.string().min(1).max(8_000_000),
+            mimeType: z.enum(["image/png", "image/jpeg", "image/webp", "application/pdf"]),
+          })
+          .optional(),
         // أصناف المتجر الإلكتروني (عند الطلب من تبويب المتجر)
             storeItems: z
               .array(
@@ -1890,6 +1900,66 @@ const ordersRouter = router({
         pendingUsageRows = usageRows;
       }
       const isStoreOrderPre = !!(normalizedStoreItems && normalizedStoreItems.length > 0);
+      // ==== خيار التوصيل ووسيلة الدفع (طلبات المتجر) ====
+      // local = عنوان العميل بدون رسوم منطقة | paid_zone = توصيل عبر المناديب برسوم منطقة | pickup = استلام من المحل
+      const deliveryOption: "local" | "paid_zone" | "pickup" | null = isStoreOrderPre
+        ? (input.deliveryOption ?? (input.fulfillmentType === "pickup" ? "pickup" : "local"))
+        : null;
+      let deliveryZoneRow: Awaited<ReturnType<typeof db.getDeliveryZoneById>> | null = null;
+      if (isStoreOrderPre && deliveryOption === "paid_zone") {
+        if (input.deliveryZoneId == null) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار منطقة التوصيل" });
+        }
+        deliveryZoneRow = await db.getDeliveryZoneById(input.deliveryZoneId);
+        if (!deliveryZoneRow || !deliveryZoneRow.isActive) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "منطقة التوصيل غير متاحة" });
+        }
+      }
+      // التحقق من تفعيل خيار التوصيل ووسيلة الدفع من إعدادات الإدارة
+      let paymentConfig: Awaited<ReturnType<typeof readPaymentMethodsConfig>>[number] | null = null;
+      if (isStoreOrderPre) {
+        const optionsCfg = await readDeliveryOptionsConfig();
+        const optCfg = optionsCfg.find((o) => o.code === deliveryOption);
+        if (!optCfg || !optCfg.enabled) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "وسيلة التوصيل المختارة غير متاحة حالياً" });
+        }
+        if (!input.paymentMethod) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار وسيلة الدفع" });
+        }
+        const methodsCfg = await readPaymentMethodsConfig();
+        paymentConfig = methodsCfg.find((m) => m.code === input.paymentMethod) ?? null;
+        if (!paymentConfig || !paymentConfig.enabled) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "وسيلة الدفع المختارة غير متاحة حالياً" });
+        }
+        if (paymentConfig.requiresReceipt && !input.paymentReceipt) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "يرجى رفع صورة أو ملف إيصال الدفع لإتمام الطلب",
+          });
+        }
+      }
+      // رفع إيصال الدفع إلى التخزين (S3) قبل إنشاء الطلب
+      let paymentReceiptUrl: string | null = null;
+      if (isStoreOrderPre && input.paymentReceipt) {
+        const buffer = Buffer.from(input.paymentReceipt.base64, "base64");
+        if (buffer.length > 5 * 1024 * 1024) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "حجم ملف الإيصال يتجاوز 5 ميغابايت" });
+        }
+        const ext =
+          input.paymentReceipt.mimeType === "image/png"
+            ? "png"
+            : input.paymentReceipt.mimeType === "image/jpeg"
+              ? "jpg"
+              : input.paymentReceipt.mimeType === "image/webp"
+                ? "webp"
+                : "pdf";
+        const fileKey = `payment-receipts/receipt-${session.userId}-${Date.now()}.${ext}`;
+        const uploaded = await storagePut(fileKey, buffer, input.paymentReceipt.mimeType);
+        paymentReceiptUrl = uploaded.url;
+      }
+      // حالة الموافقة الإدارية: إجبارية لوسائل الدفع المُعدّة كذلك (مثل البنفت)
+      const approvalStatus: "not_required" | "pending" =
+        isStoreOrderPre && paymentConfig?.requiresApproval ? "pending" : "not_required";
       // ==== الإجماليات + كوبون الخصم (طلبات المتجر فقط) ====
       let subtotalNum = 0;
       let deliveryFeeNum = 0;
@@ -1903,7 +1973,10 @@ const ordersRouter = router({
             0
           )
         );
-        if (input.fulfillmentType === "delivery") {
+        if (deliveryOption === "paid_zone" && deliveryZoneRow) {
+          // رسوم منطقة التوصيل المختارة (مناديب التوصيل)
+          deliveryFeeNum = round3(Number(deliveryZoneRow.fee));
+        } else if (deliveryOption === "local") {
           const feeRaw = await db.getAppSetting("store_delivery_fee").catch(() => null);
           deliveryFeeNum = feeRaw != null && feeRaw !== "" && !isNaN(Number(feeRaw)) ? round3(Number(feeRaw)) : 0;
         }
@@ -1931,6 +2004,11 @@ const ordersRouter = router({
         pickupLng,
         fulfillmentType: input.fulfillmentType,
         paymentMethod: isStoreOrderPre ? (input.paymentMethod ?? "cash") : undefined,
+        deliveryOption: deliveryOption ?? undefined,
+        deliveryZoneId: deliveryZoneRow ? deliveryZoneRow.id : undefined,
+        deliveryZoneName: deliveryZoneRow ? deliveryZoneRow.name : undefined,
+        paymentReceiptUrl: paymentReceiptUrl ?? undefined,
+        approvalStatus,
         subtotal: isStoreOrderPre ? String(subtotalNum) : undefined,
         deliveryFee: isStoreOrderPre ? String(deliveryFeeNum) : undefined,
         couponCode: appliedCoupon ? appliedCoupon.code : undefined,
@@ -2019,49 +2097,135 @@ const ordersRouter = router({
         }).catch((err) => console.warn("[Invoice] generation failed:", err));
       }
       // إنشاء إشعار للإدارة والمندوبين
+      const needsApproval = approvalStatus === "pending";
       await db.createNotification({
         targetType: "admin",
         orderId: id as number,
-        title: isStoreOrder
-          ? "طلب متجر جديد"
-          : input.fulfillmentType === "pickup"
-            ? "طلب جديد (استلام من المحل)"
-            : "طلب جديد",
+        title: needsApproval
+          ? "طلب بانتظار موافقة الإدارة"
+          : isStoreOrder
+            ? "طلب متجر جديد"
+            : input.fulfillmentType === "pickup"
+              ? "طلب جديد (استلام من المحل)"
+              : "طلب جديد",
         body: isStoreOrder
-          ? `طلب متجر #${orderNumber} — ${normalizedStoreItems!.length} صنف بإجمالي ${storeTotal} د.ب — ${deliveryAddress}`
+          ? `${needsApproval ? "بانتظار الموافقة — " : ""}طلب متجر #${orderNumber} — ${normalizedStoreItems!.length} صنف بإجمالي ${storeTotal} د.ب — ${deliveryAddress}`
           : `طلب جديد #${orderNumber} - ${deliveryAddress}`,
       });
-      await db.createNotification({
-        targetType: "driver",
-        orderId: id as number,
-        title: "طلب جديد متاح",
-        body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
-      });
+      // الطلب المعلّق بانتظار الموافقة أو المخصص للاستلام من المحل لا يُعلن للمناديب
+      const notifyDrivers = !needsApproval && input.fulfillmentType !== "pickup";
+      if (notifyDrivers) {
+        await db.createNotification({
+          targetType: "driver",
+          orderId: id as number,
+          title: "طلب جديد متاح",
+          body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
+        });
+      }
       const newOrderPushTitle =
-        isStoreOrder
-          ? "🛒 طلب متجر جديد"
-          : input.fulfillmentType === "pickup"
-            ? "طلب جديد (استلام من المحل)"
-            : "طلب جديد";
+        needsApproval
+          ? "⏳ طلب بانتظار موافقة الإدارة"
+          : isStoreOrder
+            ? "🛒 طلب متجر جديد"
+            : input.fulfillmentType === "pickup"
+              ? "طلب جديد (استلام من المحل)"
+              : "طلب جديد";
       push
         .sendPushToAllAdmins({
           title: newOrderPushTitle,
           body: isStoreOrder
-            ? `طلب متجر #${orderNumber} — ${normalizedStoreItems!.length} صنف بإجمالي ${storeTotal} د.ب — ${deliveryAddress}`
+            ? `${needsApproval ? "بانتظار الموافقة — " : ""}طلب متجر #${orderNumber} — ${normalizedStoreItems!.length} صنف بإجمالي ${storeTotal} د.ب — ${deliveryAddress}`
             : `طلب جديد #${orderNumber} - ${deliveryAddress}`,
           url: "/orders",
           tag: `order-${id}`, kind: "order",
         })
         .catch(() => {});
-      push
-        .sendPushToDrivers({
-          title: "طلب جديد متاح",
-          body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
-          url: "/driver",
-          tag: `order-${id}`, kind: "order",
+      if (notifyDrivers) {
+        push
+          .sendPushToDrivers({
+            title: "طلب جديد متاح",
+            body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
+            url: "/driver",
+            tag: `order-${id}`, kind: "order",
+          })
+          .catch(() => {});
+      }
+      return { id, orderNumber, approvalStatus, needsApproval };
+    }),
+
+  // ==================== الموافقة الإدارية على الطلبات ====================
+  /** إدارة: الطلبات المعلّقة بانتظار الموافقة (مع بيانات العميل والإيصال) */
+  pendingApprovals: adminSessionProcedure.query(async () => {
+    return db.getPendingApprovalOrders();
+  }),
+  /** إدارة: عدد الطلبات المعلّقة (لشارة التنبيه) */
+  pendingApprovalsCount: adminSessionProcedure.query(async () => {
+    const count = await db.countPendingApprovalOrders();
+    return { count };
+  }),
+  /** إدارة: الموافقة على طلب معلّق — يصبح متاحاً للمناديب */
+  approveOrder: adminSessionProcedure
+    .input(z.object({ orderId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const order = await db.getOrderById(input.orderId);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "الطلب غير موجود" });
+      if (order.approvalStatus !== "pending") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "هذا الطلب لا ينتظر موافقة" });
+      }
+      const admin = (ctx as { admin: { id: number; name?: string | null } }).admin;
+      await db.approveOrder(input.orderId, admin.id);
+      // إعلام العميل والمناديب بعد الموافقة
+      await db
+        .createNotification({
+          targetType: "customer",
+          targetId: order.customerId,
+          orderId: order.id,
+          title: "تمت الموافقة على طلبك",
+          body: `تمت الموافقة على طلبك #${order.orderNumber} وجارٍ تجهيزه`,
         })
         .catch(() => {});
-      return { id, orderNumber };
+      if (order.fulfillmentType !== "pickup") {
+        await db
+          .createNotification({
+            targetType: "driver",
+            orderId: order.id,
+            title: "طلب جديد متاح",
+            body: `طلب جديد #${order.orderNumber} - ${order.deliveryAddress}`,
+          })
+          .catch(() => {});
+        push
+          .sendPushToDrivers({
+            title: "طلب جديد متاح",
+            body: `طلب جديد #${order.orderNumber} - ${order.deliveryAddress}`,
+            url: "/driver",
+            tag: `order-${order.id}`,
+            kind: "order",
+          })
+          .catch(() => {});
+      }
+      return { success: true };
+    }),
+  /** إدارة: رفض طلب معلّق مع سبب — يُلغى الطلب */
+  rejectOrder: adminSessionProcedure
+    .input(z.object({ orderId: z.number(), reason: z.string().min(1).max(300) }))
+    .mutation(async ({ ctx, input }) => {
+      const order = await db.getOrderById(input.orderId);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "الطلب غير موجود" });
+      if (order.approvalStatus !== "pending") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "هذا الطلب لا ينتظر موافقة" });
+      }
+      const admin = (ctx as { admin: { id: number } }).admin;
+      await db.rejectOrder(input.orderId, admin.id, input.reason.trim());
+      await db
+        .createNotification({
+          targetType: "customer",
+          targetId: order.customerId,
+          orderId: order.id,
+          title: "تم رفض طلبك",
+          body: `تم رفض الطلب #${order.orderNumber}: ${input.reason.trim()}`,
+        })
+        .catch(() => {});
+      return { success: true };
     }),
 
   // للعميل: طلبه الحالي
@@ -3709,6 +3873,231 @@ const couponsRouter = router({
     }),
 });
 
+// ==================== وسائل التوصيل والدفع (إعدادات قابلة للإدارة) ====================
+/** أكواد وسائل الدفع المدعومة في متجر العملاء */
+const PAYMENT_METHOD_CODES = ["cash", "card", "benefit", "deferred"] as const;
+type PaymentMethodCode = (typeof PAYMENT_METHOD_CODES)[number];
+
+const PAYMENT_METHOD_DEFAULTS: Record<
+  PaymentMethodCode,
+  { nameAr: string; nameEn: string; enabled: boolean; requiresReceipt: boolean; requiresApproval: boolean }
+> = {
+  cash: { nameAr: "نقداً عند الاستلام", nameEn: "Cash on delivery", enabled: true, requiresReceipt: false, requiresApproval: false },
+  card: { nameAr: "بطاقة", nameEn: "Card", enabled: true, requiresReceipt: false, requiresApproval: false },
+  benefit: { nameAr: "بنفت (تحويل)", nameEn: "BenefitPay", enabled: true, requiresReceipt: true, requiresApproval: true },
+  deferred: { nameAr: "آجل", nameEn: "Deferred", enabled: false, requiresReceipt: false, requiresApproval: false },
+};
+
+/** خيارات التوصيل الثلاثة القابلة للتفعيل من الإدارة */
+const DELIVERY_OPTION_CODES = ["local", "paid_zone", "pickup"] as const;
+type DeliveryOptionCode = (typeof DELIVERY_OPTION_CODES)[number];
+
+const DELIVERY_OPTION_DEFAULTS: Record<
+  DeliveryOptionCode,
+  { nameAr: string; nameEn: string; enabled: boolean }
+> = {
+  local: { nameAr: "توصيل إلى عنواني في الحد", nameEn: "Deliver to my address in Hidd", enabled: true },
+  paid_zone: { nameAr: "وسائل توصيل أخرى", nameEn: "Other delivery options", enabled: true },
+  pickup: { nameAr: "استلام من المحل", nameEn: "Pickup from store", enabled: true },
+};
+
+type PaymentMethodConfig = (typeof PAYMENT_METHOD_DEFAULTS)[PaymentMethodCode] & { code: PaymentMethodCode };
+type DeliveryOptionConfig = (typeof DELIVERY_OPTION_DEFAULTS)[DeliveryOptionCode] & { code: DeliveryOptionCode };
+
+/** قراءة إعدادات وسائل الدفع مدمجة مع القيم الافتراضية */
+export async function readPaymentMethodsConfig(): Promise<PaymentMethodConfig[]> {
+  let stored: Record<string, Partial<PaymentMethodConfig>> = {};
+  try {
+    const raw = await db.getAppSetting("payment_methods_config");
+    if (raw && raw.trim()) stored = JSON.parse(raw) as Record<string, Partial<PaymentMethodConfig>>;
+  } catch {
+    stored = {};
+  }
+  return PAYMENT_METHOD_CODES.map((code) => ({
+    code,
+    ...PAYMENT_METHOD_DEFAULTS[code],
+    ...(stored[code] ?? {}),
+  }));
+}
+
+/** قراءة إعدادات خيارات التوصيل مدمجة مع القيم الافتراضية */
+export async function readDeliveryOptionsConfig(): Promise<DeliveryOptionConfig[]> {
+  let stored: Record<string, Partial<DeliveryOptionConfig>> = {};
+  try {
+    const raw = await db.getAppSetting("delivery_options_config");
+    if (raw && raw.trim()) stored = JSON.parse(raw) as Record<string, Partial<DeliveryOptionConfig>>;
+  } catch {
+    stored = {};
+  }
+  return DELIVERY_OPTION_CODES.map((code) => ({
+    code,
+    ...DELIVERY_OPTION_DEFAULTS[code],
+    ...(stored[code] ?? {}),
+  }));
+}
+
+const deliveryRouter = router({
+  // ---------- مناطق التوصيل المدفوعة ----------
+  /** الإدارة: جميع المناطق */
+  zonesList: adminSessionProcedure.query(async () => {
+    return db.getDeliveryZones();
+  }),
+  zoneCreate: adminSessionProcedure
+    .input(
+      z.object({
+        name: z.string().min(1).max(120),
+        nameEn: z.string().max(120).optional(),
+        fee: z.number().min(0),
+        isActive: z.boolean().default(true),
+        sortOrder: z.number().int().min(0).default(0),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const id = await db.createDeliveryZone({
+        name: input.name.trim(),
+        nameEn: input.nameEn?.trim() || null,
+        fee: String(round3(input.fee)),
+        isActive: input.isActive,
+        sortOrder: input.sortOrder,
+      });
+      return { id };
+    }),
+  zoneUpdate: adminSessionProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        name: z.string().min(1).max(120).optional(),
+        nameEn: z.string().max(120).nullable().optional(),
+        fee: z.number().min(0).optional(),
+        isActive: z.boolean().optional(),
+        sortOrder: z.number().int().min(0).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const { id, ...rest } = input;
+      await db.updateDeliveryZone(id, {
+        ...(rest.name !== undefined ? { name: rest.name.trim() } : {}),
+        ...(rest.nameEn !== undefined ? { nameEn: rest.nameEn?.trim() || null } : {}),
+        ...(rest.fee !== undefined ? { fee: String(round3(rest.fee)) } : {}),
+        ...(rest.isActive !== undefined ? { isActive: rest.isActive } : {}),
+        ...(rest.sortOrder !== undefined ? { sortOrder: rest.sortOrder } : {}),
+      });
+      return { success: true };
+    }),
+  zoneRemove: adminSessionProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
+    await db.deleteDeliveryZone(input.id);
+    return { success: true };
+  }),
+  // ---------- إعدادات خيارات التوصيل ----------
+  optionsAdmin: adminSessionProcedure.query(async () => {
+    const options = await readDeliveryOptionsConfig();
+    const feeRaw = await db.getAppSetting("store_delivery_fee").catch(() => null);
+    const localDeliveryFee =
+      feeRaw != null && feeRaw !== "" && !isNaN(Number(feeRaw)) ? round3(Number(feeRaw)) : 0;
+    return { options, localDeliveryFee };
+  }),
+  setOptions: adminSessionProcedure
+    .input(
+      z.object({
+        options: z.array(
+          z.object({
+            code: z.enum(DELIVERY_OPTION_CODES),
+            nameAr: z.string().min(1).max(120),
+            nameEn: z.string().min(1).max(120),
+            enabled: z.boolean(),
+          })
+        ),
+        localDeliveryFee: z.number().min(0).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const map: Record<string, { nameAr: string; nameEn: string; enabled: boolean }> = {};
+      for (const o of input.options) {
+        map[o.code] = { nameAr: o.nameAr.trim(), nameEn: o.nameEn.trim(), enabled: o.enabled };
+      }
+      await db.setAppSetting("delivery_options_config", JSON.stringify(map));
+      if (input.localDeliveryFee !== undefined) {
+        await db.setAppSetting("store_delivery_fee", String(round3(input.localDeliveryFee)));
+      }
+      return { success: true };
+    }),
+  // ---------- إعدادات وسائل الدفع ----------
+  paymentMethodsAdmin: adminSessionProcedure.query(async () => {
+    const methods = await readPaymentMethodsConfig();
+    const benefitAccount = (await db.getAppSetting("benefit_account").catch(() => null)) ?? "";
+    const benefitNote = (await db.getAppSetting("benefit_note").catch(() => null)) ?? "";
+    return { methods, benefitAccount, benefitNote };
+  }),
+  setPaymentMethods: adminSessionProcedure
+    .input(
+      z.object({
+        methods: z.array(
+          z.object({
+            code: z.enum(PAYMENT_METHOD_CODES),
+            nameAr: z.string().min(1).max(120),
+            nameEn: z.string().min(1).max(120),
+            enabled: z.boolean(),
+            requiresReceipt: z.boolean(),
+            requiresApproval: z.boolean(),
+          })
+        ),
+        benefitAccount: z.string().max(120).optional(),
+        benefitNote: z.string().max(300).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const map: Record<string, Omit<PaymentMethodConfig, "code">> = {};
+      for (const m of input.methods) {
+        map[m.code] = {
+          nameAr: m.nameAr.trim(),
+          nameEn: m.nameEn.trim(),
+          enabled: m.enabled,
+          requiresReceipt: m.requiresReceipt,
+          requiresApproval: m.requiresApproval,
+        };
+      }
+      await db.setAppSetting("payment_methods_config", JSON.stringify(map));
+      if (input.benefitAccount !== undefined) {
+        await db.setAppSetting("benefit_account", input.benefitAccount.trim());
+      }
+      if (input.benefitNote !== undefined) {
+        await db.setAppSetting("benefit_note", input.benefitNote.trim());
+      }
+      return { success: true };
+    }),
+  // ---------- العميل: خيارات إتمام الطلب ----------
+  /** خيارات التوصيل المفعّلة + المناطق المدفوعة + وسائل الدفع المفعّلة + بيانات البنفت */
+  checkoutOptions: publicProcedure.input(z.object({ token: z.string() })).query(async ({ input }) => {
+    const session = await db.getSession(input.token);
+    if (!session || session.userType !== "customer") {
+      throw new TRPCError({ code: "UNAUTHORIZED" });
+    }
+    const [optionsAll, methodsAll, zones] = await Promise.all([
+      readDeliveryOptionsConfig(),
+      readPaymentMethodsConfig(),
+      db.getActiveDeliveryZones(),
+    ]);
+    const feeRaw = await db.getAppSetting("store_delivery_fee").catch(() => null);
+    const localDeliveryFee =
+      feeRaw != null && feeRaw !== "" && !isNaN(Number(feeRaw)) ? round3(Number(feeRaw)) : 0;
+    const benefitAccount = (await db.getAppSetting("benefit_account").catch(() => null)) ?? "";
+    const benefitNote = (await db.getAppSetting("benefit_note").catch(() => null)) ?? "";
+    return {
+      deliveryOptions: optionsAll.filter((o) => o.enabled),
+      paymentMethods: methodsAll.filter((m) => m.enabled),
+      zones: zones.map((z) => ({
+        id: z.id,
+        name: z.name,
+        nameEn: z.nameEn,
+        fee: round3(Number(z.fee)),
+      })),
+      localDeliveryFee,
+      benefitAccount,
+      benefitNote,
+    };
+  }),
+});
+
 export const appRouter = router({
   system: systemRouter,
   auth: authRouter,
@@ -3726,5 +4115,6 @@ export const appRouter = router({
   push: pushRouter,
   store: storeRouter,
   coupons: couponsRouter,
+  delivery: deliveryRouter,
 });
 export type AppRouter = typeof appRouter;

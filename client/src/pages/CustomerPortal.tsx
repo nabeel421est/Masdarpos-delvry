@@ -66,6 +66,7 @@ import {
   ChevronsUpDown,
   CheckCircle2,
   Clock,
+  Copy,
   CreditCard,
   Eye,
   History,
@@ -85,6 +86,7 @@ import {
   Layers,
   Timer,
   Truck,
+  Upload,
   User,
   Volume2,
   VolumeX,
@@ -1448,6 +1450,8 @@ function StoreTab({
   const { t } = useLanguage();
   const { data: products, isLoading } = trpc.store.listActive.useQuery();
   const { data: storeCategories } = trpc.store.listActiveCategories.useQuery();
+  const { language } = useLanguage();
+  const isEn = language === "en";
   const utils = trpc.useUtils();
   // الأصناف التي استفاد منها العميل اليوم من عرض/شرائح (لأصناف القيد اليومي)
   const { data: promoStatus } = trpc.orders.promoStatus.useQuery({ token });
@@ -1459,9 +1463,24 @@ function StoreTab({
   const [cartOpen, setCartOpen] = useState(false);
   // شاشة مراجعة الطلب قبل الإرسال (طلبات المتجر فقط)
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [payMethod, setPayMethod] = useState<"cash" | "card" | "benefit">("cash");
-  const [fulfillType, setFulfillType] = useState<"delivery" | "pickup">("delivery");
+  // وسيلة الدفع إجبارية الاختيار — تبدأ فارغة
+  const [payMethod, setPayMethod] = useState<"cash" | "card" | "benefit" | "deferred" | null>(null);
+  // خيار التوصيل: local (عنواني في الحد) / paid_zone (وسائل توصيل أخرى) / pickup (استلام من المحل)
+  const [deliveryOption, setDeliveryOption] = useState<"local" | "paid_zone" | "pickup">("local");
+  // نافذة وسائل التوصيل الأخرى
+  const [otherDeliveryOpen, setOtherDeliveryOpen] = useState(false);
+  const [zoneDraft, setZoneDraft] = useState<string>("");
+  const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
+  // نافذة الدفع عبر بنفت (رقم الحساب + رفع الإيصال)
+  const [benefitOpen, setBenefitOpen] = useState(false);
+  const [receiptFile, setReceiptFile] = useState<{
+    name: string;
+    base64: string;
+    mimeType: "image/png" | "image/jpeg" | "image/webp" | "application/pdf";
+  } | null>(null);
+  const receiptInputRef = useRef<HTMLInputElement>(null);
   const [couponInput, setCouponInput] = useState("");
+  const fulfillType: "delivery" | "pickup" = deliveryOption === "pickup" ? "pickup" : "delivery";
   const [appliedCoupon, setAppliedCoupon] = useState<{
     code: string;
     discount: number;
@@ -1596,11 +1615,15 @@ function StoreTab({
   };
 
   const createMutation = trpc.orders.create.useMutation({
-    onSuccess: () => {
-      toast.success(t("storeOrderPlaced"));
+    onSuccess: (res) => {
+      toast.success(res?.needsApproval ? t("orderApprovedToast") : t("storeOrderPlaced"));
       setCart([]);
       setCartOpen(false);
       setReviewOpen(false);
+      setBenefitOpen(false);
+      setOtherDeliveryOpen(false);
+      setReceiptFile(null);
+      setPayMethod(null);
       setCouponInput("");
       setAppliedCoupon(null);
       utils.orders.promoStatus.invalidate();
@@ -1613,11 +1636,16 @@ function StoreTab({
     },
   });
 
-  // معلومات إتمام الطلب (رسوم التوصيل) — تُجلب عند فتح شاشة المراجعة
-  const { data: checkoutInfo } = trpc.coupons.checkoutInfo.useQuery(
+  // خيارات إتمام الطلب (وسائل التوصيل والمناطق ووسائل الدفع وبيانات البنفت)
+  const { data: checkoutOptions } = trpc.delivery.checkoutOptions.useQuery(
     { token },
     { enabled: reviewOpen }
   );
+  const zones = checkoutOptions?.zones ?? [];
+  const enabledDeliveryOptions = checkoutOptions?.deliveryOptions ?? [];
+  const enabledPaymentMethods = checkoutOptions?.paymentMethods ?? [];
+  const selectedZone = zones.find((z) => z.id === selectedZoneId) ?? null;
+  const selectedPaymentConfig = enabledPaymentMethods.find((m) => m.code === payMethod) ?? null;
   const validateCouponMutation = trpc.coupons.validate.useMutation({
     onSuccess: (res) => {
       if (res.valid) {
@@ -1634,7 +1662,12 @@ function StoreTab({
     },
   });
 
-  const deliveryFee = fulfillType === "delivery" ? (checkoutInfo?.deliveryFee ?? 0) : 0;
+  const deliveryFee =
+    deliveryOption === "paid_zone"
+      ? (selectedZone?.fee ?? 0)
+      : deliveryOption === "local"
+        ? (checkoutOptions?.localDeliveryFee ?? 0)
+        : 0;
   const couponDiscount = appliedCoupon?.discount ?? 0;
   const grandTotal = round3(Math.max(totalPrice + deliveryFee - couponDiscount, 0));
 
@@ -1644,8 +1677,12 @@ function StoreTab({
     setReviewOpen(true);
   };
 
-  const confirmOrder = () => {
-    if (cart.length === 0) return;
+  /** إرسال الطلب فعلياً (يُستدعى مباشرة أو بعد رفع إيصال البنفت) */
+  const submitOrder = (receipt?: {
+    base64: string;
+    mimeType: "image/png" | "image/jpeg" | "image/webp" | "application/pdf";
+  }) => {
+    if (cart.length === 0 || !payMethod) return;
     const lines = cart.map(
       (i) => `${i.name} × ${i.qty} (${cartLineTotal(i).toFixed(3)} ${t("currencyBHD")})`
     );
@@ -1655,6 +1692,9 @@ function StoreTab({
       products: lines.join("\n"),
       fulfillmentType: fulfillType,
       paymentMethod: payMethod,
+      deliveryOption,
+      deliveryZoneId: deliveryOption === "paid_zone" ? (selectedZoneId ?? undefined) : undefined,
+      paymentReceipt: receipt,
       couponCode: appliedCoupon?.code,
       storeItems: cart.map((i) => ({
         productId: i.id,
@@ -1665,6 +1705,49 @@ function StoreTab({
         lineTotal: cartLineTotal(i),
       })),
     });
+  };
+
+  /** تأكيد الطلب من شاشة المراجعة: يتحقق من الدفع الإجباري ومنطقة التوصيل ثم يفتح نافذة البنفت إن لزم */
+  const confirmOrder = () => {
+    if (cart.length === 0) return;
+    if (!payMethod) {
+      toast.error(t("paymentRequired"));
+      return;
+    }
+    if (deliveryOption === "paid_zone" && !selectedZoneId) {
+      toast.error(t("otherDeliveryZoneRequired"));
+      setOtherDeliveryOpen(true);
+      return;
+    }
+    if (selectedPaymentConfig?.requiresReceipt) {
+      setBenefitOpen(true);
+      return;
+    }
+    submitOrder();
+  };
+
+  /** اختيار ملف إيصال الدفع وتحويله إلى base64 */
+  const onReceiptPicked = (file: File) => {
+    const allowed = ["image/png", "image/jpeg", "image/webp", "application/pdf"] as const;
+    if (!allowed.includes(file.type as (typeof allowed)[number])) {
+      toast.error(t("benefitReceiptInvalid"));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error(t("benefitReceiptTooLarge"));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || "");
+      const base64 = result.includes(",") ? result.split(",")[1] : result;
+      setReceiptFile({
+        name: file.name,
+        base64,
+        mimeType: file.type as (typeof allowed)[number],
+      });
+    };
+    reader.readAsDataURL(file);
   };
 
   if (isLoading) {
@@ -2050,63 +2133,122 @@ function StoreTab({
               </div>
             </div>
 
-            {/* وسيلة التوصيل */}
+            {/* وسيلة التوصيل — ثلاثة خيارات */}
             <div className="space-y-1.5">
               <p className="text-xs font-bold text-muted-foreground">{t("reviewFulfillment")}</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFulfillType("delivery")}
-                  className={`flex items-center gap-2 rounded-xl border p-2.5 text-sm transition-all ${
-                    fulfillType === "delivery"
-                      ? "border-violet-500 bg-violet-50 text-violet-700 font-semibold"
-                      : "border-gray-200 text-muted-foreground"
-                  }`}
-                >
-                  <Truck className="w-4 h-4 shrink-0" />
-                  {t("reviewFulfillDelivery")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFulfillType("pickup")}
-                  className={`flex items-center gap-2 rounded-xl border p-2.5 text-sm transition-all ${
-                    fulfillType === "pickup"
-                      ? "border-violet-500 bg-violet-50 text-violet-700 font-semibold"
-                      : "border-gray-200 text-muted-foreground"
-                  }`}
-                >
-                  <Store className="w-4 h-4 shrink-0" />
-                  {t("reviewFulfillPickup")}
-                </button>
+              <div className="space-y-2">
+                {(enabledDeliveryOptions.length > 0
+                  ? enabledDeliveryOptions
+                  : ([
+                      { code: "local" as const, nameAr: t("deliveryOptLocal"), nameEn: t("deliveryOptLocal") },
+                      { code: "paid_zone" as const, nameAr: t("deliveryOptOther"), nameEn: t("deliveryOptOther") },
+                      { code: "pickup" as const, nameAr: t("deliveryOptPickup"), nameEn: t("deliveryOptPickup") },
+                    ] as { code: "local" | "paid_zone" | "pickup"; nameAr: string; nameEn: string }[])
+                ).map((opt) => {
+                  const active = deliveryOption === opt.code;
+                  const Icon = opt.code === "pickup" ? Store : opt.code === "paid_zone" ? Layers : Truck;
+                  return (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      onClick={() => {
+                        setDeliveryOption(opt.code);
+                        if (opt.code === "paid_zone") {
+                          setZoneDraft(selectedZoneId ? String(selectedZoneId) : "");
+                          setOtherDeliveryOpen(true);
+                        } else {
+                          setSelectedZoneId(null);
+                        }
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 rounded-xl border p-2.5 text-sm transition-all ${
+                        active
+                          ? "border-violet-500 bg-violet-50 text-violet-700 font-semibold"
+                          : "border-gray-200 text-muted-foreground"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 text-start">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        {isEn ? opt.nameEn : opt.nameAr}
+                      </span>
+                      {active && opt.code === "paid_zone" && selectedZone && (
+                        <span className="text-xs font-semibold shrink-0" dir="ltr">
+                          {selectedZone.fee.toFixed(3)} {t("currencyBHD")}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
+              {deliveryOption === "paid_zone" && (
+                <div className="flex items-center justify-between rounded-lg bg-amber-50 border border-amber-100 px-2.5 py-1.5">
+                  <span className="text-[11px] text-amber-800">
+                    {selectedZone
+                      ? `${t("selectedZone")}: ${isEn ? (selectedZone.nameEn ?? selectedZone.name) : selectedZone.name}`
+                      : t("otherDeliveryZoneRequired")}
+                  </span>
+                  <button
+                    type="button"
+                    className="text-[11px] font-semibold text-violet-700 hover:underline"
+                    onClick={() => {
+                      setZoneDraft(selectedZoneId ? String(selectedZoneId) : "");
+                      setOtherDeliveryOpen(true);
+                    }}
+                  >
+                    {t("changeSelection")}
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* وسيلة الدفع */}
+            {/* وسيلة الدفع — إجبارية الاختيار */}
             <div className="space-y-1.5">
-              <p className="text-xs font-bold text-muted-foreground">{t("reviewPayment")}</p>
+              <p className="text-xs font-bold text-muted-foreground">
+                {t("reviewPayment")} <span className="text-rose-600">*</span>
+              </p>
               <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { key: "cash", label: t("payCashLabel"), icon: <ShoppingBag className="w-4 h-4" /> },
-                    { key: "card", label: t("payCardLabel"), icon: <CreditCard className="w-4 h-4" /> },
-                    { key: "benefit", label: t("payBenefitLabel"), icon: <Phone className="w-4 h-4" /> },
-                  ] as const
-                ).map((m) => (
-                  <button
-                    key={m.key}
-                    type="button"
-                    onClick={() => setPayMethod(m.key)}
-                    className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 text-xs transition-all ${
-                      payMethod === m.key
-                        ? "border-violet-500 bg-violet-50 text-violet-700 font-semibold"
-                        : "border-gray-200 text-muted-foreground"
-                    }`}
-                  >
-                    {m.icon}
-                    <span className="text-center leading-tight">{m.label}</span>
-                  </button>
-                ))}
+                {(enabledPaymentMethods.length > 0
+                  ? enabledPaymentMethods
+                  : ([
+                      { code: "cash" as const, nameAr: t("payCashLabel"), nameEn: t("payCashLabel"), requiresReceipt: false },
+                      { code: "card" as const, nameAr: t("payCardLabel"), nameEn: t("payCardLabel"), requiresReceipt: false },
+                      { code: "benefit" as const, nameAr: t("payBenefitLabel"), nameEn: t("payBenefitLabel"), requiresReceipt: true },
+                    ] as { code: "cash" | "card" | "benefit" | "deferred"; nameAr: string; nameEn: string; requiresReceipt: boolean }[])
+                ).map((m) => {
+                  const icon =
+                    m.code === "cash" ? (
+                      <ShoppingBag className="w-4 h-4" />
+                    ) : m.code === "card" ? (
+                      <CreditCard className="w-4 h-4" />
+                    ) : m.code === "benefit" ? (
+                      <Phone className="w-4 h-4" />
+                    ) : (
+                      <Clock className="w-4 h-4" />
+                    );
+                  return (
+                    <button
+                      key={m.code}
+                      type="button"
+                      onClick={() => {
+                        setPayMethod(m.code);
+                        if (!m.requiresReceipt) setReceiptFile(null);
+                      }}
+                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 text-xs transition-all ${
+                        payMethod === m.code
+                          ? "border-violet-500 bg-violet-50 text-violet-700 font-semibold"
+                          : "border-gray-200 text-muted-foreground"
+                      }`}
+                    >
+                      {icon}
+                      <span className="text-center leading-tight">{isEn ? m.nameEn : m.nameAr}</span>
+                    </button>
+                  );
+                })}
               </div>
+              {selectedPaymentConfig?.requiresApproval && (
+                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5">
+                  {t("benefitApprovalNote")}
+                </p>
+              )}
             </div>
 
             {/* كوبون الخصم */}
@@ -2225,6 +2367,198 @@ function StoreTab({
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
                   t("reviewConfirm")
+                )}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* نافذة وسائل التوصيل الأخرى — توصيل عبر المناديب برسوم منطقة */}
+      <Dialog open={otherDeliveryOpen} onOpenChange={setOtherDeliveryOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Layers className="w-5 h-5 text-violet-600" />
+              {t("otherDeliveryTitle")}
+            </DialogTitle>
+            <DialogDescription>{t("otherDeliveryHint")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3 flex items-start gap-2">
+              <Truck className="w-4 h-4 text-violet-600 mt-0.5 shrink-0" />
+              <p className="text-sm font-semibold text-violet-800">{t("otherDeliveryCourier")}</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-muted-foreground">{t("otherDeliveryZone")}</Label>
+              <Select value={zoneDraft} onValueChange={setZoneDraft}>
+                <SelectTrigger>
+                  <SelectValue placeholder={t("otherDeliveryZonePh")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {zones.map((z) => (
+                    <SelectItem key={z.id} value={String(z.id)}>
+                      {(isEn ? (z.nameEn ?? z.name) : z.name) + ` — ${z.fee.toFixed(3)} ${t("currencyBHD")}`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                className="flex-1 border-gray-300"
+                onClick={() => {
+                  setOtherDeliveryOpen(false);
+                  if (!selectedZoneId) setDeliveryOption("local");
+                }}
+              >
+                {t("reviewBack")}
+              </Button>
+              <Button
+                className="flex-1 bg-violet-600 hover:bg-violet-700"
+                disabled={!zoneDraft}
+                onClick={() => {
+                  if (!zoneDraft) {
+                    toast.error(t("otherDeliveryZoneRequired"));
+                    return;
+                  }
+                  setSelectedZoneId(Number(zoneDraft));
+                  setDeliveryOption("paid_zone");
+                  setOtherDeliveryOpen(false);
+                }}
+              >
+                {t("otherDeliveryConfirm")}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* نافذة الدفع عبر بنفت — رقم الحساب + نسخ + رفع إيصال الدفع */}
+      <Dialog open={benefitOpen} onOpenChange={setBenefitOpen}>
+        <DialogContent className="max-w-sm max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Phone className="w-5 h-5 text-rose-600" />
+              {t("benefitTitle")}
+            </DialogTitle>
+            <DialogDescription>{t("benefitHint")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            {/* رقم حساب البنفت مع زر النسخ */}
+            {checkoutOptions?.benefitAccount ? (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold text-muted-foreground">{t("benefitAccountLabel")}</Label>
+                <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2.5">
+                  <span className="flex-1 text-sm font-bold text-rose-800 tracking-wide" dir="ltr">
+                    {checkoutOptions.benefitAccount}
+                  </span>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    className="h-8 w-8 shrink-0 border-rose-300 text-rose-700"
+                    title={t("benefitCopy")}
+                    aria-label={t("benefitCopy")}
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(checkoutOptions.benefitAccount);
+                        toast.success(t("benefitCopied"));
+                      } catch {
+                        toast.error(t("error"));
+                      }
+                    }}
+                  >
+                    <Copy className="w-4 h-4" />
+                  </Button>
+                </div>
+                {checkoutOptions.benefitNote && (
+                  <p className="text-[11px] text-muted-foreground">{checkoutOptions.benefitNote}</p>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-2">
+                {t("benefitNoAccount")}
+              </p>
+            )}
+
+            {/* المبلغ المستحق */}
+            <div className="flex items-center justify-between rounded-xl bg-violet-50 border border-violet-100 px-3 py-2">
+              <span className="text-sm font-bold">{t("reviewGrandTotal")}</span>
+              <span className="text-base font-bold text-violet-700" dir="ltr">
+                {grandTotal.toFixed(3)} {t("currencyBHD")}
+              </span>
+            </div>
+
+            {/* رفع إيصال الدفع */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-muted-foreground">
+                {t("benefitReceiptLabel")} <span className="text-rose-600">*</span>
+              </Label>
+              <input
+                ref={receiptInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,application/pdf"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onReceiptPicked(f);
+                  e.target.value = "";
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full border-dashed border-violet-300 text-violet-700"
+                onClick={() => receiptInputRef.current?.click()}
+              >
+                <Upload className="w-4 h-4 me-1.5" />
+                {t("benefitReceiptPick")}
+              </Button>
+              {receiptFile && (
+                <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-2.5 py-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
+                  <span className="text-xs text-green-800 line-clamp-1 flex-1">{receiptFile.name}</span>
+                  <button
+                    type="button"
+                    className="text-[11px] text-rose-600 hover:underline shrink-0"
+                    onClick={() => setReceiptFile(null)}
+                  >
+                    {t("reviewCouponRemove")}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5">
+              {t("benefitApprovalNote")}
+            </p>
+
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                className="flex-1 border-gray-300"
+                onClick={() => setBenefitOpen(false)}
+                disabled={createMutation.isPending}
+              >
+                {t("reviewBack")}
+              </Button>
+              <Button
+                className="flex-1 bg-rose-600 hover:bg-rose-700"
+                disabled={createMutation.isPending || !receiptFile}
+                onClick={() => {
+                  if (!receiptFile) {
+                    toast.error(t("benefitReceiptRequired"));
+                    return;
+                  }
+                  submitOrder({ base64: receiptFile.base64, mimeType: receiptFile.mimeType });
+                }}
+              >
+                {createMutation.isPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  t("benefitSendOrder")
                 )}
               </Button>
             </div>
