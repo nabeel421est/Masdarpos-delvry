@@ -84,9 +84,13 @@ type InvoiceJob = {
   notes: string | null;
 };
 
-/** توليد فاتورة PDF لطلب متجر، رفعها إلى S3، وإرسالها للعميل عبر واتساب */
-export async function generateAndSendInvoice(job: InvoiceJob): Promise<void> {
-  // بيانات المتجر من الإعدادات
+/** جلب بيانات المتجر (اسم/عنوان/هاتف) وشعاره من الإعدادات — تُستخدم للفاتورة الفعلية والمعاينة */
+async function buildInvoiceStoreMeta(): Promise<{
+  storeName: string;
+  storePhone: string | null;
+  storeAddress: string | null;
+  logoBase64: string | null;
+}> {
   let storeName = "المتجر";
   let storePhone: string | null = null;
   let storeAddress: string | null = null;
@@ -101,7 +105,6 @@ export async function generateAndSendInvoice(job: InvoiceJob): Promise<void> {
   } catch {
     // تجاهل
   }
-  // شعار المتجر من الإعدادات (إن وُجد) — يُحوَّل إلى PNG base64 مع كاش داخلي
   let logoBase64: string | null = null;
   try {
     const logoUrl = await db.getAppSetting("app_logo_url");
@@ -109,6 +112,12 @@ export async function generateAndSendInvoice(job: InvoiceJob): Promise<void> {
   } catch {
     // الفاتورة تعمل دون شعار
   }
+  return { storeName, storePhone, storeAddress, logoBase64 };
+}
+
+/** توليد فاتورة PDF لطلب متجر، رفعها إلى S3، وإرسالها للعميل عبر واتساب */
+export async function generateAndSendInvoice(job: InvoiceJob): Promise<void> {
+  const { storeName, storePhone, storeAddress, logoBase64 } = await buildInvoiceStoreMeta();
   const pdf = await generateInvoicePdf({
     orderNumber: job.orderNumber,
     createdAt: new Date(),
@@ -3492,6 +3501,85 @@ const whatsappRouter = router({
 
 // ==================== COUPONS ROUTER ====================
 const couponsRouter = router({
+  // --- معاينة فاتورة PDF (إدارة) ---
+  /** توليد فاتورة معاينة ببيانات تجريبية بالشعار والألوان الحالية — لا تُرسل لأحد */
+  invoicePreviewSample: adminSessionProcedure.mutation(async () => {
+    const meta = await buildInvoiceStoreMeta();
+    const pdf = await generateInvoicePdf({
+      orderNumber: "ORD-000000000",
+      createdAt: new Date(),
+      ...meta,
+      customerName: "عميل تجريبي",
+      customerPhone: "+97300000000",
+      deliveryAddress: "شقة 1 مبنى 100 طريق 10 مجمع 101 المنامة",
+      fulfillmentType: "delivery",
+      paymentMethod: "cash",
+      items: [
+        { name: "صنف تجريبي أول", qty: 2, unitPrice: 2.5, lineTotal: 5.0 },
+        { name: "صنف تجريبي ثانٍ", qty: 1, unitPrice: 1.25, lineTotal: 1.25 },
+      ],
+      subtotal: 6.25,
+      deliveryFee: 1.0,
+      couponCode: "SAMPLE10",
+      couponDiscount: 0.625,
+      grandTotal: 6.625,
+      notes: "هذه فاتورة معاينة — لا تمثل طلباً حقيقياً",
+    });
+    return { pdfBase64: pdf.toString("base64") };
+  }),
+  /** توليد معاينة فاتورة لطلب متجر موجود دون إرسالها للعميل */
+  invoicePreviewForOrder: adminSessionProcedure
+    .input(z.object({ orderId: z.number() }))
+    .mutation(async ({ input }) => {
+      const order = await db.getOrderById(input.orderId);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "الطلب غير موجود" });
+      if (!order.storeItems) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "هذا الطلب ليس طلب متجر — لا توجد أصناف لفوترتها" });
+      }
+      let items: InvoiceItem[] = [];
+      try {
+        const parsed = JSON.parse(order.storeItems) as Array<{
+          name: string;
+          qty: number;
+          price: number;
+          salePrice?: number | null;
+          lineTotal?: number | null;
+        }>;
+        items = parsed.map((i) => ({
+          name: i.name,
+          qty: i.qty,
+          unitPrice: i.salePrice ?? i.price,
+          lineTotal: i.lineTotal ?? round3((i.salePrice ?? i.price) * i.qty),
+        }));
+      } catch {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "تعذر قراءة أصناف الطلب" });
+      }
+      const subtotal = order.subtotal != null ? Number(order.subtotal) : round3(items.reduce((s, i) => s + i.lineTotal, 0));
+      const deliveryFee = order.deliveryFee != null ? Number(order.deliveryFee) : 0;
+      const couponDiscount = order.couponDiscount != null ? Number(order.couponDiscount) : 0;
+      const grandTotal =
+        order.grandTotal != null ? Number(order.grandTotal) : round3(subtotal + deliveryFee - couponDiscount);
+      const meta = await buildInvoiceStoreMeta();
+      const customer = await db.getCustomerById(order.customerId);
+      const pdf = await generateInvoicePdf({
+        orderNumber: order.orderNumber,
+        createdAt: new Date(order.createdAt),
+        ...meta,
+        customerName: customer?.name ?? "عميل",
+        customerPhone: customer?.phone ?? "",
+        deliveryAddress: order.deliveryAddress || "",
+        fulfillmentType: (order.fulfillmentType as "delivery" | "pickup") || "delivery",
+        paymentMethod: order.paymentMethod || "cash",
+        items,
+        subtotal,
+        deliveryFee,
+        couponCode: order.couponCode,
+        couponDiscount,
+        grandTotal,
+        notes: order.notes,
+      });
+      return { pdfBase64: pdf.toString("base64"), orderNumber: order.orderNumber };
+    }),
   // --- إدارة (لوحة التحكم) ---
   list: adminSessionProcedure.query(async () => {
     return db.getAllCoupons();

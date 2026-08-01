@@ -38,7 +38,7 @@ import {
 } from "@/components/ui/table";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { BadgePercent, Loader2, Pencil, Plus, Ticket, Trash2, Truck } from "lucide-react";
+import { BadgePercent, FileText, Loader2, Pencil, Plus, Ticket, Trash2, Truck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -171,6 +171,18 @@ export default function CouponsManager() {
   const fmtDate = (d: Date | string | null) =>
     d ? new Date(d).toLocaleDateString("en-GB") : "—";
 
+  // معاينة فاتورة PDF تجريبية بالشعار والألوان الحالية (لا تُرسل لأحد)
+  const samplePreviewMutation = trpc.coupons.invoicePreviewSample.useMutation({
+    onSuccess: (res) => {
+      const bytes = Uint8Array.from(atob(res.pdfBase64), (c) => c.charCodeAt(0));
+      const blob = new Blob([bytes], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener");
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   return (
     <div className="space-y-4">
       {/* رسوم توصيل المتجر */}
@@ -204,7 +216,20 @@ export default function CouponsManager() {
       </Card>
 
       {/* قائمة الكوبونات */}
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2 flex-wrap">
+        <Button
+          variant="outline"
+          className="gap-1.5 bg-blue-50 border-blue-300 text-blue-700 hover:bg-blue-100 hover:text-blue-800"
+          disabled={samplePreviewMutation.isPending}
+          onClick={() => samplePreviewMutation.mutate()}
+        >
+          {samplePreviewMutation.isPending ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <FileText className="w-4 h-4" />
+          )}
+          {t("invoicePreviewSample")}
+        </Button>
         <Button onClick={openCreate} className="gap-1.5">
           <Plus className="w-4 h-4" />
           {t("couponAdd")}

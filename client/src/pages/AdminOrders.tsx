@@ -40,7 +40,7 @@ import {
   requestNotificationPermission,
   showBrowserNotification,
 } from "@/lib/browserNotify";
-import { AlertTriangle, ArrowLeftRight, Check, CheckCircle, ChevronLeft, ChevronRight, ChevronsUpDown, Clock, History, MapPin, MessageCircle, Package, Phone, Plus, Search, User, UserPlus, Volume2, VolumeX, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Check, CheckCircle, ChevronLeft, ChevronRight, ChevronsUpDown, Clock, FileText, History, MapPin, MessageCircle, Package, Phone, Plus, Search, User, UserPlus, Volume2, VolumeX, XCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -246,6 +246,18 @@ export default function AdminOrders() {
       setNcName(""); setNcPhone(""); setNcPassword(""); setNcCountry("");
       setNcCity(""); setNcFlat(""); setNcBuilding(""); setNcRoad("");
       setNcBlock(""); setNcArea(""); setNcLocation(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // معاينة فاتورة PDF لطلب متجر (تفتح في تبويب جديد دون إرسالها للعميل)
+  const invoicePreviewMutation = trpc.coupons.invoicePreviewForOrder.useMutation({
+    onSuccess: (res) => {
+      const bytes = Uint8Array.from(atob(res.pdfBase64), (c) => c.charCodeAt(0));
+      const blob = new Blob([bytes], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener");
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -584,7 +596,7 @@ export default function AdminOrders() {
 
       {/* Order Detail Dialog */}
       <Dialog open={!!selectedOrder} onOpenChange={() => setSelectedOrder(null)}>
-        <DialogContent className="max-w-lg" dir={dir}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto" dir={dir}>
           <DialogHeader>
             <DialogTitle>{t("orderDetails")} {selectedOrder?.orderNumber}</DialogTitle>
           </DialogHeader>
@@ -745,6 +757,21 @@ export default function AdminOrders() {
                   </div>
                 )}
               </div>
+
+              {/* معاينة فاتورة PDF لطلبات المتجر — للتحقق من شكلها قبل وصولها للعميل */}
+              {selectedOrder.storeItems && (
+                <div className="pt-2 border-t">
+                  <Button
+                    variant="outline"
+                    className="w-full bg-blue-50 border-blue-300 text-blue-700 hover:bg-blue-100 hover:text-blue-800"
+                    disabled={invoicePreviewMutation.isPending}
+                    onClick={() => invoicePreviewMutation.mutate({ orderId: selectedOrder.id })}
+                  >
+                    <FileText className="h-4 w-4 me-2" />
+                    {invoicePreviewMutation.isPending ? t("invoicePreviewLoading") : t("invoicePreviewOrder")}
+                  </Button>
+                </div>
+              )}
 
               {/* أزرار تواصل واتساب السريع للإدارة مع العميل والمندوب */}
               {(selectedOrder.customerPhone || selectedOrder.driverPhone) && (
