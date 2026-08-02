@@ -1641,9 +1641,16 @@ function StoreTab({
     { token },
     { enabled: reviewOpen }
   );
-  const zones = checkoutOptions?.zones ?? [];
-  const enabledDeliveryOptions = checkoutOptions?.deliveryOptions ?? [];
-  const enabledPaymentMethods = checkoutOptions?.paymentMethods ?? [];
+  // تثبيت مراجع المصفوفات: بدون useMemo تُنشأ مصفوفة جديدة كل render مما يسبب حلقة تحديث لا نهائية
+  const zones = useMemo(() => checkoutOptions?.zones ?? [], [checkoutOptions?.zones]);
+  const enabledDeliveryOptions = useMemo(
+    () => checkoutOptions?.deliveryOptions ?? [],
+    [checkoutOptions?.deliveryOptions]
+  );
+  const enabledPaymentMethods = useMemo(
+    () => checkoutOptions?.paymentMethods ?? [],
+    [checkoutOptions?.paymentMethods]
+  );
   const selectedZone = zones.find((z) => z.id === selectedZoneId) ?? null;
   const selectedPaymentConfig = enabledPaymentMethods.find((m) => m.code === payMethod) ?? null;
 
@@ -1691,7 +1698,13 @@ function StoreTab({
   }, [customerPoint, zones]);
 
   useEffect(() => {
-    setZoneAutoState(zoneSuggestion);
+    setZoneAutoState((prev) =>
+      prev.zoneId === zoneSuggestion.zoneId &&
+      prev.exact === zoneSuggestion.exact &&
+      prev.distanceKm === zoneSuggestion.distanceKm
+        ? prev
+        : zoneSuggestion
+    );
   }, [zoneSuggestion]);
 
   // تطبيق الاقتراح تلقائياً مرة واحدة عند فتح نافذة وسائل التوصيل الأخرى دون اختيار مسبق
@@ -2476,7 +2489,7 @@ function StoreTab({
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-bold text-muted-foreground">{t("otherDeliveryZone")}</Label>
-              <Select value={zoneDraft} onValueChange={setZoneDraft}>
+              <Select value={zoneDraft || undefined} onValueChange={setZoneDraft}>
                 <SelectTrigger>
                   <SelectValue placeholder={t("otherDeliveryZonePh")} />
                 </SelectTrigger>

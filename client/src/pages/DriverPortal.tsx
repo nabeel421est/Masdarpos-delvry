@@ -623,6 +623,21 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
     });
   };
 
+  /** بدء التوصيل لطلب متجر: رقم الفاتورة = رقم الطلب تلقائياً بدون نافذة */
+  const startDeliveryForStoreOrder = (order: { id: number; orderNumber: string }) => {
+    updateStatusMutation.mutate({
+      token,
+      orderId: order.id,
+      status: "in_delivery",
+      invoiceNumber: order.orderNumber,
+    });
+  };
+
+  /** تأكيد التسليم لطلب متجر: بدون نافذة اختيار طريقة الدفع (الخادم يستخدم دفع العميل) */
+  const confirmDeliveredForStoreOrder = (orderId: number) => {
+    updateStatusMutation.mutate({ token, orderId, status: "delivered" });
+  };
+
   const handleConfirmDelivered = () => {
     if (!paymentMethod) {
       toast.error(t("paymentRequired"));
@@ -1273,7 +1288,12 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                       disabled={updateStatusMutation.isPending}
                       onClick={() => {
                         setActionOrderId(order.id);
-                        setInvoiceDialogOpen(true);
+                        // طلبات المتجر: رقم الفاتورة يُعبأ تلقائياً برقم الطلب بدون نافذة
+                        if (order.storeItems) {
+                          startDeliveryForStoreOrder({ id: order.id, orderNumber: order.orderNumber });
+                        } else {
+                          setInvoiceDialogOpen(true);
+                        }
                       }}
                     >
                       <Truck className="w-4 h-4 me-1" />
@@ -1286,7 +1306,12 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                       disabled={updateStatusMutation.isPending}
                       onClick={() => {
                         setActionOrderId(order.id);
-                        setPaymentDialogOpen(true);
+                        // طلبات المتجر: تأكيد التسليم مباشرة بدون اختيار طريقة الدفع
+                        if (order.storeItems) {
+                          confirmDeliveredForStoreOrder(order.id);
+                        } else {
+                          setPaymentDialogOpen(true);
+                        }
                       }}
                     >
                       <CheckCircle2 className="w-4 h-4 me-1" />

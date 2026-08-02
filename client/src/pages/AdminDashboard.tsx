@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
-import { ArrowUpRight, CheckCircle, Clock, Package, Truck } from "lucide-react";
+import { ArrowUpRight, CheckCircle, ClipboardCheck, Clock, Package, Truck } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -30,6 +30,10 @@ export default function AdminDashboard() {
   const { data: stats, isLoading: statsLoading } = trpc.orders.stats.useQuery(undefined, { refetchInterval: 10000 });
   const { data: orders, isLoading: ordersLoading } = trpc.orders.listAll.useQuery(undefined, { refetchInterval: 10000 });
   const { data: drivers } = trpc.drivers.list.useQuery(undefined, { refetchInterval: 15000 });
+  const { data: pendingApprovals } = trpc.orders.pendingApprovalsCount.useQuery(undefined, {
+    refetchInterval: 15000,
+  });
+  const pendingCount = pendingApprovals?.count ?? 0;
 
   const recentOrders = orders?.slice(0, 5) ?? [];
   const onlineDrivers = drivers?.filter((d) => d.isOnline).length ?? 0;
@@ -74,6 +78,37 @@ export default function AdminDashboard() {
           <h2 className="relative text-2xl font-bold">{t("dashboard")}</h2>
           <p className="relative text-sm mt-1 text-blue-100">{t("systemDescription")}</p>
         </div>
+
+        {/* بطاقة الطلبات بانتظار الموافقة الإدارية */}
+        {pendingCount > 0 && (
+          <Link href="/delivery-payments">
+            <Card className="group cursor-pointer border-0 overflow-hidden rounded-2xl bg-gradient-to-l from-amber-500 via-amber-400 to-yellow-300 text-white shadow-lg shadow-amber-200/70 transition-transform hover:-translate-y-0.5">
+              <CardContent className="relative p-5">
+                <div className="absolute -top-8 -end-6 h-24 w-24 rounded-full bg-white/20 blur-xl" />
+                <div className="relative flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div className="rounded-2xl bg-white/25 p-3 backdrop-blur-sm">
+                      <ClipboardCheck className="h-7 w-7" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-white/90">
+                        {t("pendingApprovalsBadge")}
+                      </p>
+                      <p className="mt-0.5 text-3xl font-bold tabular-nums">{pendingCount}</p>
+                      <p className="mt-0.5 text-xs text-white/85">
+                        {t("pendingApprovalsDashboardHint")}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/25 px-3 py-1.5 text-xs font-semibold backdrop-blur-sm transition-colors group-hover:bg-white/35">
+                    {t("reviewNow")}
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
+        )}
 
         {/* Stats Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

@@ -2210,3 +2210,67 @@ export async function setOrderPaymentReceipt(orderId: number, url: string) {
   if (!db) return;
   await db.update(orders).set({ paymentReceiptUrl: url }).where(eq(orders.id, orderId));
 }
+
+// ==================== سجل تدقيق الموافقة/الرفض ====================
+/**
+ * سجل تدقيق الطلبات التي تمت الموافقة عليها أو رفضها، مع اسم المدير ووقت الإجراء.
+ * `decision` يقتصر على approved / rejected لأنها الحالات التي تُسجّل فعلياً.
+ */
+export async function getApprovalAuditLog(opts?: {
+  limit?: number;
+  decision?: "approved" | "rejected";
+}) {
+  const db = await getDb();
+  if (!db) return [];
+  const limit = Math.min(Math.max(opts?.limit ?? 100, 1), 500);
+  const conditions = opts?.decision
+    ? and(eq(orders.approvalStatus, opts.decision), isNotNull(orders.approvedAt))
+    : and(
+        inArray(orders.approvalStatus, ["approved", "rejected"]),
+        isNotNull(orders.approvedAt)
+      );
+  return db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      customerId: orders.customerId,
+      customerName: customers.name,
+      customerPhone: customers.phone,
+      grandTotal: orders.grandTotal,
+      paymentMethod: orders.paymentMethod,
+      fulfillmentType: orders.fulfillmentType,
+      deliveryZoneName: orders.deliveryZoneName,
+      paymentReceiptUrl: orders.paymentReceiptUrl,
+      approvalStatus: orders.approvalStatus,
+      approvedAt: orders.approvedAt,
+      approvedBy: orders.approvedBy,
+      adminName: admins.name,
+      adminUsername: admins.username,
+      rejectionReason: orders.rejectionReason,
+      createdAt: orders.createdAt,
+    })
+    .from(orders)
+    .leftJoin(customers, eq(orders.customerId, customers.id))
+    .leftJoin(admins, eq(orders.approvedBy, admins.id))
+    .where(conditions)
+    .orderBy(desc(orders.approvedAt))
+    .limit(limit);
+}
+
+/** إحصاء سريع لقرارات الموافقة (للعرض في رأس صفحة السجل) */
+export async function getApprovalAuditStats() {
+  const db = await getDb();
+  if (!db) return { approved: 0, rejected: 0 };
+  const rows = await db
+    .select({ status: orders.approvalStatus, n: sql<number>`count(*)` })
+    .from(orders)
+    .where(inArray(orders.approvalStatus, ["approved", "rejected"]))
+    .groupBy(orders.approvalStatus);
+  let approved = 0;
+  let rejected = 0;
+  for (const r of rows) {
+    if (r.status === "approved") approved = Number(r.n ?? 0);
+    if (r.status === "rejected") rejected = Number(r.n ?? 0);
+  }
+  return { approved, rejected };
+}

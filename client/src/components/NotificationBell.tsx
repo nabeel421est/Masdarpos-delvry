@@ -8,8 +8,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
 import { playNewOrderTone } from "@/lib/newOrderSound";
-import { Bell, BellRing, Check, Package, Volume2, VolumeX } from "lucide-react";
+import { Bell, BellRing, Check, ClipboardCheck, Package, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "wouter";
 import { toast } from "sonner";
 
 // صوت الإشعارات: نغمة "طلب جديد" المرفوعة من المالك (fallback داخل playNewOrderTone)
@@ -56,6 +57,13 @@ export function NotificationBell() {
     refetchInterval: 10000,
     refetchIntervalInBackground: true,
   });
+
+  // عدد الطلبات المعلّقة بانتظار الموافقة (شارة كهرمانية على الجرس)
+  const { data: pendingApprovals } = trpc.orders.pendingApprovalsCount.useQuery(undefined, {
+    refetchInterval: 15000,
+    refetchIntervalInBackground: true,
+  });
+  const pendingCount = pendingApprovals?.count ?? 0;
 
   const markReadMutation = trpc.notifications.markRead.useMutation({
     onSuccess: () => utils.notifications.listAdmin.invalidate(),
@@ -109,15 +117,25 @@ export function NotificationBell() {
     <DropdownMenu dir={dir}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="relative">
-          {unread.length > 0 ? (
+          {unread.length > 0 || pendingCount > 0 ? (
             <BellRing className="h-5 w-5 text-sky-600 animate-pulse" />
           ) : (
             <Bell className="h-5 w-5" />
           )}
-          {unread.length > 0 && (
+          {unread.length > 0 ? (
             <span className="absolute -top-0.5 -end-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
               {unread.length > 99 ? "99+" : unread.length}
             </span>
+          ) : pendingCount > 0 ? (
+            <span
+              className="absolute -top-0.5 -end-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white"
+              title={t("pendingApprovalsBadge")}
+            >
+              {pendingCount > 99 ? "99+" : pendingCount}
+            </span>
+          ) : null}
+          {unread.length > 0 && pendingCount > 0 && (
+            <span className="absolute -bottom-0.5 -start-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white" />
           )}
         </Button>
       </DropdownMenuTrigger>
@@ -146,6 +164,26 @@ export function NotificationBell() {
             )}
           </Button>
         </div>
+
+        {/* تنبيه الطلبات المعلّقة بانتظار الموافقة */}
+        {pendingCount > 0 && (
+          <Link href="/delivery-payments">
+            <div className="flex cursor-pointer items-center gap-3 border-b bg-amber-50 px-4 py-3 transition-colors hover:bg-amber-100">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <ClipboardCheck className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-amber-900">{t("pendingApprovalsBadge")}</p>
+                <p className="text-xs text-amber-700">
+                  {pendingCount} {t("pendingApprovalsCountSuffix")}
+                </p>
+              </div>
+              <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[11px] font-bold text-white">
+                {pendingCount > 99 ? "99+" : pendingCount}
+              </span>
+            </div>
+          </Link>
+        )}
 
         {/* قائمة الإشعارات */}
         <ScrollArea className="max-h-80">

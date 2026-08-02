@@ -1575,8 +1575,13 @@ const ordersRouter = router({
       if (!order || order.driverId !== session.userId) {
         throw new TRPCError({ code: "FORBIDDEN" });
       }
+      // طلبات المتجر (تحتوي أصناف سلة) تتم بلا مطالبة المندوب برقم فاتورة أو طريقة دفع:
+      // رقم الفاتورة = رقم الطلب، وطريقة الدفع مأخوذة مما اختاره العميل عند إتمام الطلب.
+      const isStoreOrder = !!order.storeItems;
       if (input.status === "in_delivery") {
-        const invoice = input.invoiceNumber?.trim();
+        const invoice = isStoreOrder
+          ? (input.invoiceNumber?.trim() || order.invoiceNumber || order.orderNumber)
+          : input.invoiceNumber?.trim();
         if (!invoice) {
           throw new TRPCError({
             code: "BAD_REQUEST",
@@ -1594,13 +1599,16 @@ const ordersRouter = router({
           })
           .catch(() => {});
       } else {
-        if (!input.paymentMethod) {
+        const paymentMethod = isStoreOrder
+          ? (input.paymentMethod ?? order.paymentMethod ?? null)
+          : (input.paymentMethod ?? null);
+        if (!paymentMethod) {
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: "طريقة الدفع مطلوبة لإتمام التسليم",
           });
         }
-        await db.updateOrderStatus(input.orderId, input.status, { paymentMethod: input.paymentMethod });
+        await db.updateOrderStatus(input.orderId, input.status, { paymentMethod });
         push
           .sendPushToCustomer(order.customerId, {
             title: "تم تسليم طلبك",
@@ -2187,19 +2195,22 @@ const ordersRouter = router({
       // رسالة واتساب تلقائية للعميل بالموافقة (لا تعطّل العملية عند الفشل)
       const approvedCustomer = await db.getCustomerById(order.customerId).catch(() => null);
       if (approvedCustomer?.phone) {
-        const totalLine =
-          order.grandTotal != null
-            ? `\nالإجمالي: ${Number(order.grandTotal).toFixed(3)} د.ب`
-            : "";
-        const nextLine =
-          order.fulfillmentType === "pickup"
-            ? "\nيمكنك استلام طلبك من المحل بعد التجهيز."
-            : "\nسيتم إسناد الطلب إلى أحد مناديب التوصيل وسيصلك تحديث بحالته.";
-        wa.trySendWhatsAppMessage(
-          approvedCustomer.phone,
-          `مرحباً ${approvedCustomer.name}، تمت الموافقة على طلبك رقم #${order.orderNumber} وجارٍ تجهيزه.${totalLine}${nextLine}\n\nشكراً لثقتك بنا.`,
-          "order_approved"
-        ).catch(() => {});
+        const { template, enabled } = await readWaTemplate("approved").catch(() => ({
+          template: DEFAULT_WA_APPROVED_TEMPLATE,
+          enabled: true,
+        }));
+        if (enabled) {
+          const message = renderWaTemplate(template, {
+            customerName: approvedCustomer.name,
+            orderNumber: order.orderNumber,
+            total: order.grandTotal != null ? `${Number(order.grandTotal).toFixed(3)} د.ب` : "",
+            zone: order.deliveryZoneName ?? "",
+            paymentMethod: order.paymentMethod ?? "",
+          });
+          if (message) {
+            wa.trySendWhatsAppMessage(approvedCustomer.phone, message, "order_approved").catch(() => {});
+          }
+        }
       }
       if (order.fulfillmentType !== "pickup") {
         await db
@@ -2245,11 +2256,23 @@ const ordersRouter = router({
       // رسالة واتساب تلقائية للعميل بالرفض مع توضيح السبب
       const rejectedCustomer = await db.getCustomerById(order.customerId).catch(() => null);
       if (rejectedCustomer?.phone) {
-        wa.trySendWhatsAppMessage(
-          rejectedCustomer.phone,
-          `مرحباً ${rejectedCustomer.name}، نعتذر — تم رفض طلبك رقم #${order.orderNumber}.\nسبب الرفض: ${input.reason.trim()}\n\nيمكنك تعديل بيانات الدفع وإعادة إرسال الطلب، أو التواصل مع خدمة العملاء للمساعدة.`,
-          "order_rejected"
-        ).catch(() => {});
+        const { template, enabled } = await readWaTemplate("rejected").catch(() => ({
+          template: DEFAULT_WA_REJECTED_TEMPLATE,
+          enabled: true,
+        }));
+        if (enabled) {
+          const message = renderWaTemplate(template, {
+            customerName: rejectedCustomer.name,
+            orderNumber: order.orderNumber,
+            total: order.grandTotal != null ? `${Number(order.grandTotal).toFixed(3)} د.ب` : "",
+            reason: input.reason.trim(),
+            zone: order.deliveryZoneName ?? "",
+            paymentMethod: order.paymentMethod ?? "",
+          });
+          if (message) {
+            wa.trySendWhatsAppMessage(rejectedCustomer.phone, message, "order_rejected").catch(() => {});
+          }
+        }
       }
       return { success: true };
     }),
@@ -3962,6 +3985,71 @@ export async function readDeliveryOptionsConfig(): Promise<DeliveryOptionConfig[
   }));
 }
 
+// ==================== قوالب رسائل واتساب للموافقة/الرفض ====================
+/** مفاتيح تخزين القوالب في appSettings */
+export const WA_TEMPLATE_KEYS = {
+  approved: "wa_template_order_approved",
+  rejected: "wa_template_order_rejected",
+  approvedEnabled: "wa_template_order_approved_enabled",
+  rejectedEnabled: "wa_template_order_rejected_enabled",
+} as const;
+
+/** المتغيّرات المتاحة للمديرين داخل القوالب */
+export const WA_TEMPLATE_VARIABLES = [
+  { key: "{{customerName}}", labelAr: "اسم العميل", labelEn: "Customer name" },
+  { key: "{{orderNumber}}", labelAr: "رقم الطلب", labelEn: "Order number" },
+  { key: "{{total}}", labelAr: "الإجمالي المستحق", labelEn: "Order total" },
+  { key: "{{reason}}", labelAr: "سبب الرفض", labelEn: "Rejection reason" },
+  { key: "{{zone}}", labelAr: "منطقة التوصيل", labelEn: "Delivery zone" },
+  { key: "{{paymentMethod}}", labelAr: "وسيلة الدفع", labelEn: "Payment method" },
+] as const;
+
+export const DEFAULT_WA_APPROVED_TEMPLATE =
+  "مرحباً {{customerName}}، تمت الموافقة على طلبك رقم #{{orderNumber}} وجارٍ تجهيزه.\nالإجمالي: {{total}}\n\nشكراً لثقتك بنا.";
+
+export const DEFAULT_WA_REJECTED_TEMPLATE =
+  "مرحباً {{customerName}}، نعتذر — تم رفض طلبك رقم #{{orderNumber}}.\nسبب الرفض: {{reason}}\n\nيمكنك تعديل بيانات الدفع وإعادة إرسال الطلب، أو التواصل مع خدمة العملاء للمساعدة.";
+
+/** استبدال متغيّرات القالب بقيم الطلب الفعلية */
+export function renderWaTemplate(
+  template: string,
+  vars: {
+    customerName?: string | null;
+    orderNumber?: string | null;
+    total?: string | null;
+    reason?: string | null;
+    zone?: string | null;
+    paymentMethod?: string | null;
+  }
+): string {
+  const map: Record<string, string> = {
+    customerName: vars.customerName ?? "",
+    orderNumber: vars.orderNumber ?? "",
+    total: vars.total ?? "",
+    reason: vars.reason ?? "",
+    zone: vars.zone ?? "",
+    paymentMethod: vars.paymentMethod ?? "",
+  };
+  return template
+    .replace(/\{\{\s*(customerName|orderNumber|total|reason|zone|paymentMethod)\s*\}\}/g, (_m, k: string) => map[k] ?? "")
+    .trim();
+}
+
+/** قراءة قالب مخصّص من الإعدادات مع السقوط إلى الافتراضي، وحالة التفعيل */
+export async function readWaTemplate(kind: "approved" | "rejected") {
+  const [tpl, enabledRaw] = await Promise.all([
+    db.getAppSetting(kind === "approved" ? WA_TEMPLATE_KEYS.approved : WA_TEMPLATE_KEYS.rejected).catch(() => null),
+    db
+      .getAppSetting(kind === "approved" ? WA_TEMPLATE_KEYS.approvedEnabled : WA_TEMPLATE_KEYS.rejectedEnabled)
+      .catch(() => null),
+  ]);
+  const fallback = kind === "approved" ? DEFAULT_WA_APPROVED_TEMPLATE : DEFAULT_WA_REJECTED_TEMPLATE;
+  return {
+    template: tpl && tpl.trim() !== "" ? tpl : fallback,
+    enabled: enabledRaw !== "0",
+  };
+}
+
 const deliveryRouter = router({
   // ---------- مناطق التوصيل المدفوعة ----------
   /** الإدارة: جميع المناطق */
@@ -4143,6 +4231,73 @@ const deliveryRouter = router({
       benefitNote,
     };
   }),
+  // ---------- قوالب رسائل واتساب للموافقة/الرفض ----------
+  /** إدارة: جلب قوالب رسائل واتساب (مع القيم الافتراضية عند عدم التخصيص) */
+  waTemplates: adminSessionProcedure.query(async () => {
+    const [approved, rejected, approvedEnabledRaw, rejectedEnabledRaw] = await Promise.all([
+      db.getAppSetting(WA_TEMPLATE_KEYS.approved).catch(() => null),
+      db.getAppSetting(WA_TEMPLATE_KEYS.rejected).catch(() => null),
+      db.getAppSetting(WA_TEMPLATE_KEYS.approvedEnabled).catch(() => null),
+      db.getAppSetting(WA_TEMPLATE_KEYS.rejectedEnabled).catch(() => null),
+    ]);
+    return {
+      approvedTemplate: approved && approved.trim() !== "" ? approved : DEFAULT_WA_APPROVED_TEMPLATE,
+      rejectedTemplate: rejected && rejected.trim() !== "" ? rejected : DEFAULT_WA_REJECTED_TEMPLATE,
+      approvedEnabled: approvedEnabledRaw !== "0",
+      rejectedEnabled: rejectedEnabledRaw !== "0",
+      defaultApprovedTemplate: DEFAULT_WA_APPROVED_TEMPLATE,
+      defaultRejectedTemplate: DEFAULT_WA_REJECTED_TEMPLATE,
+      variables: WA_TEMPLATE_VARIABLES,
+    };
+  }),
+  /** إدارة: حفظ قوالب رسائل واتساب */
+  setWaTemplates: adminSessionProcedure
+    .input(
+      z.object({
+        approvedTemplate: z.string().max(1500),
+        rejectedTemplate: z.string().max(1500),
+        approvedEnabled: z.boolean(),
+        rejectedEnabled: z.boolean(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      await db.setAppSetting(WA_TEMPLATE_KEYS.approved, input.approvedTemplate.trim());
+      await db.setAppSetting(WA_TEMPLATE_KEYS.rejected, input.rejectedTemplate.trim());
+      await db.setAppSetting(WA_TEMPLATE_KEYS.approvedEnabled, input.approvedEnabled ? "1" : "0");
+      await db.setAppSetting(WA_TEMPLATE_KEYS.rejectedEnabled, input.rejectedEnabled ? "1" : "0");
+      return { success: true };
+    }),
+  /** إدارة: معاينة قالب برسالة تجريبية (بدون إرسال) */
+  previewWaTemplate: adminSessionProcedure
+    .input(z.object({ template: z.string().max(1500) }))
+    .query(({ input }) =>
+      renderWaTemplate(input.template, {
+        customerName: "أحمد محمد",
+        orderNumber: "ORD-000001234",
+        total: "5.750 د.ب",
+        reason: "الإيصال غير واضح",
+        zone: "مناطق المحرق",
+        paymentMethod: "بنفت (تحويل)",
+      })
+    ),
+  // ---------- سجل تدقيق الموافقة/الرفض ----------
+  /** إدارة: سجل قرارات الموافقة والرفض مع اسم المدير ووقت الإجراء */
+  approvalAuditLog: adminSessionProcedure
+    .input(
+      z
+        .object({
+          decision: z.enum(["approved", "rejected"]).optional(),
+          limit: z.number().min(1).max(500).optional(),
+        })
+        .optional()
+    )
+    .query(async ({ input }) => {
+      const [rows, stats] = await Promise.all([
+        db.getApprovalAuditLog({ decision: input?.decision, limit: input?.limit ?? 100 }),
+        db.getApprovalAuditStats(),
+      ]);
+      return { rows, stats };
+    }),
 });
 
 export const appRouter = router({

@@ -35,19 +35,23 @@ import { trpc } from "@/lib/trpc";
 import {
   Bike,
   Check,
+  Copy,
   CreditCard,
+  History,
   Loader2,
   MapPin,
+  MessageSquare,
   Pencil,
   Plus,
   Receipt,
+  RotateCcw,
   Save,
   Store,
   Trash2,
   Truck,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 type DeliveryOptionRow = {
@@ -233,6 +237,7 @@ export default function AdminDeliveryPayments() {
       utils.orders.pendingApprovals.invalidate();
       utils.orders.pendingApprovalsCount.invalidate();
       utils.orders.listAll.invalidate();
+      utils.delivery.approvalAuditLog.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -244,9 +249,66 @@ export default function AdminDeliveryPayments() {
       utils.orders.pendingApprovals.invalidate();
       utils.orders.pendingApprovalsCount.invalidate();
       utils.orders.listAll.invalidate();
+      utils.delivery.approvalAuditLog.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
+
+  // ==================== قوالب رسائل واتساب ====================
+  const { data: waTpl, isLoading: waTplLoading } = trpc.delivery.waTemplates.useQuery();
+  const [approvedTemplate, setApprovedTemplate] = useState("");
+  const [rejectedTemplate, setRejectedTemplate] = useState("");
+  const [approvedEnabled, setApprovedEnabled] = useState(true);
+  const [rejectedEnabled, setRejectedEnabled] = useState(true);
+  useEffect(() => {
+    if (waTpl) {
+      setApprovedTemplate(waTpl.approvedTemplate);
+      setRejectedTemplate(waTpl.rejectedTemplate);
+      setApprovedEnabled(waTpl.approvedEnabled);
+      setRejectedEnabled(waTpl.rejectedEnabled);
+    }
+  }, [waTpl]);
+
+  const setWaTemplatesMutation = trpc.delivery.setWaTemplates.useMutation({
+    onSuccess: () => {
+      toast.success(t("settingsSavedToast"));
+      utils.delivery.waTemplates.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const sampleVars = useMemo(
+    () => ({
+      customerName: "أحمد محمد",
+      orderNumber: "ORD-000001234",
+      total: `5.750 ${t("currencyBHD")}`,
+      reason: t("waSampleReason"),
+      zone: "مناطق المحرق",
+      paymentMethod: "بنفت",
+    }),
+    [t]
+  );
+  const renderPreview = (tpl: string) =>
+    tpl
+      .replace(/\{\{\s*customerName\s*\}\}/g, sampleVars.customerName)
+      .replace(/\{\{\s*orderNumber\s*\}\}/g, sampleVars.orderNumber)
+      .replace(/\{\{\s*total\s*\}\}/g, sampleVars.total)
+      .replace(/\{\{\s*reason\s*\}\}/g, sampleVars.reason)
+      .replace(/\{\{\s*zone\s*\}\}/g, sampleVars.zone)
+      .replace(/\{\{\s*paymentMethod\s*\}\}/g, sampleVars.paymentMethod);
+
+  const insertVariable = (target: "approved" | "rejected", token: string) => {
+    if (target === "approved") setApprovedTemplate((v) => `${v}${v.endsWith(" ") || v === "" ? "" : " "}${token}`);
+    else setRejectedTemplate((v) => `${v}${v.endsWith(" ") || v === "" ? "" : " "}${token}`);
+  };
+
+  // ==================== سجل التدقيق ====================
+  const [auditFilter, setAuditFilter] = useState<"all" | "approved" | "rejected">("all");
+  const auditInput = useMemo(
+    () => (auditFilter === "all" ? { limit: 100 } : { decision: auditFilter, limit: 100 }),
+    [auditFilter]
+  );
+  const { data: audit, isLoading: auditLoading } = trpc.delivery.approvalAuditLog.useQuery(auditInput);
 
   const optionIcon = (code: DeliveryOptionRow["code"]) =>
     code === "pickup" ? (
@@ -280,23 +342,31 @@ export default function AdminDeliveryPayments() {
         </Card>
 
         <Tabs defaultValue="delivery">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-5">
             <TabsTrigger value="delivery" className="text-xs sm:text-sm">
               <Truck className="w-4 h-4 me-1.5" />
-              {t("tabDeliveryMethods")}
+              <span className="hidden sm:inline">{t("tabDeliveryMethods")}</span>
             </TabsTrigger>
             <TabsTrigger value="payment" className="text-xs sm:text-sm">
               <CreditCard className="w-4 h-4 me-1.5" />
-              {t("tabPaymentMethods")}
+              <span className="hidden sm:inline">{t("tabPaymentMethods")}</span>
             </TabsTrigger>
             <TabsTrigger value="approvals" className="text-xs sm:text-sm">
               <Receipt className="w-4 h-4 me-1.5" />
-              {t("tabApprovals")}
+              <span className="hidden sm:inline">{t("tabApprovals")}</span>
               {(pending?.length ?? 0) > 0 && (
                 <Badge className="ms-1.5 bg-amber-500 text-white border-0 text-[10px] px-1.5 py-0">
                   {pending!.length}
                 </Badge>
               )}
+            </TabsTrigger>
+            <TabsTrigger value="templates" className="text-xs sm:text-sm">
+              <MessageSquare className="w-4 h-4 me-1.5" />
+              <span className="hidden sm:inline">{t("tabWaTemplates")}</span>
+            </TabsTrigger>
+            <TabsTrigger value="audit" className="text-xs sm:text-sm">
+              <History className="w-4 h-4 me-1.5" />
+              <span className="hidden sm:inline">{t("tabAuditLog")}</span>
             </TabsTrigger>
           </TabsList>
 
@@ -757,6 +827,285 @@ export default function AdminDeliveryPayments() {
                             {t("approvalReject")}
                           </Button>
                         </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* ============ قوالب رسائل واتساب ============ */}
+          <TabsContent value="templates" className="space-y-4 mt-4">
+            <Card className="border-0 shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base">{t("waTemplatesTitle")}</CardTitle>
+                <CardDescription>{t("waTemplatesDesc")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                {waTplLoading ? (
+                  <div className="flex justify-center py-6">
+                    <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+                  </div>
+                ) : (
+                  <>
+                    {/* المتغيّرات المتاحة */}
+                    <div className="rounded-xl border bg-muted/40 p-3 space-y-2">
+                      <p className="text-xs font-semibold">{t("waTemplateVariables")}</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(waTpl?.variables ?? []).map((v) => (
+                          <button
+                            key={v.key}
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(v.key).catch(() => {});
+                              toast.success(t("benefitCopied"));
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-[11px] font-mono transition-transform active:scale-[0.97] hover:border-emerald-400"
+                            title={t("waTemplateCopyVar")}
+                          >
+                            <Copy className="w-3 h-3 opacity-60" />
+                            <span dir="ltr">{v.key}</span>
+                            <span className="opacity-60 font-sans">{v.labelAr}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* قالب الموافقة */}
+                    <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Check className="w-4 h-4 text-emerald-600" />
+                          <Label className="text-sm font-semibold">{t("waApprovedTemplate")}</Label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-muted-foreground">{t("waTemplateEnabled")}</span>
+                          <Switch checked={approvedEnabled} onCheckedChange={setApprovedEnabled} />
+                        </div>
+                      </div>
+                      <Textarea
+                        rows={5}
+                        value={approvedTemplate}
+                        onChange={(e) => setApprovedTemplate(e.target.value)}
+                        className="bg-background text-sm"
+                      />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(waTpl?.variables ?? [])
+                          .filter((v) => v.key !== "{{reason}}")
+                          .map((v) => (
+                            <Button
+                              key={v.key}
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-6 px-2 text-[10px] bg-background"
+                              onClick={() => insertVariable("approved", v.key)}
+                            >
+                              <Plus className="w-3 h-3 me-0.5" />
+                              <span dir="ltr">{v.key}</span>
+                            </Button>
+                          ))}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-[10px]"
+                          onClick={() => setApprovedTemplate(waTpl?.defaultApprovedTemplate ?? "")}
+                        >
+                          <RotateCcw className="w-3 h-3 me-0.5" />
+                          {t("waTemplateReset")}
+                        </Button>
+                      </div>
+                      <div className="rounded-lg bg-[#dcf8c6] text-slate-800 p-2.5 text-xs whitespace-pre-wrap shadow-sm">
+                        {renderPreview(approvedTemplate) || t("waTemplateEmptyPreview")}
+                      </div>
+                    </div>
+
+                    {/* قالب الرفض */}
+                    <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50/40 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <X className="w-4 h-4 text-rose-600" />
+                          <Label className="text-sm font-semibold">{t("waRejectedTemplate")}</Label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-muted-foreground">{t("waTemplateEnabled")}</span>
+                          <Switch checked={rejectedEnabled} onCheckedChange={setRejectedEnabled} />
+                        </div>
+                      </div>
+                      <Textarea
+                        rows={5}
+                        value={rejectedTemplate}
+                        onChange={(e) => setRejectedTemplate(e.target.value)}
+                        className="bg-background text-sm"
+                      />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(waTpl?.variables ?? []).map((v) => (
+                          <Button
+                            key={v.key}
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-[10px] bg-background"
+                            onClick={() => insertVariable("rejected", v.key)}
+                          >
+                            <Plus className="w-3 h-3 me-0.5" />
+                            <span dir="ltr">{v.key}</span>
+                          </Button>
+                        ))}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-[10px]"
+                          onClick={() => setRejectedTemplate(waTpl?.defaultRejectedTemplate ?? "")}
+                        >
+                          <RotateCcw className="w-3 h-3 me-0.5" />
+                          {t("waTemplateReset")}
+                        </Button>
+                      </div>
+                      <div className="rounded-lg bg-[#dcf8c6] text-slate-800 p-2.5 text-xs whitespace-pre-wrap shadow-sm">
+                        {renderPreview(rejectedTemplate) || t("waTemplateEmptyPreview")}
+                      </div>
+                    </div>
+
+                    <Button
+                      className="bg-emerald-600 hover:bg-emerald-700"
+                      disabled={setWaTemplatesMutation.isPending}
+                      onClick={() =>
+                        setWaTemplatesMutation.mutate({
+                          approvedTemplate,
+                          rejectedTemplate,
+                          approvedEnabled,
+                          rejectedEnabled,
+                        })
+                      }
+                    >
+                      {setWaTemplatesMutation.isPending ? (
+                        <Loader2 className="w-4 h-4 me-1 animate-spin" />
+                      ) : (
+                        <Save className="w-4 h-4 me-1" />
+                      )}
+                      {t("save")}
+                    </Button>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* ============ سجل التدقيق ============ */}
+          <TabsContent value="audit" className="space-y-4 mt-4">
+            <Card className="border-0 shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base">{t("auditLogTitle")}</CardTitle>
+                <CardDescription>{t("auditLogDesc")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {(["all", "approved", "rejected"] as const).map((f) => (
+                    <Button
+                      key={f}
+                      size="sm"
+                      variant={auditFilter === f ? "default" : "outline"}
+                      className={
+                        auditFilter === f
+                          ? "bg-emerald-600 hover:bg-emerald-700 h-7 text-xs"
+                          : "h-7 text-xs bg-background"
+                      }
+                      onClick={() => setAuditFilter(f)}
+                    >
+                      {f === "all"
+                        ? t("auditFilterAll")
+                        : f === "approved"
+                          ? t("auditFilterApproved")
+                          : t("auditFilterRejected")}
+                    </Button>
+                  ))}
+                  <div className="ms-auto flex items-center gap-2 text-[11px]">
+                    <span className="rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5">
+                      {t("auditFilterApproved")}: {audit?.stats.approved ?? 0}
+                    </span>
+                    <span className="rounded-md bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5">
+                      {t("auditFilterRejected")}: {audit?.stats.rejected ?? 0}
+                    </span>
+                  </div>
+                </div>
+
+                {auditLoading ? (
+                  <div className="flex justify-center py-6">
+                    <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+                  </div>
+                ) : !audit || audit.rows.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-6">{t("auditLogEmpty")}</p>
+                ) : (
+                  <div className="space-y-2">
+                    {audit.rows.map((r) => (
+                      <div
+                        key={r.id}
+                        className={`rounded-xl border p-3 space-y-1.5 ${
+                          r.approvalStatus === "approved"
+                            ? "border-emerald-200 bg-emerald-50/30"
+                            : "border-rose-200 bg-rose-50/30"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2 flex-wrap">
+                          <div className="space-y-0.5">
+                            <p className="text-sm font-bold" dir="ltr">
+                              #{r.orderNumber}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {r.customerName ?? "-"}
+                              {r.customerPhone ? ` — ${r.customerPhone}` : ""}
+                            </p>
+                          </div>
+                          <div className="text-end space-y-1">
+                            <Badge
+                              className={`border-0 text-[10px] text-white ${
+                                r.approvalStatus === "approved" ? "bg-emerald-600" : "bg-rose-600"
+                              }`}
+                            >
+                              {r.approvalStatus === "approved"
+                                ? t("auditFilterApproved")
+                                : t("auditFilterRejected")}
+                            </Badge>
+                            <p className="text-sm font-bold text-slate-700" dir="ltr">
+                              {Number(r.grandTotal ?? 0).toFixed(3)} {t("currencyBHD")}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                          <span className="inline-flex items-center gap-1">
+                            <History className="w-3 h-3" />
+                            {r.approvedAt ? new Date(r.approvedAt).toLocaleString() : "-"}
+                          </span>
+                          <span className="rounded-md bg-white border px-1.5 py-0.5">
+                            {t("auditByAdmin")}: {r.adminName ?? r.adminUsername ?? t("auditUnknownAdmin")}
+                          </span>
+                          {r.paymentMethod && (
+                            <span className="rounded-md bg-white border px-1.5 py-0.5">{r.paymentMethod}</span>
+                          )}
+                          {r.deliveryZoneName && (
+                            <span className="rounded-md bg-white border px-1.5 py-0.5">{r.deliveryZoneName}</span>
+                          )}
+                          {r.paymentReceiptUrl && (
+                            <a
+                              href={r.paymentReceiptUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-sky-700 hover:underline"
+                            >
+                              <Receipt className="w-3 h-3" />
+                              {t("approvalViewReceipt")}
+                            </a>
+                          )}
+                        </div>
+                        {r.approvalStatus === "rejected" && r.rejectionReason && (
+                          <p className="text-[11px] text-rose-700 bg-white/70 rounded-md border border-rose-200 px-2 py-1">
+                            {t("auditRejectionReason")}: {r.rejectionReason}
+                          </p>
+                        )}
                       </div>
                     ))}
                   </div>
