@@ -19,7 +19,10 @@ async function waFetch(path: string, init?: RequestInit): Promise<Response> {
       "x-api-key": API_KEY,
       ...(init?.headers || {}),
     },
-    signal: AbortSignal.timeout(path === "/send-document" ? 60000 : 5000),
+    // مهلة أطول للطلبات العامة: مسار الخروج الشبكي من بيئة التشغيل قد يضيف
+    // تأخيراً ثابتاً (~5-6 ثوانٍ) قبل وصول الطلب إلى الحاسوب السحابي، ما كان
+    // يتسبب في انتهاء المهلة السابقة (5s) بشكل عابر.
+    signal: AbortSignal.timeout(path === "/send-document" ? 60000 : 15000),
   });
   return res;
 }

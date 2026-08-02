@@ -87,6 +87,11 @@ import {
   Phone,
   Receipt,
   FileText,
+  Search,
+  Sparkles,
+  ArrowUpDown,
+  Flame,
+  X,
   Share2,
   ShoppingBag,
   Star,
@@ -99,7 +104,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useRef } from "react";
 
@@ -1520,6 +1525,9 @@ function StoreTab({
     description?: string | null;
   } | null>(null);
   const [category, setCategory] = useState<string>("all");
+  // بحث فوري وفرز — تحسينات تجربة التصفّح البصرية
+  const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState<"featured" | "priceAsc" | "priceDesc" | "offers">("featured");
   // دقيقة واحدة كافية لإعادة تقييم فعالية العروض على مستوى الشبكة (المؤقت له مكوّنه الخاص بثانية)
   const [nowTs, setNowTs] = useState(() => Date.now());
   useEffect(() => {
@@ -1553,23 +1561,88 @@ function StoreTab({
     ];
   }, [products, storeCategories]);
 
-  const visible = useMemo(
+  /** الأصناف المعروضة للعميل بعد استبعاد المخفية عند نفاد المخزون (بدون فلترة تصنيف/بحث) */
+  const displayable = useMemo(
     () =>
       (products ?? []).filter(
-        (p: {
-          category: string | null;
-          categoryId: number | null;
-          stockQuantity: number | null;
-          outOfStockBehavior: "badge" | "hide";
-        }) => {
-        // إخفاء تلقائي للأصناف المنتهية عند اختيار سلوك الإخفاء
-        if (p.stockQuantity === 0 && p.outOfStockBehavior === "hide") return false;
-        if (category === "all") return true;
-        if (category.startsWith("id:")) return p.categoryId === Number(category.slice(3));
-        return p.category === category.slice(5);
-        }
+        (p: { stockQuantity: number | null; outOfStockBehavior: "badge" | "hide" }) =>
+          !(p.stockQuantity === 0 && p.outOfStockBehavior === "hide")
       ),
-    [products, category]
+    [products]
+  );
+
+  /** عدد الأصناف في كل تصنيف — يظهر كعدّاد أنيق على كبسولة التصنيف */
+  const categoryCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    displayable.forEach((p: { category: string | null; categoryId: number | null }) => {
+      const key = p.categoryId != null ? `id:${p.categoryId}` : p.category ? `name:${p.category}` : null;
+      if (key) map.set(key, (map.get(key) ?? 0) + 1);
+    });
+    return map;
+  }, [displayable]);
+
+  const matchesCategory = useCallback(
+    (p: { category: string | null; categoryId: number | null }) => {
+      if (category === "all") return true;
+      if (category.startsWith("id:")) return p.categoryId === Number(category.slice(3));
+      return p.category === category.slice(5);
+    },
+    [category]
+  );
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const filtered = displayable.filter(
+      (p: {
+        name: string;
+        description: string | null;
+        barcode: string | null;
+        category: string | null;
+        categoryId: number | null;
+      }) => {
+        if (!matchesCategory(p)) return false;
+        if (!q) return true;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          (p.description ?? "").toLowerCase().includes(q) ||
+          (p.barcode ?? "").toLowerCase().includes(q)
+        );
+      }
+    );
+    const effPrice = (p: { price: string; salePrice: string | null; saleEndsAt: Date | string | null }) => {
+      const on = isSaleActive(p as Parameters<typeof isSaleActive>[0], nowTs);
+      return on && p.salePrice != null ? Number(p.salePrice) : Number(p.price);
+    };
+    const sorted = [...filtered];
+    if (sortBy === "priceAsc") sorted.sort((a, b) => effPrice(a) - effPrice(b));
+    else if (sortBy === "priceDesc") sorted.sort((a, b) => effPrice(b) - effPrice(a));
+    else if (sortBy === "offers") {
+      sorted.sort((a, b) => {
+        const sa = isSaleActive(a as Parameters<typeof isSaleActive>[0], nowTs) ? 1 : 0;
+        const sb = isSaleActive(b as Parameters<typeof isSaleActive>[0], nowTs) ? 1 : 0;
+        return sb - sa;
+      });
+    }
+    return sorted;
+  }, [displayable, matchesCategory, search, sortBy, nowTs]);
+
+  /** أصناف العروض السارية — تُعرض في شريط «عروض اليوم» الأفقي */
+  const offerProducts = useMemo(
+    () =>
+      displayable
+        .filter(
+          (p: {
+            id: number;
+            saleOncePerDay?: boolean;
+            price: string;
+            salePrice: string | null;
+            saleEndsAt: Date | string | null;
+          }) =>
+            !(p.saleOncePerDay && usedPromoIds.has(p.id)) &&
+            isSaleActive(p as Parameters<typeof isSaleActive>[0], nowTs)
+        )
+        .slice(0, 12),
+    [displayable, nowTs, usedPromoIds]
   );
 
   const totalQty = cart.reduce((s, i) => s + i.qty, 0);
@@ -1882,77 +1955,303 @@ function StoreTab({
 
   if (isLoading) {
     return (
-      <div className="flex justify-center py-12">
-        <Loader2 className="w-6 h-6 animate-spin text-violet-500" />
+      <div className="space-y-4 pb-20">
+        {/* هيكل عظمي للرأس */}
+        <div className="h-28 rounded-3xl bg-gradient-to-br from-violet-200/70 via-indigo-200/60 to-fuchsia-200/60 animate-pulse" />
+        {/* هيكل عظمي لكبسولات التصنيفات */}
+        <div className="flex gap-2.5 overflow-hidden">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="shrink-0 flex flex-col items-center gap-1.5">
+              <div className="h-14 w-14 rounded-2xl bg-violet-100 animate-pulse" />
+              <div className="h-2 w-10 rounded-full bg-violet-100 animate-pulse" />
+            </div>
+          ))}
+        </div>
+        {/* هيكل عظمي لشبكة الأصناف */}
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div
+              key={i}
+              className="rounded-2xl overflow-hidden border border-violet-100/70 bg-white"
+              style={{ animationDelay: `${i * 60}ms` }}
+            >
+              <div className="aspect-[4/3] bg-gradient-to-br from-violet-50 to-sky-50 animate-pulse" />
+              <div className="p-2 space-y-1.5">
+                <div className="h-2 w-full rounded-full bg-slate-100 animate-pulse" />
+                <div className="h-2 w-2/3 rounded-full bg-slate-100 animate-pulse" />
+                <div className="h-6 w-full rounded-full bg-violet-100 animate-pulse mt-2" />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
 
   if (!products || products.length === 0) {
     return (
-      <Card className="border-0 shadow-sm">
-        <CardContent className="py-12 text-center text-muted-foreground">
-          <Store className="w-10 h-10 mx-auto mb-3 opacity-40" />
-          <p className="text-sm">{t("storeEmptyCustomer")}</p>
+      <Card className="border-0 shadow-sm overflow-hidden rounded-3xl">
+        <div className="h-1.5 bg-gradient-to-r from-violet-500 via-indigo-500 to-fuchsia-500" />
+        <CardContent className="py-14 text-center">
+          <div className="mx-auto mb-4 h-16 w-16 rounded-2xl bg-gradient-to-br from-violet-100 to-indigo-100 flex items-center justify-center">
+            <Store className="w-8 h-8 text-violet-400" />
+          </div>
+          <p className="text-sm font-semibold text-slate-600">{t("storeEmptyCustomer")}</p>
         </CardContent>
       </Card>
     );
   }
 
   return (
-    <div className="space-y-3 pb-20">
-      {/* تصفية بالتصنيف */}
+    <div className="space-y-4 pb-24">
+      {/* ===== رأس المتجر: تدرّج راقٍ + هالات ضوئية + بحث فوري ===== */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-violet-700 via-indigo-700 to-fuchsia-700 px-4 py-4 shadow-lg shadow-violet-300/40">
+        {/* هالات ضوئية ناعمة */}
+        <div className="pointer-events-none absolute -top-14 -end-10 h-40 w-40 rounded-full bg-fuchsia-400/25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-16 -start-8 h-44 w-44 rounded-full bg-sky-400/20 blur-3xl" />
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/70">
+              <Sparkles className="h-3.5 w-3.5" />
+              {t("storeTab")}
+            </p>
+            <h2 className="mt-0.5 text-lg font-extrabold leading-tight text-white drop-shadow-sm">
+              {t("storeHeroTitle")}
+            </h2>
+            <p className="mt-0.5 text-[11px] leading-snug text-white/75 line-clamp-1">
+              {t("storeHeroSubtitle")}
+            </p>
+          </div>
+          <span className="shrink-0 rounded-2xl bg-white/15 px-2.5 py-1.5 text-center backdrop-blur-sm ring-1 ring-white/20">
+            <span className="block text-base font-extrabold leading-none text-white tabular-nums">
+              {displayable.length}
+            </span>
+            <span className="mt-0.5 block text-[9px] font-semibold text-white/70">
+              {t("storeProductsTab")}
+            </span>
+          </span>
+        </div>
+        {/* شريط البحث الزجاجي */}
+        <div className="relative mt-3">
+          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/60" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t("storeSearchPh")}
+            className="h-10 w-full rounded-2xl border-0 bg-white/15 ps-9 pe-9 text-[13px] font-medium text-white placeholder:text-white/55 outline-none ring-1 ring-white/20 backdrop-blur-sm transition-all focus:bg-white/20 focus:ring-2 focus:ring-white/50"
+          />
+          {search && (
+            <button
+              onClick={() => setSearch("")}
+              title={t("storeClearSearch")}
+              className="absolute end-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-white/20 text-white transition-transform active:scale-95"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ===== كبسولات التصنيفات ===== */}
       {categories.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 items-start">
+        <div className="flex gap-2.5 overflow-x-auto pb-1.5 -mx-1 px-1 items-start [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             onClick={() => setCategory("all")}
-            className="shrink-0 flex flex-col items-center gap-1 w-16"
+            className="group shrink-0 flex flex-col items-center gap-1.5 w-16 active:scale-95 transition-transform duration-150"
           >
             <span
-              className={`h-14 w-14 rounded-2xl flex items-center justify-center transition-all ${
+              className={`relative h-14 w-14 rounded-2xl flex items-center justify-center transition-all duration-200 ${
                 category === "all"
-                  ? "bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-md shadow-violet-300/50 scale-105"
-                  : "bg-white/80 border border-violet-100 text-violet-400"
+                  ? "bg-gradient-to-br from-violet-600 via-indigo-600 to-fuchsia-600 text-white shadow-lg shadow-violet-300/60 scale-105"
+                  : "bg-white text-violet-400 ring-1 ring-violet-100 shadow-sm"
               }`}
             >
               <Store className="w-6 h-6" />
+              {category === "all" && (
+                <span className="absolute -bottom-1 h-1.5 w-1.5 rounded-full bg-violet-600 ring-2 ring-white" />
+              )}
             </span>
             <span
-              className={`text-[10px] font-semibold leading-tight line-clamp-1 ${
-                category === "all" ? "text-violet-700" : "text-muted-foreground"
+              className={`text-[10px] font-bold leading-tight line-clamp-1 ${
+                category === "all" ? "text-violet-700" : "text-slate-500"
               }`}
             >
               {t("storeAllCategories")}
             </span>
           </button>
-          {categories.map((c) => (
+          {categories.map((c) => {
+            const count = categoryCounts.get(c.key) ?? 0;
+            const active = category === c.key;
+            return (
+              <button
+                key={c.key}
+                onClick={() => setCategory(c.key)}
+                className="group shrink-0 flex flex-col items-center gap-1.5 w-16 active:scale-95 transition-transform duration-150"
+              >
+                <span
+                  className={`relative h-14 w-14 rounded-2xl flex items-center justify-center transition-all duration-200 ${
+                    active
+                      ? "p-[2px] bg-gradient-to-br from-violet-600 via-indigo-600 to-fuchsia-600 shadow-lg shadow-violet-300/60 scale-105"
+                      : "ring-1 ring-violet-100 shadow-sm bg-white"
+                  }`}
+                >
+                  <span
+                    className={`h-full w-full overflow-hidden rounded-[14px] flex items-center justify-center ${
+                      c.imageUrl ? "bg-white" : "bg-gradient-to-br from-violet-50 to-sky-50"
+                    }`}
+                  >
+                    {c.imageUrl ? (
+                      <img src={c.imageUrl} alt={c.name} className="w-full h-full object-cover" />
+                    ) : (
+                      <Package className="w-6 h-6 text-violet-300" />
+                    )}
+                  </span>
+                  {count > 0 && (
+                    <span className="absolute -top-1 -end-1 min-w-4 rounded-full bg-slate-900 px-1 text-[9px] font-bold leading-4 text-white tabular-nums shadow-sm">
+                      {count}
+                    </span>
+                  )}
+                  {active && (
+                    <span className="absolute -bottom-1 h-1.5 w-1.5 rounded-full bg-violet-600 ring-2 ring-white" />
+                  )}
+                </span>
+                <span
+                  className={`text-[10px] font-bold leading-tight line-clamp-1 ${
+                    active ? "text-violet-700" : "text-slate-500"
+                  }`}
+                >
+                  {c.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ===== عروض اليوم: شريط أفقي مميز (يظهر فقط بلا بحث ومع «الكل») ===== */}
+      {offerProducts.length > 0 && !search.trim() && category === "all" && (
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-rose-50 via-amber-50 to-orange-50 ring-1 ring-amber-200/70 p-3">
+          <div className="pointer-events-none absolute -top-10 -end-8 h-28 w-28 rounded-full bg-amber-300/25 blur-2xl" />
+          <div className="relative flex items-center justify-between gap-2 mb-2.5">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-[13px] font-extrabold text-rose-700">
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-rose-500 to-orange-500 text-white shadow-sm shadow-rose-300/50">
+                  <Flame className="h-3.5 w-3.5" />
+                </span>
+                {t("storeOffersSection")}
+              </p>
+              <p className="mt-0.5 text-[10px] font-medium text-amber-700/80 line-clamp-1">
+                {t("storeOffersSubtitle")}
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold text-rose-600 ring-1 ring-rose-200">
+              {t("storeItemsCount").replace("{count}", String(offerProducts.length))}
+            </span>
+          </div>
+          <div className="relative flex gap-2.5 overflow-x-auto pb-1 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {offerProducts.map((p) => {
+              const off = Math.round((1 - Number(p.salePrice) / Number(p.price)) * 100);
+              const inCart = cart.find((i) => i.id === p.id);
+              const outOfStock = p.stockQuantity === 0;
+              return (
+                <div
+                  key={p.id}
+                  className="snap-start shrink-0 w-[112px] rounded-2xl bg-white p-2 shadow-sm ring-1 ring-rose-100 flex flex-col gap-1.5"
+                >
+                  <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-gradient-to-br from-rose-50 to-amber-50 flex items-center justify-center">
+                    {p.imageUrl ? (
+                      <img
+                        src={p.imageUrl}
+                        alt={p.name}
+                        className={`max-w-[88%] max-h-[88%] object-contain ${outOfStock ? "grayscale" : ""}`}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <Package className="h-7 w-7 text-rose-200" />
+                    )}
+                    <span className="absolute top-1 start-1 rounded-full bg-gradient-to-br from-rose-500 to-red-600 px-1.5 py-0.5 text-[9px] font-bold text-white shadow-sm">
+                      −{off}%
+                    </span>
+                  </div>
+                  <p className="text-[10px] font-bold leading-snug line-clamp-2 min-h-[26px]">{p.name}</p>
+                  <p className="text-[11px] leading-none" dir="ltr">
+                    <span className="font-extrabold text-rose-600">{Number(p.salePrice).toFixed(3)}</span>{" "}
+                    <span className="text-[9px] text-slate-400 line-through">
+                      {Number(p.price).toFixed(3)}
+                    </span>
+                  </p>
+                  {outOfStock ? (
+                    <span className="h-6 rounded-full bg-slate-100 text-[9px] font-bold text-slate-400 flex items-center justify-center">
+                      {t("storeOutOfStock")}
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => addToCart(p)}
+                      className="h-6 rounded-full bg-gradient-to-br from-rose-500 to-orange-500 text-[10px] font-bold text-white shadow-sm shadow-rose-300/50 transition-transform duration-150 active:scale-95"
+                    >
+                      {inCart ? `${inCart.qty} ×` : `+ ${t("storeAddToCart")}`}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ===== شريط العنوان والفرز ===== */}
+      <div className="space-y-2">
+        <p className="flex items-center gap-1.5 text-[13px] font-extrabold text-slate-700">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-sm shadow-violet-300/50">
+            <Store className="h-3.5 w-3.5" />
+          </span>
+          <span className="whitespace-nowrap">
+            {search.trim() ? t("storeSearchResults") : t("storeProductsSection")}
+          </span>
+          <span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-600 tabular-nums">
+            {visible.length}
+          </span>
+        </p>
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          {(
+            [
+              ["featured", t("storeSortDefault")],
+              ["offers", t("storeSortOffers")],
+              ["priceAsc", t("storeSortPriceAsc")],
+              ["priceDesc", t("storeSortPriceDesc")],
+            ] as const
+          ).map(([key, label]) => (
             <button
-              key={c.key}
-              onClick={() => setCategory(c.key)}
-              className="shrink-0 flex flex-col items-center gap-1 w-16"
+              key={key}
+              onClick={() => setSortBy(key)}
+              className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold transition-all duration-150 active:scale-95 ${
+                sortBy === key
+                  ? "bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-sm shadow-violet-300/50"
+                  : "bg-white text-slate-500 ring-1 ring-slate-200"
+              }`}
             >
-              <span
-                className={`h-14 w-14 rounded-2xl overflow-hidden flex items-center justify-center transition-all ${
-                  category === c.key
-                    ? "ring-2 ring-violet-500 shadow-md shadow-violet-300/50 scale-105"
-                    : "border border-violet-100"
-                } ${c.imageUrl ? "bg-white" : "bg-gradient-to-br from-violet-50 to-sky-50"}`}
-              >
-                {c.imageUrl ? (
-                  <img src={c.imageUrl} alt={c.name} className="w-full h-full object-cover" />
-                ) : (
-                  <Package className="w-6 h-6 text-violet-300" />
-                )}
-              </span>
-              <span
-                className={`text-[10px] font-semibold leading-tight line-clamp-1 ${
-                  category === c.key ? "text-violet-700" : "text-muted-foreground"
-                }`}
-              >
-                {c.name}
-              </span>
+              {label}
             </button>
           ))}
+        </div>
+      </div>
+
+      {/* لا نتائج بحث */}
+      {visible.length === 0 && (
+        <div className="rounded-3xl border border-dashed border-violet-200 bg-violet-50/40 py-12 text-center">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-sm ring-1 ring-violet-100">
+            <Search className="h-6 w-6 text-violet-300" />
+          </div>
+          <p className="text-sm font-semibold text-slate-600">{t("storeSearchNoResults")}</p>
+          {search && (
+            <button
+              onClick={() => setSearch("")}
+              className="mt-3 rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 px-4 py-1.5 text-[11px] font-bold text-white shadow-sm transition-transform duration-150 active:scale-95"
+            >
+              {t("storeClearSearch")}
+            </button>
+          )}
         </div>
       )}
 
@@ -1966,16 +2265,24 @@ function StoreTab({
           return (
             <Card
               key={p.id}
-              className={`overflow-hidden border-0 shadow-sm hover:shadow-md transition-shadow rounded-xl flex flex-col h-full py-0 gap-0 ${
+              className={`group relative overflow-hidden border-0 rounded-2xl bg-white flex flex-col h-full py-0 gap-0 shadow-[0_2px_10px_-4px_rgba(76,29,149,0.18)] ring-1 ring-violet-100/70 transition-all duration-200 hover:shadow-[0_10px_24px_-10px_rgba(76,29,149,0.35)] hover:-translate-y-0.5 ${
                 outOfStock ? "opacity-75" : ""
               }`}
             >
-              <div className="relative aspect-[4/3] w-full shrink-0 bg-gradient-to-br from-violet-50 to-sky-50 overflow-hidden flex items-center justify-center">
+              {/* شريط تدرّج علوي رقيق يوحّد الهوية */}
+              <span
+                className={`absolute inset-x-0 top-0 z-10 h-[3px] ${
+                  saleOn
+                    ? "bg-gradient-to-r from-rose-500 via-orange-400 to-amber-400"
+                    : "bg-gradient-to-r from-violet-500 via-indigo-500 to-fuchsia-500"
+                }`}
+              />
+              <div className="relative aspect-[4/3] w-full shrink-0 bg-gradient-to-br from-violet-50 via-white to-sky-50 overflow-hidden flex items-center justify-center">
                 {p.imageUrl ? (
                   <img
                     src={p.imageUrl}
                     alt={p.name}
-                    className={`max-w-[85%] max-h-[85%] object-contain mx-auto ${outOfStock ? "grayscale" : ""}`}
+                    className={`max-w-[85%] max-h-[85%] object-contain mx-auto transition-transform duration-300 group-hover:scale-[1.06] ${outOfStock ? "grayscale" : ""}`}
                     loading="lazy"
                   />
                 ) : (
@@ -2053,34 +2360,39 @@ function StoreTab({
                 <div className="flex flex-col items-center gap-1 mt-auto pt-1">
                   {saleOn ? (
                     <p className="text-[12px] leading-tight text-center" dir="ltr">
-                      <span className="text-rose-600 font-bold whitespace-nowrap">
+                      <span className="whitespace-nowrap bg-gradient-to-r from-rose-600 to-orange-500 bg-clip-text font-extrabold text-transparent">
                         {Number(p.salePrice).toFixed(3)} {t("currencyBHD")}
                       </span>
                       {" "}
-                      <span className="text-muted-foreground line-through text-[9px] whitespace-nowrap">
+                      <span className="text-slate-400 line-through text-[9px] whitespace-nowrap">
                         {Number(p.price).toFixed(3)}
                       </span>
                     </p>
                   ) : (
-                    <p className="text-violet-600 font-bold text-[12px] whitespace-nowrap text-center" dir="ltr">
+                    <p
+                      className="whitespace-nowrap bg-gradient-to-r from-violet-700 to-indigo-600 bg-clip-text text-center text-[12px] font-extrabold text-transparent"
+                      dir="ltr"
+                    >
                       {Number(p.price).toFixed(3)} {t("currencyBHD")}
                     </p>
                   )}
                   {outOfStock ? (
-                    <span className="text-[10px] font-semibold text-slate-400 px-1.5">
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-400">
                       {t("storeOutOfStock")}
                     </span>
                   ) : inCart ? (
-                    <div className="flex items-center gap-1.5 rounded-full bg-violet-50 border border-violet-200 px-1 py-0.5">
+                    <div className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-violet-50 to-indigo-50 ring-1 ring-violet-200 px-1 py-0.5">
                       <button
-                        className="h-6 w-6 rounded-full bg-white shadow-sm text-violet-600 font-bold text-sm active:scale-95 transition-transform"
+                        className="h-6 w-6 rounded-full bg-white shadow-sm text-violet-600 font-bold text-sm transition-transform duration-150 active:scale-90"
                         onClick={() => changeQty(p.id, -1)}
                       >
                         −
                       </button>
-                      <span className="text-xs font-bold w-4 text-center">{inCart.qty}</span>
+                      <span className="text-xs font-extrabold w-4 text-center text-violet-700 tabular-nums">
+                        {inCart.qty}
+                      </span>
                       <button
-                        className="h-6 w-6 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 text-white font-bold text-sm shadow-sm active:scale-95 transition-transform"
+                        className="h-6 w-6 rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 text-white font-bold text-sm shadow-sm shadow-violet-300/50 transition-transform duration-150 active:scale-90"
                         onClick={() => changeQty(p.id, 1)}
                       >
                         +
@@ -2089,7 +2401,7 @@ function StoreTab({
                   ) : (
                     <Button
                       size="sm"
-                      className="h-7 w-full max-w-[140px] rounded-full bg-gradient-to-br from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 text-white text-[11px] px-2.5 shadow-sm"
+                      className="h-7 w-full max-w-[140px] rounded-full bg-gradient-to-r from-violet-600 via-indigo-600 to-fuchsia-600 hover:brightness-110 text-white text-[11px] font-bold px-2.5 shadow-sm shadow-violet-300/50 transition-all duration-150 active:scale-95"
                       onClick={() => addToCart(p)}
                     >
                       + {t("storeAddToCart")}
@@ -2108,18 +2420,19 @@ function StoreTab({
           <div className="max-w-2xl mx-auto">
             <button
               onClick={() => setCartOpen(true)}
-              className="w-full flex items-center justify-between rounded-2xl bg-gradient-to-br from-violet-600 to-purple-700 text-white px-4 py-3 shadow-lg shadow-violet-300/50 active:scale-[0.98] transition-transform"
+              className="relative w-full overflow-hidden flex items-center justify-between rounded-2xl bg-gradient-to-r from-violet-700 via-indigo-700 to-fuchsia-700 text-white px-4 py-3 shadow-xl shadow-violet-400/40 ring-1 ring-white/20 backdrop-blur transition-transform duration-150 active:scale-[0.98]"
             >
+              <span className="pointer-events-none absolute -top-8 -end-6 h-24 w-24 rounded-full bg-white/15 blur-2xl" />
               <span className="flex items-center gap-2 text-sm font-bold">
                 <span className="relative">
                   <ShoppingBag className="w-5 h-5" />
-                  <span className="absolute -top-1.5 -end-1.5 h-4 w-4 rounded-full bg-white text-violet-700 text-[10px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1.5 -end-1.5 h-4 w-4 rounded-full bg-white text-violet-700 text-[10px] font-extrabold flex items-center justify-center shadow-sm tabular-nums">
                     {totalQty}
                   </span>
                 </span>
                 {t("storeCart")}
               </span>
-              <span className="text-sm font-bold" dir="ltr">
+              <span className="text-sm font-extrabold tabular-nums" dir="ltr">
                 {totalPrice.toFixed(3)} {t("currencyBHD")}
               </span>
             </button>
