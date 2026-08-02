@@ -62,6 +62,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { parseTiers, progressiveTotal, round3, type PriceTier } from "@shared/storePricing";
+import { BENEFIT_LOGO } from "@/lib/paymentAssets";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
 import { trpc } from "@/lib/trpc";
@@ -2466,7 +2467,17 @@ function StoreTab({
                             : "bg-slate-100 text-slate-400 group-hover:bg-slate-200"
                         }`}
                       >
-                        <PayIcon className="h-5 w-5" />
+                        {m.code === "benefit" ? (
+                          <img
+                            src={BENEFIT_LOGO}
+                            alt="Benefit"
+                            className={`h-5 w-5 rounded-md object-contain transition-all duration-200 ${
+                              active ? "" : "opacity-70 grayscale group-hover:opacity-90 group-hover:grayscale-0"
+                            }`}
+                          />
+                        ) : (
+                          <PayIcon className="h-5 w-5" />
+                        )}
                       </span>
                       <span className="px-0.5 text-[11px] leading-tight line-clamp-2">
                         {isEn ? m.nameEn : m.nameAr}
