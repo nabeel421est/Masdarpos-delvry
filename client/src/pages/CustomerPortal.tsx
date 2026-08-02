@@ -2651,18 +2651,62 @@ function StoreTab({
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-bold text-muted-foreground">{t("otherDeliveryZone")}</Label>
-              <Select value={zoneDraft || undefined} onValueChange={setZoneDraft}>
-                <SelectTrigger>
-                  <SelectValue placeholder={t("otherDeliveryZonePh")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {zones.map((z) => (
-                    <SelectItem key={z.id} value={String(z.id)}>
-                      {(isEn ? (z.nameEn ?? z.name) : z.name) + ` — ${z.fee.toFixed(3)} ${t("currencyBHD")}`}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {zones.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3 py-4 text-center text-[12px] text-muted-foreground">
+                  {t("otherDeliveryZonePh")}
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2 max-h-[46vh] overflow-y-auto pe-0.5">
+                  {zones.map((z) => {
+                    const zActive = zoneDraft === String(z.id);
+                    const isSuggested = suggestedZone?.id === z.id;
+                    return (
+                      <button
+                        key={z.id}
+                        type="button"
+                        aria-pressed={zActive}
+                        onClick={() => setZoneDraft(String(z.id))}
+                        className={`group relative aspect-square w-full overflow-hidden rounded-xl p-1.5 flex flex-col items-center justify-center gap-1 text-center transition-[transform,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] ${
+                          zActive
+                            ? "bg-gradient-to-br from-violet-50 to-fuchsia-100/70 text-violet-800 ring-2 ring-violet-400 shadow-md font-semibold"
+                            : "bg-white ring-1 ring-slate-200 text-slate-500 hover:ring-slate-300 hover:shadow-sm"
+                        }`}
+                      >
+                        {zActive && (
+                          <span className="absolute top-1 end-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white/90 shadow-sm">
+                            <Check className="h-2 w-2" strokeWidth={3} />
+                          </span>
+                        )}
+                        {isSuggested && !zActive && (
+                          <span className="absolute top-1 start-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200">
+                            <MapPin className="h-2 w-2" strokeWidth={2.5} />
+                          </span>
+                        )}
+                        <span
+                          className={`flex h-7 w-7 items-center justify-center rounded-lg transition-all duration-200 ${
+                            zActive
+                              ? "bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-md shadow-violet-300/50"
+                              : "bg-slate-100 text-slate-400 group-hover:bg-slate-200"
+                          }`}
+                        >
+                          <MapPin className="h-4 w-4" />
+                        </span>
+                        <span className="px-0.5 text-[10px] leading-tight line-clamp-2">
+                          {isEn ? (z.nameEn ?? z.name) : z.name}
+                        </span>
+                        <span
+                          className={`rounded-full px-1 py-0.5 text-[9px] font-bold tabular-nums ${
+                            zActive ? "bg-white/80 text-violet-800" : "bg-slate-100 text-slate-500"
+                          }`}
+                          dir="ltr"
+                        >
+                          {z.fee.toFixed(3)} {t("currencyBHD")}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
             {/* الاقتراح التلقائي حسب موقع العميل */}
             <div className="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/60 p-2.5 space-y-2">
