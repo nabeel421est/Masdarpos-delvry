@@ -1087,6 +1087,29 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
     { refetchInterval: 15000 }
   );
 
+  // تخطي نافذة التقييم لطلب معيّن (لا تُفتح مرة أخرى لنفس الطلب على هذا الجهاز)
+  const [skippedRatingOrderIds, setSkippedRatingOrderIds] = useState<number[]>(() => {
+    try {
+      const raw = localStorage.getItem("customer_skipped_ratings");
+      const arr = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(arr) ? arr.filter((n): n is number => typeof n === "number") : [];
+    } catch {
+      return [];
+    }
+  });
+  const skipRating = (orderId: number) => {
+    setSkippedRatingOrderIds((prev) => {
+      const next = prev.includes(orderId) ? prev : [...prev, orderId].slice(-30);
+      try {
+        localStorage.setItem("customer_skipped_ratings", JSON.stringify(next));
+      } catch {
+        /* تجاهل */
+      }
+      return next;
+    });
+  };
+  const ratingSkipped = !!pendingRating && skippedRatingOrderIds.includes(pendingRating.orderId);
+
   // رصد تغيّر حالة الطلب النشط: toast مرئي + صوت دون تحديث الصفحة
   const lastStatusRef = useRef<{ orderId: number; status: string; driverId: number | null } | null>(null);
   const activeLoadedRef = useRef(false);
@@ -1297,16 +1320,6 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
 
           {/* تتبع طلبي */}
           <TabsContent value="track" className="mt-4 space-y-4">
-            {/* بطاقة تقييم المندوب بعد التسليم */}
-            {pendingRating && (
-              <RatingCard
-                token={token}
-                pending={pendingRating}
-                onDone={() => {
-                  utils.ratings.pendingForCustomer.invalidate();
-                }}
-              />
-            )}
             {activeLoading ? (
               <div className="flex justify-center py-10">
                 <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
@@ -1342,6 +1355,18 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
           </TabsContent>
         </Tabs>
       </main>
+
+      {/* نافذة تقييم المندوب — تظهر مرة واحدة بعد تسليم الطلب */}
+      {pendingRating && !ratingSkipped && (
+        <RatingDialog
+          token={token}
+          pending={pendingRating}
+          onDone={() => {
+            utils.ratings.pendingForCustomer.invalidate();
+          }}
+          onSkip={() => skipRating(pendingRating.orderId)}
+        />
+      )}
     </div>
   );
 }
@@ -4090,10 +4115,11 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 // ==================== بطاقة تقييم المندوب بعد التسليم ====================
-function RatingCard({
+function RatingDialog({
   token,
   pending,
   onDone,
+  onSkip,
 }: {
   token: string;
   pending: {
@@ -4103,6 +4129,7 @@ function RatingCard({
     driverName: string;
   };
   onDone: () => void;
+  onSkip: () => void;
 }) {
   const { t } = useLanguage();
   const [stars, setStars] = useState(0);
@@ -4133,63 +4160,90 @@ function RatingCard({
   const active = hovered || stars;
 
   return (
-    <Card className="border-0 shadow-md bg-gradient-to-br from-amber-50 to-white ring-1 ring-amber-200">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm flex items-center gap-2 text-amber-700">
-          <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-          {t("rateYourDriver")}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-xs text-muted-foreground">
-          {t("ratingOrderInfo")} <span className="font-medium text-foreground">{pending.orderNumber}</span>
-          {" — "}
-          <span className="font-medium text-foreground">{pending.driverName}</span>
-        </p>
-
-        {/* النجوم */}
-        <div className="flex items-center justify-center gap-1 py-1" dir="ltr">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              type="button"
-              aria-label={`${n}`}
-              className="p-1 transition-transform hover:scale-110 active:scale-95"
-              onMouseEnter={() => setHovered(n)}
-              onMouseLeave={() => setHovered(0)}
-              onClick={() => setStars(n)}
-            >
-              <Star
-                className={`w-8 h-8 transition-colors ${
-                  n <= active ? "fill-amber-400 text-amber-400" : "text-gray-300"
-                }`}
-              />
-            </button>
-          ))}
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) onSkip();
+      }}
+    >
+      <DialogContent className="max-w-sm p-0 overflow-hidden gap-0">
+        {/* رأس متدرّج */}
+        <div className="bg-gradient-to-br from-amber-400 via-amber-500 to-orange-500 px-5 pt-5 pb-6 text-white">
+          <DialogHeader className="space-y-1.5 text-start">
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/20 backdrop-blur-sm">
+                <Star className="h-4 w-4 fill-white text-white" />
+              </span>
+              {t("rateYourDriver")}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-amber-50/90">
+              {t("ratingDialogHint")}
+            </DialogDescription>
+          </DialogHeader>
         </div>
 
-        <Textarea
-          placeholder={t("ratingCommentPlaceholder")}
-          value={comment}
-          onChange={(e) => setComment(e.target.value.slice(0, 500))}
-          rows={2}
-          className="bg-white resize-none text-sm"
-        />
+        <div className="space-y-3 px-5 pb-5 pt-4">
+          <div className="rounded-xl bg-amber-50/60 ring-1 ring-amber-100 px-3 py-2 text-xs text-muted-foreground">
+            {t("ratingOrderInfo")}{" "}
+            <span className="font-semibold text-foreground">{pending.orderNumber}</span>
+            {" — "}
+            <span className="font-semibold text-foreground">{pending.driverName}</span>
+          </div>
 
-        <Button
-          className="w-full bg-amber-500 hover:bg-amber-600 text-white"
-          onClick={handleSubmit}
-          disabled={submitMutation.isPending}
-        >
-          {submitMutation.isPending ? (
-            <Loader2 className="w-4 h-4 animate-spin me-1" />
-          ) : (
-            <Star className="w-4 h-4 me-1" />
-          )}
-          {t("submitRating")}
-        </Button>
-      </CardContent>
-    </Card>
+          {/* النجوم */}
+          <div className="flex items-center justify-center gap-1 py-1" dir="ltr">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                aria-label={`${n}`}
+                className="p-1 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:scale-110 active:scale-95"
+                onMouseEnter={() => setHovered(n)}
+                onMouseLeave={() => setHovered(0)}
+                onClick={() => setStars(n)}
+              >
+                <Star
+                  className={`w-9 h-9 transition-colors ${
+                    n <= active ? "fill-amber-400 text-amber-400" : "text-gray-300"
+                  }`}
+                />
+              </button>
+            ))}
+          </div>
+
+          <Textarea
+            placeholder={t("ratingCommentPlaceholder")}
+            value={comment}
+            onChange={(e) => setComment(e.target.value.slice(0, 500))}
+            rows={2}
+            className="bg-white resize-none text-sm"
+          />
+
+          <div className="grid grid-cols-3 gap-2">
+            <Button
+              variant="outline"
+              className="bg-white"
+              onClick={onSkip}
+              disabled={submitMutation.isPending}
+            >
+              {t("ratingSkip")}
+            </Button>
+            <Button
+              className="col-span-2 bg-amber-500 hover:bg-amber-600 text-white shadow-sm shadow-amber-300/50"
+              onClick={handleSubmit}
+              disabled={submitMutation.isPending}
+            >
+              {submitMutation.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin me-1" />
+              ) : (
+                <Star className="w-4 h-4 me-1" />
+              )}
+              {t("submitRating")}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
