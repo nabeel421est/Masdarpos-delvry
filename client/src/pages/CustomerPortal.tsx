@@ -2228,7 +2228,7 @@ function StoreTab({
             {/* وسيلة التوصيل — ثلاثة خيارات */}
             <div className="space-y-1.5">
               <p className="text-xs font-bold text-muted-foreground">{t("reviewFulfillment")}</p>
-              <div className="space-y-2">
+              <div className="grid grid-cols-3 gap-2.5">
                 {(enabledDeliveryOptions.length > 0
                   ? enabledDeliveryOptions
                   : ([
@@ -2239,10 +2239,34 @@ function StoreTab({
                 ).map((opt) => {
                   const active = deliveryOption === opt.code;
                   const Icon = opt.code === "pickup" ? Store : opt.code === "paid_zone" ? Layers : Truck;
+                  const theme =
+                    opt.code === "local"
+                      ? {
+                          ring: "ring-sky-400",
+                          bg: "bg-gradient-to-br from-sky-50 to-blue-100/70",
+                          iconOn: "bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-sky-300/50",
+                          text: "text-sky-800",
+                        }
+                      : opt.code === "paid_zone"
+                        ? {
+                            ring: "ring-violet-400",
+                            bg: "bg-gradient-to-br from-violet-50 to-fuchsia-100/70",
+                            iconOn:
+                              "bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-violet-300/50",
+                            text: "text-violet-800",
+                          }
+                        : {
+                            ring: "ring-amber-400",
+                            bg: "bg-gradient-to-br from-amber-50 to-orange-100/70",
+                            iconOn:
+                              "bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-amber-300/50",
+                            text: "text-amber-800",
+                          };
                   return (
                     <button
                       key={opt.code}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => {
                         setDeliveryOption(opt.code);
                         if (opt.code === "paid_zone") {
@@ -2252,18 +2276,34 @@ function StoreTab({
                           setSelectedZoneId(null);
                         }
                       }}
-                      className={`w-full flex items-center justify-between gap-2 rounded-xl border p-2.5 text-sm transition-all ${
+                      className={`group relative aspect-square w-full overflow-hidden rounded-2xl p-2 flex flex-col items-center justify-center gap-1.5 text-center transition-[transform,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] ${
                         active
-                          ? "border-violet-500 bg-violet-50 text-violet-700 font-semibold"
-                          : "border-gray-200 text-muted-foreground"
+                          ? `${theme.bg} ${theme.text} ring-2 ${theme.ring} shadow-md font-semibold`
+                          : "bg-white ring-1 ring-slate-200 text-slate-500 hover:ring-slate-300 hover:shadow-sm"
                       }`}
                     >
-                      <span className="flex items-center gap-2 text-start">
-                        <Icon className="w-4 h-4 shrink-0" />
+                      {active && (
+                        <span className="absolute top-1.5 end-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/90 shadow-sm">
+                          <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                        </span>
+                      )}
+                      <span
+                        className={`flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-200 ${
+                          active
+                            ? `${theme.iconOn} shadow-md`
+                            : "bg-slate-100 text-slate-400 group-hover:bg-slate-200"
+                        }`}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </span>
+                      <span className="px-0.5 text-[11px] leading-tight line-clamp-2">
                         {isEn ? opt.nameEn : opt.nameAr}
                       </span>
                       {active && opt.code === "paid_zone" && selectedZone && (
-                        <span className="text-xs font-semibold shrink-0" dir="ltr">
+                        <span
+                          className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
+                          dir="ltr"
+                        >
                           {selectedZone.fee.toFixed(3)} {t("currencyBHD")}
                         </span>
                       )}
