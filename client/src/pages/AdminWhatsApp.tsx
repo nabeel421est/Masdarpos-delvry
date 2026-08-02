@@ -21,6 +21,7 @@ import {
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
+import WaTemplatesPanel from "@/components/WaTemplatesPanel";
 import {
   Activity,
   AlertTriangle,
@@ -584,6 +585,9 @@ export default function AdminWhatsApp() {
             )}
           </CardContent>
         </Card>
+
+        {/* قوالب رسائل واتساب لمراحل الطلب */}
+        <WaTemplatesPanel />
 
         {/* تأكيد فصل الجلسة */}
         <AlertDialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
