@@ -55,6 +55,12 @@ import { haversineKm, formatDistance } from "@/lib/geo";
 import { COUNTRIES, DIAL_CODES, countryFlag, dialCodeFor } from "@/lib/countries";
 import PhoneInput, { composePhone } from "@/components/PhoneInput";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { parseTiers, progressiveTotal, round3, type PriceTier } from "@shared/storePricing";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
@@ -70,6 +76,7 @@ import {
   CreditCard,
   Eye,
   History,
+  Info,
   Loader2,
   LogOut,
   MapPin,
@@ -1763,6 +1770,11 @@ function StoreTab({
   const couponDiscount = appliedCoupon?.discount ?? 0;
   const grandTotal = round3(Math.max(totalPrice + deliveryFee - couponDiscount, 0));
 
+  /** نص تلميح رسوم التوصيل المحلي (يظهر على بطاقة «توصيل الحد») */
+  const localFee = checkoutOptions?.localDeliveryFee ?? 0;
+  const localFeeTip =
+    localFee > 0 ? t("localFeeTipPaid").replace("{fee}", localFee.toFixed(3)) : t("localFeeTipFree");
+
   const checkout = () => {
     if (cart.length === 0) return;
     // فتح شاشة مراجعة الطلب بدل الإرسال المباشر
@@ -2228,7 +2240,8 @@ function StoreTab({
             {/* وسيلة التوصيل — ثلاثة خيارات */}
             <div className="space-y-1.5">
               <p className="text-xs font-bold text-muted-foreground">{t("reviewFulfillment")}</p>
-              <div className="grid grid-cols-3 gap-2.5">
+              <TooltipProvider delayDuration={150}>
+                <div className="grid grid-cols-3 gap-2.5">
                 {(enabledDeliveryOptions.length > 0
                   ? enabledDeliveryOptions
                   : ([
@@ -2307,10 +2320,30 @@ function StoreTab({
                           {selectedZone.fee.toFixed(3)} {t("currencyBHD")}
                         </span>
                       )}
+                      {opt.code === "local" && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              aria-label={localFeeTip}
+                              onClick={(e) => e.stopPropagation()}
+                              onKeyDown={(e) => e.stopPropagation()}
+                              className="absolute bottom-1.5 start-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/85 text-slate-400 shadow-sm ring-1 ring-slate-200 transition-colors hover:text-sky-600 hover:ring-sky-300"
+                            >
+                              <Info className="h-2.5 w-2.5" strokeWidth={2.5} />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-[220px] text-center">
+                            {localFeeTip}
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
                     </button>
                   );
                 })}
-              </div>
+                </div>
+              </TooltipProvider>
               {deliveryOption === "paid_zone" && (
                 <div className="flex items-center justify-between rounded-lg bg-amber-50 border border-amber-100 px-2.5 py-1.5">
                   <span className="text-[11px] text-amber-800">
@@ -2343,7 +2376,8 @@ function StoreTab({
               <p className="text-xs font-bold text-muted-foreground">
                 {t("reviewPayment")} <span className="text-rose-600">*</span>
               </p>
-              <div className="grid grid-cols-3 gap-2">
+              <TooltipProvider delayDuration={150}>
+                <div className="grid grid-cols-3 gap-2.5">
                 {(enabledPaymentMethods.length > 0
                   ? enabledPaymentMethods
                   : ([
@@ -2352,36 +2386,113 @@ function StoreTab({
                       { code: "benefit" as const, nameAr: t("payBenefitLabel"), nameEn: t("payBenefitLabel"), requiresReceipt: true },
                     ] as { code: "cash" | "card" | "benefit" | "deferred"; nameAr: string; nameEn: string; requiresReceipt: boolean }[])
                 ).map((m) => {
-                  const icon =
-                    m.code === "cash" ? (
-                      <ShoppingBag className="w-4 h-4" />
-                    ) : m.code === "card" ? (
-                      <CreditCard className="w-4 h-4" />
-                    ) : m.code === "benefit" ? (
-                      <Phone className="w-4 h-4" />
-                    ) : (
-                      <Clock className="w-4 h-4" />
-                    );
+                  const active = payMethod === m.code;
+                  const PayIcon =
+                    m.code === "cash"
+                      ? ShoppingBag
+                      : m.code === "card"
+                        ? CreditCard
+                        : m.code === "benefit"
+                          ? Phone
+                          : Clock;
+                  const payTheme =
+                    m.code === "cash"
+                      ? {
+                          ring: "ring-emerald-400",
+                          bg: "bg-gradient-to-br from-emerald-50 to-teal-100/70",
+                          iconOn:
+                            "bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-emerald-300/50",
+                          text: "text-emerald-800",
+                          hint: "hover:text-emerald-600 hover:ring-emerald-300",
+                        }
+                      : m.code === "card"
+                        ? {
+                            ring: "ring-indigo-400",
+                            bg: "bg-gradient-to-br from-indigo-50 to-blue-100/70",
+                            iconOn:
+                              "bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-indigo-300/50",
+                            text: "text-indigo-800",
+                            hint: "hover:text-indigo-600 hover:ring-indigo-300",
+                          }
+                        : m.code === "benefit"
+                          ? {
+                              ring: "ring-rose-400",
+                              bg: "bg-gradient-to-br from-rose-50 to-pink-100/70",
+                              iconOn:
+                                "bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-rose-300/50",
+                              text: "text-rose-800",
+                              hint: "hover:text-rose-600 hover:ring-rose-300",
+                            }
+                          : {
+                              ring: "ring-slate-400",
+                              bg: "bg-gradient-to-br from-slate-50 to-slate-200/70",
+                              iconOn:
+                                "bg-gradient-to-br from-slate-500 to-slate-700 text-white shadow-slate-300/50",
+                              text: "text-slate-800",
+                              hint: "hover:text-slate-600 hover:ring-slate-300",
+                            };
+                  const payTip =
+                    m.code === "cash"
+                      ? t("payTipCash")
+                      : m.code === "card"
+                        ? t("payTipCard")
+                        : m.code === "benefit"
+                          ? t("payTipBenefit")
+                          : t("payTipDeferred");
                   return (
                     <button
                       key={m.code}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => {
                         setPayMethod(m.code);
                         if (!m.requiresReceipt) setReceiptFile(null);
                       }}
-                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 text-xs transition-all ${
-                        payMethod === m.code
-                          ? "border-violet-500 bg-violet-50 text-violet-700 font-semibold"
-                          : "border-gray-200 text-muted-foreground"
+                      className={`group relative aspect-square w-full overflow-hidden rounded-2xl p-2 flex flex-col items-center justify-center gap-1.5 text-center transition-[transform,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] ${
+                        active
+                          ? `${payTheme.bg} ${payTheme.text} ring-2 ${payTheme.ring} shadow-md font-semibold`
+                          : "bg-white ring-1 ring-slate-200 text-slate-500 hover:ring-slate-300 hover:shadow-sm"
                       }`}
                     >
-                      {icon}
-                      <span className="text-center leading-tight">{isEn ? m.nameEn : m.nameAr}</span>
+                      {active && (
+                        <span className="absolute top-1.5 end-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/90 shadow-sm">
+                          <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                        </span>
+                      )}
+                      <span
+                        className={`flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-200 ${
+                          active
+                            ? `${payTheme.iconOn} shadow-md`
+                            : "bg-slate-100 text-slate-400 group-hover:bg-slate-200"
+                        }`}
+                      >
+                        <PayIcon className="h-5 w-5" />
+                      </span>
+                      <span className="px-0.5 text-[11px] leading-tight line-clamp-2">
+                        {isEn ? m.nameEn : m.nameAr}
+                      </span>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            aria-label={payTip}
+                            onClick={(e) => e.stopPropagation()}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            className={`absolute bottom-1.5 start-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/85 text-slate-400 shadow-sm ring-1 ring-slate-200 transition-colors ${payTheme.hint}`}
+                          >
+                            <Info className="h-2.5 w-2.5" strokeWidth={2.5} />
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="max-w-[220px] text-center">
+                          {payTip}
+                        </TooltipContent>
+                      </Tooltip>
                     </button>
                   );
                 })}
-              </div>
+                </div>
+              </TooltipProvider>
               {selectedPaymentConfig?.requiresApproval && (
                 <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5">
                   {t("benefitApprovalNote")}
