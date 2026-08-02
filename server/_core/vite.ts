@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
+import { PORTALS, manifestPathForPortal } from "../pwaManifest";
 
 // حقن رابط manifest الخاص بالبوابة من الخادم مباشرة في HTML — هذا هو الإصلاح
 // الجذري لمشكلة فتح الاختصار على صفحة الهبوط: المتصفح يقرأ manifest عند أول
@@ -33,10 +34,23 @@ export function portalFromRequestPath(reqPath: string): string | null {
 export function injectPortalManifest(html: string, reqPath: string): string {
   const portal = portalFromRequestPath(reqPath);
   if (!portal) return html;
-  return html.replace(
+  const config = PORTALS[portal];
+  let out = html.replace(
     'href="/manifest.webmanifest"',
-    `href="/manifest.webmanifest?portal=${portal}"`,
+    `href="${manifestPathForPortal(portal)}"`,
   );
+  // iOS لا يقرأ manifest عند الإضافة للشاشة الرئيسية، بل يستخدم هذا الوسم للاسم
+  if (config) {
+    out = out.replace(
+      /<meta name="apple-mobile-web-app-title" content="[^"]*" \/>/,
+      `<meta name="apple-mobile-web-app-title" content="${config.shortName}" />`,
+    );
+    out = out.replace(
+      /<meta name="theme-color" content="[^"]*" \/>/,
+      `<meta name="theme-color" content="${config.themeColor}" />`,
+    );
+  }
+  return out;
 }
 
 export async function setupVite(app: Express, server: Server) {

@@ -17,35 +17,74 @@ async function getLogoUrl(): Promise<string | null> {
   }
 }
 
-// إعدادات كل بوابة: start_url مخصص حتى يفتح التطبيق المثبَّت على بوابة المستخدم
-// مباشرة (العميل → /customer، المندوب → /driver، الإدارة → /admin)
-const PORTALS: Record<
-  string,
-  { startUrl: string; name: string; shortName: string }
-> = {
+// إعدادات كل بوابة: start_url + scope مخصصان حتى يفتح التطبيق المثبَّت على
+// صفحة دخول البوابة مباشرة (العميل → /customer، المندوب → /driver،
+// الإدارة → /admin) ولا يرتد إلى صفحة الهبوط.
+// ملاحظة مهمة: يُقدَّم لكل بوابة manifest على *مسار مستقل* وليس عبر query
+// string، لأن كروم يستخدم رابط الـ manifest نفسه كهوية للتطبيق القابل للتثبيت؛
+// اختلاف الـ query وحده كان يجعل المتصفح يعيد استخدام تطبيق الهبوط المثبَّت
+// مسبقاً ويفتح `/` بدل مسار البوابة.
+export type PortalConfig = {
+  key: string;
+  startUrl: string;
+  scope: string;
+  name: string;
+  shortName: string;
+  description: string;
+  themeColor: string;
+  backgroundColor: string;
+};
+
+export const PORTALS: Record<string, PortalConfig> = {
   customer: {
+    key: "customer",
     startUrl: "/customer",
-    name: "مصدر — بوابة العملاء",
-    shortName: "مصدر عملاء",
+    scope: "/customer",
+    name: "مصدر سوبرماركت",
+    shortName: "مصدر سوبرماركت",
+    description: "مصدر سوبرماركت — تسوّق واطلب توصيلك وتابع حالة طلبك",
+    themeColor: "#7c3aed",
+    backgroundColor: "#faf5ff",
   },
   driver: {
+    key: "driver",
     startUrl: "/driver",
-    name: "مصدر — بوابة المندوب",
-    shortName: "مصدر مندوب",
+    scope: "/driver",
+    name: "مصدر مناديب",
+    shortName: "مصدر مناديب",
+    description: "مصدر مناديب — استقبال الطلبات وتحديث مراحل التوصيل",
+    themeColor: "#f97316",
+    backgroundColor: "#fff7ed",
   },
   admin: {
+    key: "admin",
     startUrl: "/admin",
-    name: "مصدر — لوحة الإدارة",
-    shortName: "مصدر إدارة",
+    scope: "/",
+    name: "مصدر الادارة",
+    shortName: "مصدر الادارة",
+    description: "مصدر الادارة — إدارة الطلبات والمناديب والعملاء والتقارير",
+    themeColor: "#0284c7",
+    backgroundColor: "#f0f9ff",
   },
 };
 
+// مسار ملف manifest المستقل لكل بوابة
+export function manifestPathForPortal(portalKey: string | null): string {
+  return portalKey && PORTALS[portalKey]
+    ? `/manifest-${portalKey}.webmanifest`
+    : "/manifest.webmanifest";
+}
+
 export function registerPwaRoutes(app: Express) {
-  // manifest ديناميكي — يجب تسجيله قبل static/Vite حتى يتقدّم على الملف الثابت
-  app.get("/manifest.webmanifest", async (req: Request, res: Response) => {
+  // manifest ديناميكي — يجب تسجيله قبل static/Vite حتى يتقدّم على الملف الثابت.
+  // يخدم مسار الهبوط `/manifest.webmanifest` ومسارات البوابات المستقلة
+  // `/manifest-<portal>.webmanifest`.
+  const serveManifest = async (req: Request, res: Response) => {
     const logoUrl = await getLogoUrl();
-    const portalKey = typeof req.query.portal === "string" ? req.query.portal : "";
-    const portal = PORTALS[portalKey] ?? null;
+    // مصدر البوابة: مسار الملف المستقل أولاً، مع دعم query القديم للتوافق الخلفي
+    const fromPath = /^\/manifest-([a-z]+)\.webmanifest$/.exec(req.path)?.[1] ?? "";
+    const fromQuery = typeof req.query.portal === "string" ? req.query.portal : "";
+    const portal = PORTALS[fromPath] ?? PORTALS[fromQuery] ?? null;
     const icons = logoUrl
       ? [
           { src: "/app-icon?s=192", sizes: "192x192", type: "image/png", purpose: "any" },
@@ -62,19 +101,26 @@ export function registerPwaRoutes(app: Express) {
       .set("Cache-Control", "no-cache")
       .json({
         // id مميز لكل بوابة حتى يعامل المتصفح كل بوابة كتطبيق مستقل قابل للتثبيت
-        id: portal ? portal.startUrl : "/",
+        id: portal ? `${portal.startUrl}?app=${portal.key}` : "/",
         name: portal ? portal.name : "مصدر نظام التوصيل المتكامل",
         short_name: portal ? portal.shortName : "مصدر",
-        description: "مصدر نظام التوصيل المتكامل — إدارة الطلبات والتوصيل",
+        description: portal
+          ? portal.description
+          : "مصدر نظام التوصيل المتكامل — إدارة الطلبات والتوصيل",
         start_url: portal ? portal.startUrl : "/",
+        // scope يمنع ارتداد التطبيق المثبَّت إلى صفحة الهبوط
+        scope: portal ? portal.scope : "/",
         display: "standalone",
         dir: "rtl",
         lang: "ar",
-        background_color: "#f0f9ff",
-        theme_color: "#0ea5e9",
+        background_color: portal ? portal.backgroundColor : "#f0f9ff",
+        theme_color: portal ? portal.themeColor : "#0ea5e9",
         icons,
       });
-  });
+  };
+
+  app.get("/manifest.webmanifest", serveManifest);
+  app.get("/manifest-:portal.webmanifest", serveManifest);
 
   // أيقونة التطبيق: تعيد الشعار المرفوع (بأي صيغة) أو الأيقونة الافتراضية
   app.get("/app-icon", async (req: Request, res: Response) => {

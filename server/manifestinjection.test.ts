@@ -4,7 +4,7 @@ import {
   portalFromRequestPath,
 } from "./_core/vite";
 
-const SAMPLE_HTML = `<html><head><link rel="manifest" href="/manifest.webmanifest" /></head><body></body></html>`;
+const SAMPLE_HTML = `<html><head><link rel="manifest" href="/manifest.webmanifest" /><meta name="theme-color" content="#0ea5e9" /><meta name="apple-mobile-web-app-title" content="مصدر" /></head><body></body></html>`;
 
 describe("server-side manifest injection (root fix for installed app start_url)", () => {
   it("maps portal paths to portal keys", () => {
@@ -25,18 +25,39 @@ describe("server-side manifest injection (root fix for installed app start_url)"
     expect(portalFromRequestPath("/customersomething")).toBeNull();
   });
 
-  it("injects portal query into manifest link href", () => {
+  it("injects per-portal manifest path into manifest link href", () => {
     const out = injectPortalManifest(SAMPLE_HTML, "/customer");
-    expect(out).toContain('href="/manifest.webmanifest?portal=customer"');
+    expect(out).toContain('href="/manifest-customer.webmanifest"');
     const driver = injectPortalManifest(SAMPLE_HTML, "/driver");
-    expect(driver).toContain('href="/manifest.webmanifest?portal=driver"');
+    expect(driver).toContain('href="/manifest-driver.webmanifest"');
     const admin = injectPortalManifest(SAMPLE_HTML, "/dashboard");
-    expect(admin).toContain('href="/manifest.webmanifest?portal=admin"');
+    expect(admin).toContain('href="/manifest-admin.webmanifest"');
+  });
+
+  it("injects iOS home-screen title and theme color per portal", () => {
+    const customer = injectPortalManifest(SAMPLE_HTML, "/customer");
+    expect(customer).toContain(
+      '<meta name="apple-mobile-web-app-title" content="مصدر سوبرماركت" />',
+    );
+    const driver = injectPortalManifest(SAMPLE_HTML, "/driver");
+    expect(driver).toContain(
+      '<meta name="apple-mobile-web-app-title" content="مصدر مناديب" />',
+    );
+    const admin = injectPortalManifest(SAMPLE_HTML, "/orders");
+    expect(admin).toContain(
+      '<meta name="apple-mobile-web-app-title" content="مصدر الادارة" />',
+    );
+    // لكل بوابة لون شريط حالة مختلف
+    const colors = [customer, driver, admin].map(
+      (h) => /<meta name="theme-color" content="([^"]+)" \/>/.exec(h)?.[1],
+    );
+    expect(new Set(colors).size).toBe(3);
   });
 
   it("keeps default manifest link for landing page", () => {
     const out = injectPortalManifest(SAMPLE_HTML, "/");
     expect(out).toContain('href="/manifest.webmanifest"');
-    expect(out).not.toContain("portal=");
+    expect(out).not.toContain("manifest-");
+    expect(out).toContain('content="مصدر"');
   });
 });

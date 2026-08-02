@@ -18,8 +18,24 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
-const INSTALLED_KEY = "a2hs_installed";
-const SESSION_DISMISS_KEY = "a2hs_dismissed_session";
+// مفاتيح التثبيت/التأجيل تُخصَّص لكل بوابة، لأن كل بوابة الآن تطبيق مستقل
+// (manifest ونطاق خاص): تثبيت بوابة العملاء لا يعني تثبيت بوابة الإدارة.
+const INSTALLED_KEY_BASE = "a2hs_installed";
+const SESSION_DISMISS_KEY_BASE = "a2hs_dismissed_session";
+
+export function portalKeyFromPath(pathname: string): "customer" | "driver" | "admin" | "landing" {
+  if (pathname === "/customer" || pathname.startsWith("/customer/")) return "customer";
+  if (pathname === "/driver" || pathname.startsWith("/driver/")) return "driver";
+  if (pathname === "/") return "landing";
+  return "admin";
+}
+
+export const PORTAL_APP_NAMES: Record<string, string> = {
+  customer: "مصدر سوبرماركت",
+  driver: "مصدر مناديب",
+  admin: "مصدر الادارة",
+  landing: "مصدر",
+};
 
 function isStandalone(): boolean {
   if (typeof window === "undefined") return false;
@@ -53,6 +69,11 @@ export default function AddToHomeScreenBanner() {
   const [entered, setEntered] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIOSSteps, setShowIOSSteps] = useState(false);
+  const [portal] = useState(() =>
+    portalKeyFromPath(typeof window !== "undefined" ? window.location.pathname : "/"),
+  );
+  const installedKey = `${INSTALLED_KEY_BASE}_${portal}`;
+  const sessionDismissKey = `${SESSION_DISMISS_KEY_BASE}_${portal}`;
   const [logoScope] = useState<"system" | "driver" | "customer">(() => {
     const p = typeof window !== "undefined" ? window.location.pathname : "/";
     return p.startsWith("/driver") ? "driver" : p.startsWith("/customer") ? "customer" : "system";
@@ -67,15 +88,15 @@ export default function AddToHomeScreenBanner() {
     if (isStandalone()) {
       // فُتح من الشاشة الرئيسية — سجّل أنه مثبت حتى لا يظهر مجدداً في المتصفح لاحقاً
       try {
-        localStorage.setItem(INSTALLED_KEY, "1");
+        localStorage.setItem(installedKey, "1");
       } catch {
         /* ignore */
       }
       return;
     }
     try {
-      if (localStorage.getItem(INSTALLED_KEY) === "1") return;
-      if (sessionStorage.getItem(SESSION_DISMISS_KEY) === "1") return;
+      if (localStorage.getItem(installedKey) === "1") return;
+      if (sessionStorage.getItem(sessionDismissKey) === "1") return;
     } catch {
       /* ignore */
     }
@@ -86,7 +107,7 @@ export default function AddToHomeScreenBanner() {
     };
     const onInstalled = () => {
       try {
-        localStorage.setItem(INSTALLED_KEY, "1");
+        localStorage.setItem(installedKey, "1");
       } catch {
         /* ignore */
       }
@@ -102,7 +123,7 @@ export default function AddToHomeScreenBanner() {
       window.removeEventListener("appinstalled", onInstalled);
       clearTimeout(timer);
     };
-  }, []);
+  }, [installedKey, sessionDismissKey]);
 
   // تفعيل حركة الانزلاق بعد التركيب مباشرة (إطاران لضمان تطبيق الحالة الابتدائية أولاً)
   useEffect(() => {
@@ -121,7 +142,7 @@ export default function AddToHomeScreenBanner() {
       const choice = await deferredPrompt.userChoice;
       if (choice.outcome === "accepted") {
         try {
-          localStorage.setItem(INSTALLED_KEY, "1");
+          localStorage.setItem(installedKey, "1");
         } catch {
           /* ignore */
         }
@@ -137,7 +158,7 @@ export default function AddToHomeScreenBanner() {
   const handleDismiss = () => {
     // تأجيل لبقية الجلسة فقط — يعاود الظهور في الزيارة التالية حتى تتم الإضافة
     try {
-      sessionStorage.setItem(SESSION_DISMISS_KEY, "1");
+      sessionStorage.setItem(sessionDismissKey, "1");
     } catch {
       /* ignore */
     }
@@ -175,6 +196,10 @@ export default function AddToHomeScreenBanner() {
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-sky-900">{t("a2hsTitle")}</p>
             <p className="text-xs text-muted-foreground mt-0.5">{t("a2hsDesc")}</p>
+            {/* اسم التطبيق كما سيظهر تحت الأيقونة على الشاشة الرئيسية */}
+            <p className="text-[11px] font-semibold text-sky-700 mt-1 truncate">
+              {PORTAL_APP_NAMES[portal]}
+            </p>
             {showIOSSteps && ios ? (
               <div className="mt-2 rounded-lg bg-sky-50 border border-sky-100 p-2.5 space-y-1.5">
                 <p className="text-xs text-sky-800 flex items-center gap-1.5">

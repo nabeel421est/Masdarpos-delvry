@@ -26,6 +26,10 @@ describe("تدفق العميل الكامل (تسجيل → طلب → تتبع
   let customerToken = "";
   let orderId = 0;
 
+  // هذه الاختبارات تمرّ عبر auth.requestRegistrationCode الذي يحاول إرسال رمز
+  // التحقق من خدمة واتساب على الحاسوب السحابي. مسار الخروج الشبكي للصندوق
+  // الرملي يضيف عدة ثوانٍ لكل طلب (ومهلة waFetch الآن 15s)، لذا نمنح خطوة
+  // التسجيل مهلة أوسع من المهلة العامة (20s) لتفادي فشل عابر.
   it("يسجل عميلاً جديداً برقم الهاتف", async () => {
     const caller = appRouter.createCaller(makeCtx() as any);
     const res = await registerVerifiedCustomer(caller, {
@@ -45,7 +49,7 @@ describe("تدفق العميل الكامل (تسجيل → طلب → تتبع
     expect(res.token).toBeTruthy();
     expect(res.customer.phone).toBe(phone);
     customerToken = res.token;
-  });
+  }, 60000);
 
   it("يرفض تسجيل نفس رقم الهاتف مرتين", async () => {
     const caller = appRouter.createCaller(makeCtx() as any);
@@ -208,7 +212,7 @@ describe("إلغاء الطلب من العميل", () => {
     // يظهر في السجل بحالة cancelled
     const history = await caller.orders.myHistory({ token: customerToken });
     expect(history.some((o) => o.id === orderId && o.status === "cancelled")).toBe(true);
-  });
+  }, 60000);
 
   it("يرفض إلغاء طلب بعد قبوله من مندوب", async () => {
     const caller = appRouter.createCaller(makeCtx() as any);
@@ -267,5 +271,5 @@ describe("إلغاء الطلب من العميل", () => {
     ).rejects.toThrow();
     // تنظيف
     await caller.orders.customerCancel({ token: other.token, orderId: created.id as number });
-  }, 30000);
+  }, 60000);
 });

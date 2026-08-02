@@ -76,21 +76,49 @@ describe("dynamic PWA manifest & app icon", () => {
 });
 describe("pwa manifest per-portal start_url", () => {
   it("returns portal-specific start_url and id for customer", async () => {
-    const res = await fetch(`${baseUrl}/manifest.webmanifest?portal=customer`);
+    const res = await fetch(`${baseUrl}/manifest-customer.webmanifest`);
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.start_url).toBe("/customer");
-    expect(body.id).toBe("/customer");
+    expect(body.id).toBe("/customer?app=customer");
+    expect(body.scope).toBe("/customer");
+    expect(body.name).toBe("مصدر سوبرماركت");
   });
 
   it("returns portal-specific start_url for driver and admin", async () => {
     const driver = (await (
-      await fetch(`${baseUrl}/manifest.webmanifest?portal=driver`)
+      await fetch(`${baseUrl}/manifest-driver.webmanifest`)
     ).json()) as Record<string, unknown>;
     expect(driver.start_url).toBe("/driver");
+    expect(driver.scope).toBe("/driver");
+    expect(driver.name).toBe("مصدر مناديب");
     const admin = (await (
-      await fetch(`${baseUrl}/manifest.webmanifest?portal=admin`)
+      await fetch(`${baseUrl}/manifest-admin.webmanifest`)
     ).json()) as Record<string, unknown>;
     expect(admin.start_url).toBe("/admin");
+    // نطاق الإدارة هو الجذر لأن صفحاتها الداخلية على مسارات جذرية (/orders ...)
+    expect(admin.scope).toBe("/");
+    expect(admin.name).toBe("مصدر الادارة");
+  });
+
+  it("keeps backward compatibility with ?portal= query", async () => {
+    const body = (await (
+      await fetch(`${baseUrl}/manifest.webmanifest?portal=customer`)
+    ).json()) as Record<string, unknown>;
+    expect(body.start_url).toBe("/customer");
+    expect(body.name).toBe("مصدر سوبرماركت");
+  });
+
+  it("gives each portal a distinct theme color", async () => {
+    const keys = ["customer", "driver", "admin"];
+    const colors = await Promise.all(
+      keys.map(async (k) => {
+        const b = (await (
+          await fetch(`${baseUrl}/manifest-${k}.webmanifest`)
+        ).json()) as Record<string, unknown>;
+        return b.theme_color as string;
+      }),
+    );
+    expect(new Set(colors).size).toBe(3);
   });
 
   it("falls back to landing start_url for unknown or missing portal", async () => {
@@ -102,5 +130,6 @@ describe("pwa manifest per-portal start_url", () => {
       await fetch(`${baseUrl}/manifest.webmanifest`)
     ).json()) as Record<string, unknown>;
     expect(none.start_url).toBe("/");
+    expect(none.name).toBe("مصدر نظام التوصيل المتكامل");
   });
 });

@@ -32,12 +32,26 @@ export default function ManifestPortalSync() {
     const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
     if (!link) return;
     const portal = portalFromPath(location);
+    // مسار مستقل لكل بوابة: كروم يعتمد رابط الـ manifest كهوية للتطبيق المثبَّت،
+    // فاستخدام query string وحده كان يجعله يعيد استخدام تطبيق الهبوط ويفتح "/"
     const desired = portal
-      ? `/manifest.webmanifest?portal=${portal}`
+      ? `/manifest-${portal}.webmanifest`
       : "/manifest.webmanifest";
     const current = link.getAttribute("href");
     if (current !== desired) {
       link.setAttribute("href", desired);
+    }
+    // iOS يعتمد هذا الوسم لاسم الاختصار على الشاشة الرئيسية
+    const titles: Record<string, string> = {
+      customer: "مصدر سوبرماركت",
+      driver: "مصدر مناديب",
+      admin: "مصدر الادارة",
+    };
+    const metaTitle = document.querySelector<HTMLMetaElement>(
+      'meta[name="apple-mobile-web-app-title"]',
+    );
+    if (metaTitle) {
+      metaTitle.setAttribute("content", portal ? titles[portal] : "مصدر");
     }
   }, [location]);
 
