@@ -41,12 +41,14 @@ import {
   Loader2,
   MapPin,
   MessageSquare,
+  PackageCheck,
   Pencil,
   Plus,
   Receipt,
   RotateCcw,
   Save,
   Store,
+  ThumbsUp,
   Trash2,
   Truck,
   X,
@@ -68,6 +70,64 @@ type PaymentMethodRow = {
   enabled: boolean;
   requiresReceipt: boolean;
   requiresApproval: boolean;
+};
+
+/** أنواع قوالب رسائل واتساب المدعومة (مطابقة لـ WA_TEMPLATE_KINDS في الخادم) */
+const WA_KINDS = ["approved", "rejected", "accepted", "inDelivery", "delivered"] as const;
+type WaKind = (typeof WA_KINDS)[number];
+
+/** إعدادات العرض لكل نوع قالب: عنوان، أيقونة، ألوان، والمتغيّرات غير المناسبة */
+const WA_KIND_META: Record<
+  WaKind,
+  {
+    labelKey: "waApprovedTemplate" | "waRejectedTemplate" | "waAcceptedTemplate" | "waInDeliveryTemplate" | "waDeliveredTemplate";
+    hintKey: "waStageApprovedHint" | "waStageRejectedHint" | "waStageAcceptedHint" | "waStageInDeliveryHint" | "waStageDeliveredHint";
+    icon: typeof Check;
+    wrap: string;
+    iconColor: string;
+    hiddenVars: string[];
+  }
+> = {
+  approved: {
+    labelKey: "waApprovedTemplate",
+    hintKey: "waStageApprovedHint",
+    icon: Check,
+    wrap: "border-emerald-200 bg-emerald-50/40",
+    iconColor: "text-emerald-600",
+    hiddenVars: ["{{reason}}", "{{driverName}}", "{{driverPhone}}", "{{invoiceNumber}}"],
+  },
+  rejected: {
+    labelKey: "waRejectedTemplate",
+    hintKey: "waStageRejectedHint",
+    icon: X,
+    wrap: "border-rose-200 bg-rose-50/40",
+    iconColor: "text-rose-600",
+    hiddenVars: ["{{driverName}}", "{{driverPhone}}", "{{invoiceNumber}}"],
+  },
+  accepted: {
+    labelKey: "waAcceptedTemplate",
+    hintKey: "waStageAcceptedHint",
+    icon: ThumbsUp,
+    wrap: "border-sky-200 bg-sky-50/40",
+    iconColor: "text-sky-600",
+    hiddenVars: ["{{reason}}", "{{invoiceNumber}}"],
+  },
+  inDelivery: {
+    labelKey: "waInDeliveryTemplate",
+    hintKey: "waStageInDeliveryHint",
+    icon: Truck,
+    wrap: "border-amber-200 bg-amber-50/40",
+    iconColor: "text-amber-600",
+    hiddenVars: ["{{reason}}"],
+  },
+  delivered: {
+    labelKey: "waDeliveredTemplate",
+    hintKey: "waStageDeliveredHint",
+    icon: PackageCheck,
+    wrap: "border-teal-200 bg-teal-50/40",
+    iconColor: "text-teal-600",
+    hiddenVars: ["{{reason}}"],
+  },
 };
 
 export default function AdminDeliveryPayments() {
@@ -256,16 +316,15 @@ export default function AdminDeliveryPayments() {
 
   // ==================== قوالب رسائل واتساب ====================
   const { data: waTpl, isLoading: waTplLoading } = trpc.delivery.waTemplates.useQuery();
-  const [approvedTemplate, setApprovedTemplate] = useState("");
-  const [rejectedTemplate, setRejectedTemplate] = useState("");
-  const [approvedEnabled, setApprovedEnabled] = useState(true);
-  const [rejectedEnabled, setRejectedEnabled] = useState(true);
+  const [waDrafts, setWaDrafts] = useState<Record<WaKind, { template: string; enabled: boolean }>>({} as any);
   useEffect(() => {
-    if (waTpl) {
-      setApprovedTemplate(waTpl.approvedTemplate);
-      setRejectedTemplate(waTpl.rejectedTemplate);
-      setApprovedEnabled(waTpl.approvedEnabled);
-      setRejectedEnabled(waTpl.rejectedEnabled);
+    if (waTpl?.templates) {
+      const next = {} as Record<WaKind, { template: string; enabled: boolean }>;
+      for (const kind of WA_KINDS) {
+        const row = waTpl.templates[kind];
+        next[kind] = { template: row?.template ?? "", enabled: row?.enabled ?? true };
+      }
+      setWaDrafts(next);
     }
   }, [waTpl]);
 
@@ -285,6 +344,10 @@ export default function AdminDeliveryPayments() {
       reason: t("waSampleReason"),
       zone: "مناطق المحرق",
       paymentMethod: "بنفت",
+      driverName: "خالد العلي",
+      driverPhone: "+97333000111",
+      invoiceNumber: "INV-45210",
+      status: t("waStageInDelivery"),
     }),
     [t]
   );
@@ -295,12 +358,29 @@ export default function AdminDeliveryPayments() {
       .replace(/\{\{\s*total\s*\}\}/g, sampleVars.total)
       .replace(/\{\{\s*reason\s*\}\}/g, sampleVars.reason)
       .replace(/\{\{\s*zone\s*\}\}/g, sampleVars.zone)
-      .replace(/\{\{\s*paymentMethod\s*\}\}/g, sampleVars.paymentMethod);
+      .replace(/\{\{\s*paymentMethod\s*\}\}/g, sampleVars.paymentMethod)
+      .replace(/\{\{\s*driverName\s*\}\}/g, sampleVars.driverName)
+      .replace(/\{\{\s*driverPhone\s*\}\}/g, sampleVars.driverPhone)
+      .replace(/\{\{\s*invoiceNumber\s*\}\}/g, sampleVars.invoiceNumber)
+      .replace(/\{\{\s*status\s*\}\}/g, sampleVars.status);
 
-  const insertVariable = (target: "approved" | "rejected", token: string) => {
-    if (target === "approved") setApprovedTemplate((v) => `${v}${v.endsWith(" ") || v === "" ? "" : " "}${token}`);
-    else setRejectedTemplate((v) => `${v}${v.endsWith(" ") || v === "" ? "" : " "}${token}`);
-  };
+  const setDraft = (kind: WaKind, patch: Partial<{ template: string; enabled: boolean }>) =>
+    setWaDrafts((prev) => ({
+      ...prev,
+      [kind]: { template: prev[kind]?.template ?? "", enabled: prev[kind]?.enabled ?? true, ...patch },
+    }));
+
+  const insertVariable = (kind: WaKind, token: string) =>
+    setWaDrafts((prev) => {
+      const cur = prev[kind]?.template ?? "";
+      return {
+        ...prev,
+        [kind]: {
+          template: `${cur}${cur.endsWith(" ") || cur === "" ? "" : " "}${token}`,
+          enabled: prev[kind]?.enabled ?? true,
+        },
+      };
+    });
 
   // ==================== سجل التدقيق ====================
   const [auditFilter, setAuditFilter] = useState<"all" | "approved" | "rejected">("all");
@@ -872,123 +952,96 @@ export default function AdminDeliveryPayments() {
                       </div>
                     </div>
 
-                    {/* قالب الموافقة */}
-                    <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <Check className="w-4 h-4 text-emerald-600" />
-                          <Label className="text-sm font-semibold">{t("waApprovedTemplate")}</Label>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-muted-foreground">{t("waTemplateEnabled")}</span>
-                          <Switch checked={approvedEnabled} onCheckedChange={setApprovedEnabled} />
-                        </div>
-                      </div>
-                      <Textarea
-                        rows={5}
-                        value={approvedTemplate}
-                        onChange={(e) => setApprovedTemplate(e.target.value)}
-                        className="bg-background text-sm"
-                      />
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {(waTpl?.variables ?? [])
-                          .filter((v) => v.key !== "{{reason}}")
-                          .map((v) => (
+                    {/* قوالب مراحل الطلب — بطاقة لكل حالة */}
+                    {WA_KINDS.map((kind) => {
+                      const meta = WA_KIND_META[kind];
+                      const Icon = meta.icon;
+                      const draft = waDrafts[kind] ?? { template: "", enabled: true };
+                      const defaultTpl = waTpl?.templates?.[kind]?.defaultTemplate ?? "";
+                      const dirty =
+                        draft.template !== (waTpl?.templates?.[kind]?.template ?? "") ||
+                        draft.enabled !== (waTpl?.templates?.[kind]?.enabled ?? true);
+                      return (
+                        <div key={kind} className={`space-y-2 rounded-xl border p-3 ${meta.wrap}`}>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Icon className={`w-4 h-4 shrink-0 ${meta.iconColor}`} />
+                              <div className="min-w-0">
+                                <Label className="text-sm font-semibold block truncate">{t(meta.labelKey)}</Label>
+                                <p className="text-[11px] text-muted-foreground truncate">{t(meta.hintKey)}</p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="text-[11px] text-muted-foreground">{t("waTemplateEnabled")}</span>
+                              <Switch
+                                checked={draft.enabled}
+                                onCheckedChange={(v) => setDraft(kind, { enabled: v })}
+                              />
+                            </div>
+                          </div>
+                          <Textarea
+                            rows={5}
+                            value={draft.template}
+                            onChange={(e) => setDraft(kind, { template: e.target.value })}
+                            className="bg-background text-sm"
+                          />
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {(waTpl?.variables ?? [])
+                              .filter((v) => !meta.hiddenVars.includes(v.key))
+                              .map((v) => (
+                                <Button
+                                  key={v.key}
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-6 px-2 text-[10px] bg-background"
+                                  onClick={() => insertVariable(kind, v.key)}
+                                >
+                                  <Plus className="w-3 h-3 me-0.5" />
+                                  <span dir="ltr">{v.key}</span>
+                                </Button>
+                              ))}
                             <Button
-                              key={v.key}
                               type="button"
                               size="sm"
-                              variant="outline"
-                              className="h-6 px-2 text-[10px] bg-background"
-                              onClick={() => insertVariable("approved", v.key)}
+                              variant="ghost"
+                              className="h-6 px-2 text-[10px]"
+                              onClick={() => setDraft(kind, { template: defaultTpl })}
                             >
-                              <Plus className="w-3 h-3 me-0.5" />
-                              <span dir="ltr">{v.key}</span>
+                              <RotateCcw className="w-3 h-3 me-0.5" />
+                              {t("waTemplateReset")}
                             </Button>
-                          ))}
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="h-6 px-2 text-[10px]"
-                          onClick={() => setApprovedTemplate(waTpl?.defaultApprovedTemplate ?? "")}
-                        >
-                          <RotateCcw className="w-3 h-3 me-0.5" />
-                          {t("waTemplateReset")}
-                        </Button>
-                      </div>
-                      <div className="rounded-lg bg-[#dcf8c6] text-slate-800 p-2.5 text-xs whitespace-pre-wrap shadow-sm">
-                        {renderPreview(approvedTemplate) || t("waTemplateEmptyPreview")}
-                      </div>
-                    </div>
-
-                    {/* قالب الرفض */}
-                    <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50/40 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <X className="w-4 h-4 text-rose-600" />
-                          <Label className="text-sm font-semibold">{t("waRejectedTemplate")}</Label>
+                          </div>
+                          <div className="rounded-lg bg-[#dcf8c6] text-slate-800 p-2.5 text-xs whitespace-pre-wrap shadow-sm">
+                            {renderPreview(draft.template) || t("waTemplateEmptyPreview")}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              className="bg-emerald-600 hover:bg-emerald-700"
+                              disabled={setWaTemplatesMutation.isPending || !dirty}
+                              onClick={() =>
+                                setWaTemplatesMutation.mutate({
+                                  kind,
+                                  template: draft.template,
+                                  enabled: draft.enabled,
+                                })
+                              }
+                            >
+                              {setWaTemplatesMutation.isPending ? (
+                                <Loader2 className="w-4 h-4 me-1 animate-spin" />
+                              ) : (
+                                <Save className="w-4 h-4 me-1" />
+                              )}
+                              {t("save")}
+                            </Button>
+                            {dirty ? (
+                              <span className="text-[11px] text-amber-600">{t("waTemplateUnsaved")}</span>
+                            ) : null}
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-muted-foreground">{t("waTemplateEnabled")}</span>
-                          <Switch checked={rejectedEnabled} onCheckedChange={setRejectedEnabled} />
-                        </div>
-                      </div>
-                      <Textarea
-                        rows={5}
-                        value={rejectedTemplate}
-                        onChange={(e) => setRejectedTemplate(e.target.value)}
-                        className="bg-background text-sm"
-                      />
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {(waTpl?.variables ?? []).map((v) => (
-                          <Button
-                            key={v.key}
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-6 px-2 text-[10px] bg-background"
-                            onClick={() => insertVariable("rejected", v.key)}
-                          >
-                            <Plus className="w-3 h-3 me-0.5" />
-                            <span dir="ltr">{v.key}</span>
-                          </Button>
-                        ))}
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="h-6 px-2 text-[10px]"
-                          onClick={() => setRejectedTemplate(waTpl?.defaultRejectedTemplate ?? "")}
-                        >
-                          <RotateCcw className="w-3 h-3 me-0.5" />
-                          {t("waTemplateReset")}
-                        </Button>
-                      </div>
-                      <div className="rounded-lg bg-[#dcf8c6] text-slate-800 p-2.5 text-xs whitespace-pre-wrap shadow-sm">
-                        {renderPreview(rejectedTemplate) || t("waTemplateEmptyPreview")}
-                      </div>
-                    </div>
-
-                    <Button
-                      className="bg-emerald-600 hover:bg-emerald-700"
-                      disabled={setWaTemplatesMutation.isPending}
-                      onClick={() =>
-                        setWaTemplatesMutation.mutate({
-                          approvedTemplate,
-                          rejectedTemplate,
-                          approvedEnabled,
-                          rejectedEnabled,
-                        })
-                      }
-                    >
-                      {setWaTemplatesMutation.isPending ? (
-                        <Loader2 className="w-4 h-4 me-1 animate-spin" />
-                      ) : (
-                        <Save className="w-4 h-4 me-1" />
-                      )}
-                      {t("save")}
-                    </Button>
+                      );
+                    })}
                   </>
                 )}
               </CardContent>

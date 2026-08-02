@@ -180,15 +180,25 @@ describe("قوالب واتساب من لوحة الإدارة", () => {
     expect(res.approvedTemplate).toContain("{{orderNumber}}");
     expect(res.rejectedTemplate).toContain("{{reason}}");
     expect(res.variables.length).toBeGreaterThanOrEqual(6);
+    // الأنواع الخمسة موجودة مع قوالب افتراضية غير فارغة
+    expect(res.kinds).toEqual(["approved", "rejected", "accepted", "inDelivery", "delivered"]);
+    for (const kind of res.kinds) {
+      expect(res.templates[kind].template.trim().length).toBeGreaterThan(0);
+      expect(res.templates[kind].defaultTemplate).toContain("{{orderNumber}}");
+    }
   });
 
   it("تُحفظ القوالب المخصّصة وتُستخدم في رسالة الموافقة", { timeout: 90000 }, async () => {
     const caller = appRouter.createCaller(adminCtx as any);
     await caller.delivery.setWaTemplates({
-      approvedTemplate: "موافقة مخصّصة {{orderNumber}} لـ {{customerName}} بمبلغ {{total}}",
-      rejectedTemplate: "رفض مخصّص {{orderNumber}} — السبب: {{reason}}",
-      approvedEnabled: true,
-      rejectedEnabled: true,
+      kind: "approved",
+      template: "موافقة مخصّصة {{orderNumber}} لـ {{customerName}} بمبلغ {{total}}",
+      enabled: true,
+    });
+    await caller.delivery.setWaTemplates({
+      kind: "rejected",
+      template: "رفض مخصّص {{orderNumber}} — السبب: {{reason}}",
+      enabled: true,
     });
 
     const orderId = await createPendingStoreOrder();
@@ -218,10 +228,9 @@ describe("قوالب واتساب من لوحة الإدارة", () => {
   it("لا تُرسل رسالة عند تعطيل الإرسال التلقائي", { timeout: 90000 }, async () => {
     const caller = appRouter.createCaller(adminCtx as any);
     await caller.delivery.setWaTemplates({
-      approvedTemplate: "موافقة معطّلة {{orderNumber}}",
-      rejectedTemplate: "رفض معطّل {{orderNumber}}",
-      approvedEnabled: false,
-      rejectedEnabled: false,
+      kind: "approved",
+      template: "موافقة معطّلة {{orderNumber}}",
+      enabled: false,
     });
 
     const orderId = await createPendingStoreOrder();
@@ -231,11 +240,42 @@ describe("قوالب واتساب من لوحة الإدارة", () => {
 
     // إعادة التفعيل لبقية الاختبارات
     await caller.delivery.setWaTemplates({
-      approvedTemplate: "موافقة مخصّصة {{orderNumber}}",
-      rejectedTemplate: "رفض مخصّص {{orderNumber}} — {{reason}}",
-      approvedEnabled: true,
-      rejectedEnabled: true,
+      kind: "approved",
+      template: "موافقة مخصّصة {{orderNumber}}",
+      enabled: true,
     });
+  });
+
+  it("تحفظ قوالب مراحل الطلب الثلاث وتعيدها كما هي", { timeout: 90000 }, async () => {
+    const caller = appRouter.createCaller(adminCtx as any);
+    await caller.delivery.setWaTemplates({
+      kind: "accepted",
+      template: "استلم المندوب {{driverName}} طلبك {{orderNumber}}",
+      enabled: true,
+    });
+    await caller.delivery.setWaTemplates({
+      kind: "inDelivery",
+      template: "طلبك {{orderNumber}} جاري التوصيل — فاتورة {{invoiceNumber}}",
+      enabled: true,
+    });
+    await caller.delivery.setWaTemplates({
+      kind: "delivered",
+      template: "تم تسليم {{orderNumber}} بمبلغ {{total}} — {{paymentMethod}}",
+      enabled: true,
+    });
+
+    const res = await caller.delivery.waTemplates();
+    expect(res.templates.accepted.template).toContain("{{driverName}}");
+    expect(res.templates.inDelivery.template).toContain("{{invoiceNumber}}");
+    expect(res.templates.delivered.template).toContain("{{paymentMethod}}");
+    expect(res.templates.accepted.enabled).toBe(true);
+  });
+
+  it("القالب الفارغ يعود إلى الافتراضي عند الحفظ", { timeout: 60000 }, async () => {
+    const caller = appRouter.createCaller(adminCtx as any);
+    await caller.delivery.setWaTemplates({ kind: "accepted", template: "   ", enabled: true });
+    const res = await caller.delivery.waTemplates();
+    expect(res.templates.accepted.template).toBe(res.templates.accepted.defaultTemplate);
   });
 });
 

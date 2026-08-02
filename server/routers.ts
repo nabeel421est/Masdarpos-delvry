@@ -1489,6 +1489,8 @@ const ordersRouter = router({
           kind: "order",
         })
         .catch(() => {});
+      // رسالة واتساب للعميل حسب قالب "تم استلام الطلب من المندوب" (لا تعطّل العملية عند الفشل)
+      notifyCustomerOrderStage(input.orderId, "accepted").catch(() => {});
       return { success: true };
     }),
 
@@ -1598,6 +1600,8 @@ const ordersRouter = router({
             kind: "order",
           })
           .catch(() => {});
+        // رسالة واتساب للعميل حسب قالب "جاري التوصيل"
+        notifyCustomerOrderStage(input.orderId, "inDelivery").catch(() => {});
       } else {
         const paymentMethod = isStoreOrder
           ? (input.paymentMethod ?? order.paymentMethod ?? null)
@@ -1618,6 +1622,8 @@ const ordersRouter = router({
             kind: "order",
           })
           .catch(() => {});
+        // رسالة واتساب للعميل حسب قالب "تم التسليم بنجاح"
+        notifyCustomerOrderStage(input.orderId, "delivered").catch(() => {});
       }
       return { success: true };
     }),
@@ -3985,13 +3991,23 @@ export async function readDeliveryOptionsConfig(): Promise<DeliveryOptionConfig[
   }));
 }
 
-// ==================== قوالب رسائل واتساب للموافقة/الرفض ====================
+// ==================== قوالب رسائل واتساب لحالات الطلب ====================
+/** أنواع القوالب المدعومة */
+export const WA_TEMPLATE_KINDS = ["approved", "rejected", "accepted", "inDelivery", "delivered"] as const;
+export type WaTemplateKind = (typeof WA_TEMPLATE_KINDS)[number];
+
 /** مفاتيح تخزين القوالب في appSettings */
 export const WA_TEMPLATE_KEYS = {
   approved: "wa_template_order_approved",
   rejected: "wa_template_order_rejected",
+  accepted: "wa_template_order_accepted",
+  inDelivery: "wa_template_order_in_delivery",
+  delivered: "wa_template_order_delivered",
   approvedEnabled: "wa_template_order_approved_enabled",
   rejectedEnabled: "wa_template_order_rejected_enabled",
+  acceptedEnabled: "wa_template_order_accepted_enabled",
+  inDeliveryEnabled: "wa_template_order_in_delivery_enabled",
+  deliveredEnabled: "wa_template_order_delivered_enabled",
 } as const;
 
 /** المتغيّرات المتاحة للمديرين داخل القوالب */
@@ -4002,6 +4018,10 @@ export const WA_TEMPLATE_VARIABLES = [
   { key: "{{reason}}", labelAr: "سبب الرفض", labelEn: "Rejection reason" },
   { key: "{{zone}}", labelAr: "منطقة التوصيل", labelEn: "Delivery zone" },
   { key: "{{paymentMethod}}", labelAr: "وسيلة الدفع", labelEn: "Payment method" },
+  { key: "{{driverName}}", labelAr: "اسم المندوب", labelEn: "Driver name" },
+  { key: "{{driverPhone}}", labelAr: "هاتف المندوب", labelEn: "Driver phone" },
+  { key: "{{invoiceNumber}}", labelAr: "رقم الفاتورة", labelEn: "Invoice number" },
+  { key: "{{status}}", labelAr: "حالة الطلب", labelEn: "Order status" },
 ] as const;
 
 export const DEFAULT_WA_APPROVED_TEMPLATE =
@@ -4009,6 +4029,40 @@ export const DEFAULT_WA_APPROVED_TEMPLATE =
 
 export const DEFAULT_WA_REJECTED_TEMPLATE =
   "مرحباً {{customerName}}، نعتذر — تم رفض طلبك رقم #{{orderNumber}}.\nسبب الرفض: {{reason}}\n\nيمكنك تعديل بيانات الدفع وإعادة إرسال الطلب، أو التواصل مع خدمة العملاء للمساعدة.";
+
+export const DEFAULT_WA_ACCEPTED_TEMPLATE =
+  "مرحباً {{customerName}}، تم استلام طلبك رقم #{{orderNumber}} من المندوب {{driverName}}.\nللتواصل معه: {{driverPhone}}\n\nسنبلغك عند انطلاق التوصيل.";
+
+export const DEFAULT_WA_IN_DELIVERY_TEMPLATE =
+  "مرحباً {{customerName}}، طلبك رقم #{{orderNumber}} في الطريق إليك الآن مع المندوب {{driverName}}.\nرقم الفاتورة: {{invoiceNumber}}\nالإجمالي: {{total}}\n\nيرجى التأكد من إمكانية استلام الطلب.";
+
+export const DEFAULT_WA_DELIVERED_TEMPLATE =
+  "مرحباً {{customerName}}، تم تسليم طلبك رقم #{{orderNumber}} بنجاح.\nوسيلة الدفع: {{paymentMethod}}\nالإجمالي: {{total}}\n\nنشكرك على ثقتك، ويسعدنا تقييمك لخدمة التوصيل.";
+
+/** خرائط القوالب الافتراضية ومفاتيحها لكل نوع */
+export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, string> = {
+  approved: DEFAULT_WA_APPROVED_TEMPLATE,
+  rejected: DEFAULT_WA_REJECTED_TEMPLATE,
+  accepted: DEFAULT_WA_ACCEPTED_TEMPLATE,
+  inDelivery: DEFAULT_WA_IN_DELIVERY_TEMPLATE,
+  delivered: DEFAULT_WA_DELIVERED_TEMPLATE,
+};
+
+const WA_TEMPLATE_SETTING_KEY: Record<WaTemplateKind, string> = {
+  approved: WA_TEMPLATE_KEYS.approved,
+  rejected: WA_TEMPLATE_KEYS.rejected,
+  accepted: WA_TEMPLATE_KEYS.accepted,
+  inDelivery: WA_TEMPLATE_KEYS.inDelivery,
+  delivered: WA_TEMPLATE_KEYS.delivered,
+};
+
+const WA_TEMPLATE_ENABLED_KEY: Record<WaTemplateKind, string> = {
+  approved: WA_TEMPLATE_KEYS.approvedEnabled,
+  rejected: WA_TEMPLATE_KEYS.rejectedEnabled,
+  accepted: WA_TEMPLATE_KEYS.acceptedEnabled,
+  inDelivery: WA_TEMPLATE_KEYS.inDeliveryEnabled,
+  delivered: WA_TEMPLATE_KEYS.deliveredEnabled,
+};
 
 /** استبدال متغيّرات القالب بقيم الطلب الفعلية */
 export function renderWaTemplate(
@@ -4020,6 +4074,10 @@ export function renderWaTemplate(
     reason?: string | null;
     zone?: string | null;
     paymentMethod?: string | null;
+    driverName?: string | null;
+    driverPhone?: string | null;
+    invoiceNumber?: string | null;
+    status?: string | null;
   }
 ): string {
   const map: Record<string, string> = {
@@ -4029,25 +4087,86 @@ export function renderWaTemplate(
     reason: vars.reason ?? "",
     zone: vars.zone ?? "",
     paymentMethod: vars.paymentMethod ?? "",
+    driverName: vars.driverName ?? "",
+    driverPhone: vars.driverPhone ?? "",
+    invoiceNumber: vars.invoiceNumber ?? "",
+    status: vars.status ?? "",
   };
   return template
-    .replace(/\{\{\s*(customerName|orderNumber|total|reason|zone|paymentMethod)\s*\}\}/g, (_m, k: string) => map[k] ?? "")
+    .replace(
+      /\{\{\s*(customerName|orderNumber|total|reason|zone|paymentMethod|driverName|driverPhone|invoiceNumber|status)\s*\}\}/g,
+      (_m, k: string) => map[k] ?? ""
+    )
     .trim();
 }
 
 /** قراءة قالب مخصّص من الإعدادات مع السقوط إلى الافتراضي، وحالة التفعيل */
-export async function readWaTemplate(kind: "approved" | "rejected") {
+export async function readWaTemplate(kind: WaTemplateKind) {
   const [tpl, enabledRaw] = await Promise.all([
-    db.getAppSetting(kind === "approved" ? WA_TEMPLATE_KEYS.approved : WA_TEMPLATE_KEYS.rejected).catch(() => null),
-    db
-      .getAppSetting(kind === "approved" ? WA_TEMPLATE_KEYS.approvedEnabled : WA_TEMPLATE_KEYS.rejectedEnabled)
-      .catch(() => null),
+    db.getAppSetting(WA_TEMPLATE_SETTING_KEY[kind]).catch(() => null),
+    db.getAppSetting(WA_TEMPLATE_ENABLED_KEY[kind]).catch(() => null),
   ]);
-  const fallback = kind === "approved" ? DEFAULT_WA_APPROVED_TEMPLATE : DEFAULT_WA_REJECTED_TEMPLATE;
+  const fallback = WA_TEMPLATE_DEFAULTS[kind];
   return {
     template: tpl && tpl.trim() !== "" ? tpl : fallback,
     enabled: enabledRaw !== "0",
   };
+}
+
+/** تسميات حالات الطلب بالعربية لاستخدام {{status}} */
+const WA_STATUS_LABEL_AR: Record<string, string> = {
+  new: "جديد",
+  accepted: "تم استلام الطلب من المندوب",
+  in_delivery: "جاري التوصيل",
+  delivered: "تم التسليم بنجاح",
+  cancelled: "ملغى",
+};
+
+/** تسميات وسائل الدفع بالعربية */
+const WA_PAYMENT_LABEL_AR: Record<string, string> = {
+  cash: "نقداً عند الاستلام",
+  card: "بطاقة",
+  benefit: "بنفت (تحويل)",
+  deferred: "آجل",
+};
+
+/**
+ * إرسال رسالة واتساب للعميل عند تغيير حالة الطلب حسب القالب المخصّص.
+ * لا يرمي أي استثناء: فشل الإرسال لا يعطّل تحديث الحالة.
+ */
+export async function notifyCustomerOrderStage(
+  orderId: number,
+  kind: Extract<WaTemplateKind, "accepted" | "inDelivery" | "delivered">
+): Promise<{ sent: boolean; reason?: string }> {
+  try {
+    const order = await db.getOrderById(orderId);
+    if (!order) return { sent: false, reason: "order_not_found" };
+    const { template, enabled } = await readWaTemplate(kind);
+    if (!enabled) return { sent: false, reason: "disabled" };
+
+    const customer = order.customerId ? await db.getCustomerById(order.customerId) : null;
+    const phone = customer?.phone ?? (order as any).customerPhone ?? null;
+    if (!phone) return { sent: false, reason: "no_phone" };
+
+    const driver = order.driverId ? await db.getDriverById(order.driverId) : null;
+    const message = renderWaTemplate(template, {
+      customerName: customer?.name ?? (order as any).customerName ?? "",
+      orderNumber: order.orderNumber ?? String(order.id),
+      total: order.grandTotal ? `${Number(order.grandTotal).toFixed(3)} د.ب` : "",
+      zone: (order as any).deliveryZoneName ?? "",
+      paymentMethod: order.paymentMethod ? (WA_PAYMENT_LABEL_AR[order.paymentMethod] ?? order.paymentMethod) : "",
+      driverName: driver?.name ?? "",
+      driverPhone: driver?.phone ?? "",
+      invoiceNumber: order.invoiceNumber ?? "",
+      status: WA_STATUS_LABEL_AR[order.status] ?? order.status,
+    });
+    if (!message) return { sent: false, reason: "empty_message" };
+    const ok = await wa.trySendWhatsAppMessage(phone, message, `order_${kind}`);
+    return { sent: ok };
+  } catch (err) {
+    console.error("[WA] notifyCustomerOrderStage failed", err);
+    return { sent: false, reason: "error" };
+  }
 }
 
 const deliveryRouter = router({
@@ -4234,37 +4353,42 @@ const deliveryRouter = router({
   // ---------- قوالب رسائل واتساب للموافقة/الرفض ----------
   /** إدارة: جلب قوالب رسائل واتساب (مع القيم الافتراضية عند عدم التخصيص) */
   waTemplates: adminSessionProcedure.query(async () => {
-    const [approved, rejected, approvedEnabledRaw, rejectedEnabledRaw] = await Promise.all([
-      db.getAppSetting(WA_TEMPLATE_KEYS.approved).catch(() => null),
-      db.getAppSetting(WA_TEMPLATE_KEYS.rejected).catch(() => null),
-      db.getAppSetting(WA_TEMPLATE_KEYS.approvedEnabled).catch(() => null),
-      db.getAppSetting(WA_TEMPLATE_KEYS.rejectedEnabled).catch(() => null),
-    ]);
+    const entries = await Promise.all(
+      WA_TEMPLATE_KINDS.map(async (kind) => {
+        const { template, enabled } = await readWaTemplate(kind);
+        return [kind, { template, enabled, defaultTemplate: WA_TEMPLATE_DEFAULTS[kind] }] as const;
+      })
+    );
+    const templates = Object.fromEntries(entries) as Record<
+      WaTemplateKind,
+      { template: string; enabled: boolean; defaultTemplate: string }
+    >;
     return {
-      approvedTemplate: approved && approved.trim() !== "" ? approved : DEFAULT_WA_APPROVED_TEMPLATE,
-      rejectedTemplate: rejected && rejected.trim() !== "" ? rejected : DEFAULT_WA_REJECTED_TEMPLATE,
-      approvedEnabled: approvedEnabledRaw !== "0",
-      rejectedEnabled: rejectedEnabledRaw !== "0",
+      templates,
+      kinds: WA_TEMPLATE_KINDS,
+      variables: WA_TEMPLATE_VARIABLES,
+      // حقول متوافقة مع النسخة السابقة من الواجهة
+      approvedTemplate: templates.approved.template,
+      rejectedTemplate: templates.rejected.template,
+      approvedEnabled: templates.approved.enabled,
+      rejectedEnabled: templates.rejected.enabled,
       defaultApprovedTemplate: DEFAULT_WA_APPROVED_TEMPLATE,
       defaultRejectedTemplate: DEFAULT_WA_REJECTED_TEMPLATE,
-      variables: WA_TEMPLATE_VARIABLES,
     };
   }),
   /** إدارة: حفظ قوالب رسائل واتساب */
   setWaTemplates: adminSessionProcedure
     .input(
       z.object({
-        approvedTemplate: z.string().max(1500),
-        rejectedTemplate: z.string().max(1500),
-        approvedEnabled: z.boolean(),
-        rejectedEnabled: z.boolean(),
+        kind: z.enum(WA_TEMPLATE_KINDS),
+        template: z.string().max(1500),
+        enabled: z.boolean(),
       })
     )
     .mutation(async ({ input }) => {
-      await db.setAppSetting(WA_TEMPLATE_KEYS.approved, input.approvedTemplate.trim());
-      await db.setAppSetting(WA_TEMPLATE_KEYS.rejected, input.rejectedTemplate.trim());
-      await db.setAppSetting(WA_TEMPLATE_KEYS.approvedEnabled, input.approvedEnabled ? "1" : "0");
-      await db.setAppSetting(WA_TEMPLATE_KEYS.rejectedEnabled, input.rejectedEnabled ? "1" : "0");
+      const trimmed = input.template.trim();
+      await db.setAppSetting(WA_TEMPLATE_SETTING_KEY[input.kind], trimmed === "" ? WA_TEMPLATE_DEFAULTS[input.kind] : trimmed);
+      await db.setAppSetting(WA_TEMPLATE_ENABLED_KEY[input.kind], input.enabled ? "1" : "0");
       return { success: true };
     }),
   /** إدارة: معاينة قالب برسالة تجريبية (بدون إرسال) */
@@ -4278,6 +4402,10 @@ const deliveryRouter = router({
         reason: "الإيصال غير واضح",
         zone: "مناطق المحرق",
         paymentMethod: "بنفت (تحويل)",
+        driverName: "خالد العلي",
+        driverPhone: "+97333000111",
+        invoiceNumber: "INV-45210",
+        status: "جاري التوصيل",
       })
     ),
   // ---------- سجل تدقيق الموافقة/الرفض ----------
