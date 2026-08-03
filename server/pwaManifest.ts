@@ -33,7 +33,18 @@ export type PortalConfig = {
   description: string;
   themeColor: string;
   backgroundColor: string;
+  /** أيقونة مميزة لهذه البوابة (تُستخدم على الشاشة الرئيسية للتمييز البصري) */
+  icon: string;
+  /** اختصارات سريعة تظهر عند الضغط المطوّل على أيقونة التطبيق */
+  shortcuts?: Array<{ name: string; shortName: string; description: string; url: string }>;
 };
+
+// أيقونات البوابات (مولّدة ومخزّنة في أصول المشروع — تبقى مع عمر المشروع)
+export const PORTAL_ICONS = {
+  customer: "/manus-storage/portal-icon-customer_9b9ec8a2.png",
+  driver: "/manus-storage/portal-icon-driver_6781e386.png",
+  admin: "/manus-storage/portal-icon-admin_be49edd7.png",
+} as const;
 
 export const PORTALS: Record<string, PortalConfig> = {
   customer: {
@@ -45,6 +56,27 @@ export const PORTALS: Record<string, PortalConfig> = {
     description: "مصدر سوبرماركت — تسوّق واطلب توصيلك وتابع حالة طلبك",
     themeColor: "#7c3aed",
     backgroundColor: "#faf5ff",
+    icon: PORTAL_ICONS.customer,
+    shortcuts: [
+      {
+        name: "المتجر",
+        shortName: "المتجر",
+        description: "تصفّح أصناف المتجر وأضفها إلى السلة",
+        url: "/customer?tab=store",
+      },
+      {
+        name: "تتبع طلبي",
+        shortName: "تتبع طلبي",
+        description: "تابع حالة طلبك الحالي لحظة بلحظة",
+        url: "/customer?tab=track",
+      },
+      {
+        name: "طلب جديد",
+        shortName: "طلب جديد",
+        description: "أنشئ طلب توصيل جديد",
+        url: "/customer?tab=new",
+      },
+    ],
   },
   driver: {
     key: "driver",
@@ -55,6 +87,7 @@ export const PORTALS: Record<string, PortalConfig> = {
     description: "مصدر مناديب — استقبال الطلبات وتحديث مراحل التوصيل",
     themeColor: "#f97316",
     backgroundColor: "#fff7ed",
+    icon: PORTAL_ICONS.driver,
   },
   admin: {
     key: "admin",
@@ -65,6 +98,7 @@ export const PORTALS: Record<string, PortalConfig> = {
     description: "مصدر الادارة — إدارة الطلبات والمناديب والعملاء والتقارير",
     themeColor: "#0284c7",
     backgroundColor: "#f0f9ff",
+    icon: PORTAL_ICONS.admin,
   },
 };
 
@@ -73,6 +107,12 @@ export function manifestPathForPortal(portalKey: string | null): string {
   return portalKey && PORTALS[portalKey]
     ? `/manifest-${portalKey}.webmanifest`
     : "/manifest.webmanifest";
+}
+
+// أيقونة التثبيت المناسبة لكل بوابة (تُستخدم أيضاً في وسم apple-touch-icon)
+export function iconPathForPortal(portalKey: string | null): string {
+  const portal = portalKey ? PORTALS[portalKey] : null;
+  return portal ? portal.icon : "/app-icon?s=192";
 }
 
 export function registerPwaRoutes(app: Express) {
@@ -85,17 +125,29 @@ export function registerPwaRoutes(app: Express) {
     const fromPath = /^\/manifest-([a-z]+)\.webmanifest$/.exec(req.path)?.[1] ?? "";
     const fromQuery = typeof req.query.portal === "string" ? req.query.portal : "";
     const portal = PORTALS[fromPath] ?? PORTALS[fromQuery] ?? null;
-    const icons = logoUrl
-      ? [
-          { src: "/app-icon?s=192", sizes: "192x192", type: "image/png", purpose: "any" },
-          { src: "/app-icon?s=512", sizes: "512x512", type: "image/png", purpose: "any" },
-          { src: "/pwa-icon-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
-          { src: "/pwa-icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
-        ]
-      : [
-          { src: "/pwa-icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" },
-          { src: "/pwa-icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" },
-        ];
+    // أولوية الأيقونات:
+    // 1) شعار مرفوع من الإعدادات (إن وُجد) — يبقى خياراً للعلامة التجارية
+    // 2) أيقونة البوابة المميزة (عملاء/مناديب/إدارة) لتمييزها على الشاشة الرئيسية
+    // 3) الأيقونة الافتراضية للنظام
+    const portalIcon = portal ? portal.icon : null;
+    const icons: Array<{ src: string; sizes: string; type: string; purpose: string }> = [];
+    if (logoUrl) {
+      icons.push(
+        { src: "/app-icon?s=192", sizes: "192x192", type: "image/png", purpose: "any" },
+        { src: "/app-icon?s=512", sizes: "512x512", type: "image/png", purpose: "any" },
+      );
+    }
+    if (portalIcon) {
+      icons.push(
+        { src: portalIcon, sizes: "192x192", type: "image/png", purpose: "any" },
+        { src: portalIcon, sizes: "512x512", type: "image/png", purpose: "any" },
+        { src: portalIcon, sizes: "512x512", type: "image/png", purpose: "maskable" },
+      );
+    }
+    icons.push(
+      { src: "/pwa-icon-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: "/pwa-icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    );
     res
       .set("Content-Type", "application/manifest+json")
       .set("Cache-Control", "no-cache")
@@ -116,6 +168,18 @@ export function registerPwaRoutes(app: Express) {
         background_color: portal ? portal.backgroundColor : "#f0f9ff",
         theme_color: portal ? portal.themeColor : "#0ea5e9",
         icons,
+        // اختصارات سريعة عند الضغط المطوّل على أيقونة التطبيق
+        ...(portal?.shortcuts
+          ? {
+              shortcuts: portal.shortcuts.map((s) => ({
+                name: s.name,
+                short_name: s.shortName,
+                description: s.description,
+                url: s.url,
+                icons: [{ src: portal.icon, sizes: "192x192", type: "image/png" }],
+              })),
+            }
+          : {}),
       });
   };
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Truck, ShoppingBag, Bike, ShieldCheck } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { PORTAL_ICON_URLS } from "@/components/ManifestPortalSync";
 
 /**
  * شاشة تحميل (Splash) مخصصة لكل بوابة تظهر عند فتح التطبيق من الشاشة
@@ -42,6 +43,8 @@ const PORTAL_META: Record<
   PortalKey,
   {
     icon: typeof Truck;
+    iconUrl: string | null;
+    iconTint: string;
     nameKey:
       | "splashCustomerPortal"
       | "splashDriverPortal"
@@ -52,21 +55,29 @@ const PORTAL_META: Record<
 > = {
   customer: {
     icon: ShoppingBag,
+    iconUrl: PORTAL_ICON_URLS.customer,
+    iconTint: "text-violet-600",
     nameKey: "splashCustomerPortal",
-    gradient: "from-sky-500 via-cyan-500 to-teal-400",
+    gradient: "from-violet-600 via-purple-600 to-fuchsia-600",
   },
   driver: {
     icon: Bike,
+    iconUrl: PORTAL_ICON_URLS.driver,
+    iconTint: "text-orange-500",
     nameKey: "splashDriverPortal",
     gradient: "from-amber-500 via-orange-500 to-yellow-400",
   },
   admin: {
     icon: ShieldCheck,
+    iconUrl: PORTAL_ICON_URLS.admin,
+    iconTint: "text-sky-600",
     nameKey: "splashAdminPortal",
-    gradient: "from-indigo-500 via-blue-500 to-sky-400",
+    gradient: "from-blue-800 via-sky-600 to-cyan-400",
   },
   landing: {
     icon: Truck,
+    iconUrl: null,
+    iconTint: "text-sky-600",
     nameKey: "splashAppName",
     gradient: "from-sky-500 via-cyan-500 to-teal-400",
   },
@@ -108,7 +119,8 @@ export default function PortalSplashScreen() {
   const portal = portalFromPath(window.location.pathname);
   const meta = PORTAL_META[portal];
   const Icon = meta.icon;
-  const logoUrl = typeof logo === "string" && logo ? logo : null;
+  // أولوية العرض: شعار الإعدادات المخصص ← أيقونة البوابة المولّدة ← أيقونة lucide
+  const logoUrl = (typeof logo === "string" && logo ? logo : null) ?? meta.iconUrl;
 
   return (
     <div
@@ -129,7 +141,7 @@ export default function PortalSplashScreen() {
               className="h-full w-full object-contain p-2"
             />
           ) : (
-            <Icon className="h-12 w-12 text-sky-600" strokeWidth={1.8} />
+            <Icon className={`h-12 w-12 ${meta.iconTint}`} strokeWidth={1.8} />
           )}
         </div>
         <div className="text-center">

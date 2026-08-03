@@ -25,6 +25,19 @@ function portalFromPath(path: string): string | null {
   return null;
 }
 
+// أيقونة مميزة ولون ثيم لكل بوابة (مطابقة لما في server/pwaManifest.ts)
+export const PORTAL_ICON_URLS: Record<string, string> = {
+  customer: "/manus-storage/portal-icon-customer_9b9ec8a2.png",
+  driver: "/manus-storage/portal-icon-driver_6781e386.png",
+  admin: "/manus-storage/portal-icon-admin_be49edd7.png",
+};
+
+export const PORTAL_THEME_COLORS: Record<string, string> = {
+  customer: "#7c3aed",
+  driver: "#f97316",
+  admin: "#0284c7",
+};
+
 export default function ManifestPortalSync() {
   const [location] = useLocation();
 
@@ -40,6 +53,26 @@ export default function ManifestPortalSync() {
     const current = link.getAttribute("href");
     if (current !== desired) {
       link.setAttribute("href", desired);
+    }
+    // أيقونة الاختصار على iOS + لون شريط الحالة يتبعان البوابة الحالية حتى لو
+    // انتقل المستخدم بين البوابات دون إعادة تحميل كامل للصفحة
+    const appleIcon = document.querySelector<HTMLLinkElement>(
+      'link[rel="apple-touch-icon"]',
+    );
+    if (appleIcon) {
+      appleIcon.setAttribute(
+        "href",
+        portal ? PORTAL_ICON_URLS[portal] : "/app-icon?s=192",
+      );
+    }
+    const themeMeta = document.querySelector<HTMLMetaElement>(
+      'meta[name="theme-color"]',
+    );
+    if (themeMeta) {
+      themeMeta.setAttribute(
+        "content",
+        portal ? PORTAL_THEME_COLORS[portal] : "#0ea5e9",
+      );
     }
     // iOS يعتمد هذا الوسم لاسم الاختصار على الشاشة الرئيسية
     const titles: Record<string, string> = {

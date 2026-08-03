@@ -1071,11 +1071,30 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
 }
 
 // ==================== الشاشة الرئيسية بعد الدخول ====================
+// التبويبات المسموح فتحها عبر معامل الرابط `?tab=` (تستخدمه اختصارات PWA
+// السريعة عند الضغط المطوّل على أيقونة التطبيق على الشاشة الرئيسية)
+const CUSTOMER_TABS = ["new", "store", "track", "address"] as const;
+
+export function initialCustomerTab(search: string): string {
+  try {
+    const requested = new URLSearchParams(search).get("tab");
+    if (requested && (CUSTOMER_TABS as readonly string[]).includes(requested)) {
+      return requested;
+    }
+  } catch {
+    /* تجاهل أي رابط غير صالح */
+  }
+  return "new";
+}
+
 function CustomerHome({ token, customer, onLogout }: { token: string; customer: CustomerInfo; onLogout: () => void }) {
   const { t } = useLanguage();
   const utils = trpc.useUtils();
-  // "طلب جديد" هو التبويب الافتراضي عند دخول العميل
-  const [tab, setTab] = useState<string>("new");
+  // "طلب جديد" هو التبويب الافتراضي، ويمكن لاختصارات التطبيق فتح تبويب محدد
+  // مباشرة عبر `?tab=store` أو `?tab=track`
+  const [tab, setTab] = useState<string>(() =>
+    initialCustomerTab(typeof window !== "undefined" ? window.location.search : ""),
+  );
   const [soundEnabled, setSoundEnabled] = useState(getCustomerSoundPref);
 
   const logoutMutation = trpc.auth.customerLogout.useMutation();

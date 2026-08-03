@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
-import { PORTALS, manifestPathForPortal } from "../pwaManifest";
+import { PORTALS, manifestPathForPortal, iconPathForPortal } from "../pwaManifest";
 
 // حقن رابط manifest الخاص بالبوابة من الخادم مباشرة في HTML — هذا هو الإصلاح
 // الجذري لمشكلة فتح الاختصار على صفحة الهبوط: المتصفح يقرأ manifest عند أول
@@ -48,6 +48,20 @@ export function injectPortalManifest(html: string, reqPath: string): string {
     out = out.replace(
       /<meta name="theme-color" content="[^"]*" \/>/,
       `<meta name="theme-color" content="${config.themeColor}" />`,
+    );
+    // iOS يستخدم apple-touch-icon كأيقونة الاختصار — نحقن أيقونة البوابة المميزة
+    out = out.replace(
+      /<link rel="apple-touch-icon" href="[^"]*" \/>/,
+      `<link rel="apple-touch-icon" href="${iconPathForPortal(portal)}" />`,
+    );
+    // لون خلفية أوّلي يطابق شاشة بداية البوابة لتقليل الوميض الأبيض عند الإقلاع
+    out = out.replace(
+      /<meta name="portal-splash-color" content="[^"]*" \/>/,
+      `<meta name="portal-splash-color" content="${config.themeColor}" />`,
+    );
+    out = out.replace(
+      /<style id="portal-boot-bg">[\s\S]*?<\/style>/,
+      `<style id="portal-boot-bg">html,body,#root{background:${config.backgroundColor};}</style>`,
     );
   }
   return out;
