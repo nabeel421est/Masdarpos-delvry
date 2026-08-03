@@ -8,6 +8,7 @@ import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { archiveOldOrdersHandler, sendDueBroadcastsHandler, whatsappHealthCheckHandler } from "../scheduledHandlers";
 import { registerPwaRoutes } from "../pwaManifest";
+import { registerSplashRoutes } from "../portalSplash";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 
@@ -40,6 +41,8 @@ async function startServer() {
   registerOAuthRoutes(app);
   // manifest وأيقونة تثبيت ديناميكية (الشعار المخصص) — قبل Vite/static
   registerPwaRoutes(app);
+  // صور شاشة البداية لأجهزة iOS (apple-touch-startup-image) — قبل Vite/static
+  registerSplashRoutes(app);
   // معالجات المهام المجدولة (Heartbeat) — يجب تسجيلها قبل Vite/static fallthrough
   app.post("/api/scheduled/archiveOldOrders", archiveOldOrdersHandler);
   app.post("/api/scheduled/sendDueBroadcasts", sendDueBroadcastsHandler);

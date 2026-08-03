@@ -173,7 +173,7 @@ export default function AdminWhatsApp() {
     <AdminLayout>
       <div className="p-6 space-y-6">
         {/* الترويسة */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-emerald-700 via-emerald-600 to-green-500 p-6 text-white shadow-lg shadow-emerald-200/60">
+        <div style={{ ["--section-grad" as string]: "var(--grad-whatsapp)" }} className="section-hero p-6 shadow-lg shadow-emerald-200/60">
           <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
           <div className="relative flex flex-wrap items-center justify-between gap-3">
             <div>

@@ -1,6 +1,12 @@
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lte, ne, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
+  isTestOrderNumber,
+  TEST_ORDER_PREFIX,
+  TEST_STORE_ORDER_PREFIX,
+} from "./orderNumber";
+import { classifyCustomer } from "./testDataCleanup";
+import {
   admins,
   appSettings,
   bannerSlides,
@@ -1328,6 +1334,96 @@ export async function getTodayOrderStats() {
   };
 }
 
+/**
+ * ملخص طلبات المتجر الجديدة (سلة أصناف من المتجر الإلكتروني).
+ * يعتمد على وجود `storeItems` لتمييز طلب المتجر عن طلب التوصيل العادي،
+ * ويحسب المعلّق منها بانتظار الموافقة الإدارية وقيمتها المالية.
+ */
+export async function getStoreOrdersSummary() {
+  const db = await getDb();
+  const empty = {
+    newCount: 0,
+    pendingApprovalCount: 0,
+    todayCount: 0,
+    newRevenue: 0,
+    itemsCount: 0,
+    pickupCount: 0,
+    deliveryCount: 0,
+    recent: [] as {
+      id: number;
+      orderNumber: string;
+      customerName: string | null;
+      grandTotal: number;
+      itemsCount: number;
+      approvalStatus: string;
+      deliveryOption: string | null;
+      createdAt: Date;
+    }[],
+  };
+  if (!db) return empty;
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  // كل طلبات المتجر غير المؤرشفة وغير الملغاة، مع اسم العميل
+  const rows = await db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      storeItems: orders.storeItems,
+      status: orders.status,
+      approvalStatus: orders.approvalStatus,
+      deliveryOption: orders.deliveryOption,
+      fulfillmentType: orders.fulfillmentType,
+      grandTotal: orders.grandTotal,
+      subtotal: orders.subtotal,
+      createdAt: orders.createdAt,
+      customerName: customers.name,
+    })
+    .from(orders)
+    .leftJoin(customers, eq(orders.customerId, customers.id))
+    .where(and(isNotNull(orders.storeItems), eq(orders.isArchived, false)))
+    .orderBy(desc(orders.createdAt))
+    .limit(300);
+
+  const countItems = (raw: string | null): number => {
+    if (!raw) return 0;
+    try {
+      const parsed = JSON.parse(raw) as { qty?: number }[];
+      if (!Array.isArray(parsed)) return 0;
+      return parsed.reduce((sum, it) => sum + (Number(it?.qty) || 0), 0);
+    } catch {
+      return 0;
+    }
+  };
+
+  const summary = { ...empty, recent: [] as typeof empty.recent };
+  for (const r of rows) {
+    const itemsCount = countItems(r.storeItems);
+    const amount = Number(r.grandTotal ?? r.subtotal ?? 0) || 0;
+    if (r.createdAt && new Date(r.createdAt) >= startOfDay) summary.todayCount += 1;
+    if (r.approvalStatus === "pending") summary.pendingApprovalCount += 1;
+    if (r.status !== "new") continue;
+    summary.newCount += 1;
+    summary.newRevenue += amount;
+    summary.itemsCount += itemsCount;
+    if (r.fulfillmentType === "pickup" || r.deliveryOption === "pickup") summary.pickupCount += 1;
+    else summary.deliveryCount += 1;
+    if (summary.recent.length < 6) {
+      summary.recent.push({
+        id: r.id,
+        orderNumber: r.orderNumber,
+        customerName: r.customerName ?? null,
+        grandTotal: amount,
+        itemsCount,
+        approvalStatus: r.approvalStatus,
+        deliveryOption: r.deliveryOption ?? null,
+        createdAt: r.createdAt,
+      });
+    }
+  }
+  summary.newRevenue = Math.round(summary.newRevenue * 1000) / 1000;
+  return summary;
+}
+
 // تقرير طرق الدفع: تجميع الطلبات المسلّمة حسب الشهر وطريقة الدفع
 export async function getPaymentReport() {
   const db = await getDb();
@@ -1531,6 +1627,153 @@ export async function purgeOrdersData() {
   await db.delete(orders);
   await db.delete(driverLocationHistory);
   return { deletedOrders: ordersCount };
+}
+
+/**
+ * معاينة البيانات التجريبية القابلة للحذف قبل تنفيذ التنظيف.
+ * تُصنِّف العملاء عبر `classifyCustomer` وتحمي كل عميل له طلب حقيقي
+ * (رقمه يبدأ بـ ORD- أو ST-)، وتعدّ الطلبات التجريبية بالبادئات TST-/STT-.
+ */
+export async function previewTestData() {
+  const db = await getDb();
+  const empty = {
+    testOrders: 0,
+    storeTestOrders: 0,
+    totalOrders: 0,
+    testCustomers: 0,
+    protectedCustomers: 0,
+    totalCustomers: 0,
+    sampleTestCustomers: [] as { id: number; name: string; phone: string; reason: string }[],
+    sampleProtectedCustomers: [] as { id: number; name: string; phone: string }[],
+  };
+  if (!db) return empty;
+
+  const [ordersTotalRow] = await db.select({ c: sql<number>`COUNT(*)` }).from(orders);
+  const [testOrdersRow] = await db
+    .select({ c: sql<number>`COUNT(*)` })
+    .from(orders)
+    .where(like(orders.orderNumber, `${TEST_ORDER_PREFIX}%`));
+  const [storeTestOrdersRow] = await db
+    .select({ c: sql<number>`COUNT(*)` })
+    .from(orders)
+    .where(like(orders.orderNumber, `${TEST_STORE_ORDER_PREFIX}%`));
+
+  // عدد الطلبات الحقيقية لكل عميل (ORD- أو ST- فقط، مع استثناء STT-)
+  const realOrderRows = await db
+    .select({ customerId: orders.customerId, orderNumber: orders.orderNumber })
+    .from(orders);
+  const realCounts = new Map<number, number>();
+  for (const r of realOrderRows) {
+    if (isTestOrderNumber(r.orderNumber)) continue;
+    realCounts.set(r.customerId, (realCounts.get(r.customerId) ?? 0) + 1);
+  }
+
+  const customerRows = await db
+    .select({ id: customers.id, name: customers.name, phone: customers.phone })
+    .from(customers);
+
+  const testList: { id: number; name: string; phone: string; reason: string }[] = [];
+  const protectedList: { id: number; name: string; phone: string }[] = [];
+  for (const c of customerRows) {
+    const verdict = classifyCustomer({
+      id: c.id,
+      name: c.name,
+      phone: c.phone,
+      realOrdersCount: realCounts.get(c.id) ?? 0,
+    });
+    if (verdict.isTest) testList.push({ id: c.id, name: c.name, phone: c.phone, reason: verdict.reason });
+    else protectedList.push({ id: c.id, name: c.name, phone: c.phone });
+  }
+
+  return {
+    testOrders: Number(testOrdersRow?.c ?? 0),
+    storeTestOrders: Number(storeTestOrdersRow?.c ?? 0),
+    totalOrders: Number(ordersTotalRow?.c ?? 0),
+    testCustomers: testList.length,
+    protectedCustomers: protectedList.length,
+    totalCustomers: customerRows.length,
+    sampleTestCustomers: testList.slice(0, 15),
+    sampleProtectedCustomers: protectedList.slice(0, 15),
+  };
+}
+
+/**
+ * تنظيف البيانات التجريبية فقط:
+ * - الطلبات ذات البادئات TST-/STT- (تشمل طلبات المتجر التجريبية) وما يتعلق بها.
+ * - العملاء المصنَّفين تجريبيين، مع الإبقاء على كل عميل له طلب حقيقي أو
+ *   يبدو مسجَّلاً فعلياً من بوابة التسجيل.
+ * لا تحذف هذه الدالة الطلبات الحقيقية إطلاقاً.
+ */
+export async function purgeTestDataOnly() {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // 1) معرّفات الطلبات التجريبية
+  const testOrderRows = await db
+    .select({ id: orders.id, orderNumber: orders.orderNumber })
+    .from(orders)
+    .where(
+      or(
+        like(orders.orderNumber, `${TEST_ORDER_PREFIX}%`),
+        like(orders.orderNumber, `${TEST_STORE_ORDER_PREFIX}%`),
+      ),
+    );
+  const testOrderIds = testOrderRows.map((r) => r.id);
+  const storeTestCount = testOrderRows.filter((r) => r.orderNumber.startsWith(TEST_STORE_ORDER_PREFIX)).length;
+
+  if (testOrderIds.length > 0) {
+    // الحذف بدفعات لتفادي استعلامات IN ضخمة
+    const chunkSize = 300;
+    for (let i = 0; i < testOrderIds.length; i += chunkSize) {
+      const chunk = testOrderIds.slice(i, i + chunkSize);
+      await db.delete(ratings).where(inArray(ratings.orderId, chunk));
+      await db.delete(orderReassignments).where(inArray(orderReassignments.orderId, chunk));
+      await db.delete(notifications).where(inArray(notifications.orderId, chunk));
+      await db.delete(orders).where(inArray(orders.id, chunk));
+    }
+  }
+
+  // 2) تصنيف العملاء بعد حذف الطلبات التجريبية (فالمتبقي حقيقي)
+  const realOrderRows = await db
+    .select({ customerId: orders.customerId, orderNumber: orders.orderNumber })
+    .from(orders);
+  const realCounts = new Map<number, number>();
+  for (const r of realOrderRows) {
+    if (isTestOrderNumber(r.orderNumber)) continue;
+    realCounts.set(r.customerId, (realCounts.get(r.customerId) ?? 0) + 1);
+  }
+  const customerRows = await db
+    .select({ id: customers.id, name: customers.name, phone: customers.phone })
+    .from(customers);
+  const testCustomerIds: number[] = [];
+  for (const c of customerRows) {
+    const verdict = classifyCustomer({
+      id: c.id,
+      name: c.name,
+      phone: c.phone,
+      realOrdersCount: realCounts.get(c.id) ?? 0,
+    });
+    if (verdict.isTest) testCustomerIds.push(c.id);
+  }
+
+  let deletedCustomers = 0;
+  if (testCustomerIds.length > 0) {
+    const chunkSize = 300;
+    for (let i = 0; i < testCustomerIds.length; i += chunkSize) {
+      const chunk = testCustomerIds.slice(i, i + chunkSize);
+      await db
+        .delete(sessions)
+        .where(and(eq(sessions.userType, "customer"), inArray(sessions.userId, chunk)));
+      await db.delete(customers).where(inArray(customers.id, chunk));
+      deletedCustomers += chunk.length;
+    }
+  }
+
+  return {
+    deletedOrders: testOrderIds.length,
+    deletedStoreOrders: storeTestCount,
+    deletedCustomers,
+  };
 }
 
 // ==================== DELETE CUSTOMER / DRIVER ====================

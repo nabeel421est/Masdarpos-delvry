@@ -76,6 +76,28 @@
   --sidebar-accent-foreground: oklch(0.95 0.01 220);
   --sidebar-border: oklch(0.28 0.05 240);
   --sidebar-ring: oklch(0.623 0.214 259.815);
+
+  /* ===== الهوية البصرية: تدرّجات موحّدة لأقسام لوحة الإدارة =====
+     لكل قسم تدرّج خاص يُستخدم في رأس الصفحة وأيقونتها، مما يمنح
+     القسم شخصية بصرية مع الحفاظ على انسجام النظام ككل. */
+  --grad-brand: linear-gradient(135deg, oklch(0.55 0.19 255) 0%, oklch(0.66 0.16 225) 55%, oklch(0.74 0.13 200) 100%);
+  --grad-dashboard: linear-gradient(135deg, oklch(0.52 0.20 262) 0%, oklch(0.63 0.17 232) 100%);
+  --grad-orders: linear-gradient(135deg, oklch(0.55 0.19 250) 0%, oklch(0.68 0.15 215) 100%);
+  --grad-drivers: linear-gradient(135deg, oklch(0.58 0.17 178) 0%, oklch(0.68 0.14 160) 100%);
+  --grad-customers: linear-gradient(135deg, oklch(0.56 0.18 300) 0%, oklch(0.66 0.19 330) 100%);
+  --grad-store: linear-gradient(135deg, oklch(0.51 0.21 295) 0%, oklch(0.64 0.22 330) 100%);
+  --grad-map: linear-gradient(135deg, oklch(0.56 0.16 195) 0%, oklch(0.68 0.14 172) 100%);
+  --grad-payments: linear-gradient(135deg, oklch(0.62 0.17 55) 0%, oklch(0.74 0.16 80) 100%);
+  --grad-supervision: linear-gradient(135deg, oklch(0.50 0.16 268) 0%, oklch(0.60 0.14 240) 100%);
+  --grad-stats: linear-gradient(135deg, oklch(0.54 0.19 285) 0%, oklch(0.66 0.16 250) 100%);
+  --grad-archive: linear-gradient(135deg, oklch(0.52 0.05 265) 0%, oklch(0.64 0.05 240) 100%);
+  --grad-settings: linear-gradient(135deg, oklch(0.50 0.08 265) 0%, oklch(0.62 0.09 235) 100%);
+  --grad-notify: linear-gradient(135deg, oklch(0.58 0.18 25) 0%, oklch(0.70 0.16 45) 100%);
+  --grad-whatsapp: linear-gradient(135deg, oklch(0.58 0.16 150) 0%, oklch(0.70 0.15 135) 100%);
+
+  /* ظلال ناعمة بلمسة لونية بدل الحدود الحادة */
+  --shadow-soft: 0 1px 2px oklch(0.45 0.06 255 / 0.06), 0 8px 24px -8px oklch(0.45 0.06 255 / 0.14);
+  --shadow-soft-lg: 0 2px 4px oklch(0.45 0.06 255 / 0.07), 0 18px 44px -12px oklch(0.45 0.06 255 / 0.20);
 }
 
 .dark {
@@ -111,6 +133,24 @@
   --sidebar-accent-foreground:  oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.488 0.243 264.376);
+
+  /* تدرّجات الوضع الليلي: نفس الأطياف بسطوع أقل */
+  --grad-brand: linear-gradient(135deg, oklch(0.42 0.16 255) 0%, oklch(0.50 0.14 225) 55%, oklch(0.58 0.11 200) 100%);
+  --grad-dashboard: linear-gradient(135deg, oklch(0.40 0.17 262) 0%, oklch(0.49 0.14 232) 100%);
+  --grad-orders: linear-gradient(135deg, oklch(0.42 0.16 250) 0%, oklch(0.52 0.13 215) 100%);
+  --grad-drivers: linear-gradient(135deg, oklch(0.44 0.14 178) 0%, oklch(0.52 0.12 160) 100%);
+  --grad-customers: linear-gradient(135deg, oklch(0.43 0.15 300) 0%, oklch(0.51 0.16 330) 100%);
+  --grad-store: linear-gradient(135deg, oklch(0.39 0.18 295) 0%, oklch(0.49 0.18 330) 100%);
+  --grad-map: linear-gradient(135deg, oklch(0.43 0.13 195) 0%, oklch(0.52 0.12 172) 100%);
+  --grad-payments: linear-gradient(135deg, oklch(0.48 0.14 55) 0%, oklch(0.57 0.13 80) 100%);
+  --grad-supervision: linear-gradient(135deg, oklch(0.38 0.14 268) 0%, oklch(0.46 0.12 240) 100%);
+  --grad-stats: linear-gradient(135deg, oklch(0.41 0.16 285) 0%, oklch(0.51 0.13 250) 100%);
+  --grad-archive: linear-gradient(135deg, oklch(0.40 0.04 265) 0%, oklch(0.49 0.04 240) 100%);
+  --grad-settings: linear-gradient(135deg, oklch(0.38 0.06 265) 0%, oklch(0.47 0.07 235) 100%);
+  --grad-notify: linear-gradient(135deg, oklch(0.45 0.15 25) 0%, oklch(0.55 0.13 45) 100%);
+  --grad-whatsapp: linear-gradient(135deg, oklch(0.44 0.13 150) 0%, oklch(0.54 0.12 135) 100%);
+  --shadow-soft: 0 1px 2px oklch(0 0 0 / 0.35), 0 8px 24px -8px oklch(0 0 0 / 0.45);
+  --shadow-soft-lg: 0 2px 4px oklch(0 0 0 / 0.40), 0 18px 44px -12px oklch(0 0 0 / 0.55);
 }
 
 @layer base {
@@ -173,6 +213,100 @@
       padding-right: 2rem;
       max-width: 1280px; /* Standard content width */
     }
+  }
+
+  /* ===== مكوّنات الهوية البصرية ===== */
+
+  /* رأس القسم: شريط متدرّج مع هالة ضوئية خفيفة */
+  .section-hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: 1rem;
+    color: #fff;
+    background-image: var(--section-grad, var(--grad-brand));
+    box-shadow: var(--shadow-soft-lg);
+  }
+  .section-hero::before {
+    content: "";
+    position: absolute;
+    inset-inline-end: -3rem;
+    top: -4rem;
+    width: 14rem;
+    height: 14rem;
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.16);
+    filter: blur(38px);
+    pointer-events: none;
+  }
+  .section-hero::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: -2rem;
+    bottom: -5rem;
+    width: 11rem;
+    height: 11rem;
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.10);
+    filter: blur(34px);
+    pointer-events: none;
+  }
+
+  /* أيقونة القسم داخل الرأس */
+  .section-hero-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.85rem;
+    padding: 0.6rem;
+    background: rgb(255 255 255 / 0.20);
+    backdrop-filter: blur(6px);
+  }
+
+  /* شريحة إجراء داخل الرأس المتدرّج */
+  .hero-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.22);
+    padding: 0.375rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    backdrop-filter: blur(6px);
+    transition: background-color 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .hero-chip:hover {
+    background: rgb(255 255 255 / 0.32);
+  }
+
+  /* بطاقة بظل ناعم بدل الحدود الحادة */
+  .card-soft {
+    border: 0;
+    border-radius: 1rem;
+    background: var(--card);
+    box-shadow: var(--shadow-soft);
+  }
+
+  /* شريط متدرّج علوي رقيق للبطاقات */
+  .card-accent-top {
+    position: relative;
+    overflow: hidden;
+  }
+  .card-accent-top::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 3px;
+    background-image: var(--section-grad, var(--grad-brand));
+  }
+
+  /* نص بتدرّج لوني للعناوين */
+  .text-gradient {
+    background-image: var(--section-grad, var(--grad-brand));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
 }
 /* شريط تقدم شاشة التحميل (Splash) */

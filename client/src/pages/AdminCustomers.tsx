@@ -201,7 +201,7 @@ export default function AdminCustomers() {
   return (
     <AdminLayout>
       <div className="p-6 space-y-6">
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-blue-700 via-blue-600 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/60 flex flex-wrap items-center justify-between gap-3">
+        <div style={{ ["--section-grad" as string]: "var(--grad-customers)" }} className="section-hero p-6 shadow-lg shadow-fuchsia-200/60 flex flex-wrap items-center justify-between gap-3">
           <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
           <div className="relative">
             <h2 className="text-2xl font-bold">{t("customers")}</h2>

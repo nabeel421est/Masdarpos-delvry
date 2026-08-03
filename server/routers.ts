@@ -15,6 +15,15 @@ import * as scheduled from "./scheduledBroadcasts";
 import { storagePut } from "./storage";
 import { storeRouter } from "./routers/store";
 import { adminSessionProcedure, getAdminTokenFromReq } from "./adminProcedures";
+import {
+  getPortalSplash,
+  setPortalSplash as savePortalSplash,
+  resetPortalSplash as clearPortalSplash,
+  clearSplashCache,
+  isHexColor,
+  shiftColor,
+  type PortalSplashKey,
+} from "./portalSplash";
 import * as wa from "./whatsappService";
 import { generateInvoicePdf, uploadInvoicePdf, fetchLogoBase64, type InvoiceItem } from "./invoicePdf";
 // إجراء خاص بالمدير العام فقط (superadmin) — لإدارة مستخدمي النظام والصلاحيات
@@ -1125,6 +1134,11 @@ const ordersRouter = router({
     return db.getTodayOrderStats();
   }),
 
+  // للإدارة: ملخص طلبات المتجر الجديدة (سلة أصناف) لبطاقة لوحة التحكم
+  storeSummary: adminSessionProcedure.query(async () => {
+    return db.getStoreOrdersSummary();
+  }),
+
   // للإدارة: تقرير طرق الدفع الشهري (طلبات مسلّمة مجمّعة حسب الشهر وطريقة الدفع)
   paymentReport: adminSessionProcedure.query(async () => {
     return db.getPaymentReport();
@@ -1791,7 +1805,6 @@ const ordersRouter = router({
           // تجاهل قيمة غير صالحة
         }
       }
-      const orderNumber = await generateOrderNumber();
       // إعادة احتساب الإجمالي من قاعدة البيانات (شرائح تدريجية / سعر العرض بكمية محدودة) — لا نثق بسعر الواجهة
       let normalizedStoreItems = input.storeItems;
       // أسطر سجل استفادة العروض المعلّقة (تُدرج بعد إنشاء الطلب)
@@ -1914,6 +1927,8 @@ const ordersRouter = router({
         pendingUsageRows = usageRows;
       }
       const isStoreOrderPre = !!(normalizedStoreItems && normalizedStoreItems.length > 0);
+      // رقم الطلب يُولَّد بعد معرفة نوعه: طلبات المتجر لها تسلسل ST- مستقل
+      const orderNumber = await generateOrderNumber({ isStore: isStoreOrderPre });
       // ==== خيار التوصيل ووسيلة الدفع (طلبات المتجر) ====
       // local = عنوان العميل بدون رسوم منطقة | paid_zone = توصيل عبر المناديب برسوم منطقة | pickup = استلام من المحل
       const deliveryOption: "local" | "paid_zone" | "pickup" | null = isStoreOrderPre
@@ -2877,6 +2892,71 @@ const settingsRouter = router({
       await db.setAppSetting(settingKey, "");
       return { success: true };
     }),
+  // عام: إعدادات شاشة البداية لبوابة معينة (لون + لون خلفية + شعار)
+  portalSplash: publicProcedure
+    .input(z.object({ portal: z.enum(["customer", "driver", "admin"]) }))
+    .query(async ({ input }) => {
+      return getPortalSplash(input.portal as PortalSplashKey);
+    }),
+  // إداري: تخصيص لون شاشة البداية وشعارها لبوابة معينة
+  setPortalSplash: adminSessionProcedure
+    .input(
+      z.object({
+        portal: z.enum(["customer", "driver", "admin"]),
+        color: z.string().trim().min(4).max(9),
+        backgroundColor: z.string().trim().min(4).max(9).optional(),
+        // شعار مخصص (base64) اختياري — إن لم يُرسل يُحتفظ بالشعار الحالي
+        logoBase64: z.string().min(1).max(3_000_000).optional(),
+        logoMimeType: z
+          .enum(["image/png", "image/jpeg", "image/webp", "image/svg+xml"])
+          .optional(),
+        // حذف الشعار المخصص والعودة لأيقونة البوابة المولّدة
+        clearLogo: z.boolean().optional(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      if (!isHexColor(input.color)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "لون غير صالح — استخدم صيغة #RRGGBB" });
+      }
+      if (input.backgroundColor && !isHexColor(input.backgroundColor)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "لون الخلفية غير صالح — استخدم صيغة #RRGGBB" });
+      }
+      const portal = input.portal as PortalSplashKey;
+      const current = await getPortalSplash(portal);
+      let logoUrl = current.logoUrl;
+      if (input.clearLogo) {
+        logoUrl = "";
+      } else if (input.logoBase64 && input.logoMimeType) {
+        const buffer = Buffer.from(input.logoBase64, "base64");
+        if (buffer.length > 2 * 1024 * 1024) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "حجم الشعار يتجاوز 2 ميغابايت" });
+        }
+        const ext =
+          input.logoMimeType === "image/png" ? "png" :
+          input.logoMimeType === "image/jpeg" ? "jpg" :
+          input.logoMimeType === "image/webp" ? "webp" : "svg";
+        const fileKey = `branding/splash-logo-${portal}-${Date.now()}.${ext}`;
+        const { url } = await storagePut(fileKey, buffer, input.logoMimeType);
+        logoUrl = url;
+      }
+      await savePortalSplash(portal, {
+        color: input.color.trim(),
+        backgroundColor: input.backgroundColor?.trim() || shiftColor(input.color.trim(), 0.9),
+        logoUrl,
+      });
+      // إبطال كاش الصور المولّدة حتى تُبنى بالألوان/الشعار الجديد
+      clearSplashCache(portal);
+      return { success: true, logoUrl };
+    }),
+  // إداري: إعادة شاشة بداية البوابة إلى الإعداد الافتراضي
+  resetPortalSplash: adminSessionProcedure
+    .input(z.object({ portal: z.enum(["customer", "driver", "admin"]) }))
+    .mutation(async ({ input }) => {
+      const portal = input.portal as PortalSplashKey;
+      await clearPortalSplash(portal);
+      clearSplashCache(portal);
+      return { success: true };
+    }),
   // عام: شرائح البنر المتحرك النشطة (مفعّلة وضمن الجدولة) لجمهور معين
   banner: publicProcedure
     .input(z.object({ audience: z.enum(["driver", "customer"]) }))
@@ -3020,6 +3100,27 @@ const settingsRouter = router({
       }
       const result = await db.purgeOrdersData();
       return { success: true, deletedOrders: result.deletedOrders };
+    }),
+
+  // معاينة البيانات التجريبية القابلة للحذف (بدون تنفيذ أي حذف)
+  previewTestData: adminSessionProcedure.query(async () => {
+    return db.previewTestData();
+  }),
+
+  /**
+   * تنظيف البيانات التجريبية فقط: الطلبات TST-/STT- (بما فيها طلبات
+   * المتجر التجريبية) والعملاء المصنَّفين تجريبيين، مع الإبقاء على
+   * العملاء المسجّلين فعلياً وطلباتهم الحقيقية.
+   */
+  purgeTestDataOnly: adminSessionProcedure
+    .input(z.object({ password: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const valid = await bcrypt.compare(input.password, ctx.admin.passwordHash);
+      if (!valid) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "كلمة المرور غير صحيحة" });
+      }
+      const result = await db.purgeTestDataOnly();
+      return { success: true, ...result };
     }),
 });
 

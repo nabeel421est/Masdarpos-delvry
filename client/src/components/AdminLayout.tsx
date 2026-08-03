@@ -31,6 +31,7 @@ import { trpc } from "@/lib/trpc";
 import { useIsMobile } from "@/hooks/useMobile";
 import type { TranslationKey } from "@/i18n/translations";
 import { toast } from "sonner";
+import { gradientForPath } from "@shared/sectionGradients";
 
 // نغمة تحذير للطلبات المتأخرة (Web Audio — ثلاث نبضات هابطة)
 function playDelayAlertSound() {
@@ -198,9 +199,15 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     refetchInterval: 15000,
   });
   const pendingApprovalsCount = pendingApprovals?.count ?? 0;
+  // تدرّج القسم الحالي — يُوحّد لون الشريط الجانبي النشط وشريط الرأس مع هوية الصفحة
+  const activeGradient = gradientForPath(location);
 
   return (
-    <div className="flex h-screen bg-background overflow-hidden" dir={dir}>
+    <div
+      className="flex h-screen bg-background overflow-hidden"
+      dir={dir}
+      style={{ ["--section-grad" as string]: activeGradient }}
+    >
       {/* Mobile overlay backdrop */}
       {isMobile && sidebarOpen && (
         <div
@@ -229,12 +236,23 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       >
         <div className="w-64 flex flex-col h-full">
         {/* Logo */}
-        <div className="p-6 border-b border-sidebar-border bg-gradient-to-l from-sidebar-primary/15 to-transparent">
-          <div className="flex items-center gap-3">
+        <div className="relative p-6 border-b border-sidebar-border overflow-hidden">
+          {/* هالة بتدرّج القسم النشط تمنح رأس الشريط الجانبي هوية متغيّرة بهدوء */}
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 opacity-30 transition-opacity duration-500"
+            style={{ backgroundImage: activeGradient }}
+          />
+          <span
+            aria-hidden="true"
+            className="absolute -top-10 -end-8 h-28 w-28 rounded-full bg-white/10 blur-2xl"
+          />
+          <div className="relative flex items-center gap-3">
             <AppLogo
               className="w-10 h-10 rounded-xl bg-white/90 p-0.5 shadow-lg shadow-blue-900/40"
               imgClassName="max-w-full max-h-full"
-              fallbackClassName="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-sky-400 shadow-lg shadow-blue-900/40"
+              fallbackClassName="w-10 h-10 rounded-xl shadow-lg shadow-blue-900/40"
+              fallbackStyle={{ backgroundImage: "var(--grad-brand)" }}
               iconClassName="h-5 w-5 text-sidebar-primary-foreground"
             />
             <div>
@@ -251,10 +269,13 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             return (
               <Link key={path} href={path} onClick={closeSidebarOnMobile}>
                 <div
-                  className={`relative flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer transition-all ${
+                  style={
+                    isActive ? { backgroundImage: gradientForPath(path) } : undefined
+                  }
+                  className={`relative flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer transition-all duration-200 ${
                     isActive
-                      ? "bg-gradient-to-l from-blue-600 to-sky-500 text-white shadow-md shadow-blue-900/30"
-                      : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                      ? "text-white shadow-md shadow-black/30"
+                      : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:translate-x-0.5 rtl:hover:-translate-x-0.5"
                   }`}
                 >
                   {isActive && (
@@ -311,7 +332,13 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar: زر القائمة + الإشعارات + مبدل اللغة */}
-        <header className="flex items-center justify-between gap-2 border-b bg-background/80 backdrop-blur px-4 py-2.5">
+        <header className="relative flex items-center justify-between gap-2 border-b bg-background/80 backdrop-blur px-4 py-2.5">
+          {/* خط رقيق بتدرّج القسم أسفل شريط الرأس */}
+          <span
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 h-[2px] transition-all duration-500"
+            style={{ backgroundImage: activeGradient }}
+          />
           <Button
             variant="ghost"
             size="icon"

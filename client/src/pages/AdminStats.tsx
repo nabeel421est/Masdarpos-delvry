@@ -172,7 +172,7 @@ export default function AdminStats() {
   return (
     <AdminLayout>
       <div className="p-6 space-y-6">
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-indigo-700 via-blue-600 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/60">
+        <div style={{ ["--section-grad" as string]: "var(--grad-stats)" }} className="section-hero p-6 shadow-lg shadow-violet-200/60">
           <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
           <div className="absolute -bottom-14 end-10 h-44 w-44 rounded-full bg-sky-300/20 blur-3xl" />
           <h2 className="relative text-2xl font-bold">{t("stats")}</h2>

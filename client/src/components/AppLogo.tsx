@@ -1,5 +1,6 @@
 import { Truck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import type { CSSProperties } from "react";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +14,7 @@ export default function AppLogo({
   fallbackIcon: FallbackIcon = Truck,
   fallbackClassName,
   iconClassName,
+  fallbackStyle,
   scope = "system",
 }: {
   /** أصناف الحاوية عند عرض الشعار المخصص */
@@ -25,6 +27,8 @@ export default function AppLogo({
   fallbackClassName?: string;
   /** أصناف الأيقونة الافتراضية نفسها */
   iconClassName?: string;
+  /** أنماط مضمّنة لمربع الأيقونة الافتراضية — تُستخدم لتطبيق تدرّج الهوية */
+  fallbackStyle?: CSSProperties;
   /** نطاق الشعار: system (الإدارة/العام) / driver (بوابة المندوب) / customer (بوابة العملاء) */
   scope?: "system" | "driver" | "customer";
 }) {
@@ -47,6 +51,7 @@ export default function AppLogo({
 
   return (
     <span
+      style={fallbackStyle}
       className={cn(
         "inline-flex items-center justify-center rounded-3xl bg-sky-500 shadow-lg shadow-sky-200",
         fallbackClassName,

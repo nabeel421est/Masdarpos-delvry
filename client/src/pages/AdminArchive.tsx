@@ -259,7 +259,7 @@ export default function AdminArchive() {
   return (
     <AdminLayout>
       <div className="p-6 space-y-4" dir={dir}>
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-blue-700 via-blue-600 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/60 flex items-center justify-between flex-wrap gap-2">
+        <div style={{ ["--section-grad" as string]: "var(--grad-archive)" }} className="section-hero p-6 shadow-lg shadow-slate-200/60 flex items-center justify-between flex-wrap gap-2">
           <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
           <div className="relative">
             <h1 className="text-2xl font-bold flex items-center gap-2">

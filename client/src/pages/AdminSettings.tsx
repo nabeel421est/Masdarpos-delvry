@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
@@ -112,7 +113,7 @@ function SettingsContent() {
 
   return (
     <div className="p-6 max-w-2xl space-y-6">
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-blue-700 via-blue-600 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/60">
+      <div style={{ ["--section-grad" as string]: "var(--grad-settings)" }} className="section-hero p-6 shadow-lg shadow-slate-200/60">
         <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
         <h1 className="relative text-2xl font-bold">{t("settings")}</h1>
         <p className="relative text-sm mt-1 text-blue-100">{t("settingsDescription")}</p>
@@ -225,6 +226,9 @@ function SettingsContent() {
 
       {/* شعار النظام المخصص */}
       <AppLogoSettingsCard />
+
+      {/* شاشة البداية لكل بوابة (لون + شعار) */}
+      <PortalSplashSettingsCard />
 
       {/* بنر بوابة المندوب (سلايد متحرك) */}
       <BannerSettingsCard audience="driver" />
@@ -747,6 +751,300 @@ function AppLogoSettingsCard() {
   );
 }
 
+// ==================== شاشة البداية لكل بوابة (لون + شعار) ====================
+const SPLASH_PORTALS = ["customer", "driver", "admin"] as const;
+type SplashPortal = (typeof SPLASH_PORTALS)[number];
+
+/** يفتّح لوناً hex بنسبة معيّنة — نسخة واجهة مطابقة لمنطق الخادم */
+function lightenHex(hex: string, amount: number): string {
+  const clean = hex.replace("#", "");
+  const full =
+    clean.length === 3
+      ? clean.split("").map((c) => c + c).join("")
+      : clean;
+  if (full.length !== 6) return hex;
+  const parts = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+  return `#${parts
+    .map((v) => {
+      const mixed = amount >= 0 ? v + (255 - v) * amount : v * (1 + amount);
+      return Math.max(0, Math.min(255, Math.round(mixed)))
+        .toString(16)
+        .padStart(2, "0");
+    })
+    .join("")}`;
+}
+
+const HEX_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+function PortalSplashRow({ portal }: { portal: SplashPortal }) {
+  const { t } = useLanguage();
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.settings.portalSplash.useQuery({ portal });
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [color, setColor] = useState("#7c3aed");
+  const [bgColor, setBgColor] = useState("#faf5ff");
+  const [initialized, setInitialized] = useState(false);
+
+  useEffect(() => {
+    if (data && !initialized) {
+      setColor(data.color);
+      setBgColor(data.backgroundColor);
+      setInitialized(true);
+    }
+  }, [data, initialized]);
+
+  const saveMutation = trpc.settings.setPortalSplash.useMutation({
+    onSuccess: () => {
+      toast.success(t("splashSaved"));
+      utils.settings.portalSplash.invalidate({ portal });
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const resetMutation = trpc.settings.resetPortalSplash.useMutation({
+    onSuccess: async () => {
+      toast.success(t("splashResetDone"));
+      setInitialized(false);
+      await utils.settings.portalSplash.invalidate({ portal });
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const pending = saveMutation.isPending || resetMutation.isPending;
+
+  const handleSave = () => {
+    if (!HEX_PATTERN.test(color) || !HEX_PATTERN.test(bgColor)) {
+      toast.error(t("splashColorInvalid"));
+      return;
+    }
+    saveMutation.mutate({ portal, color, backgroundColor: bgColor });
+  };
+
+  const handleFile = (file: File | undefined) => {
+    if (!file) return;
+    if (!LOGO_MIME_TYPES.includes(file.type as LogoMime)) {
+      toast.error(t("logoInvalid"));
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error(t("logoTooLarge"));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = (reader.result as string).split(",")[1];
+      if (!base64) {
+        toast.error(t("logoInvalid"));
+        return;
+      }
+      saveMutation.mutate({
+        portal,
+        color,
+        backgroundColor: bgColor,
+        logoBase64: base64,
+        logoMimeType: file.type as LogoMime,
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const portalLabel =
+    portal === "customer"
+      ? t("splashPortalCustomer")
+      : portal === "driver"
+        ? t("splashPortalDriver")
+        : t("splashPortalAdmin");
+  const portalTitle =
+    portal === "customer"
+      ? t("splashCustomerPortal")
+      : portal === "driver"
+        ? t("splashDriverPortal")
+        : t("splashAdminPortal");
+  const PortalIcon = portal === "customer" ? Store : portal === "driver" ? Truck : ShieldCheck;
+
+  return (
+    <div className="rounded-xl border p-4">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          <PortalIcon className="h-4 w-4 text-sky-500" />
+          {portalLabel}
+        </p>
+        <Badge
+          variant="outline"
+          className={
+            data?.custom
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : "border-slate-200 bg-slate-50 text-slate-600"
+          }
+        >
+          {data?.custom ? t("splashCustomBadge") : t("splashDefaultBadge")}
+        </Badge>
+      </div>
+
+      <div className="flex flex-wrap items-start gap-4">
+        {/* معاينة مباشرة لشاشة البداية */}
+        <div
+          className="flex h-40 w-24 shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border shadow-inner"
+          style={{
+            background: `linear-gradient(135deg, ${lightenHex(color, -0.3)} 0%, ${color} 55%, ${lightenHex(color, 0.25)} 100%)`,
+          }}
+          aria-label={t("splashPreviewLabel")}
+        >
+          <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl bg-white/95">
+            {isLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
+            ) : data?.logoUrl ? (
+              <img src={data.logoUrl} alt="" className="h-full w-full object-contain p-1" />
+            ) : (
+              <PortalIcon className="h-6 w-6 text-sky-600" />
+            )}
+          </div>
+          <p className="px-1 text-center text-[10px] font-bold leading-tight text-white">
+            {portalTitle}
+          </p>
+          <div className="h-1 w-12 overflow-hidden rounded-full bg-white/30">
+            <div className="h-full w-1/2 rounded-full bg-white" />
+          </div>
+        </div>
+
+        <div className="flex min-w-[220px] flex-1 flex-col gap-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">{t("splashColorLabel")}</Label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={HEX_PATTERN.test(color) ? color : "#7c3aed"}
+                  onChange={(e) => {
+                    setColor(e.target.value);
+                    // لون خلفية الإقلاع يتبع اللون الأساسي تلقائياً ما لم يُعدّل يدوياً
+                    setBgColor(lightenHex(e.target.value, 0.9));
+                  }}
+                  className="h-9 w-10 cursor-pointer rounded border bg-transparent p-0.5"
+                  aria-label={t("splashColorLabel")}
+                />
+                <Input
+                  value={color}
+                  onChange={(e) => setColor(e.target.value.trim())}
+                  className="h-9 font-mono text-xs"
+                  dir="ltr"
+                  placeholder="#7c3aed"
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">{t("splashBgColorLabel")}</Label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={HEX_PATTERN.test(bgColor) ? bgColor : "#faf5ff"}
+                  onChange={(e) => setBgColor(e.target.value)}
+                  className="h-9 w-10 cursor-pointer rounded border bg-transparent p-0.5"
+                  aria-label={t("splashBgColorLabel")}
+                />
+                <Input
+                  value={bgColor}
+                  onChange={(e) => setBgColor(e.target.value.trim())}
+                  className="h-9 font-mono text-xs"
+                  dir="ltr"
+                  placeholder="#faf5ff"
+                />
+              </div>
+            </div>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={LOGO_MIME_TYPES.join(",")}
+            className="hidden"
+            onChange={(e) => {
+              handleFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              className="bg-sky-500 text-white hover:bg-sky-600"
+              disabled={pending}
+              onClick={handleSave}
+            >
+              {saveMutation.isPending ? (
+                <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              ) : null}
+              {t("splashSaveBtn")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <ImagePlus className="me-2 h-4 w-4" />
+              {t("splashLogoLabel")}
+            </Button>
+            {data?.logoUrl ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="border-red-200 text-red-600 hover:bg-red-50"
+                disabled={pending}
+                onClick={() =>
+                  saveMutation.mutate({ portal, color, backgroundColor: bgColor, clearLogo: true })
+                }
+              >
+                <Trash2 className="me-2 h-4 w-4" />
+                {t("logoRemoveBtn")}
+              </Button>
+            ) : null}
+            {data?.custom ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                onClick={() => resetMutation.mutate({ portal })}
+              >
+                {resetMutation.isPending ? (
+                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                ) : null}
+                {t("splashResetBtn")}
+              </Button>
+            ) : null}
+          </div>
+          <p className="text-xs text-muted-foreground">{t("splashLogoHint")}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PortalSplashSettingsCard() {
+  const { t } = useLanguage();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Smartphone className="h-4 w-4 text-sky-500" />
+          {t("splashSettingsTitle")}
+        </CardTitle>
+        <CardDescription className="text-xs">{t("splashSettingsDesc")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {SPLASH_PORTALS.map((p) => (
+          <PortalSplashRow key={p} portal={p} />
+        ))}
+        <p className="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">
+          {t("splashIosNote")}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
 function SocialLinksSettingsCard() {
   const { t } = useLanguage();
   const utils = trpc.useUtils();
@@ -931,11 +1229,30 @@ function DangerZoneCard() {
   const { t } = useLanguage();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [purgePassword, setPurgePassword] = useState("");
+  const [testConfirmOpen, setTestConfirmOpen] = useState(false);
+  const [testPassword, setTestPassword] = useState("");
+  const utils = trpc.useUtils();
+  const { data: preview, isLoading: previewLoading } = trpc.settings.previewTestData.useQuery();
   const purgeMutation = trpc.settings.purgeTestData.useMutation({
     onSuccess: (res) => {
       toast.success(t("purgeSuccess").replace("{count}", String(res.deletedOrders)));
       setConfirmOpen(false);
       setPurgePassword("");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const purgeTestOnlyMutation = trpc.settings.purgeTestDataOnly.useMutation({
+    onSuccess: (res) => {
+      toast.success(
+        t("purgeTestOnlySuccess")
+          .replace("{orders}", String(res.deletedOrders))
+          .replace("{customers}", String(res.deletedCustomers)),
+      );
+      setTestConfirmOpen(false);
+      setTestPassword("");
+      utils.settings.previewTestData.invalidate();
+      utils.orders.invalidate();
+      utils.customers.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -948,6 +1265,17 @@ function DangerZoneCard() {
     purgeMutation.mutate({ password: purgePassword });
   };
 
+  const handlePurgeTestOnly = () => {
+    if (!testPassword.trim()) {
+      toast.error(t("purgePasswordRequired"));
+      return;
+    }
+    purgeTestOnlyMutation.mutate({ password: testPassword });
+  };
+
+  const nothingToPurge =
+    !previewLoading && (preview?.testOrders ?? 0) === 0 && (preview?.testCustomers ?? 0) === 0;
+
   return (
     <Card className="border-red-200 bg-red-50/40">
       <CardHeader>
@@ -956,10 +1284,107 @@ function DangerZoneCard() {
           {t("dangerZone")}
         </CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        {/* تنظيف البيانات التجريبية فقط (آمن على البيانات الحقيقية) */}
+        <div className="rounded-lg border border-amber-200 bg-white p-4 space-y-3">
+          <div>
+            <p className="text-sm font-semibold text-amber-700">{t("purgeTestOnlyTitle")}</p>
+            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{t("purgeTestOnlyDesc")}</p>
+          </div>
+
+          {previewLoading ? (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-16 rounded-lg" />
+              ))}
+            </div>
+          ) : (
+            <>
+              <p className="text-xs font-medium text-slate-600">{t("purgePreviewTitle")}</p>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="rounded-lg border border-amber-200/70 bg-gradient-to-br from-amber-50 to-yellow-50 p-2.5">
+                  <p className="text-[11px] text-amber-700">{t("purgePreviewTestOrders")}</p>
+                  <p className="text-xl font-bold tabular-nums text-amber-800">{preview?.testOrders ?? 0}</p>
+                </div>
+                <div className="rounded-lg border border-violet-200/70 bg-gradient-to-br from-violet-50 to-fuchsia-50 p-2.5">
+                  <p className="text-[11px] text-violet-700">{t("purgePreviewStoreOrders")}</p>
+                  <p className="text-xl font-bold tabular-nums text-violet-800">
+                    {preview?.storeTestOrders ?? 0}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-red-200/70 bg-gradient-to-br from-red-50 to-rose-50 p-2.5">
+                  <p className="text-[11px] text-red-700">{t("purgePreviewTestCustomers")}</p>
+                  <p className="text-xl font-bold tabular-nums text-red-800">{preview?.testCustomers ?? 0}</p>
+                </div>
+                <div className="rounded-lg border border-emerald-200/70 bg-gradient-to-br from-emerald-50 to-teal-50 p-2.5">
+                  <p className="text-[11px] text-emerald-700">{t("purgePreviewProtected")}</p>
+                  <p className="text-xl font-bold tabular-nums text-emerald-800">
+                    {preview?.protectedCustomers ?? 0}
+                  </p>
+                </div>
+              </div>
+
+              {(preview?.sampleProtectedCustomers.length ?? 0) > 0 && (
+                <div className="rounded-lg border border-emerald-100 bg-emerald-50/50 p-2.5">
+                  <p className="text-[11px] font-medium text-emerald-800">
+                    {t("purgePreviewSampleProtected")}
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {preview?.sampleProtectedCustomers.slice(0, 8).map((c) => (
+                      <span
+                        key={c.id}
+                        className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] text-emerald-700"
+                      >
+                        {c.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(preview?.sampleTestCustomers.length ?? 0) > 0 && (
+                <div className="rounded-lg border border-red-100 bg-red-50/50 p-2.5">
+                  <p className="text-[11px] font-medium text-red-800">{t("purgePreviewSampleTest")}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {preview?.sampleTestCustomers.slice(0, 8).map((c) => (
+                      <span
+                        key={c.id}
+                        className="rounded-full border border-red-200 bg-white px-2 py-0.5 text-[11px] text-red-700"
+                        title={
+                          c.reason === "test_name"
+                            ? t("purgePreviewReasonName")
+                            : t("purgePreviewReasonPhone")
+                        }
+                      >
+                        {c.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {nothingToPurge && (
+                <p className="rounded-lg border border-dashed border-slate-200 py-3 text-center text-xs text-muted-foreground">
+                  {t("purgePreviewEmpty")}
+                </p>
+              )}
+            </>
+          )}
+
+          <Button
+            variant="outline"
+            className="border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800"
+            disabled={nothingToPurge}
+            onClick={() => setTestConfirmOpen(true)}
+          >
+            <Trash2 className="w-4 h-4 me-2" />
+            {t("purgeTestOnlyBtn")}
+          </Button>
+        </div>
+
         <div className="rounded-lg border border-red-200 bg-white p-4 space-y-3">
           <div>
-            <p className="text-sm font-semibold text-red-700">{t("purgeTestDataTitle")}</p>
+            <p className="text-sm font-semibold text-red-700">{t("purgeAllOrdersTitle")}</p>
             <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{t("purgeTestDataDesc")}</p>
           </div>
           <Button
@@ -1000,6 +1425,46 @@ function DangerZoneCard() {
                 }}
               >
                 {purgeMutation.isPending ? t("purgeExecuting") : t("purgeTestDataBtn")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* حوار تأكيد تنظيف البيانات التجريبية فقط */}
+        <AlertDialog
+          open={testConfirmOpen}
+          onOpenChange={(o) => {
+            setTestConfirmOpen(o);
+            if (!o) setTestPassword("");
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-amber-700">{t("purgeTestOnlyTitle")}</AlertDialogTitle>
+              <AlertDialogDescription>{t("purgeTestOnlyDesc")}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="space-y-2">
+              <Label htmlFor="purge-test-password">{t("purgePasswordLabel")}</Label>
+              <Input
+                id="purge-test-password"
+                type="password"
+                value={testPassword}
+                onChange={(e) => setTestPassword(e.target.value)}
+                placeholder={t("purgePasswordPlaceholder")}
+                autoComplete="current-password"
+              />
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-amber-600 hover:bg-amber-700 text-white"
+                disabled={purgeTestOnlyMutation.isPending}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handlePurgeTestOnly();
+                }}
+              >
+                {purgeTestOnlyMutation.isPending ? t("purgeExecuting") : t("purgeTestOnlyBtn")}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from "express";
 import * as db from "./db";
+import { getPortalSplash, PORTAL_SPLASH_KEYS, type PortalSplashKey } from "./portalSplash";
 
 /**
  * manifest ديناميكي + أيقونة تثبيت ديناميكية:
@@ -125,11 +126,17 @@ export function registerPwaRoutes(app: Express) {
     const fromPath = /^\/manifest-([a-z]+)\.webmanifest$/.exec(req.path)?.[1] ?? "";
     const fromQuery = typeof req.query.portal === "string" ? req.query.portal : "";
     const portal = PORTALS[fromPath] ?? PORTALS[fromQuery] ?? null;
+    // إعدادات شاشة البداية المخصّصة من لوحة الإدارة (لون + شعار) — إن وُجدت
+    const splash =
+      portal && (PORTAL_SPLASH_KEYS as readonly string[]).includes(portal.key)
+        ? await getPortalSplash(portal.key as PortalSplashKey)
+        : null;
     // أولوية الأيقونات:
     // 1) شعار مرفوع من الإعدادات (إن وُجد) — يبقى خياراً للعلامة التجارية
     // 2) أيقونة البوابة المميزة (عملاء/مناديب/إدارة) لتمييزها على الشاشة الرئيسية
     // 3) الأيقونة الافتراضية للنظام
-    const portalIcon = portal ? portal.icon : null;
+    // شعار شاشة البداية المخصّص يتقدّم على أيقونة البوابة المولّدة
+    const portalIcon = splash?.logoUrl || (portal ? portal.icon : null);
     const icons: Array<{ src: string; sizes: string; type: string; purpose: string }> = [];
     if (logoUrl) {
       icons.push(
@@ -165,8 +172,8 @@ export function registerPwaRoutes(app: Express) {
         display: "standalone",
         dir: "rtl",
         lang: "ar",
-        background_color: portal ? portal.backgroundColor : "#f0f9ff",
-        theme_color: portal ? portal.themeColor : "#0ea5e9",
+        background_color: splash?.backgroundColor ?? (portal ? portal.backgroundColor : "#f0f9ff"),
+        theme_color: splash?.color ?? (portal ? portal.themeColor : "#0ea5e9"),
         icons,
         // اختصارات سريعة عند الضغط المطوّل على أيقونة التطبيق
         ...(portal?.shortcuts
@@ -176,7 +183,13 @@ export function registerPwaRoutes(app: Express) {
                 short_name: s.shortName,
                 description: s.description,
                 url: s.url,
-                icons: [{ src: portal.icon, sizes: "192x192", type: "image/png" }],
+                icons: [
+                  {
+                    src: splash?.logoUrl || portal.icon,
+                    sizes: "192x192",
+                    type: "image/png",
+                  },
+                ],
               })),
             }
           : {}),

@@ -412,7 +412,7 @@ export default function AdminMap() {
   return (
     <AdminLayout>
       <div className="p-6 space-y-4">
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-blue-700 via-blue-600 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/60">
+        <div style={{ ["--section-grad" as string]: "var(--grad-map)" }} className="section-hero p-6 shadow-lg shadow-cyan-200/60">
           <div className="absolute -top-10 -start-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
           <h2 className="relative text-2xl font-bold">{t("map")}</h2>
           <p className="relative text-sm mt-1 text-blue-100">{t("liveTracking")}</p>
