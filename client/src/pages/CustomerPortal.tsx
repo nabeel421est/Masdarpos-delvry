@@ -386,7 +386,7 @@ function ForgotPasswordDialog({
             </Button>
             <button
               type="button"
-              className="w-full text-center text-sm text-sky-600 hover:underline"
+              className="w-full text-center text-sm text-violet-600 hover:underline"
               onClick={() => setStep("request")}
             >
               {t("backToLogin")}
@@ -1281,12 +1281,12 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
           <TabsList className="w-full grid grid-cols-4 h-auto gap-2 bg-transparent p-0">
             <TabsTrigger
               value="new"
-              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-violet-100 bg-white/85 py-3 shadow-sm backdrop-blur transition-all data-[state=active]:border-sky-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-sky-50 data-[state=active]:to-white data-[state=active]:shadow-md"
+              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-violet-100 bg-white/85 py-3 shadow-sm backdrop-blur transition-all data-[state=active]:border-fuchsia-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-fuchsia-50 data-[state=active]:to-white data-[state=active]:shadow-md"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-100 text-sky-600 transition-all group-data-[state=active]:bg-gradient-to-br group-data-[state=active]:from-sky-400 group-data-[state=active]:to-blue-600 group-data-[state=active]:text-white group-data-[state=active]:shadow-lg group-data-[state=active]:shadow-sky-200">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-fuchsia-100 text-fuchsia-600 transition-all group-data-[state=active]:bg-gradient-to-br group-data-[state=active]:from-fuchsia-400 group-data-[state=active]:to-purple-600 group-data-[state=active]:text-white group-data-[state=active]:shadow-lg group-data-[state=active]:shadow-fuchsia-200">
                 <Package className="w-4.5 h-4.5" />
               </span>
-              <span className="text-xs font-semibold text-muted-foreground group-data-[state=active]:text-sky-700">
+              <span className="text-xs font-semibold text-muted-foreground group-data-[state=active]:text-fuchsia-700">
                 {t("newOrder")}
               </span>
             </TabsTrigger>
@@ -1356,7 +1356,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
           <TabsContent value="track" className="mt-4 space-y-4">
             {activeLoading ? (
               <div className="flex justify-center py-10">
-                <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
+                <Loader2 className="w-6 h-6 animate-spin text-violet-500" />
               </div>
             ) : activeOrder ? (
               <TrackingCard
@@ -2004,7 +2004,7 @@ function StoreTab({
               className="rounded-2xl overflow-hidden border border-violet-100/70 bg-white"
               style={{ animationDelay: `${i * 60}ms` }}
             >
-              <div className="aspect-[4/3] bg-gradient-to-br from-violet-50 to-sky-50 animate-pulse" />
+              <div className="aspect-[4/3] bg-gradient-to-br from-violet-50 to-fuchsia-50 animate-pulse" />
               <div className="p-2 space-y-1.5">
                 <div className="h-2 w-full rounded-full bg-slate-100 animate-pulse" />
                 <div className="h-2 w-2/3 rounded-full bg-slate-100 animate-pulse" />
@@ -2037,7 +2037,7 @@ function StoreTab({
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-violet-700 via-indigo-700 to-fuchsia-700 px-4 py-4 shadow-lg shadow-violet-300/40">
         {/* هالات ضوئية ناعمة */}
         <div className="pointer-events-none absolute -top-14 -end-10 h-40 w-40 rounded-full bg-fuchsia-400/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 -start-8 h-44 w-44 rounded-full bg-sky-400/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-16 -start-8 h-44 w-44 rounded-full bg-fuchsia-400/20 blur-3xl" />
         <div className="relative flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/70">
@@ -2126,7 +2126,7 @@ function StoreTab({
                 >
                   <span
                     className={`h-full w-full overflow-hidden rounded-[14px] flex items-center justify-center ${
-                      c.imageUrl ? "bg-white" : "bg-gradient-to-br from-violet-50 to-sky-50"
+                      c.imageUrl ? "bg-white" : "bg-gradient-to-br from-violet-50 to-fuchsia-50"
                     }`}
                   >
                     {c.imageUrl ? (
@@ -2306,7 +2306,7 @@ function StoreTab({
                     : "bg-gradient-to-r from-violet-500 via-indigo-500 to-fuchsia-500"
                 }`}
               />
-              <div className="relative aspect-[4/3] w-full shrink-0 bg-gradient-to-br from-violet-50 via-white to-sky-50 overflow-hidden flex items-center justify-center">
+              <div className="relative aspect-[4/3] w-full shrink-0 bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 overflow-hidden flex items-center justify-center">
                 {p.imageUrl ? (
                   <img
                     src={p.imageUrl}
@@ -2527,7 +2527,7 @@ function StoreTab({
                         </p>
                       )}
                       {i.promoUsedToday && (
-                        <p className="text-[9px] text-sky-700 font-semibold bg-sky-50 rounded px-1 py-0.5 mt-0.5">
+                        <p className="text-[9px] text-violet-700 font-semibold bg-violet-50 rounded px-1 py-0.5 mt-0.5">
                           {t("cartDailyPromoUsed")}
                         </p>
                       )}
@@ -2623,10 +2623,10 @@ function StoreTab({
                   const theme =
                     opt.code === "local"
                       ? {
-                          ring: "ring-sky-400",
-                          bg: "bg-gradient-to-br from-sky-50 to-blue-100/70",
-                          iconOn: "bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-sky-300/50",
-                          text: "text-sky-800",
+                          ring: "ring-violet-400",
+                          bg: "bg-gradient-to-br from-violet-50 to-purple-100/70",
+                          iconOn: "bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-violet-300/50",
+                          text: "text-violet-800",
                         }
                       : opt.code === "paid_zone"
                         ? {
@@ -2697,7 +2697,7 @@ function StoreTab({
                               aria-label={localFeeTip}
                               onClick={(e) => e.stopPropagation()}
                               onKeyDown={(e) => e.stopPropagation()}
-                              className="absolute bottom-1.5 start-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/85 text-slate-400 shadow-sm ring-1 ring-slate-200 transition-colors hover:text-sky-600 hover:ring-sky-300"
+                              className="absolute bottom-1.5 start-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/85 text-slate-400 shadow-sm ring-1 ring-slate-200 transition-colors hover:text-violet-600 hover:ring-violet-300"
                             >
                               <Info className="h-2.5 w-2.5" strokeWidth={2.5} />
                             </span>
@@ -2971,8 +2971,8 @@ function StoreTab({
               </div>
             </div>
 
-            <p className="text-[11px] text-muted-foreground bg-sky-50 border border-sky-100 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
-              <MessageCircle className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+            <p className="text-[11px] text-muted-foreground bg-violet-50 border border-violet-100 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
+              <MessageCircle className="w-3.5 h-3.5 text-violet-500 shrink-0" />
               {t("reviewInvoiceNote")}
             </p>
 
@@ -3331,9 +3331,9 @@ function OrderProgressTimeline({ order }: { order: HistoryOrder }) {
     v ? new Date(v).toLocaleString(undefined, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
 
   return (
-    <div className="rounded-lg border border-sky-100 bg-gradient-to-b from-sky-50/60 to-transparent p-3">
+    <div className="rounded-lg border border-violet-100 bg-gradient-to-b from-violet-50/60 to-transparent p-3">
       <p className="text-xs font-semibold text-muted-foreground mb-3 flex items-center gap-1">
-        <Timer className="w-3.5 h-3.5 text-sky-500" />
+        <Timer className="w-3.5 h-3.5 text-violet-500" />
         {t("orderProgress")}
       </p>
       <div className="flex items-start">
@@ -3347,7 +3347,7 @@ function OrderProgressTimeline({ order }: { order: HistoryOrder }) {
               {i > 0 && (
                 <div
                   className={`absolute top-4 h-0.5 w-full ${
-                    i <= currentIndex && !cancelled ? "bg-sky-500" : "bg-sky-100"
+                    i <= currentIndex && !cancelled ? "bg-violet-500" : "bg-violet-100"
                   }`}
                   style={{ insetInlineStart: "-50%" }}
                 />
@@ -3357,15 +3357,15 @@ function OrderProgressTimeline({ order }: { order: HistoryOrder }) {
                   cancelled && i > 0
                     ? "bg-gray-100 text-gray-300"
                     : done
-                      ? "bg-sky-500 text-white shadow-sm shadow-sky-200"
-                      : "bg-sky-100 text-sky-400"
-                } ${isCurrent ? "ring-2 ring-sky-300 ring-offset-2" : ""}`}
+                      ? "bg-violet-500 text-white shadow-sm shadow-violet-200"
+                      : "bg-violet-100 text-violet-400"
+                } ${isCurrent ? "ring-2 ring-violet-300 ring-offset-2" : ""}`}
               >
                 <Icon className="w-4 h-4" />
               </div>
               <span
                 className={`text-[10px] mt-1 text-center leading-tight ${
-                  done && !cancelled ? "text-sky-700 font-medium" : "text-muted-foreground"
+                  done && !cancelled ? "text-violet-700 font-medium" : "text-muted-foreground"
                 }`}
               >
                 {step.label}
@@ -3396,21 +3396,21 @@ function OrdersHistoryCard({ history }: { history: HistoryOrder[] }) {
     <Card className="border-0 shadow-sm">
       <CardHeader className="pb-2">
         <CardTitle className="text-sm flex items-center gap-2">
-          <History className="w-4 h-4 text-sky-500" />
+          <History className="w-4 h-4 text-violet-500" />
           {t("myOrdersHistory")}
         </CardTitle>
         <p className="text-[11px] text-muted-foreground">{t("tapOrderNumberForDetails")}</p>
       </CardHeader>
       <CardContent className="space-y-2">
         {history.slice(0, 10).map((o) => (
-          <div key={o.id} className="text-sm border-b border-sky-50 pb-2 last:border-0 last:pb-0 space-y-1">
+          <div key={o.id} className="text-sm border-b border-violet-50 pb-2 last:border-0 last:pb-0 space-y-1">
             <div className="flex items-center justify-between">
               <div>
                 {/* الضغط على رقم الطلب يعرض تفاصيل الطلب السابق */}
                 <button
                   type="button"
                   onClick={() => setSelected(o)}
-                  className="inline-flex items-center gap-1 font-medium text-sky-700 underline decoration-sky-300 decoration-dotted underline-offset-4 transition-colors hover:text-sky-900 active:scale-[0.97]"
+                  className="inline-flex items-center gap-1 font-medium text-violet-700 underline decoration-violet-300 decoration-dotted underline-offset-4 transition-colors hover:text-violet-900 active:scale-[0.97]"
                 >
                   {o.orderNumber}
                   <Eye className="w-3.5 h-3.5 opacity-60" />
@@ -3423,10 +3423,10 @@ function OrdersHistoryCard({ history }: { history: HistoryOrder[] }) {
             </div>
             {/* رقم الفاتورة وطريقة الدفع للطلبات المسلّمة - للشفافية */}
             {o.status === "delivered" && (o.invoiceNumber || o.paymentMethod) && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground bg-sky-50/70 rounded-lg px-2.5 py-1.5">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground bg-violet-50/70 rounded-lg px-2.5 py-1.5">
                 {o.invoiceNumber && (
                   <span className="inline-flex items-center gap-1">
-                    <Receipt className="w-3.5 h-3.5 text-sky-500" />
+                    <Receipt className="w-3.5 h-3.5 text-violet-500" />
                     {t("invoiceNumber")}: <span className="font-medium text-foreground" dir="ltr">{o.invoiceNumber}</span>
                   </span>
                 )}
@@ -3458,13 +3458,13 @@ function OrdersHistoryCard({ history }: { history: HistoryOrder[] }) {
         <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
-              <Receipt className="w-4 h-4 text-sky-500" />
-              {t("orderDetails")} <span dir="ltr" className="text-sky-600">{selected?.orderNumber}</span>
+              <Receipt className="w-4 h-4 text-violet-500" />
+              {t("orderDetails")} <span dir="ltr" className="text-violet-600">{selected?.orderNumber}</span>
             </DialogTitle>
           </DialogHeader>
           {selected && (
             <div className="space-y-3 text-sm">
-              <div className="flex items-center justify-between rounded-lg bg-sky-50/70 px-3 py-2">
+              <div className="flex items-center justify-between rounded-lg bg-violet-50/70 px-3 py-2">
                 <span className="text-muted-foreground text-xs">{t("status")}</span>
                 <StatusBadge status={selected.status} />
               </div>
@@ -3480,15 +3480,15 @@ function OrdersHistoryCard({ history }: { history: HistoryOrder[] }) {
                   {t("viewInvoicePdf")}
                 </Button>
               )}
-              <div className="rounded-lg border border-sky-100 p-3 space-y-1">
+              <div className="rounded-lg border border-violet-100 p-3 space-y-1">
                 <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
-                  <Package className="w-3.5 h-3.5 text-sky-500" />
+                  <Package className="w-3.5 h-3.5 text-violet-500" />
                   {t("productsLabel")}
                 </p>
                 <p className="whitespace-pre-wrap leading-relaxed">{selected.products || "—"}</p>
               </div>
               {selected.deliveryAddress && (
-                <div className="rounded-lg border border-sky-100 p-3 space-y-1">
+                <div className="rounded-lg border border-violet-100 p-3 space-y-1">
                   <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5 text-emerald-500" />
                     {t("deliveryAddress")}
@@ -3624,7 +3624,7 @@ function EditAddressForm({ token }: { token: string }) {
   if (isLoading) {
     return (
       <div className="flex justify-center py-10">
-        <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
+        <Loader2 className="w-6 h-6 animate-spin text-violet-500" />
       </div>
     );
   }
@@ -3635,7 +3635,7 @@ function EditAddressForm({ token }: { token: string }) {
     <Card className="border-0 shadow-sm">
       <CardHeader className="pb-2">
         <CardTitle className="text-sm flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-sky-500" />
+          <MapPin className="w-4 h-4 text-violet-500" />
           {t("editAddress")}
         </CardTitle>
         <p className="text-xs text-muted-foreground">{t("editAddressDesc")}</p>
@@ -3723,7 +3723,7 @@ function EditAddressForm({ token }: { token: string }) {
             <Label>{t("pickLocation")} *</Label>
             <LocationPicker value={location} onChange={setLocation} hint={t("tapMapToPick")} />
           </div>
-          <Button type="submit" className="w-full bg-sky-500 hover:bg-sky-600 text-white" disabled={updateMutation.isPending}>
+          <Button type="submit" className="w-full portal-btn" disabled={updateMutation.isPending}>
             {updateMutation.isPending ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin me-2" />
@@ -3873,7 +3873,7 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
               <SelectContent>
                 <SelectItem value="delivery">
                   <span className="inline-flex items-center gap-2">
-                    <Truck className="w-4 h-4 text-sky-500" />
+                    <Truck className="w-4 h-4 text-violet-500" />
                     {t("deliverOrder")}
                   </span>
                 </SelectItem>
@@ -3928,8 +3928,8 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
           )}
           {/* عنوان التوصيل من بيانات العميل المسجلة */}
           {fulfillmentType === "delivery" && !useCustom && (
-            <div className="rounded-xl border bg-sky-50/60 p-3 space-y-1">
-              <div className="flex items-center gap-1.5 text-sm font-medium text-sky-800">
+            <div className="rounded-xl border bg-violet-50/60 p-3 space-y-1">
+              <div className="flex items-center gap-1.5 text-sm font-medium text-violet-800">
                 <MapPin className="w-4 h-4" />
                 {t("registeredAddress")}
               </div>
@@ -3949,7 +3949,7 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
               <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-sky-500"
+                  className="h-4 w-4 accent-violet-500"
                   checked={useCustom}
                   onChange={(e) => setUseCustom(e.target.checked)}
                 />
@@ -4004,7 +4004,7 @@ function NewOrderForm({ token, hasActiveOrder, onCreated }: { token: string; has
               rows={2}
             />
           </div>
-          <Button type="submit" className="w-full bg-sky-500 hover:bg-sky-600 text-white" disabled={createMutation.isPending}>
+          <Button type="submit" className="w-full portal-btn" disabled={createMutation.isPending}>
             {createMutation.isPending ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin me-2" />
@@ -4121,7 +4121,7 @@ function DriverLiveMap({
   return (
     <div>
       <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1.5">
-        <Truck className="w-3.5 h-3.5 text-sky-500" />
+        <Truck className="w-3.5 h-3.5 text-violet-500" />
         {t("driverLiveLocation")}
       </p>
       <MapView
@@ -4205,7 +4205,7 @@ function TrackingCard({
     <Card className="border-0 shadow-sm">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base text-sky-700">{order.orderNumber}</CardTitle>
+          <CardTitle className="text-base text-violet-700">{order.orderNumber}</CardTitle>
           <StatusBadge status={order.status} />
         </div>
       </CardHeader>
@@ -4221,18 +4221,18 @@ function TrackingCard({
                 <div key={step} className="flex-1 flex flex-col items-center relative">
                   {i > 0 && (
                     <div
-                      className={`absolute top-4 h-0.5 w-full ${i <= currentIndex ? "bg-sky-500" : "bg-sky-100"}`}
+                      className={`absolute top-4 h-0.5 w-full ${i <= currentIndex ? "bg-violet-500" : "bg-violet-100"}`}
                       style={{ insetInlineStart: "-50%" }}
                     />
                   )}
                   <div
                     className={`w-8 h-8 rounded-full flex items-center justify-center z-10 ${
-                      done ? "bg-sky-500 text-white" : "bg-sky-100 text-sky-400"
+                      done ? "bg-violet-500 text-white" : "bg-violet-100 text-violet-400"
                     }`}
                   >
                     <Icon className="w-4 h-4" />
                   </div>
-                  <span className={`text-[10px] mt-1 text-center ${done ? "text-sky-700 font-medium" : "text-muted-foreground"}`}>
+                  <span className={`text-[10px] mt-1 text-center ${done ? "text-violet-700 font-medium" : "text-muted-foreground"}`}>
                     {stepLabels[step]}
                   </span>
                 </div>
@@ -4243,7 +4243,7 @@ function TrackingCard({
 
         {/* العداد */}
         {order.status === "new" ? (
-          <div className="flex items-center gap-2 bg-sky-50 rounded-xl p-3 text-sm text-sky-700">
+          <div className="flex items-center gap-2 bg-violet-50 rounded-xl p-3 text-sm text-violet-700">
             <Clock className="w-4 h-4 animate-pulse" />
             {t("waitingAcceptance")}
           </div>
@@ -4255,7 +4255,7 @@ function TrackingCard({
         <div className="space-y-1 text-xs text-muted-foreground">
           <p className="text-sm text-foreground">{order.products}</p>
           <p className="flex items-center gap-1">
-            <MapPin className="w-3.5 h-3.5 text-sky-500" />
+            <MapPin className="w-3.5 h-3.5 text-violet-500" />
             <span className="font-medium">{t("pickupFrom")}:</span> {order.pickupAddress}
           </p>
           <p className="flex items-center gap-1">
@@ -4267,9 +4267,9 @@ function TrackingCard({
 
         {/* بيانات المندوب */}
         {order.driverName && (
-          <div className="bg-sky-50 rounded-xl p-3 space-y-2.5">
+          <div className="bg-violet-50 rounded-xl p-3 space-y-2.5">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-sky-500 flex items-center justify-center text-white text-xs font-bold">
+              <div className="w-8 h-8 rounded-full bg-violet-500 flex items-center justify-center text-white text-xs font-bold">
                 {order.driverName.charAt(0)}
               </div>
               <div>
@@ -4431,12 +4431,12 @@ function ElapsedTimer({ since, running, endAt }: { since: number; running: boole
   const fmt = (n: number) => String(n).padStart(2, "0");
 
   return (
-    <div className="flex items-center justify-between bg-sky-50 rounded-xl p-3">
-      <div className="flex items-center gap-2 text-sm text-sky-700">
+    <div className="flex items-center justify-between bg-violet-50 rounded-xl p-3">
+      <div className="flex items-center gap-2 text-sm text-violet-700">
         <Timer className="w-4 h-4" />
         {t("elapsedTime")}
       </div>
-      <span className="font-mono font-bold text-sky-800 text-lg" dir="ltr">
+      <span className="font-mono font-bold text-violet-800 text-lg" dir="ltr">
         {h > 0 ? `${fmt(h)}:` : ""}{fmt(m)}:{fmt(s)}
       </span>
     </div>

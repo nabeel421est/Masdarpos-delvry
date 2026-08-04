@@ -89,7 +89,7 @@ export function BannerCarousel({ audience }: { audience: "driver" | "customer" }
                   )}
                 </div>
               ) : (
-                <div className="h-36 sm:h-44 w-full bg-gradient-to-br from-sky-500 to-blue-600 flex flex-col items-center justify-center text-white p-4 text-center">
+                <div className="h-36 sm:h-44 w-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-indigo-600 flex flex-col items-center justify-center text-white p-4 text-center">
                   {slide.title && <p className="font-bold text-base mb-1">{slide.title}</p>}
                   {slide.text && <p className="text-sm opacity-90">{slide.text}</p>}
                 </div>

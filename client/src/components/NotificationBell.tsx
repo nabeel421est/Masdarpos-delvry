@@ -118,7 +118,7 @@ export function NotificationBell() {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="relative">
           {unread.length > 0 || pendingCount > 0 ? (
-            <BellRing className="h-5 w-5 text-sky-600 animate-pulse" />
+            <BellRing className="h-5 w-5 text-indigo-600 animate-pulse" />
           ) : (
             <Bell className="h-5 w-5" />
           )}
@@ -145,7 +145,7 @@ export function NotificationBell() {
           <div className="flex items-center gap-2">
             <span className="font-semibold text-sm">{t("notifications")}</span>
             {unread.length > 0 && (
-              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-700">
+              <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
                 {unread.length} {t("unreadNotifications")}
               </span>
             )}
@@ -158,7 +158,7 @@ export function NotificationBell() {
             title={soundEnabled ? t("soundOn") : t("soundOff")}
           >
             {soundEnabled ? (
-              <Volume2 className="h-4 w-4 text-sky-600" />
+              <Volume2 className="h-4 w-4 text-indigo-600" />
             ) : (
               <VolumeX className="h-4 w-4 text-muted-foreground" />
             )}
@@ -197,8 +197,8 @@ export function NotificationBell() {
               {notifications.slice(0, 20).map((n) => (
                 <button
                   key={n.id}
-                  className={`flex w-full items-start gap-3 px-4 py-3 text-start transition-colors hover:bg-sky-50 ${
-                    !n.isRead ? "bg-sky-50/60" : ""
+                  className={`flex w-full items-start gap-3 px-4 py-3 text-start transition-colors hover:bg-indigo-50 ${
+                    !n.isRead ? "bg-indigo-50/60" : ""
                   }`}
                   onClick={() => {
                     if (!n.isRead) markReadMutation.mutate({ id: n.id });
@@ -206,7 +206,7 @@ export function NotificationBell() {
                 >
                   <div
                     className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                      !n.isRead ? "bg-sky-100 text-sky-600" : "bg-muted text-muted-foreground"
+                      !n.isRead ? "bg-indigo-100 text-indigo-600" : "bg-muted text-muted-foreground"
                     }`}
                   >
                     <Package className="h-4 w-4" />
@@ -220,7 +220,7 @@ export function NotificationBell() {
                       {relTime(n.createdAt)}
                     </p>
                   </div>
-                  {!n.isRead && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-sky-500" />}
+                  {!n.isRead && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-indigo-500" />}
                 </button>
               ))}
             </div>
@@ -233,7 +233,7 @@ export function NotificationBell() {
             <Button
               variant="ghost"
               size="sm"
-              className="w-full text-sky-600 hover:text-sky-700 hover:bg-sky-50"
+              className="w-full text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50"
               onClick={markAllRead}
               disabled={markReadMutation.isPending}
             >

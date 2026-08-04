@@ -175,49 +175,49 @@ export default function AddToHomeScreenBanner() {
       aria-label={t("a2hsTitle")}
     >
       <div
-        className="pointer-events-auto max-w-md mx-auto rounded-2xl border border-sky-200/80 bg-gradient-to-br from-white via-white to-sky-50/90 backdrop-blur shadow-2xl shadow-sky-300/40 overflow-hidden motion-safe:transition-all motion-safe:duration-500 motion-safe:[transition-timing-function:cubic-bezier(0.23,1,0.32,1)]"
+        className="pointer-events-auto max-w-md mx-auto rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-white via-white to-indigo-50/90 backdrop-blur shadow-2xl shadow-indigo-300/40 overflow-hidden motion-safe:transition-all motion-safe:duration-500 motion-safe:[transition-timing-function:cubic-bezier(0.23,1,0.32,1)]"
         style={{
           transform: entered ? "translateY(0)" : "translateY(calc(100% + 1.5rem))",
           opacity: entered ? 1 : 0,
         }}
       >
         {/* شريط علوي متدرج رفيع للمسة جمالية */}
-        <div className="h-1 w-full bg-gradient-to-l from-sky-400 via-cyan-400 to-sky-500" />
+        <div className="h-1 w-full bg-gradient-to-l from-violet-400 via-fuchsia-400 to-indigo-500" />
         <div className="flex items-start gap-3 p-3.5">
-          <span className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-sky-400 to-sky-600 shadow-md shadow-sky-300/60 shrink-0 overflow-hidden">
+          <span className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-violet-400 to-indigo-600 shadow-md shadow-indigo-300/60 shrink-0 overflow-hidden">
             {logoData?.url ? (
               <img src={logoData.url} alt="" className="w-full h-full object-contain bg-white p-1" />
             ) : (
               <Smartphone className="w-5 h-5 text-white" />
             )}
             {/* نبضة لطيفة خلف الأيقونة للفت الانتباه */}
-            <span className="absolute inset-0 rounded-xl ring-2 ring-sky-300/50 motion-safe:animate-pulse pointer-events-none" />
+            <span className="absolute inset-0 rounded-xl ring-2 ring-indigo-300/50 motion-safe:animate-pulse pointer-events-none" />
           </span>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-sky-900">{t("a2hsTitle")}</p>
+            <p className="text-sm font-semibold text-indigo-900">{t("a2hsTitle")}</p>
             <p className="text-xs text-muted-foreground mt-0.5">{t("a2hsDesc")}</p>
             {/* اسم التطبيق كما سيظهر تحت الأيقونة على الشاشة الرئيسية */}
-            <p className="text-[11px] font-semibold text-sky-700 mt-1 truncate">
+            <p className="text-[11px] font-semibold text-indigo-700 mt-1 truncate">
               {PORTAL_APP_NAMES[portal]}
             </p>
             {showIOSSteps && ios ? (
-              <div className="mt-2 rounded-lg bg-sky-50 border border-sky-100 p-2.5 space-y-1.5">
-                <p className="text-xs text-sky-800 flex items-center gap-1.5">
-                  <span className="inline-flex items-center justify-center w-4.5 h-4.5 rounded-full bg-sky-500 text-white text-[10px] font-bold shrink-0">1</span>
+              <div className="mt-2 rounded-lg bg-indigo-50 border border-indigo-100 p-2.5 space-y-1.5">
+                <p className="text-xs text-indigo-800 flex items-center gap-1.5">
+                  <span className="inline-flex items-center justify-center w-4.5 h-4.5 rounded-full bg-indigo-500 text-white text-[10px] font-bold shrink-0">1</span>
                   {t("a2hsIosStep1")}
-                  <Share className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                  <Share className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                 </p>
-                <p className="text-xs text-sky-800 flex items-center gap-1.5">
-                  <span className="inline-flex items-center justify-center w-4.5 h-4.5 rounded-full bg-sky-500 text-white text-[10px] font-bold shrink-0">2</span>
+                <p className="text-xs text-indigo-800 flex items-center gap-1.5">
+                  <span className="inline-flex items-center justify-center w-4.5 h-4.5 rounded-full bg-indigo-500 text-white text-[10px] font-bold shrink-0">2</span>
                   {t("a2hsIosStep2")}
-                  <SquarePlus className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                  <SquarePlus className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                 </p>
               </div>
             ) : null}
             <div className="flex items-center gap-2 mt-2.5">
               <Button
                 size="sm"
-                className="bg-sky-500 hover:bg-sky-600 text-white h-8 px-4"
+                className="bg-indigo-500 hover:bg-indigo-600 text-white h-8 px-4"
                 onClick={handleInstall}
               >
                 {ios ? (showIOSSteps ? t("a2hsHideSteps") : t("a2hsShowSteps")) : t("a2hsInstall")}
@@ -236,7 +236,7 @@ export default function AddToHomeScreenBanner() {
             type="button"
             aria-label={t("a2hsLater")}
             onClick={handleDismiss}
-            className="p-1 rounded-md text-muted-foreground hover:bg-sky-50 hover:text-sky-700 transition-colors shrink-0"
+            className="p-1 rounded-md text-muted-foreground hover:bg-indigo-50 hover:text-indigo-700 transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
