@@ -32,6 +32,27 @@ describe("distinct portal icons", () => {
     expect(iconPathForPortal(null)).toBe("/app-icon?s=192");
     expect(iconPathForPortal("bogus")).toBe("/app-icon?s=192");
   });
+
+  // الشعارات المعتمدة من العميل (سلّة مصدر / دراجة التوصيل / درع مصدر) مرفوعة
+  // إلى تخزين المشروع بلاحقة v2؛ هذا الاختبار يمنع الرجوع إلى الأيقونات القديمة
+  it("uses the approved brand logos stored in project storage", () => {
+    for (const key of ["customer", "driver", "admin"] as const) {
+      expect(PORTAL_ICONS[key]).toMatch(
+        new RegExp(`^/manus-storage/portal-icon-${key}-v2_[0-9a-f]{8}\\.png$`),
+      );
+    }
+  });
+
+  // الواجهة تحمل نسخة من نفس المسارات لمزامنة apple-touch-icon أثناء التنقّل؛
+  // أي تحديث للشعارات يجب أن يشمل الملفّين معاً
+  it("keeps client-side icon map in sync with the server map", async () => {
+    const { PORTAL_ICON_URLS } = await import(
+      "../client/src/components/ManifestPortalSync"
+    );
+    for (const key of ["customer", "driver", "admin"] as const) {
+      expect(PORTAL_ICON_URLS[key]).toBe(PORTAL_ICONS[key]);
+    }
+  });
 });
 
 describe("customer quick shortcuts", () => {

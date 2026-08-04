@@ -27,9 +27,9 @@ function portalFromPath(path: string): string | null {
 
 // أيقونة مميزة ولون ثيم لكل بوابة (مطابقة لما في server/pwaManifest.ts)
 export const PORTAL_ICON_URLS: Record<string, string> = {
-  customer: "/manus-storage/portal-icon-customer_9b9ec8a2.png",
-  driver: "/manus-storage/portal-icon-driver_6781e386.png",
-  admin: "/manus-storage/portal-icon-admin_be49edd7.png",
+  customer: "/manus-storage/portal-icon-customer-v2_49646f91.png",
+  driver: "/manus-storage/portal-icon-driver-v2_f6fc08dc.png",
+  admin: "/manus-storage/portal-icon-admin-v2_1222e28f.png",
 };
 
 export const PORTAL_THEME_COLORS: Record<string, string> = {
