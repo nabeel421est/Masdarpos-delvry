@@ -33,6 +33,7 @@ import { PushToggle } from "@/components/PushToggle";
 import AppLogo from "@/components/AppLogo";
 import SiteFooter from "@/components/SiteFooter";
 import { BannerCarousel } from "@/components/BannerCarousel";
+import PortalHero, { PortalSurface } from "@/components/PortalHero";
 import { PushTestButton } from "@/components/PushTestButton";
 import { NotificationPrefsCard } from "@/components/NotificationPrefsCard";
 import { LocationPicker } from "@/components/LocationPicker";
@@ -147,14 +148,14 @@ export default function DriverPortal() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200">
-        <Loader2 className="w-8 h-8 animate-spin text-sky-500" />
-      </div>
+      <PortalSurface portal="driver" className="min-h-screen flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-orange-500" />
+      </PortalSurface>
     );
   }
 
   return (
-    <div dir={dir} className="min-h-screen flex flex-col bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200">
+    <PortalSurface portal="driver" dir={dir} className="min-h-screen flex flex-col">
       <div className="flex-1">
         {isAuthenticated && token && driver ? (
           <DriverHome token={token} driverName={driver.name} onLogout={clearSession} driverId={driver.id} />
@@ -163,7 +164,7 @@ export default function DriverPortal() {
         )}
       </div>
       <SiteFooter />
-    </div>
+    </PortalSurface>
   );
 }
 
@@ -205,9 +206,9 @@ function DriverLogin({ onLogin }: { onLogin: (token: string, info: { id: number;
           fallbackClassName="w-20 h-20 mb-4"
           iconClassName="w-10 h-10"
         />
-        <h1 className="text-3xl font-bold text-sky-800">{t("driverPortal")}</h1>
-        <p className="text-sky-700 mt-1 font-medium">{t("appName")}</p>
-        <p className="text-sky-600 mt-1">{t("driverPortalDescription")}</p>
+        <h1 className="text-3xl font-bold text-orange-900">{t("driverPortal")}</h1>
+        <p className="text-orange-700 mt-1 font-medium">{t("appName")}</p>
+        <p className="text-orange-600 mt-1">{t("driverPortalDescription")}</p>
       </div>
 
       <Card className="w-full max-w-md border-0 shadow-xl bg-white/90 backdrop-blur">
@@ -241,7 +242,7 @@ function DriverLogin({ onLogin }: { onLogin: (token: string, info: { id: number;
                 autoComplete="current-password"
               />
             </div>
-            <Button type="submit" className="w-full bg-sky-500 hover:bg-sky-600 text-white" disabled={loginMutation.isPending}>
+            <Button type="submit" className="w-full portal-btn" disabled={loginMutation.isPending}>
               {loginMutation.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin me-2" />
@@ -253,7 +254,7 @@ function DriverLogin({ onLogin }: { onLogin: (token: string, info: { id: number;
             </Button>
           </form>
           <div className="mt-4 text-center">
-            <a href="/admin" className="text-sm text-sky-600 hover:underline">
+            <a href="/admin" className="text-sm text-orange-600 hover:underline">
               {t("goToAdminLogin")}
             </a>
           </div>
@@ -723,26 +724,28 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
 
   return (
     <div className="min-h-screen pb-10">
-      {/* الشريط العلوي */}
-      <header className="bg-white/80 backdrop-blur border-b border-sky-100 sticky top-0 z-10">
+      {/* الشريط العلوي — رأس بوابة متدرّج موحّد مع هوية النظام */}
+      <PortalHero portal="driver" className="sticky top-0 z-10">
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
           {/* الضغط على اسم المندوب يعرض قائمة فيها خيار تسجيل الخروج */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-2 rounded-lg px-1 py-0.5 hover:bg-sky-50 transition-colors" type="button">
-                <AppLogo scope="driver"
-                  className="w-9 h-9 rounded-xl"
-                  imgClassName="max-w-full max-h-full"
-                  fallbackIcon={Bike}
-                  fallbackClassName="w-9 h-9 rounded-xl shadow-none"
-                  iconClassName="w-5 h-5"
-                />
+              <button className="flex items-center gap-2 rounded-lg px-1 py-0.5 hover:bg-white/15 transition-colors" type="button">
+                <span className="section-hero-icon shrink-0 !p-1.5">
+                  <AppLogo scope="driver"
+                    className="w-8 h-8 rounded-lg"
+                    imgClassName="max-w-full max-h-full"
+                    fallbackIcon={Bike}
+                    fallbackClassName="w-8 h-8 rounded-lg shadow-none bg-transparent"
+                    iconClassName="w-5 h-5"
+                  />
+                </span>
                 <div className="text-start">
-                  <p className="font-bold text-sm flex items-center gap-1">
+                  <p className="font-bold text-sm flex items-center gap-1 text-white">
                     {driverName}
-                    <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
+                    <ChevronDown className="w-3.5 h-3.5 text-white/70" />
                   </p>
-                  <p className="text-xs text-muted-foreground">{t("driverPortal")}</p>
+                  <p className="text-xs text-white/80">{t("driverPortal")}</p>
                 </div>
               </button>
             </DropdownMenuTrigger>
@@ -762,6 +765,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
             <Button
               variant="ghost"
               size="icon"
+              className="text-white hover:bg-white/20 hover:text-white"
               onClick={() => setNotifPrefsOpen(true)}
               title={t("notifPrefsTitle")}
             >
@@ -779,6 +783,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
             <Button
               variant="ghost"
               size="icon"
+              className="text-white hover:bg-white/20 hover:text-white"
               onClick={() => toggleAvailabilityMutation.mutate({ token })}
               disabled={toggleAvailabilityMutation.isPending}
               title={`${isAvailable ? t("availableStatus") : t("unavailableStatus")} — ${t("availabilityHint")}`}
@@ -786,43 +791,44 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
               <span className="relative flex items-center justify-center">
                 <span
                   className={`w-3.5 h-3.5 rounded-full transition-colors duration-200 ${
-                    isAvailable ? "bg-green-500" : "bg-red-500"
+                    isAvailable ? "bg-green-400" : "bg-red-400"
                   }`}
                 />
                 {isAvailable && (
-                  <span className="absolute w-3.5 h-3.5 rounded-full bg-green-500 animate-ping opacity-50" />
+                  <span className="absolute w-3.5 h-3.5 rounded-full bg-green-400 animate-ping opacity-50" />
                 )}
               </span>
             </Button>
             <Button
               variant="ghost"
               size="icon"
+              className="text-white hover:bg-white/20 hover:text-white"
               onClick={toggleSound}
               title={soundEnabled ? t("soundOn") : t("soundOff")}
             >
               {soundEnabled ? (
-                <BellRing className="w-4 h-4 text-sky-600" />
+                <BellRing className="w-4 h-4" />
               ) : (
-                <BellOff className="w-4 h-4 text-muted-foreground" />
+                <BellOff className="w-4 h-4 opacity-60" />
               )}
             </Button>
             <Button
               variant="ghost"
               size="icon"
-              className="relative"
+              className="relative text-white hover:bg-white/20 hover:text-white"
               onClick={() => setChatOpen(true)}
               title={t("driverChatTitle")}
             >
-              <MessageSquare className="w-4 h-4 text-violet-600" />
+              <MessageSquare className="w-4 h-4" />
               {chatUnread > 0 && (
-                <span className="absolute -top-0.5 -end-0.5 h-4 min-w-4 px-1 rounded-full bg-red-500 text-white text-[10px] leading-4 text-center font-bold">
+                <span className="absolute -top-0.5 -end-0.5 h-4 min-w-4 px-1 rounded-full bg-red-500 text-white text-[10px] leading-4 text-center font-bold ring-1 ring-white/50">
                   {chatUnread}
                 </span>
               )}
             </Button>
           </div>
         </div>
-      </header>
+      </PortalHero>
 
       <main className="max-w-2xl mx-auto px-4 mt-4">
         {/* بنر سلايد متحرك — يُدار من إعدادات الإدارة */}
@@ -858,7 +864,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                     href={`https://www.google.com/maps/dir/?api=1&destination=${storeInfo.lat},${storeInfo.lng}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs text-sky-600 hover:underline"
+                    className="inline-flex items-center gap-1.5 text-xs text-orange-600 hover:underline"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     {t("openInMaps")}
@@ -870,12 +876,12 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
         )}
 
         <Tabs defaultValue={myOrder ? "current" : "available"} className="w-full">
-          <TabsList className={`w-full grid ${isSupervisor ? "grid-cols-3" : "grid-cols-2"} bg-sky-100`}>
+          <TabsList className={`w-full grid ${isSupervisor ? "grid-cols-3" : "grid-cols-2"} bg-orange-100`}>
             <TabsTrigger value="available" className="data-[state=active]:bg-white">
               <Package className="w-4 h-4 me-1" />
               {t("availableOrders")}
               {availableOrders && availableOrders.length > 0 && (
-                <Badge className="ms-1 bg-sky-500 text-white border-0 h-5 min-w-5 px-1">{availableOrders.length}</Badge>
+                <Badge className="ms-1 bg-orange-500 text-white border-0 h-5 min-w-5 px-1">{availableOrders.length}</Badge>
               )}
             </TabsTrigger>
             <TabsTrigger value="current" className="data-[state=active]:bg-white">
@@ -1024,9 +1030,9 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                         </div>
                         <p className="text-muted-foreground mt-0.5 whitespace-pre-wrap break-words">{n.body}</p>
                         {n.reply && (
-                          <div className="mt-1.5 rounded-md bg-sky-50 border border-sky-200 px-2 py-1.5">
-                            <p className="text-[11px] font-medium text-sky-700">{t("instructionReplyLabel")}</p>
-                            <p className="text-sky-800 whitespace-pre-wrap break-words">{n.reply}</p>
+                          <div className="mt-1.5 rounded-md bg-orange-50 border border-orange-200 px-2 py-1.5">
+                            <p className="text-[11px] font-medium text-orange-700">{t("instructionReplyLabel")}</p>
+                            <p className="text-orange-800 whitespace-pre-wrap break-words">{n.reply}</p>
                           </div>
                         )}
                         <p className="text-[11px] text-muted-foreground mt-1">
@@ -1062,7 +1068,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
             </div>
             {availableLoading ? (
               <div className="flex justify-center py-10">
-                <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
+                <Loader2 className="w-6 h-6 animate-spin text-orange-500" />
               </div>
             ) : !availableOrders || availableOrders.length === 0 ? (
               <Card className="border-0 shadow-sm">
@@ -1076,18 +1082,18 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                 <Card key={order.id} className="border-0 shadow-sm">
                   <CardContent className="p-4 space-y-3">
                     <div className="flex items-center justify-between">
-                      <p className="font-bold text-sky-700">{order.orderNumber}</p>
+                      <p className="font-bold text-orange-700">{order.orderNumber}</p>
                       {statusBadge(order.status)}
                     </div>
                     <p className="text-sm">{order.products}</p>
                     <div className="space-y-1 text-xs text-muted-foreground">
                       <p>
-                        <span className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${order.fulfillmentType === "pickup" ? "bg-amber-100 text-amber-700" : "bg-sky-100 text-sky-700"}`}>
+                        <span className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${order.fulfillmentType === "pickup" ? "bg-amber-100 text-amber-700" : "bg-orange-100 text-orange-700"}`}>
                           {order.fulfillmentType === "pickup" ? t("pickupFromStore") : t("deliverOrder")}
                         </span>
                       </p>
                       <p className="flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-sky-500" />
+                        <MapPin className="w-3.5 h-3.5 text-orange-500" />
                         <span className="font-medium">{t("pickupFrom")}:</span> {order.pickupAddress}
                       </p>
                       <p className="flex items-center gap-1">
@@ -1097,7 +1103,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                       {order.notes && <p>📝 {order.notes}</p>}
                     </div>
                     <Button
-                      className="w-full bg-sky-500 hover:bg-sky-600 text-white"
+                      className="w-full portal-btn"
                       disabled={acceptMutation.isPending || (myOrders?.length ?? 0) >= 10}
                       onClick={() => acceptMutation.mutate({ token, orderId: order.id })}
                     >
@@ -1120,7 +1126,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
           <TabsContent value="current" className="mt-4">
             {myOrderLoading ? (
               <div className="flex justify-center py-10">
-                <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
+                <Loader2 className="w-6 h-6 animate-spin text-orange-500" />
               </div>
             ) : !myOrders || myOrders.length === 0 ? (
               <Card className="border-0 shadow-sm">
@@ -1148,28 +1154,28 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
               <Card key={order.id} className="border-0 shadow-md">
                 <CardHeader className="pb-2">
                   <div className="flex items-center justify-between">
-                    <CardTitle className="text-base text-sky-700">{order.orderNumber}</CardTitle>
+                    <CardTitle className="text-base text-orange-700">{order.orderNumber}</CardTitle>
                     {statusBadge(order.status)}
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="p-3 bg-sky-50 rounded-lg">
+                  <div className="p-3 bg-orange-50 rounded-lg">
                     <p className="text-sm font-medium mb-1">{t("items")}</p>
                     <p className="text-sm text-muted-foreground whitespace-pre-wrap">{order.products}</p>
                   </div>
 
                   <div className="space-y-2 text-sm">
                     <p>
-                      <span className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${order.fulfillmentType === "pickup" ? "bg-amber-100 text-amber-700" : "bg-sky-100 text-sky-700"}`}>
+                      <span className={`inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${order.fulfillmentType === "pickup" ? "bg-amber-100 text-amber-700" : "bg-orange-100 text-orange-700"}`}>
                         {order.fulfillmentType === "pickup" ? t("pickupFromStore") : t("deliverOrder")}
                       </span>
                     </p>
                     <p className="flex items-center gap-2">
-                      <User className="w-4 h-4 text-sky-500" />
+                      <User className="w-4 h-4 text-orange-500" />
                       {order.customerName}
                     </p>
                     <p className="flex items-center gap-2">
-                      <MapPin className="w-4 h-4 text-sky-500" />
+                      <MapPin className="w-4 h-4 text-orange-500" />
                       <span className="font-medium">{t("pickupFrom")}:</span> {order.pickupAddress}
                     </p>
                     <p className="flex items-center gap-2">
@@ -1184,7 +1190,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                   {order.customerPhone && (
                     <div className="space-y-1.5">
                       <a href={`tel:${order.customerPhone}`} className="block">
-                        <Button variant="outline" className="w-full border-sky-200 text-sky-700">
+                        <Button variant="outline" className="w-full border-orange-200 text-orange-700">
                           <Phone className="w-4 h-4 me-1" />
                           {t("callCustomer")} ({order.customerPhone})
                         </Button>
@@ -1232,11 +1238,11 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <p className="text-sm font-medium flex items-center gap-1.5">
-                          <MapPin className="w-4 h-4 text-sky-500" />
+                          <MapPin className="w-4 h-4 text-orange-500" />
                           {t("customerLocation")}
                         </p>
                         {distanceKm != null && (
-                          <Badge className="bg-sky-100 text-sky-700 border-0 gap-1">
+                          <Badge className="bg-orange-100 text-orange-700 border-0 gap-1">
                             <Ruler className="w-3.5 h-3.5" />
                             {t("distanceToCustomer")}: {formatDistance(distanceKm)}
                           </Badge>
@@ -1258,7 +1264,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                         target="_blank"
                         rel="noreferrer"
                       >
-                        <Button variant="outline" size="sm" className="w-full border-sky-200 text-sky-700">
+                        <Button variant="outline" size="sm" className="w-full border-orange-200 text-orange-700">
                           <Navigation className="w-4 h-4 me-1" />
                           {t("openInMaps")}
                         </Button>
@@ -1268,7 +1274,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                     <Button
                       variant="outline"
                       size="sm"
-                      className="w-full border-sky-200 text-sky-700"
+                      className="w-full border-orange-200 text-orange-700"
                       onClick={() => setMapOrderId(order.id)}
                     >
                       <MapPin className="w-4 h-4 me-1" />

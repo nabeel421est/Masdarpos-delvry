@@ -51,6 +51,7 @@ import { PushToggle } from "@/components/PushToggle";
 import AppLogo from "@/components/AppLogo";
 import SiteFooter from "@/components/SiteFooter";
 import { BannerCarousel } from "@/components/BannerCarousel";
+import PortalHero, { PortalSurface } from "@/components/PortalHero";
 import { haversineKm, formatDistance } from "@/lib/geo";
 import { COUNTRIES, DIAL_CODES, countryFlag, dialCodeFor } from "@/lib/countries";
 import PhoneInput, { composePhone } from "@/components/PhoneInput";
@@ -212,14 +213,14 @@ export default function CustomerPortal() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200">
-        <Loader2 className="w-8 h-8 animate-spin text-sky-500" />
-      </div>
+      <PortalSurface portal="customer" className="min-h-screen flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-violet-500" />
+      </PortalSurface>
     );
   }
 
   return (
-    <div dir={dir} className="min-h-screen flex flex-col bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200">
+    <PortalSurface portal="customer" dir={dir} className="min-h-screen flex flex-col">
       <div className="flex-1">
         {isAuthenticated && token && customer ? (
           <CustomerHome token={token} customer={customer} onLogout={clearSession} />
@@ -228,7 +229,7 @@ export default function CustomerPortal() {
         )}
       </div>
       <SiteFooter />
-    </div>
+    </PortalSurface>
   );
 }
 
@@ -662,9 +663,9 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
           fallbackClassName="w-20 h-20 mb-4"
           iconClassName="w-10 h-10"
         />
-        <h1 className="text-3xl font-bold text-sky-800">{t("customerPortal")}</h1>
-        <p className="text-sky-700 mt-1 font-medium">{t("appName")}</p>
-        <p className="text-sky-600 mt-1 text-center">{t("customerPortalDescription")}</p>
+        <h1 className="text-3xl font-bold text-violet-900">{t("customerPortal")}</h1>
+        <p className="text-violet-700 mt-1 font-medium">{t("appName")}</p>
+        <p className="text-violet-600 mt-1 text-center">{t("customerPortalDescription")}</p>
       </div>
 
       <Card className="w-full max-w-md border-0 shadow-xl bg-white/90 backdrop-blur">
@@ -739,7 +740,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
                 <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
                   <input
                     type="checkbox"
-                    className="h-4 w-4 rounded border-gray-300 text-sky-600 focus:ring-sky-500 accent-sky-500"
+                    className="h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500 accent-violet-500"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
                   />
@@ -748,7 +749,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
                 {loginMethod === "password" && (
                   <button
                     type="button"
-                    className="text-sm text-sky-600 hover:underline"
+                    className="text-sm text-violet-600 hover:underline"
                     onClick={() => setForgotOpen(true)}
                   >
                     {t("forgotPassword")}
@@ -868,7 +869,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
                 </div>
               </>
             )}
-            <Button type="submit" className="w-full bg-sky-500 hover:bg-sky-600 text-white" disabled={pending}>
+            <Button type="submit" className="w-full portal-btn text-white" disabled={pending}>
               {pending ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin me-2" />
@@ -889,7 +890,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
             {mode === "login" && (
               <button
                 type="button"
-                className="text-sm text-sky-600 hover:underline block w-full"
+                className="text-sm text-violet-600 hover:underline block w-full"
                 onClick={() => setLoginMethod((m) => (m === "otp" ? "password" : "otp"))}
               >
                 {loginMethod === "otp" ? t("loginWithPassword") : t("loginWithOtp")}
@@ -897,7 +898,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
             )}
             <button
               type="button"
-              className="text-sm text-sky-600 hover:underline"
+              className="text-sm text-violet-600 hover:underline"
               onClick={() => setMode((m) => (m === "login" ? "register" : "login"))}
             >
               {mode === "login" ? t("noAccount") : t("haveAccount")}
@@ -940,14 +941,14 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
                     <InputOTPSlot
                       key={i}
                       index={i}
-                      className="h-16 w-16 rounded-xl border text-2xl font-bold first:rounded-xl last:rounded-xl data-[active=true]:border-sky-500 data-[active=true]:ring-sky-300/50"
+                      className="h-16 w-16 rounded-xl border text-2xl font-bold first:rounded-xl last:rounded-xl data-[active=true]:border-violet-500 data-[active=true]:ring-violet-300/50"
                     />
                   ))}
                 </InputOTPGroup>
               </InputOTP>
             </div>
             <Button
-              className="w-full h-11 bg-sky-500 hover:bg-sky-600 text-white text-base"
+              className="w-full h-11 portal-btn text-white text-base"
               disabled={otpCode.length !== 4 || verifyOtpMutation.isPending}
               onClick={() => {
                 verifyOtpMutation.mutate({
@@ -968,7 +969,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
             <Button
               type="button"
               variant="outline"
-              className="w-full h-11 border-sky-300 text-sky-600 hover:bg-sky-50 text-base"
+              className="w-full h-11 border-violet-300 text-violet-600 hover:bg-violet-50 text-base"
               disabled={otpResendTimer > 0 || requestOtpMutation.isPending}
               onClick={() => requestOtpMutation.mutate({ phone: composeFullPhone(dialCountry, phone.trim()) })}
             >
@@ -986,7 +987,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
             <div className="text-center">
               <button
                 type="button"
-                className="text-sm text-sky-600 hover:underline"
+                className="text-sm text-violet-600 hover:underline"
                 onClick={() => {
                   setOtpStep(false);
                   setLoginMethod("password");
@@ -1051,7 +1052,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
             <div className="text-center">
               <button
                 type="button"
-                className="text-sm text-sky-600 hover:underline disabled:opacity-50 disabled:no-underline"
+                className="text-sm text-violet-600 hover:underline disabled:opacity-50 disabled:no-underline"
                 disabled={resendTimer > 0 || requestCodeMutation.isPending}
                 onClick={() => requestCodeMutation.mutate({ phone: composeFullPhone(dialCountry, phone.trim()) })}
               >
@@ -1221,43 +1222,52 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
 
   return (
     <div className="min-h-screen pb-10">
-      {/* الشريط العلوي */}
-      <header className="bg-white/80 backdrop-blur border-b border-sky-100 sticky top-0 z-10">
+      {/* الشريط العلوي — رأس بوابة متدرّج موحّد مع هوية النظام */}
+      <PortalHero portal="customer" className="sticky top-0 z-10">
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AppLogo scope="customer"
-              className="w-9 h-9 rounded-xl"
-              imgClassName="max-w-full max-h-full"
-              fallbackIcon={ShoppingBag}
-              fallbackClassName="w-9 h-9 rounded-xl shadow-none"
-              iconClassName="w-5 h-5"
-            />
-            <div>
-              <p className="font-bold text-sm">{customer.name}</p>
-              <p className="text-xs text-muted-foreground" dir="ltr">{customer.phone}</p>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="section-hero-icon shrink-0 !p-1.5">
+              <AppLogo scope="customer"
+                className="w-8 h-8 rounded-lg"
+                imgClassName="max-w-full max-h-full"
+                fallbackIcon={ShoppingBag}
+                fallbackClassName="w-8 h-8 rounded-lg shadow-none bg-transparent"
+                iconClassName="w-5 h-5"
+              />
+            </span>
+            <div className="min-w-0">
+              <p className="font-bold text-sm text-white truncate">{customer.name}</p>
+              <p className="text-xs text-white/80" dir="ltr">{customer.phone}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <LanguageSwitcher />
             <PushToggle role="customer" token={token} compact />
             <Button
               variant="ghost"
               size="icon"
+              className="text-white hover:bg-white/20 hover:text-white"
               onClick={toggleSound}
               title={soundEnabled ? t("soundOn") : t("soundOff")}
             >
               {soundEnabled ? (
-                <Volume2 className="w-4 h-4 text-sky-600" />
+                <Volume2 className="w-4 h-4" />
               ) : (
-                <VolumeX className="w-4 h-4 text-muted-foreground" />
+                <VolumeX className="w-4 h-4 opacity-60" />
               )}
             </Button>
-            <Button variant="ghost" size="icon" onClick={handleLogout} title={t("logout")}>
-              <LogOut className="w-4 h-4 text-red-500" />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-white hover:bg-white/20 hover:text-white"
+              onClick={handleLogout}
+              title={t("logout")}
+            >
+              <LogOut className="w-4 h-4" />
             </Button>
           </div>
         </div>
-      </header>
+      </PortalHero>
 
       <main className="max-w-2xl mx-auto px-4 mt-4">
         {/* البنر الإعلاني المتحرك (يُدار من إعدادات الإدارة) */}
@@ -1271,7 +1281,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
           <TabsList className="w-full grid grid-cols-4 h-auto gap-2 bg-transparent p-0">
             <TabsTrigger
               value="new"
-              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-sky-100 bg-white/80 py-3 shadow-sm transition-all data-[state=active]:border-sky-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-sky-50 data-[state=active]:to-white data-[state=active]:shadow-md"
+              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-violet-100 bg-white/85 py-3 shadow-sm backdrop-blur transition-all data-[state=active]:border-sky-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-sky-50 data-[state=active]:to-white data-[state=active]:shadow-md"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-100 text-sky-600 transition-all group-data-[state=active]:bg-gradient-to-br group-data-[state=active]:from-sky-400 group-data-[state=active]:to-blue-600 group-data-[state=active]:text-white group-data-[state=active]:shadow-lg group-data-[state=active]:shadow-sky-200">
                 <Package className="w-4.5 h-4.5" />
@@ -1282,7 +1292,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
             </TabsTrigger>
             <TabsTrigger
               value="store"
-              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-sky-100 bg-white/80 py-3 shadow-sm transition-all data-[state=active]:border-violet-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-violet-50 data-[state=active]:to-white data-[state=active]:shadow-md"
+              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-violet-100 bg-white/85 py-3 shadow-sm backdrop-blur transition-all data-[state=active]:border-violet-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-violet-50 data-[state=active]:to-white data-[state=active]:shadow-md"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-100 text-violet-600 transition-all group-data-[state=active]:bg-gradient-to-br group-data-[state=active]:from-violet-400 group-data-[state=active]:to-purple-600 group-data-[state=active]:text-white group-data-[state=active]:shadow-lg group-data-[state=active]:shadow-violet-200">
                 <Store className="w-4.5 h-4.5" />
@@ -1293,7 +1303,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
             </TabsTrigger>
             <TabsTrigger
               value="track"
-              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-sky-100 bg-white/80 py-3 shadow-sm transition-all data-[state=active]:border-amber-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-amber-50 data-[state=active]:to-white data-[state=active]:shadow-md"
+              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-violet-100 bg-white/85 py-3 shadow-sm backdrop-blur transition-all data-[state=active]:border-amber-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-amber-50 data-[state=active]:to-white data-[state=active]:shadow-md"
             >
               <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-600 transition-all group-data-[state=active]:bg-gradient-to-br group-data-[state=active]:from-amber-400 group-data-[state=active]:to-orange-500 group-data-[state=active]:text-white group-data-[state=active]:shadow-lg group-data-[state=active]:shadow-amber-200">
                 <Truck className="w-4.5 h-4.5" />
@@ -1307,7 +1317,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
             </TabsTrigger>
             <TabsTrigger
               value="address"
-              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-sky-100 bg-white/80 py-3 shadow-sm transition-all data-[state=active]:border-emerald-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-emerald-50 data-[state=active]:to-white data-[state=active]:shadow-md"
+              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-violet-100 bg-white/85 py-3 shadow-sm backdrop-blur transition-all data-[state=active]:border-emerald-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-emerald-50 data-[state=active]:to-white data-[state=active]:shadow-md"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 transition-all group-data-[state=active]:bg-gradient-to-br group-data-[state=active]:from-emerald-400 group-data-[state=active]:to-green-600 group-data-[state=active]:text-white group-data-[state=active]:shadow-lg group-data-[state=active]:shadow-emerald-200">
                 <MapPin className="w-4.5 h-4.5" />

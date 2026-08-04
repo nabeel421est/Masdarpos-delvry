@@ -95,6 +95,17 @@
   --grad-notify: linear-gradient(135deg, oklch(0.58 0.18 25) 0%, oklch(0.70 0.16 45) 100%);
   --grad-whatsapp: linear-gradient(135deg, oklch(0.58 0.16 150) 0%, oklch(0.70 0.15 135) 100%);
 
+  /* تدرّجات البوابات — تطابق ألوان أيقونات البوابات وشاشات البداية */
+  --grad-portal-customer: linear-gradient(135deg, oklch(0.50 0.21 292) 0%, oklch(0.58 0.21 315) 55%, oklch(0.66 0.20 340) 100%);
+  --grad-portal-driver: linear-gradient(135deg, oklch(0.62 0.19 48) 0%, oklch(0.70 0.17 68) 55%, oklch(0.78 0.16 85) 100%);
+  --grad-portal-admin: linear-gradient(135deg, oklch(0.52 0.20 258) 0%, oklch(0.62 0.17 228) 55%, oklch(0.72 0.14 202) 100%);
+
+  /* تدرّجات حالات الطلب — تُوحّد بطاقات التتبع ومراحل التوصيل بين البوابتين */
+  --grad-state-pending: linear-gradient(135deg, oklch(0.66 0.17 70) 0%, oklch(0.75 0.16 88) 100%);
+  --grad-state-active: linear-gradient(135deg, oklch(0.56 0.18 250) 0%, oklch(0.67 0.15 218) 100%);
+  --grad-state-done: linear-gradient(135deg, oklch(0.58 0.16 165) 0%, oklch(0.68 0.15 148) 100%);
+  --grad-state-canceled: linear-gradient(135deg, oklch(0.56 0.19 22) 0%, oklch(0.65 0.18 38) 100%);
+
   /* ظلال ناعمة بلمسة لونية بدل الحدود الحادة */
   --shadow-soft: 0 1px 2px oklch(0.45 0.06 255 / 0.06), 0 8px 24px -8px oklch(0.45 0.06 255 / 0.14);
   --shadow-soft-lg: 0 2px 4px oklch(0.45 0.06 255 / 0.07), 0 18px 44px -12px oklch(0.45 0.06 255 / 0.20);
@@ -149,6 +160,13 @@
   --grad-settings: linear-gradient(135deg, oklch(0.38 0.06 265) 0%, oklch(0.47 0.07 235) 100%);
   --grad-notify: linear-gradient(135deg, oklch(0.45 0.15 25) 0%, oklch(0.55 0.13 45) 100%);
   --grad-whatsapp: linear-gradient(135deg, oklch(0.44 0.13 150) 0%, oklch(0.54 0.12 135) 100%);
+  --grad-portal-customer: linear-gradient(135deg, oklch(0.38 0.17 292) 0%, oklch(0.45 0.17 315) 55%, oklch(0.52 0.16 340) 100%);
+  --grad-portal-driver: linear-gradient(135deg, oklch(0.48 0.15 48) 0%, oklch(0.55 0.14 68) 55%, oklch(0.62 0.13 85) 100%);
+  --grad-portal-admin: linear-gradient(135deg, oklch(0.40 0.16 258) 0%, oklch(0.48 0.14 228) 55%, oklch(0.56 0.11 202) 100%);
+  --grad-state-pending: linear-gradient(135deg, oklch(0.52 0.14 70) 0%, oklch(0.60 0.13 88) 100%);
+  --grad-state-active: linear-gradient(135deg, oklch(0.43 0.15 250) 0%, oklch(0.52 0.13 218) 100%);
+  --grad-state-done: linear-gradient(135deg, oklch(0.45 0.13 165) 0%, oklch(0.53 0.12 148) 100%);
+  --grad-state-canceled: linear-gradient(135deg, oklch(0.44 0.16 22) 0%, oklch(0.52 0.15 38) 100%);
   --shadow-soft: 0 1px 2px oklch(0 0 0 / 0.35), 0 8px 24px -8px oklch(0 0 0 / 0.45);
   --shadow-soft-lg: 0 2px 4px oklch(0 0 0 / 0.40), 0 18px 44px -12px oklch(0 0 0 / 0.55);
 }
@@ -307,6 +325,78 @@
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
+  }
+
+  /* ===== مكوّنات هوية البوابات (العميل/المندوب) ===== */
+
+  /* خلفية صفحة البوابة: تدرّج فاتح جداً مستمدّ من لون البوابة */
+  .portal-surface {
+    position: relative;
+    background-color: oklch(0.985 0.005 280);
+    background-image:
+      radial-gradient(60rem 24rem at 100% -6rem, var(--portal-glow, rgb(139 92 246 / 0.16)), transparent 70%),
+      radial-gradient(46rem 22rem at -10% 100%, var(--portal-glow-2, rgb(99 102 241 / 0.12)), transparent 70%);
+  }
+  .dark .portal-surface {
+    background-color: oklch(0.16 0.01 280);
+  }
+
+  /* رأس البوابة: نفس تشريح رأس القسم لكن بحواف سفلية فقط */
+  .portal-hero {
+    position: relative;
+    overflow: hidden;
+    color: #fff;
+    background-image: var(--portal-grad, var(--grad-brand));
+    box-shadow: var(--shadow-soft-lg);
+    border-end-start-radius: 1.25rem;
+    border-end-end-radius: 1.25rem;
+  }
+  .portal-hero::before {
+    content: "";
+    position: absolute;
+    inset-inline-end: -3rem;
+    top: -4.5rem;
+    width: 14rem;
+    height: 14rem;
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.18);
+    filter: blur(38px);
+    pointer-events: none;
+  }
+  .portal-hero::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: -2.5rem;
+    bottom: -5rem;
+    width: 11rem;
+    height: 11rem;
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.12);
+    filter: blur(34px);
+    pointer-events: none;
+  }
+
+  /* زر أساسي بتدرّج البوابة */
+  .portal-btn {
+    background-image: var(--portal-grad, var(--grad-brand));
+    color: #fff;
+    box-shadow: var(--shadow-soft);
+    transition:
+      filter 160ms cubic-bezier(0.23, 1, 0.32, 1),
+      transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .portal-btn:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+  .portal-btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  /* تبويب نشط بتدرّج البوابة */
+  .portal-tab-active {
+    background-image: var(--portal-grad, var(--grad-brand));
+    color: #fff;
+    box-shadow: var(--shadow-soft);
   }
 }
 /* شريط تقدم شاشة التحميل (Splash) */
