@@ -39,6 +39,31 @@ const categoryInput = z.object({
   isActive: z.boolean().default(true),
 });
 
+const inventoryMovementType = z.enum([
+  "opening",
+  "purchase",
+  "sale",
+  "adjustment_in",
+  "adjustment_out",
+  "stock_count",
+  "return",
+]);
+
+const purchaseOrderInput = z.object({
+  supplierName: z.string().max(200).optional().nullable(),
+  notes: z.string().max(5000).optional().nullable(),
+  items: z
+    .array(
+      z.object({
+        productId: z.number().int().positive(),
+        quantity: z.number().int().min(1).max(9999999),
+        unitCost: z.number().min(0).max(9999999).optional().nullable(),
+      })
+    )
+    .min(1)
+    .max(50),
+});
+
 /** التحقق من أن سعر العرض أقل من السعر الأصلي */
 function validateSalePrice(price: number, salePrice: number | null | undefined) {
   if (salePrice != null && salePrice >= price) {
@@ -124,6 +149,17 @@ export const storeRouter = router({
       sortOrder: input.sortOrder,
       isActive: input.isActive,
     });
+    if (input.stockQuantity != null) {
+      await db.addInventoryMovement({
+        productId: id,
+        movementType: "opening",
+        quantity: input.stockQuantity,
+        quantityBefore: 0,
+        quantityAfter: input.stockQuantity,
+        referenceType: "product_create",
+        note: "رصيد افتتاحي عند إنشاء الصنف",
+      });
+    }
     return { id };
   }),
 
@@ -161,6 +197,18 @@ export const storeRouter = router({
         sortOrder: input.sortOrder,
         isActive: input.isActive,
       });
+      if (input.stockQuantity != null && input.stockQuantity !== (existing.stockQuantity ?? null)) {
+        const quantityBefore = existing.stockQuantity ?? 0;
+        await db.addInventoryMovement({
+          productId: input.id,
+          movementType: existing.stockQuantity == null ? "opening" : "stock_count",
+          quantity: input.stockQuantity - quantityBefore,
+          quantityBefore,
+          quantityAfter: input.stockQuantity,
+          referenceType: "product_update",
+          note: "تحديث الرصيد من نموذج الصنف",
+        });
+      }
       return { success: true };
     }),
 
@@ -215,6 +263,124 @@ export const storeRouter = router({
       await db.deleteStoreProduct(input.id);
       return { success: true };
     }),
+
+  // ==================== إدارة المخزون ====================
+  inventory: router({
+    /** الرصيد الحالي للأصناف مع آخر حركة لكل صنف. */
+    summary: adminSessionProcedure.query(async () => db.getInventorySummary()),
+
+    /** سجل الحركات مع فلترة اختيارية بالصنف أو النوع أو الفترة. */
+    movements: adminSessionProcedure
+      .input(
+        z.object({
+          productId: z.number().int().positive().optional(),
+          movementType: inventoryMovementType.optional(),
+          fromTs: z.number().int().optional(),
+          toTs: z.number().int().optional(),
+          limit: z.number().int().min(1).max(500).default(150),
+        })
+      )
+      .query(async ({ input }) =>
+        db.getInventoryMovements({
+          productId: input.productId,
+          movementType: input.movementType,
+          from: input.fromTs ? new Date(input.fromTs) : undefined,
+          to: input.toTs ? new Date(input.toTs) : undefined,
+          limit: input.limit,
+        })
+      ),
+
+    /** تسوية يدوية بفرق موجب أو سالب. */
+    adjust: adminSessionProcedure
+      .input(
+        z.object({
+          productId: z.number().int().positive(),
+          quantityChange: z.number().int().min(-9999999).max(9999999).refine((v) => v !== 0),
+          note: z.string().max(500).optional().nullable(),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        try {
+          return await db.adjustStoreStock({ ...input, adminId: ctx.admin.id });
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: error instanceof Error ? error.message : "تعذر تنفيذ تسوية المخزون",
+          });
+        }
+      }),
+
+    /** اعتماد رصيد فعلي بعد الجرد وتوثيق الفرق. */
+    count: adminSessionProcedure
+      .input(
+        z.object({
+          productId: z.number().int().positive(),
+          countedQuantity: z.number().int().min(0).max(9999999),
+          note: z.string().max(500).optional().nullable(),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        try {
+          return await db.setInventoryCount({ ...input, adminId: ctx.admin.id });
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: error instanceof Error ? error.message : "تعذر حفظ نتيجة الجرد",
+          });
+        }
+      }),
+  }),
+
+  purchaseOrders: router({
+    /** قائمة مستندات التوريد وبنود كل مستند. */
+    list: adminSessionProcedure.query(async () => db.getPurchaseOrders()),
+
+    create: adminSessionProcedure.input(purchaseOrderInput).mutation(async ({ input, ctx }) => {
+      try {
+        return await db.createPurchaseOrder({
+          supplierName: input.supplierName,
+          notes: input.notes,
+          createdByAdminId: ctx.admin.id,
+          items: input.items.map((item) => ({
+            productId: item.productId,
+            quantity: item.quantity,
+            unitCost: item.unitCost != null ? String(item.unitCost) : null,
+          })),
+        });
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: error instanceof Error ? error.message : "تعذر إنشاء أمر التوريد",
+        });
+      }
+    }),
+
+    receive: adminSessionProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ input, ctx }) => {
+        try {
+          return await db.receivePurchaseOrder(input.id, ctx.admin.id);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: error instanceof Error ? error.message : "تعذر استلام أمر التوريد",
+          });
+        }
+      }),
+
+    cancel: adminSessionProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        try {
+          return await db.cancelPurchaseOrder(input.id);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: error instanceof Error ? error.message : "تعذر إلغاء أمر التوريد",
+          });
+        }
+      }),
+  }),
 
   /** رفع صورة صنف إلى S3 وإرجاع رابطها */
   uploadImage: adminSessionProcedure

@@ -10,6 +10,8 @@ export const SECTION_GRADIENTS: Record<string, string> = {
   "/customers": "var(--grad-customers)",
   "/map": "var(--grad-map)",
   "/store": "var(--grad-store)",
+  "/inventory": "var(--grad-inventory)",
+  "/admin/inventory": "var(--grad-inventory)",
   "/delivery-payments": "var(--grad-payments)",
   "/supervision": "var(--grad-supervision)",
   "/stats": "var(--grad-stats)",

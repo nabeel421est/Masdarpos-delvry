@@ -2068,7 +2068,8 @@ const ordersRouter = router({
           .decrementStoreStock(
             normalizedStoreItems!
               .filter((i) => i.productId != null)
-              .map((i) => ({ productId: i.productId!, qty: i.qty }))
+              .map((i) => ({ productId: i.productId!, qty: i.qty })),
+            { referenceType: "store_order", referenceId: id as number }
           )
           .catch(() => {});
         // زيادة عداد المباع من كمية العرض للأصناف ذات العرض محدود الكمية

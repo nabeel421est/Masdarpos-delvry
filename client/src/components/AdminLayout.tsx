@@ -9,6 +9,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import {
   Archive,
   BarChart3,
+  Boxes,
   LayoutDashboard,
   LogOut,
   Map,
@@ -120,6 +121,7 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/customers", icon: Users, labelKey: "customers" },
   { path: "/map", icon: Map, labelKey: "map" },
   { path: "/store", icon: ShoppingBag, labelKey: "storeNav" },
+  { path: "/inventory", icon: Boxes, labelKey: "inventoryNav" },
   { path: "/delivery-payments", icon: Bike, labelKey: "deliveryPaymentsNav" },
   { path: "/supervision", icon: ShieldCheck, labelKey: "supervision" },
   { path: "/stats", icon: BarChart3, labelKey: "stats" },

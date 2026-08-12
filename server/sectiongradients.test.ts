@@ -13,6 +13,8 @@ describe("تدرّجات أقسام لوحة الإدارة", () => {
     ["/customers", "--grad-customers"],
     ["/map", "--grad-map"],
     ["/store", "--grad-store"],
+    ["/inventory", "--grad-inventory"],
+    ["/admin/inventory", "--grad-inventory"],
     ["/delivery-payments", "--grad-payments"],
     ["/supervision", "--grad-supervision"],
     ["/stats", "--grad-stats"],
@@ -38,7 +40,7 @@ describe("تدرّجات أقسام لوحة الإدارة", () => {
     }
   });
 
-  it("تغطي الخريطة كل أقسام التنقّل الأربعة عشر", () => {
-    expect(Object.keys(SECTION_GRADIENTS)).toHaveLength(14);
+  it("تغطي الخريطة كل أقسام التنقّل الستة عشر", () => {
+    expect(Object.keys(SECTION_GRADIENTS)).toHaveLength(16);
   });
 });

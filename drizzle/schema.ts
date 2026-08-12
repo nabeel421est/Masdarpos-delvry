@@ -485,6 +485,61 @@ export type StoreProduct = typeof storeProducts.$inferSelect;
 export type InsertStoreProduct = typeof storeProducts.$inferInsert;
 
 /**
+ * سجل حركات المخزون — مصدر التدقيق لكل زيادة أو نقص في رصيد أي صنف.
+ * الكمية موجبة للإضافة وسالبة للخصم، بينما يحتفظ before/after بلقطة واضحة للجرد.
+ */
+export const inventoryMovements = mysqlTable("inventory_movements", {
+  id: int("id").autoincrement().primaryKey(),
+  productId: int("productId").notNull(),
+  movementType: mysqlEnum("movementType", [
+    "opening",
+    "purchase",
+    "sale",
+    "adjustment_in",
+    "adjustment_out",
+    "stock_count",
+    "return",
+  ]).notNull(),
+  quantity: int("quantity").notNull(),
+  quantityBefore: int("quantityBefore").notNull(),
+  quantityAfter: int("quantityAfter").notNull(),
+  referenceType: varchar("referenceType", { length: 40 }),
+  referenceId: int("referenceId"),
+  note: varchar("note", { length: 500 }),
+  performedByAdminId: int("performedByAdminId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export type InventoryMovement = typeof inventoryMovements.$inferSelect;
+
+/** أوامر التوريد الداخلية لاستلام الأصناف وإضافتها إلى المخزون بشكل موثق. */
+export const purchaseOrders = mysqlTable("purchase_orders", {
+  id: int("id").autoincrement().primaryKey(),
+  reference: varchar("reference", { length: 32 }).notNull().unique(),
+  supplierName: varchar("supplierName", { length: 200 }),
+  status: mysqlEnum("status", ["draft", "received", "cancelled"]).default("draft").notNull(),
+  notes: text("notes"),
+  totalQuantity: int("totalQuantity").default(0).notNull(),
+  createdByAdminId: int("createdByAdminId"),
+  receivedAt: timestamp("receivedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type PurchaseOrder = typeof purchaseOrders.$inferSelect;
+
+/** بنود أمر التوريد، مع لقطة لاسم الصنف لتبقى المستندات التاريخية قابلة للقراءة. */
+export const purchaseOrderItems = mysqlTable("purchase_order_items", {
+  id: int("id").autoincrement().primaryKey(),
+  purchaseOrderId: int("purchaseOrderId").notNull(),
+  productId: int("productId").notNull(),
+  productName: varchar("productName", { length: 200 }).notNull(),
+  quantity: int("quantity").notNull(),
+  receivedQuantity: int("receivedQuantity").default(0).notNull(),
+  unitCost: decimal("unitCost", { precision: 10, scale: 3 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export type PurchaseOrderItem = typeof purchaseOrderItems.$inferSelect;
+
+/**
  * تصنيفات المتجر — أقسام بصور وأيقونات مخصصة تُدار من لوحة الإدارة
  */
 export const storeCategories = mysqlTable("store_categories", {

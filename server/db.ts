@@ -34,6 +34,9 @@ import {
   users,
   storeProducts,
   type InsertStoreProduct,
+  inventoryMovements,
+  purchaseOrders,
+  purchaseOrderItems,
   storeCategories,
   type InsertStoreCategory,
   saleUsageLog,
@@ -2080,19 +2083,43 @@ export async function deleteStoreProduct(id: number) {
   await db.delete(storeProducts).where(eq(storeProducts.id, id));
 }
 
-/** خصم المخزون لأصناف طلب متجر (يتجاهل الأصناف ذات المخزون غير المحدود NULL، ولا ينزل تحت الصفر) */
-export async function decrementStoreStock(items: { productId: number; qty: number }[]) {
+/** خصم المخزون لأصناف طلب متجر مع تسجيل حركة بيع لكل صنف ذي رصيد محدود. */
+export async function decrementStoreStock(
+  items: { productId: number; qty: number }[],
+  reference?: { referenceType?: string; referenceId?: number }
+) {
   const db = await getDb();
   if (!db) return;
-  for (const item of items) {
-    if (!item.productId || item.qty <= 0) continue;
-    await db
-      .update(storeProducts)
-      .set({
-        stockQuantity: sql`GREATEST(COALESCE(${storeProducts.stockQuantity}, 0) - ${item.qty}, 0)`,
-      })
-      .where(and(eq(storeProducts.id, item.productId), isNotNull(storeProducts.stockQuantity)));
-  }
+  await db.transaction(async (tx) => {
+    for (const item of items) {
+      if (!item.productId || item.qty <= 0) continue;
+      const [product] = await tx
+        .select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity })
+        .from(storeProducts)
+        .where(eq(storeProducts.id, item.productId))
+        .limit(1);
+      if (!product || product.stockQuantity == null) continue;
+
+      const quantityBefore = product.stockQuantity;
+      const soldQuantity = Math.min(item.qty, quantityBefore);
+      if (soldQuantity <= 0) continue;
+      const quantityAfter = quantityBefore - soldQuantity;
+      await tx
+        .update(storeProducts)
+        .set({ stockQuantity: quantityAfter })
+        .where(eq(storeProducts.id, item.productId));
+      await tx.insert(inventoryMovements).values({
+        productId: item.productId,
+        movementType: "sale",
+        quantity: -soldQuantity,
+        quantityBefore,
+        quantityAfter,
+        referenceType: reference?.referenceType ?? "store_order",
+        referenceId: reference?.referenceId ?? null,
+        note: "خصم تلقائي عند إنشاء طلب متجر",
+      });
+    }
+  });
 }
 /** زيادة عداد المباع من كمية العرض (فقط للأصناف ذات saleQuantity محددة، مع سقف عند الكمية المحددة) */
 export async function incrementSaleSoldCount(items: { productId: number; qty: number }[]) {
@@ -2107,6 +2134,328 @@ export async function incrementSaleSoldCount(items: { productId: number; qty: nu
       })
       .where(and(eq(storeProducts.id, item.productId), isNotNull(storeProducts.saleQuantity)));
   }
+}
+
+// ==================== إدارة المخزون ====================
+
+export type InventoryMovementType =
+  | "opening"
+  | "purchase"
+  | "sale"
+  | "adjustment_in"
+  | "adjustment_out"
+  | "stock_count"
+  | "return";
+
+type InventoryMovementRecord = {
+  productId: number;
+  movementType: InventoryMovementType;
+  quantity: number;
+  quantityBefore: number;
+  quantityAfter: number;
+  referenceType?: string | null;
+  referenceId?: number | null;
+  note?: string | null;
+  performedByAdminId?: number | null;
+};
+
+/** إضافة سجل تدقيق فقط؛ تحديث رصيد الصنف يتم صراحة في الدوال التي تستدعيه. */
+export async function addInventoryMovement(data: InventoryMovementRecord) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(inventoryMovements).values({
+    ...data,
+    referenceType: data.referenceType ?? null,
+    referenceId: data.referenceId ?? null,
+    note: data.note ?? null,
+    performedByAdminId: data.performedByAdminId ?? null,
+  });
+  return (result as unknown as [{ insertId: number }])[0].insertId;
+}
+
+/** ملخص الأصناف مع آخر حركة مسجلة، ويُبقي NULL دالاً على مخزون غير محدود. */
+export async function getInventorySummary() {
+  const db = await getDb();
+  if (!db) return [];
+  const [products, movements] = await Promise.all([
+    db
+      .select()
+      .from(storeProducts)
+      .orderBy(storeProducts.sortOrder, desc(storeProducts.createdAt)),
+    db
+      .select({
+        productId: inventoryMovements.productId,
+        movementType: inventoryMovements.movementType,
+        quantity: inventoryMovements.quantity,
+        quantityAfter: inventoryMovements.quantityAfter,
+        createdAt: inventoryMovements.createdAt,
+      })
+      .from(inventoryMovements)
+      .orderBy(desc(inventoryMovements.createdAt), desc(inventoryMovements.id)),
+  ]);
+  const latestByProduct = new Map<number, (typeof movements)[number]>();
+  for (const movement of movements) {
+    if (!latestByProduct.has(movement.productId)) latestByProduct.set(movement.productId, movement);
+  }
+  return products.map((product) => ({
+    ...product,
+    isTracked: product.stockQuantity != null,
+    lastMovement: latestByProduct.get(product.id) ?? null,
+  }));
+}
+
+export async function getInventoryMovements(filters?: {
+  productId?: number;
+  movementType?: InventoryMovementType;
+  from?: Date;
+  to?: Date;
+  limit?: number;
+}) {
+  const db = await getDb();
+  if (!db) return [];
+  const conditions = [];
+  if (filters?.productId) conditions.push(eq(inventoryMovements.productId, filters.productId));
+  if (filters?.movementType) conditions.push(eq(inventoryMovements.movementType, filters.movementType));
+  if (filters?.from) conditions.push(gte(inventoryMovements.createdAt, filters.from));
+  if (filters?.to) conditions.push(lte(inventoryMovements.createdAt, filters.to));
+  const query = db
+    .select({
+      id: inventoryMovements.id,
+      productId: inventoryMovements.productId,
+      productName: storeProducts.name,
+      productBarcode: storeProducts.barcode,
+      movementType: inventoryMovements.movementType,
+      quantity: inventoryMovements.quantity,
+      quantityBefore: inventoryMovements.quantityBefore,
+      quantityAfter: inventoryMovements.quantityAfter,
+      referenceType: inventoryMovements.referenceType,
+      referenceId: inventoryMovements.referenceId,
+      note: inventoryMovements.note,
+      performedByAdminId: inventoryMovements.performedByAdminId,
+      createdAt: inventoryMovements.createdAt,
+    })
+    .from(inventoryMovements)
+    .leftJoin(storeProducts, eq(inventoryMovements.productId, storeProducts.id))
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(inventoryMovements.createdAt), desc(inventoryMovements.id));
+  return filters?.limit ? query.limit(filters.limit) : query;
+}
+
+/** تسوية فرق موجب أو سالب، مع منع نزول الرصيد دون الصفر. */
+export async function adjustStoreStock(data: {
+  productId: number;
+  quantityChange: number;
+  note?: string | null;
+  adminId?: number | null;
+}) {
+  if (!Number.isInteger(data.quantityChange) || data.quantityChange === 0) {
+    throw new Error("يجب أن تكون كمية التسوية عدداً صحيحاً غير صفري");
+  }
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.transaction(async (tx) => {
+    const [product] = await tx
+      .select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity })
+      .from(storeProducts)
+      .where(eq(storeProducts.id, data.productId))
+      .limit(1);
+    if (!product) throw new Error("الصنف غير موجود");
+    if (product.stockQuantity == null) throw new Error("يجب تحديد رصيد للصنف قبل إجراء تسوية");
+    const quantityBefore = product.stockQuantity;
+    const quantityAfter = Math.max(0, quantityBefore + data.quantityChange);
+    const actualChange = quantityAfter - quantityBefore;
+    if (actualChange === 0) throw new Error("لا يمكن خصم كمية أكبر من الرصيد الحالي");
+    await tx
+      .update(storeProducts)
+      .set({ stockQuantity: quantityAfter })
+      .where(eq(storeProducts.id, data.productId));
+    const result = await tx.insert(inventoryMovements).values({
+      productId: data.productId,
+      movementType: actualChange > 0 ? "adjustment_in" : "adjustment_out",
+      quantity: actualChange,
+      quantityBefore,
+      quantityAfter,
+      referenceType: "manual_adjustment",
+      note: data.note ?? null,
+      performedByAdminId: data.adminId ?? null,
+    });
+    return {
+      movementId: (result as unknown as [{ insertId: number }])[0].insertId,
+      quantityBefore,
+      quantityAfter,
+      quantityChange: actualChange,
+    };
+  });
+}
+
+/** اعتماد كمية فعلية بعد الجرد مع حفظ الفرق في سجل تدقيق واضح. */
+export async function setInventoryCount(data: {
+  productId: number;
+  countedQuantity: number;
+  note?: string | null;
+  adminId?: number | null;
+}) {
+  if (!Number.isInteger(data.countedQuantity) || data.countedQuantity < 0) {
+    throw new Error("كمية الجرد يجب أن تكون عدداً صحيحاً صفرياً أو موجباً");
+  }
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.transaction(async (tx) => {
+    const [product] = await tx
+      .select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity })
+      .from(storeProducts)
+      .where(eq(storeProducts.id, data.productId))
+      .limit(1);
+    if (!product) throw new Error("الصنف غير موجود");
+    const quantityBefore = product.stockQuantity ?? 0;
+    const quantityAfter = data.countedQuantity;
+    const quantityChange = quantityAfter - quantityBefore;
+    await tx
+      .update(storeProducts)
+      .set({ stockQuantity: quantityAfter })
+      .where(eq(storeProducts.id, data.productId));
+    const result = await tx.insert(inventoryMovements).values({
+      productId: data.productId,
+      movementType: "stock_count",
+      quantity: quantityChange,
+      quantityBefore,
+      quantityAfter,
+      referenceType: "stock_count",
+      note: data.note ?? null,
+      performedByAdminId: data.adminId ?? null,
+    });
+    return {
+      movementId: (result as unknown as [{ insertId: number }])[0].insertId,
+      quantityBefore,
+      quantityAfter,
+      quantityChange,
+    };
+  });
+}
+
+type PurchaseOrderInput = {
+  supplierName?: string | null;
+  notes?: string | null;
+  createdByAdminId?: number | null;
+  items: { productId: number; quantity: number; unitCost?: string | null }[];
+};
+
+/** إنشاء أمر توريد بمستند مستقل وبنود تحمل لقطة من أسماء الأصناف. */
+export async function createPurchaseOrder(data: PurchaseOrderInput) {
+  if (data.items.length === 0) throw new Error("يجب إضافة صنف واحد على الأقل لأمر التوريد");
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const ids = Array.from(new Set(data.items.map((item) => item.productId)));
+  const products = await db
+    .select({ id: storeProducts.id, name: storeProducts.name })
+    .from(storeProducts)
+    .where(inArray(storeProducts.id, ids));
+  const productsById = new Map(products.map((product) => [product.id, product]));
+  for (const item of data.items) {
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0 || !productsById.has(item.productId)) {
+      throw new Error("تحتوي بنود التوريد على صنف أو كمية غير صالحة");
+    }
+  }
+  const totalQuantity = data.items.reduce((sum, item) => sum + item.quantity, 0);
+  const reference = `PO-${Date.now().toString().slice(-8)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  return db.transaction(async (tx) => {
+    const result = await tx.insert(purchaseOrders).values({
+      reference,
+      supplierName: data.supplierName?.trim() || null,
+      notes: data.notes?.trim() || null,
+      totalQuantity,
+      createdByAdminId: data.createdByAdminId ?? null,
+    });
+    const id = (result as unknown as [{ insertId: number }])[0].insertId;
+    await tx.insert(purchaseOrderItems).values(
+      data.items.map((item) => ({
+        purchaseOrderId: id,
+        productId: item.productId,
+        productName: productsById.get(item.productId)!.name,
+        quantity: item.quantity,
+        unitCost: item.unitCost ?? null,
+      }))
+    );
+    return { id, reference };
+  });
+}
+
+/** قائمة أوامر التوريد وبنودها، مرتبة من الأحدث للأقدم. */
+export async function getPurchaseOrders() {
+  const db = await getDb();
+  if (!db) return [];
+  const [ordersRows, itemRows] = await Promise.all([
+    db.select().from(purchaseOrders).orderBy(desc(purchaseOrders.createdAt)),
+    db.select().from(purchaseOrderItems).orderBy(purchaseOrderItems.purchaseOrderId),
+  ]);
+  const itemsByOrder = new Map<number, (typeof itemRows)[number][]>();
+  for (const item of itemRows) {
+    const items = itemsByOrder.get(item.purchaseOrderId) ?? [];
+    items.push(item);
+    itemsByOrder.set(item.purchaseOrderId, items);
+  }
+  return ordersRows.map((order) => ({ ...order, items: itemsByOrder.get(order.id) ?? [] }));
+}
+
+/** استلام أمر التوريد مرة واحدة: يرفع الرصيد ويسجل حركة شراء لكل بند ضمن معاملة واحدة. */
+export async function receivePurchaseOrder(id: number, adminId?: number | null) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.transaction(async (tx) => {
+    const [order] = await tx.select().from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1);
+    if (!order) throw new Error("أمر التوريد غير موجود");
+    if (order.status !== "draft") throw new Error("لا يمكن استلام أمر توريد تم استلامه أو إلغاؤه");
+    const items = await tx
+      .select()
+      .from(purchaseOrderItems)
+      .where(eq(purchaseOrderItems.purchaseOrderId, id));
+    if (items.length === 0) throw new Error("لا يحتوي أمر التوريد على بنود");
+    for (const item of items) {
+      const [product] = await tx
+        .select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity })
+        .from(storeProducts)
+        .where(eq(storeProducts.id, item.productId))
+        .limit(1);
+      if (!product) throw new Error(`الصنف المرتبط بالتوريد غير موجود: ${item.productName}`);
+      const quantityBefore = product.stockQuantity ?? 0;
+      const quantityAfter = quantityBefore + item.quantity;
+      await tx
+        .update(storeProducts)
+        .set({ stockQuantity: quantityAfter })
+        .where(eq(storeProducts.id, item.productId));
+      await tx.insert(inventoryMovements).values({
+        productId: item.productId,
+        movementType: "purchase",
+        quantity: item.quantity,
+        quantityBefore,
+        quantityAfter,
+        referenceType: "purchase_order",
+        referenceId: id,
+        note: `استلام التوريد ${order.reference}`,
+        performedByAdminId: adminId ?? null,
+      });
+      await tx
+        .update(purchaseOrderItems)
+        .set({ receivedQuantity: item.quantity })
+        .where(eq(purchaseOrderItems.id, item.id));
+    }
+    await tx
+      .update(purchaseOrders)
+      .set({ status: "received", receivedAt: new Date() })
+      .where(eq(purchaseOrders.id, id));
+    return { success: true, receivedItems: items.length };
+  });
+}
+
+/** إلغاء مسودة توريد لا تؤثر في الرصيد بعد استلامها. */
+export async function cancelPurchaseOrder(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const [order] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1);
+  if (!order) throw new Error("أمر التوريد غير موجود");
+  if (order.status !== "draft") throw new Error("لا يمكن إلغاء أمر توريد تم استلامه أو إلغاؤه");
+  await db.update(purchaseOrders).set({ status: "cancelled" }).where(eq(purchaseOrders.id, id));
+  return { success: true };
 }
 
 /** تقرير مبيعات المتجر: تجميع storeItems من الطلبات (غير الملغاة) ضمن نطاق زمني اختياري */

@@ -225,6 +225,13 @@
       "when": 1785623491094,
       "tag": "0031_short_night_nurse",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "5",
+      "when": 1786543365110,
+      "tag": "0032_talented_harrier",
+      "breakpoints": true
     }
   ]
 }
