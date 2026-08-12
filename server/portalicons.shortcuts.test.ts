@@ -3,6 +3,7 @@
 // 2) بوابة العملاء تحتوي اختصارات المتجر/تتبع الطلب/طلب جديد بروابط ?tab=
 // 3) الحقن من الخادم يضبط لون شاشة البداية وخلفية الإقلاع لكل بوابة
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   PORTALS,
   PORTAL_ICONS,
@@ -52,6 +53,27 @@ describe("distinct portal icons", () => {
     for (const key of ["customer", "driver", "admin"] as const) {
       expect(PORTAL_ICON_URLS[key]).toBe(PORTAL_ICONS[key]);
     }
+  });
+
+  it("uses the admin shield as the browser favicon", () => {
+    const html = readFileSync(
+      new URL("../client/index.html", import.meta.url),
+      "utf8",
+    );
+    expect(html).toContain(
+      `<link rel="icon" type="image/png" href="${PORTAL_ICONS.admin}" />`,
+    );
+  });
+
+  it("renders the three approved logos in the landing portal cards", () => {
+    const landing = readFileSync(
+      new URL("../client/src/pages/Landing.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(landing).toContain("PORTAL_ICON_URLS.customer");
+    expect(landing).toContain("PORTAL_ICON_URLS.driver");
+    expect(landing).toContain("PORTAL_ICON_URLS.admin");
+    expect(landing).toContain('src={p.iconUrl}');
   });
 });
 

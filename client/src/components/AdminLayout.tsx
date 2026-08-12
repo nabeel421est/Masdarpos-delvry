@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/NotificationBell";
 import { PushToggle } from "@/components/PushToggle";
-import AppLogo from "@/components/AppLogo";
 import SiteFooter from "@/components/SiteFooter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
@@ -32,6 +31,7 @@ import { useIsMobile } from "@/hooks/useMobile";
 import type { TranslationKey } from "@/i18n/translations";
 import { toast } from "sonner";
 import { gradientForPath } from "@shared/sectionGradients";
+import { PORTAL_ICON_URLS } from "@/components/ManifestPortalSync";
 
 // نغمة تحذير للطلبات المتأخرة (Web Audio — ثلاث نبضات هابطة)
 function playDelayAlertSound() {
@@ -248,12 +248,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             className="absolute -top-10 -end-8 h-28 w-28 rounded-full bg-white/10 blur-2xl"
           />
           <div className="relative flex items-center gap-3">
-            <AppLogo
-              className="w-10 h-10 rounded-xl bg-white/90 p-0.5 shadow-lg shadow-blue-900/40"
-              imgClassName="max-w-full max-h-full"
-              fallbackClassName="w-10 h-10 rounded-xl shadow-lg shadow-blue-900/40"
-              fallbackStyle={{ backgroundImage: "var(--grad-brand)" }}
-              iconClassName="h-5 w-5 text-sidebar-primary-foreground"
+            <img
+              src={PORTAL_ICON_URLS.admin}
+              alt="MASDAR"
+              className="h-10 w-10 rounded-xl object-cover shadow-lg shadow-blue-900/40"
+              draggable={false}
+              decoding="async"
             />
             <div>
               <h1 className="font-bold text-sidebar-foreground text-sm">{t("appName")}</h1>
