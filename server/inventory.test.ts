@@ -194,6 +194,54 @@ describe("countStock", () => {
   });
 });
 
+describe("Excel inventory import", () => {
+  it("applies all counted quantities and records an auditable stock_count movement per product", async () => {
+    const firstProductId = await db.createStoreProduct({
+      name: "صنف استيراد Excel أول",
+      price: "1.000",
+      stockQuantity: 8,
+      sortOrder: 999,
+      isActive: true,
+    });
+    const secondProductId = await db.createStoreProduct({
+      name: "صنف استيراد Excel ثانٍ",
+      price: "1.000",
+      stockQuantity: 3,
+      sortOrder: 999,
+      isActive: true,
+    });
+    createdProductIds.push(firstProductId, secondProductId);
+
+    const result = await db.applyInventoryCounts({
+      adminId: null,
+      items: [
+        { productId: firstProductId, countedQuantity: 11, note: "استيراد Excel اختبار أول" },
+        { productId: secondProductId, countedQuantity: 0, note: "استيراد Excel اختبار ثانٍ" },
+      ],
+    });
+
+    expect(result.applied).toHaveLength(2);
+    expect((await db.getStoreProductById(firstProductId))?.stockQuantity).toBe(11);
+    expect((await db.getStoreProductById(secondProductId))?.stockQuantity).toBe(0);
+    const movements = await db.getInventoryMovements({ productId: firstProductId });
+    const imported = movements.find((movement) => movement.note === "استيراد Excel اختبار أول");
+    expect(imported?.movementType).toBe("stock_count");
+    expect(imported?.referenceType).toBe("excel_import");
+  });
+
+  it("rejects duplicated products before applying an import", async () => {
+    await expect(
+      db.applyInventoryCounts({
+        adminId: null,
+        items: [
+          { productId: 1, countedQuantity: 5 },
+          { productId: 1, countedQuantity: 7 },
+        ],
+      })
+    ).rejects.toThrow();
+  });
+});
+
 describe("purchase orders", () => {
   it("creates a purchase order with items and finds it in list", async () => {
     const productId = await db.createStoreProduct({

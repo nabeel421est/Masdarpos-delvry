@@ -329,6 +329,33 @@ export const storeRouter = router({
           });
         }
       }),
+
+    /** تطبيق نتائج جرد Excel دفعة واحدة بعد التحقق من الصفوف في الواجهة. */
+    importCounts: adminSessionProcedure
+      .input(
+        z.object({
+          items: z
+            .array(
+              z.object({
+                productId: z.number().int().positive(),
+                countedQuantity: z.number().int().min(0).max(9999999),
+                note: z.string().max(500).optional().nullable(),
+              })
+            )
+            .min(1)
+            .max(500),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        try {
+          return await db.applyInventoryCounts({ ...input, adminId: ctx.admin.id });
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: error instanceof Error ? error.message : "تعذر تطبيق تحديثات Excel",
+          });
+        }
+      }),
   }),
 
   purchaseOrders: router({

@@ -2333,6 +2333,63 @@ export async function setInventoryCount(data: {
   });
 }
 
+/**
+ * تطبيق عدة نتائج جرد في معاملة واحدة؛ لا يُحدَّث أي رصيد إن وُجد صف غير صالح.
+ * يُستخدم لاستيراد Excel بعد أن يراجع المدير المعاينة في الواجهة.
+ */
+export async function applyInventoryCounts(data: {
+  items: { productId: number; countedQuantity: number; note?: string | null }[];
+  adminId?: number | null;
+}) {
+  if (data.items.length === 0) throw new Error("يجب توفير صف جرد واحد على الأقل");
+  if (data.items.length > 500) throw new Error("الحد الأقصى للاستيراد هو 500 صف");
+  const productIds = data.items.map((item) => item.productId);
+  if (new Set(productIds).size !== productIds.length) {
+    throw new Error("لا يمكن تكرار الصنف أكثر من مرة في نفس الاستيراد");
+  }
+  for (const item of data.items) {
+    if (!Number.isInteger(item.countedQuantity) || item.countedQuantity < 0) {
+      throw new Error("كمية الجرد في جميع الصفوف يجب أن تكون عدداً صحيحاً صفرياً أو موجباً");
+    }
+  }
+
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.transaction(async (tx) => {
+    const products = await tx
+      .select({ id: storeProducts.id, name: storeProducts.name, stockQuantity: storeProducts.stockQuantity })
+      .from(storeProducts)
+      .where(inArray(storeProducts.id, productIds));
+    const productsById = new Map(products.map((product) => [product.id, product]));
+    const missing = productIds.find((id) => !productsById.has(id));
+    if (missing != null) throw new Error("أحد أصناف الاستيراد لم يعد موجوداً");
+
+    const applied: { productId: number; productName: string; quantityBefore: number; quantityAfter: number; quantityChange: number }[] = [];
+    for (const item of data.items) {
+      const product = productsById.get(item.productId)!;
+      const quantityBefore = product.stockQuantity ?? 0;
+      const quantityAfter = item.countedQuantity;
+      const quantityChange = quantityAfter - quantityBefore;
+      await tx
+        .update(storeProducts)
+        .set({ stockQuantity: quantityAfter })
+        .where(eq(storeProducts.id, item.productId));
+      await tx.insert(inventoryMovements).values({
+        productId: item.productId,
+        movementType: "stock_count",
+        quantity: quantityChange,
+        quantityBefore,
+        quantityAfter,
+        referenceType: "excel_import",
+        note: item.note?.trim() || "استيراد جرد من Excel",
+        performedByAdminId: data.adminId ?? null,
+      });
+      applied.push({ productId: item.productId, productName: product.name, quantityBefore, quantityAfter, quantityChange });
+    }
+    return { applied };
+  });
+}
+
 type PurchaseOrderInput = {
   supplierName?: string | null;
   notes?: string | null;

@@ -1,4 +1,5 @@
 import AdminLayout from "@/components/AdminLayout";
+import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,8 +28,12 @@ import {
   ArrowUpFromLine,
   Barcode,
   Boxes,
+  CheckCircle2,
   ClipboardCheck,
   ClipboardList,
+  Download,
+  FileSpreadsheet,
+  ScanLine,
   History,
   Infinity,
   Loader2,
@@ -41,11 +46,22 @@ import {
   ShoppingCart,
   Trash2,
   Truck,
+  Upload,
+  XCircle,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 type PurchaseLine = { productId: string; quantity: string; unitCost: string };
+type ExcelImportRow = {
+  rowNumber: number;
+  barcode: string;
+  countedQuantity: number | null;
+  note: string;
+  productId: number | null;
+  productName: string | null;
+  error: string | null;
+};
 
 const emptyPurchaseLine = (): PurchaseLine => ({ productId: "", quantity: "", unitCost: "" });
 
@@ -83,6 +99,13 @@ export default function AdminInventory() {
   const [countProduct, setCountProduct] = useState("");
   const [countQuantity, setCountQuantity] = useState("");
   const [countNote, setCountNote] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerTarget, setScannerTarget] = useState<"count" | "adjust">("count");
+  const [excelOpen, setExcelOpen] = useState(false);
+  const [excelRows, setExcelRows] = useState<ExcelImportRow[]>([]);
+  const [isParsingExcel, setIsParsingExcel] = useState(false);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const excelInputRef = useRef<HTMLInputElement>(null);
 
   const { data: summary = [], isLoading: isSummaryLoading } = trpc.store.inventory.summary.useQuery();
   const movementInput = useMemo(
@@ -154,6 +177,15 @@ export default function AdminInventory() {
     },
     onError: (error) => toast.error(error.message),
   });
+  const importCountsMutation = trpc.store.inventory.importCounts.useMutation({
+    onSuccess: () => {
+      toast.success(t("inventoryExcelApplied"));
+      setExcelRows([]);
+      setExcelOpen(false);
+      refreshInventory();
+    },
+    onError: (error) => toast.error(error.message),
+  });
 
   const tracked = summary.filter((product) => product.isTracked);
   const lowStock = tracked.filter((product) => (product.stockQuantity ?? 0) > 0 && (product.stockQuantity ?? 0) <= 5);
@@ -207,6 +239,140 @@ export default function AdminInventory() {
     setPurchaseLines((lines) => lines.map((line, lineIndex) => (lineIndex === index ? { ...line, ...patch } : line)));
   };
 
+  const openBarcodeScanner = (target: "count" | "adjust") => {
+    setScannerTarget(target);
+    setScannerOpen(true);
+  };
+
+  const handleBarcodeDetected = (barcode: string) => {
+    const normalizedBarcode = barcode.trim().toLowerCase();
+    const product = summary.find((item) => item.barcode?.trim().toLowerCase() === normalizedBarcode);
+    if (!product) {
+      toast.error(`${t("inventoryBarcodeNotFound")}: ${barcode}`);
+      return;
+    }
+    if (scannerTarget === "count") {
+      setCountProduct(String(product.id));
+    } else {
+      setAdjustProduct(String(product.id));
+    }
+    toast.success(`${t("inventoryBarcodeMatched")}: ${product.name}`);
+  };
+
+  const exportInventoryExcel = async () => {
+    if (summary.length === 0) return;
+    setIsExportingExcel(true);
+    try {
+      const XLSX = await import("xlsx");
+      const rows = summary.map((product) => ({
+        [language === "ar" ? "الباركود" : "Barcode"]: product.barcode ?? "",
+        [language === "ar" ? "الصنف" : "Product"]: product.name,
+        [language === "ar" ? "الكمية الحالية" : "Current quantity"]: product.stockQuantity ?? "",
+        [language === "ar" ? "حالة التتبع" : "Tracking status"]: product.isTracked ? (language === "ar" ? "مُتتبّع" : "Tracked") : (language === "ar" ? "غير محدود" : "Unlimited"),
+        [language === "ar" ? "آخر حركة" : "Last movement"]: product.lastMovement ? formatDate(product.lastMovement.createdAt, language) : "",
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws["!cols"] = [{ wch: 22 }, { wch: 32 }, { wch: 18 }, { wch: 18 }, { wch: 24 }];
+      const wb = XLSX.utils.book_new();
+      if (language === "ar") wb.Workbook = { Views: [{ RTL: true }] };
+      XLSX.utils.book_append_sheet(wb, ws, language === "ar" ? "المخزون" : "Inventory");
+      XLSX.writeFile(wb, `inventory-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch {
+      toast.error(t("error"));
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
+
+  const downloadExcelTemplate = async () => {
+    try {
+      const XLSX = await import("xlsx");
+      const row = language === "ar"
+        ? { "الباركود": "", "الكمية الفعلية": "", "ملاحظة": "" }
+        : { Barcode: "", "Actual quantity": "", Note: "" };
+      const ws = XLSX.utils.json_to_sheet([row]);
+      ws["!cols"] = [{ wch: 22 }, { wch: 18 }, { wch: 44 }];
+      const wb = XLSX.utils.book_new();
+      if (language === "ar") wb.Workbook = { Views: [{ RTL: true }] };
+      XLSX.utils.book_append_sheet(wb, ws, language === "ar" ? "الجرد" : "Stock count");
+      XLSX.writeFile(wb, `inventory-import-template-${language}.xlsx`);
+    } catch {
+      toast.error(t("error"));
+    }
+  };
+
+  const readExcelCell = (record: Record<string, unknown>, aliases: string[]) => {
+    const matchedKey = Object.keys(record).find((key) => aliases.includes(key.trim().toLowerCase()));
+    return matchedKey ? record[matchedKey] : undefined;
+  };
+
+  const parseExcelFile = async (file: File) => {
+    if (!/\.(xlsx|xls)$/i.test(file.name)) {
+      toast.error(t("inventoryExcelInvalidFile"));
+      return;
+    }
+    setIsParsingExcel(true);
+    try {
+      const XLSX = await import("xlsx");
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const sourceRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet, { defval: "" });
+      if (sourceRows.length === 0) {
+        toast.error(t("inventoryExcelNoRows"));
+        return;
+      }
+      if (sourceRows.length > 500) {
+        toast.error("الحد الأقصى للاستيراد هو 500 صف.");
+        return;
+      }
+      const usedBarcodes = new Set<string>();
+      const parsedRows: ExcelImportRow[] = sourceRows.map((record, index) => {
+        const barcode = String(readExcelCell(record, ["الباركود", "barcode", "bar code", "sku"]) ?? "").trim();
+        const rawQuantity = readExcelCell(record, ["الكمية الفعلية", "actual quantity", "quantity", "qty", "الكمية"]);
+        const rawNote = readExcelCell(record, ["ملاحظة", "note", "notes"]);
+        const countedQuantity = rawQuantity === "" || rawQuantity == null ? null : Number(rawQuantity);
+        const normalizedBarcode = barcode.toLowerCase();
+        let error: string | null = null;
+        if (!barcode) error = t("inventoryExcelBarcodeRequired");
+        else if (usedBarcodes.has(normalizedBarcode)) error = t("inventoryExcelDuplicateBarcode");
+        else if (!Number.isInteger(countedQuantity) || (countedQuantity ?? -1) < 0) error = t("inventoryExcelQuantityInvalid");
+        const product = !error ? summary.find((item) => item.barcode?.trim().toLowerCase() === normalizedBarcode) : undefined;
+        if (!error && !product) error = t("inventoryExcelProductNotFound");
+        if (barcode) usedBarcodes.add(normalizedBarcode);
+        return {
+          rowNumber: index + 2,
+          barcode,
+          countedQuantity,
+          note: String(rawNote ?? "").trim().slice(0, 500),
+          productId: product?.id ?? null,
+          productName: product?.name ?? null,
+          error,
+        };
+      });
+      setExcelRows(parsedRows);
+      setExcelOpen(true);
+    } catch {
+      toast.error(t("inventoryExcelInvalidFile"));
+    } finally {
+      setIsParsingExcel(false);
+      if (excelInputRef.current) excelInputRef.current.value = "";
+    }
+  };
+
+  const applyExcelImport = () => {
+    if (excelRows.length === 0 || excelRows.some((row) => row.error || row.productId == null || row.countedQuantity == null)) return;
+    importCountsMutation.mutate({
+      items: excelRows.map((row) => ({
+        productId: row.productId!,
+        countedQuantity: row.countedQuantity!,
+        note: row.note || null,
+      })),
+    });
+  };
+  const validExcelRows = excelRows.filter((row) => !row.error && row.productId != null && row.countedQuantity != null);
+  const invalidExcelRows = excelRows.length - validExcelRows.length;
+  const isExcelReady = excelRows.length > 0 && invalidExcelRows === 0;
+
   return (
     <AdminLayout>
       <div className="p-4 md:p-6 space-y-6" dir={dir}>
@@ -226,8 +392,27 @@ export default function AdminInventory() {
             </div>
           </div>
           <div className="relative flex flex-wrap gap-2">
+            <input
+              ref={excelInputRef}
+              type="file"
+              accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) parseExcelFile(file);
+              }}
+            />
+            <Button variant="secondary" className="bg-white/95 text-emerald-800 hover:bg-white" disabled={isExportingExcel || summary.length === 0} onClick={exportInventoryExcel}>
+              {isExportingExcel ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} {t("inventoryExportExcel")}
+            </Button>
+            <Button variant="secondary" className="bg-white/95 text-emerald-800 hover:bg-white" disabled={isParsingExcel} onClick={() => excelInputRef.current?.click()}>
+              {isParsingExcel ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {t("inventoryImportExcel")}
+            </Button>
             <Button variant="secondary" className="bg-white/95 text-emerald-800 hover:bg-white" onClick={() => window.print()}>
               <Printer className="h-4 w-4" /> {t("inventoryPrintBarcodes")}
+            </Button>
+            <Button variant="secondary" className="bg-white/95 text-emerald-800 hover:bg-white" onClick={() => { setActiveTab("count"); openBarcodeScanner("count"); }}>
+              <ScanLine className="h-4 w-4" /> {t("inventoryScanBarcode")}
             </Button>
             <Button className="bg-emerald-950 text-white hover:bg-emerald-900" onClick={() => setPurchaseOpen(true)}>
               <Plus className="h-4 w-4" /> {t("inventoryNewPurchase")}
@@ -314,12 +499,45 @@ export default function AdminInventory() {
           </TabsContent>
 
           <TabsContent value="count" className="m-0 grid xl:grid-cols-2 gap-5">
-            <Card className="border-emerald-100"><CardContent className="p-6"><div className="h-11 w-11 rounded-xl bg-emerald-100 text-emerald-700 grid place-items-center mb-4"><ClipboardCheck className="h-5 w-5" /></div><h2 className="font-bold text-lg">{t("inventoryStockCount")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("inventoryStockCountHint")}</p><div className="mt-6 space-y-4"><div className="space-y-2"><Label>{t("inventoryProduct")}</Label><Select value={countProduct} onValueChange={setCountProduct}><SelectTrigger><SelectValue placeholder={t("inventoryChooseProduct")} /></SelectTrigger><SelectContent>{summary.map((product) => <SelectItem key={product.id} value={String(product.id)}>{product.name}</SelectItem>)}</SelectContent></Select></div><div className="space-y-2"><Label>{t("inventoryActualQuantity")}</Label><Input type="number" min="0" value={countQuantity} onChange={(event) => setCountQuantity(event.target.value)} placeholder="0" /></div><div className="space-y-2"><Label>{t("inventoryNoteOptional")}</Label><Textarea value={countNote} onChange={(event) => setCountNote(event.target.value)} maxLength={500} /></div><Button className="w-full bg-emerald-600 hover:bg-emerald-700" disabled={countMutation.isPending} onClick={submitCount}>{countMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t("inventorySaveCount")}</Button></div></CardContent></Card>
-            <Card className="border-amber-100"><CardContent className="p-6"><div className="h-11 w-11 rounded-xl bg-amber-100 text-amber-700 grid place-items-center mb-4"><ClipboardList className="h-5 w-5" /></div><h2 className="font-bold text-lg">{t("inventoryManualAdjustment")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("inventoryManualAdjustmentHint")}</p><div className="mt-6 space-y-4"><div className="space-y-2"><Label>{t("inventoryProduct")}</Label><Select value={adjustProduct} onValueChange={setAdjustProduct}><SelectTrigger><SelectValue placeholder={t("inventoryChooseTrackedProduct")} /></SelectTrigger><SelectContent>{tracked.map((product) => <SelectItem key={product.id} value={String(product.id)}>{product.name} — {product.stockQuantity}</SelectItem>)}</SelectContent></Select></div><div className="space-y-2"><Label>{t("inventoryQuantityChange")}</Label><Input type="number" value={adjustQuantity} onChange={(event) => setAdjustQuantity(event.target.value)} placeholder={t("inventoryQuantityChangeHint")} /></div><div className="space-y-2"><Label>{t("inventoryAdjustmentReason")}</Label><Textarea value={adjustNote} onChange={(event) => setAdjustNote(event.target.value)} maxLength={500} /></div><Button className="w-full bg-amber-600 hover:bg-amber-700" disabled={adjustMutation.isPending} onClick={submitAdjustment}>{adjustMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t("inventorySaveAdjustment")}</Button></div></CardContent></Card>
+            <Card className="border-emerald-100 xl:col-span-2 overflow-hidden"><CardContent className="p-0"><div className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-l from-emerald-50 via-teal-50 to-cyan-50 p-5"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-600 text-white shadow-lg shadow-emerald-200"><ScanLine className="h-5 w-5" /></span><div><h2 className="font-bold">{t("inventoryQuickScan")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("inventoryQuickScanHint")}</p></div></div><Button className="bg-emerald-600 hover:bg-emerald-700" onClick={() => openBarcodeScanner("count")}><ScanLine className="h-4 w-4" />{t("inventoryScanBarcode")}</Button></div></CardContent></Card>
+            <Card className="border-emerald-100"><CardContent className="p-6"><div className="h-11 w-11 rounded-xl bg-emerald-100 text-emerald-700 grid place-items-center mb-4"><ClipboardCheck className="h-5 w-5" /></div><h2 className="font-bold text-lg">{t("inventoryStockCount")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("inventoryStockCountHint")}</p><div className="mt-6 space-y-4"><div className="space-y-2"><div className="flex items-center justify-between gap-2"><Label>{t("inventoryProduct")}</Label><Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-emerald-700" onClick={() => openBarcodeScanner("count")}><ScanLine className="h-3.5 w-3.5" />{t("inventoryScan")}</Button></div><Select value={countProduct} onValueChange={setCountProduct}><SelectTrigger><SelectValue placeholder={t("inventoryChooseProduct")} /></SelectTrigger><SelectContent>{summary.map((product) => <SelectItem key={product.id} value={String(product.id)}>{product.name}</SelectItem>)}</SelectContent></Select></div><div className="space-y-2"><Label>{t("inventoryActualQuantity")}</Label><Input type="number" min="0" value={countQuantity} onChange={(event) => setCountQuantity(event.target.value)} placeholder="0" /></div><div className="space-y-2"><Label>{t("inventoryNoteOptional")}</Label><Textarea value={countNote} onChange={(event) => setCountNote(event.target.value)} maxLength={500} /></div><Button className="w-full bg-emerald-600 hover:bg-emerald-700" disabled={countMutation.isPending} onClick={submitCount}>{countMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t("inventorySaveCount")}</Button></div></CardContent></Card>
+            <Card className="border-amber-100"><CardContent className="p-6"><div className="h-11 w-11 rounded-xl bg-amber-100 text-amber-700 grid place-items-center mb-4"><ClipboardList className="h-5 w-5" /></div><h2 className="font-bold text-lg">{t("inventoryManualAdjustment")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("inventoryManualAdjustmentHint")}</p><div className="mt-6 space-y-4"><div className="space-y-2"><div className="flex items-center justify-between gap-2"><Label>{t("inventoryProduct")}</Label><Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-amber-700" onClick={() => openBarcodeScanner("adjust")}><ScanLine className="h-3.5 w-3.5" />{t("inventoryScan")}</Button></div><Select value={adjustProduct} onValueChange={setAdjustProduct}><SelectTrigger><SelectValue placeholder={t("inventoryChooseTrackedProduct")} /></SelectTrigger><SelectContent>{tracked.map((product) => <SelectItem key={product.id} value={String(product.id)}>{product.name} — {product.stockQuantity}</SelectItem>)}</SelectContent></Select></div><div className="space-y-2"><Label>{t("inventoryQuantityChange")}</Label><Input type="number" value={adjustQuantity} onChange={(event) => setAdjustQuantity(event.target.value)} placeholder={t("inventoryQuantityChangeHint")} /></div><div className="space-y-2"><Label>{t("inventoryAdjustmentReason")}</Label><Textarea value={adjustNote} onChange={(event) => setAdjustNote(event.target.value)} maxLength={500} /></div><Button className="w-full bg-amber-600 hover:bg-amber-700" disabled={adjustMutation.isPending} onClick={submitAdjustment}>{adjustMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t("inventorySaveAdjustment")}</Button></div></CardContent></Card>
           </TabsContent>
         </Tabs>
       </div>
 
+      <Dialog open={excelOpen} onOpenChange={(open) => { setExcelOpen(open); if (!open) setExcelRows([]); }}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto" dir={dir}>
+          <DialogHeader>
+            <DialogTitle className="flex gap-2 items-center"><FileSpreadsheet className="h-5 w-5 text-emerald-600" />{t("inventoryExcelDialogTitle")}</DialogTitle>
+            <DialogDescription>{t("inventoryExcelDialogHint")}</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">
+            <p className="text-sm text-emerald-950">{t("inventoryExcelColumnsHint")}</p>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" className="bg-white" onClick={downloadExcelTemplate}><Download className="h-4 w-4" />{t("inventoryExcelDownloadTemplate")}</Button>
+              <Button variant="outline" size="sm" className="bg-white" onClick={() => excelInputRef.current?.click()}><Upload className="h-4 w-4" />{t("inventoryChooseExcel")}</Button>
+            </div>
+          </div>
+          {excelRows.length === 0 ? (
+            <div className="py-12 text-center text-muted-foreground"><FileSpreadsheet className="h-10 w-10 mx-auto mb-3 opacity-30" /><p>{t("inventoryExcelNoRows")}</p></div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4 flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-600 text-white"><CheckCircle2 className="h-5 w-5" /></span><div><p className="text-xs text-emerald-700">{t("inventoryExcelRowsReady")}</p><p className="text-2xl font-black text-emerald-950">{validExcelRows.length}</p></div></div>
+                <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4 flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-rose-600 text-white"><XCircle className="h-5 w-5" /></span><div><p className="text-xs text-rose-700">{t("inventoryExcelRowsInvalid")}</p><p className="text-2xl font-black text-rose-950">{invalidExcelRows}</p></div></div>
+              </div>
+              <div className="overflow-x-auto rounded-2xl border border-border">
+                <table className="w-full min-w-[720px] text-sm"><thead className="bg-emerald-50/70 text-muted-foreground"><tr><th className="px-4 py-3 text-start font-medium">#</th><th className="px-4 py-3 text-start font-medium">{t("inventoryBarcode")}</th><th className="px-4 py-3 text-start font-medium">{t("inventoryProduct")}</th><th className="px-4 py-3 text-center font-medium">{t("inventoryActualQuantity")}</th><th className="px-4 py-3 text-start font-medium">{t("inventoryNote")}</th><th className="px-4 py-3 text-start font-medium">{t("inventoryStatus")}</th></tr></thead><tbody>{excelRows.map((row) => <tr key={row.rowNumber} className="border-t border-border/70"><td className="px-4 py-3 text-muted-foreground">{row.rowNumber}</td><td className="px-4 py-3 font-mono">{row.barcode || "—"}</td><td className="px-4 py-3 font-medium">{row.productName ?? "—"}</td><td className="px-4 py-3 text-center font-mono">{row.countedQuantity ?? "—"}</td><td className="px-4 py-3 max-w-[180px] truncate text-muted-foreground">{row.note || "—"}</td><td className="px-4 py-3">{row.error ? <span className="inline-flex items-center gap-1 text-xs font-medium text-rose-700"><XCircle className="h-3.5 w-3.5" />{row.error}</span> : <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" />{t("inventoryAvailable")}</span>}</td></tr>)}</tbody></table>
+              </div>
+            </>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <p className="text-xs text-muted-foreground">{!isExcelReady && excelRows.length > 0 ? t("inventoryExcelRowsInvalid") : t("inventoryExcelRowsReady")}</p>
+            <div className="flex gap-2"><Button variant="outline" onClick={() => setExcelOpen(false)}>{t("cancel")}</Button><Button className="bg-emerald-600 hover:bg-emerald-700" disabled={!isExcelReady || importCountsMutation.isPending} onClick={applyExcelImport}>{importCountsMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t("inventoryExcelApply")}</Button></div>
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog open={purchaseOpen} onOpenChange={setPurchaseOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" dir={dir}>
           <DialogHeader><DialogTitle className="flex gap-2 items-center"><Truck className="h-5 w-5 text-emerald-600" />{t("inventoryNewPurchase")}</DialogTitle><DialogDescription>{t("inventoryPurchaseDialogHint")}</DialogDescription></DialogHeader>
@@ -328,6 +546,7 @@ export default function AdminInventory() {
           <div className="flex justify-end gap-2 pt-4"><Button variant="outline" onClick={() => setPurchaseOpen(false)}>{t("cancel")}</Button><Button className="bg-emerald-600 hover:bg-emerald-700" disabled={createPurchaseMutation.isPending} onClick={submitPurchase}>{createPurchaseMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t("inventoryCreatePurchase")}</Button></div>
         </DialogContent>
       </Dialog>
+      <BarcodeCameraScanner open={scannerOpen} onOpenChange={setScannerOpen} onDetected={handleBarcodeDetected} />
     </AdminLayout>
   );
 }
