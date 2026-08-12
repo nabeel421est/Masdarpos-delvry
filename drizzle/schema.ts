@@ -450,6 +450,8 @@ export const storeProducts = mysqlTable("store_products", {
   productCode: varchar("productCode", { length: 100 }).unique(),
   /** طبيعة الصنف: معياري أو تجميعي أو تصنيعي أو رقمي أو خدمي */
   productType: mysqlEnum("productType", ["standard", "bundle", "manufactured", "digital", "service"]).default("standard").notNull(),
+  /** موقع مخزن المواد الخام المستخدم لإعداد الأصناف التجميعية */
+  rawMaterialWarehouse: varchar("rawMaterialWarehouse", { length: 100 }),
   /** وصف مختصر اختياري */
   description: varchar("description", { length: 500 }),
   /** السعر */
@@ -512,6 +514,21 @@ export const storeProductSuppliers = mysqlTable("store_product_suppliers", {
 });
 export type StoreProductSupplier = typeof storeProductSuppliers.$inferSelect;
 export type InsertStoreProductSupplier = typeof storeProductSuppliers.$inferInsert;
+
+/** عناصر الصنف التجميعي، وتحتفظ بلقطة من وحدة وتكلفة كل مكوّن عند إعداد التجميعة. */
+export const storeProductCompositeItems = mysqlTable("store_product_composite_items", {
+  id: int("id").autoincrement().primaryKey(),
+  productId: int("productId").notNull(),
+  componentProductId: int("componentProductId").notNull(),
+  unitLabel: varchar("unitLabel", { length: 40 }),
+  quantity: decimal("quantity", { precision: 10, scale: 3 }).notNull(),
+  unitCost: decimal("unitCost", { precision: 10, scale: 3 }).notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type StoreProductCompositeItem = typeof storeProductCompositeItems.$inferSelect;
+export type InsertStoreProductCompositeItem = typeof storeProductCompositeItems.$inferInsert;
 
 /**
  * سجل حركات المخزون — مصدر التدقيق لكل زيادة أو نقص في رصيد أي صنف.

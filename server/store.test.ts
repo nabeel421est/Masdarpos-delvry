@@ -86,6 +86,51 @@ describe("store products db helpers", () => {
   });
 });
 
+describe("store product composite items", () => {
+  it("saves, reads, and replaces the components of a bundle product", async () => {
+    const suffix = Date.now().toString();
+    const componentId = await db.createStoreProduct({
+      name: `مادة خام تجميعة ${suffix}`,
+      productCode: `COMPONENT-${suffix}`,
+      price: "1.000",
+      costPrice: "0.750",
+      unitLabel: "حبة",
+      sortOrder: 999,
+      isActive: true,
+    });
+    const bundleId = await db.createStoreProduct({
+      name: `تجميعة اختبار ${suffix}`,
+      productCode: `BUNDLE-${suffix}`,
+      productType: "bundle",
+      rawMaterialWarehouse: "main",
+      price: "2.000",
+      sortOrder: 999,
+      isActive: true,
+    });
+    createdIds.push(componentId, bundleId);
+
+    await db.replaceStoreProductCompositeItems(bundleId, [{
+      componentProductId: componentId,
+      unitLabel: "حبة",
+      quantity: 2,
+      unitCost: 0.75,
+    }]);
+    const items = await db.getStoreProductCompositeItems(bundleId);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      productId: bundleId,
+      componentProductId: componentId,
+      componentName: `مادة خام تجميعة ${suffix}`,
+      unitLabel: "حبة",
+    });
+    expect(Number(items[0]?.quantity)).toBeCloseTo(2, 3);
+    expect(Number(items[0]?.unitCost)).toBeCloseTo(0.75, 3);
+
+    await db.replaceStoreProductCompositeItems(bundleId, []);
+    await expect(db.getStoreProductCompositeItems(bundleId)).resolves.toHaveLength(0);
+  });
+});
+
 describe("store product identity uniqueness", () => {
   it("finds conflicting product codes and barcodes while excluding the product being edited", async () => {
     const suffix = Date.now().toString();

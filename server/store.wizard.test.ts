@@ -88,6 +88,36 @@ describe("معالج إضافة الصنف", () => {
     ].forEach((key) => expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2));
   });
 
+  it("يعرض إعداد التجميعة تلقائياً للصنف التجميعي ويحفظ مكوّناته", () => {
+    [
+      'form.productType === "bundle"',
+      "form.rawMaterialWarehouse",
+      "form.compositeItems",
+      "trpc.store.listProductCompositeItems.useQuery",
+      "addCompositeItem",
+      "updateCompositeItem",
+      "removeCompositeItem",
+      "compositeItemsTotal",
+      "storeCompositeTitle",
+      "storeRawMaterialWarehouse",
+      "storeCompositeProduct",
+      "storeCompositeQuantity",
+      "storeCompositeCost",
+      "storeCompositeTotal",
+    ].forEach((field) => expect(source).toContain(field));
+    expect(schema).toContain("storeProductCompositeItems");
+    ["rawMaterialWarehouse", "componentProductId", "quantity", "unitCost"].forEach((field) => {
+      expect(schema).toContain(field);
+      expect(storeRouter).toContain(field);
+    });
+    ["listProductCompositeItems", "assertValidCompositeInput", "compositeItems:"].forEach((field) => {
+      expect(storeRouter).toContain(field);
+    });
+    ["storeCompositeTitle", "storeRawMaterialWarehouse", "storeCompositeAddItem", "storeCompositeTotal"].forEach((key) => {
+      expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
+    });
+  });
+
   it("يعرض رقم المنتج ونوع الصنف في بطاقة الصنف ويحمي عقود التفرد من التراجع", () => {
     ["productCode", "productType", "<Hash", 't("storeProductTypeBundle")', "storeProductCode"].forEach((field) => {
       expect(source).toContain(field);

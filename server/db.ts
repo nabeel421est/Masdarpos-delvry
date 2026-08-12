@@ -35,6 +35,7 @@ import {
   storeProducts,
   type InsertStoreProduct,
   storeProductSuppliers,
+  storeProductCompositeItems,
   inventoryMovements,
   purchaseOrders,
   purchaseOrderItems,
@@ -2153,11 +2154,79 @@ export async function replaceStoreProductSuppliers(
   });
 }
 
+export type StoreProductCompositeItemInput = {
+  componentProductId: number;
+  unitLabel?: string | null;
+  quantity: number;
+  unitCost: number;
+};
+
+/** عناصر الصنف التجميعي مرتبة وفق تسلسل العرض، مع بيانات قراءة العنصر المرجعي. */
+export async function getStoreProductCompositeItems(productId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: storeProductCompositeItems.id,
+      productId: storeProductCompositeItems.productId,
+      componentProductId: storeProductCompositeItems.componentProductId,
+      unitLabel: storeProductCompositeItems.unitLabel,
+      quantity: storeProductCompositeItems.quantity,
+      unitCost: storeProductCompositeItems.unitCost,
+      sortOrder: storeProductCompositeItems.sortOrder,
+      componentName: storeProducts.name,
+      componentProductCode: storeProducts.productCode,
+      componentUnitLabel: storeProducts.unitLabel,
+      componentCostPrice: storeProducts.costPrice,
+    })
+    .from(storeProductCompositeItems)
+    .innerJoin(storeProducts, eq(storeProductCompositeItems.componentProductId, storeProducts.id))
+    .where(eq(storeProductCompositeItems.productId, productId))
+    .orderBy(storeProductCompositeItems.sortOrder, storeProductCompositeItems.id);
+}
+
+/** استبدال عناصر التجميعة كاملة بعد حفظ الصنف ضمن معاملة واحدة. */
+export async function replaceStoreProductCompositeItems(
+  productId: number,
+  items: StoreProductCompositeItemInput[]
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.transaction(async (tx) => {
+    await tx.delete(storeProductCompositeItems).where(eq(storeProductCompositeItems.productId, productId));
+    if (items.length > 0) {
+      await tx.insert(storeProductCompositeItems).values(
+        items.map((item, index) => ({
+          productId,
+          componentProductId: item.componentProductId,
+          unitLabel: item.unitLabel?.trim() || null,
+          quantity: String(item.quantity),
+          unitCost: String(item.unitCost),
+          sortOrder: index,
+        }))
+      );
+    }
+  });
+}
+
+/** التحقق من وجود جميع الأصناف المكوّنة للتجميعة. */
+export async function getStoreProductsByIds(ids: number[]) {
+  const db = await getDb();
+  const uniqueIds = Array.from(new Set(ids));
+  if (!db || uniqueIds.length === 0) return [];
+  return db
+    .select({ id: storeProducts.id, name: storeProducts.name, unitLabel: storeProducts.unitLabel, costPrice: storeProducts.costPrice })
+    .from(storeProducts)
+    .where(inArray(storeProducts.id, uniqueIds));
+}
+
 export async function deleteStoreProduct(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db.transaction(async (tx) => {
     await tx.delete(storeProductSuppliers).where(eq(storeProductSuppliers.productId, id));
+    await tx.delete(storeProductCompositeItems).where(eq(storeProductCompositeItems.productId, id));
+    await tx.delete(storeProductCompositeItems).where(eq(storeProductCompositeItems.componentProductId, id));
     await tx.delete(storeProducts).where(eq(storeProducts.id, id));
   });
 }

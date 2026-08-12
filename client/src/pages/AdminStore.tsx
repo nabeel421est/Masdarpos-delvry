@@ -81,6 +81,7 @@ type ProductRow = {
   nameEn: string | null;
   productCode: string | null;
   productType: ProductType;
+  rawMaterialWarehouse: string | null;
   description: string | null;
   price: string;
   salePrice: string | null;
@@ -114,12 +115,14 @@ type CategoryRow = {
 
 type TierForm = { minQty: string; maxQty: string; price: string };
 type SupplierForm = { supplierName: string; phone: string; supplierCode: string; notes: string; isPrimary: boolean };
+type CompositeItemForm = { componentProductId: string; unitLabel: string; quantity: string; unitCost: string };
 
 const emptyForm = {
   name: "",
   nameEn: "",
   productCode: "",
   productType: "standard" as ProductType,
+  rawMaterialWarehouse: "main",
   description: "",
   price: "",
   salePrice: "",
@@ -136,6 +139,7 @@ const emptyForm = {
   barcode: "",
   tiers: [] as TierForm[],
   suppliers: [] as SupplierForm[],
+  compositeItems: [] as CompositeItemForm[],
   imageUrl: "",
   categoryId: "none",
   sortOrder: "0",
@@ -174,6 +178,10 @@ export default function AdminStore() {
     { productId: editing?.id ?? 1 },
     { enabled: Boolean(editing) }
   );
+  const { data: compositeItemRows } = trpc.store.listProductCompositeItems.useQuery(
+    { productId: editing?.id ?? 1 },
+    { enabled: Boolean(editing && editing.productType === "bundle") }
+  );
 
   useEffect(() => {
     if (!editing || !supplierRows?.every((supplier) => supplier.productId === editing.id)) return;
@@ -188,6 +196,19 @@ export default function AdminStore() {
       })),
     }));
   }, [editing, supplierRows]);
+
+  useEffect(() => {
+    if (!editing || editing.productType !== "bundle" || !compositeItemRows?.every((item) => item.productId === editing.id)) return;
+    setForm((current) => ({
+      ...current,
+      compositeItems: compositeItemRows.map((item) => ({
+        componentProductId: String(item.componentProductId),
+        unitLabel: item.unitLabel ?? item.componentUnitLabel ?? "",
+        quantity: String(Number(item.quantity)),
+        unitCost: String(Number(item.unitCost)),
+      })),
+    }));
+  }, [compositeItemRows, editing]);
 
   // حالة إدارة التصنيفات
   const [catDialogOpen, setCatDialogOpen] = useState(false);
@@ -299,6 +320,7 @@ export default function AdminStore() {
       nameEn: p.nameEn ?? "",
       productCode: p.productCode ?? "",
       productType: p.productType ?? "standard",
+      rawMaterialWarehouse: p.rawMaterialWarehouse ?? "main",
       description: p.description ?? "",
       price: String(Number(p.price)),
       salePrice: p.salePrice != null ? String(Number(p.salePrice)) : "",
@@ -315,6 +337,7 @@ export default function AdminStore() {
       barcode: p.barcode ?? "",
       tiers,
       suppliers: [],
+      compositeItems: [],
       imageUrl: p.imageUrl ?? "",
       categoryId: p.categoryId != null ? String(p.categoryId) : "none",
       sortOrder: String(p.sortOrder),
@@ -421,11 +444,51 @@ export default function AdminStore() {
     }
   };
 
+  const addCompositeItem = () => {
+    setForm((current) => ({
+      ...current,
+      compositeItems: [...current.compositeItems, { componentProductId: "", unitLabel: "", quantity: "1", unitCost: "" }],
+    }));
+  };
+
+  const updateCompositeItem = (index: number, changes: Partial<CompositeItemForm>) => {
+    setForm((current) => ({
+      ...current,
+      compositeItems: current.compositeItems.map((item, itemIndex) => itemIndex === index ? { ...item, ...changes } : item),
+    }));
+  };
+
+  const removeCompositeItem = (index: number) => {
+    setForm((current) => ({ ...current, compositeItems: current.compositeItems.filter((_, itemIndex) => itemIndex !== index) }));
+  };
+
   const validateWizardStep = (step: number) => {
     const price = Number(form.price);
     if (step === 0 && !form.name.trim()) {
       toast.error(t("storeNameRequired"));
       return false;
+    }
+    if (step === 0 && form.productType === "bundle") {
+      if (!form.rawMaterialWarehouse) {
+        toast.error(t("storeRawMaterialWarehouseRequired"));
+        return false;
+      }
+      if (form.compositeItems.length === 0) {
+        toast.error(t("storeCompositeItemsRequired"));
+        return false;
+      }
+      const componentIds = form.compositeItems.map((item) => item.componentProductId).filter(Boolean);
+      const hasInvalidItem = form.compositeItems.some((item) =>
+        !item.quantity.trim() || Number(item.quantity) <= 0 || !item.unitCost.trim() || Number(item.unitCost) < 0
+      );
+      if (componentIds.length !== form.compositeItems.length || hasInvalidItem) {
+        toast.error(t("storeCompositeInvalid"));
+        return false;
+      }
+      if (componentIds.length !== new Set(componentIds).size) {
+        toast.error(t("storeCompositeDuplicate"));
+        return false;
+      }
     }
     if (step === 1) {
       if (!form.price || isNaN(price) || price < 0) {
@@ -506,10 +569,7 @@ export default function AdminStore() {
 
   const handleSubmit = () => {
     const price = Number(form.price);
-    if (!form.name.trim()) {
-      toast.error(t("storeNameRequired"));
-      return;
-    }
+    if (!validateWizardStep(0)) return;
     if (!form.price || isNaN(price) || price < 0) {
       toast.error(t("storePriceRequired"));
       return;
@@ -581,6 +641,14 @@ export default function AdminStore() {
       toast.error(t("storeSupplierNameRequired"));
       return;
     }
+    const compositeItems = form.productType === "bundle"
+      ? form.compositeItems.map((item) => ({
+          componentProductId: Number(item.componentProductId),
+          unitLabel: item.unitLabel.trim() || null,
+          quantity: Number(item.quantity),
+          unitCost: Number(item.unitCost),
+        }))
+      : [];
     const selectedCat =
       form.categoryId !== "none" ? categories?.find((c) => c.id === Number(form.categoryId)) : null;
     const payload = {
@@ -588,6 +656,7 @@ export default function AdminStore() {
       nameEn: form.nameEn.trim() || null,
       productCode: form.productCode.trim() || null,
       productType: form.productType,
+      rawMaterialWarehouse: form.productType === "bundle" ? form.rawMaterialWarehouse : null,
       description: form.description.trim() || null,
       price,
       salePrice,
@@ -615,6 +684,7 @@ export default function AdminStore() {
         notes: supplier.notes.trim() || null,
         isPrimary: index === 0,
       })),
+      compositeItems,
     };
     if (editing) {
       updateMutation.mutate({ ...payload, id: editing.id });
@@ -634,6 +704,8 @@ export default function AdminStore() {
   ];
   const ActiveWizardIcon = wizardSteps[wizardStep].icon;
   const hasSalePrice = form.salePrice.trim() !== "" && Number(form.salePrice) > 0;
+  const compositeProductOptions = (products ?? []).filter((product) => product.id !== editing?.id);
+  const compositeItemsTotal = form.compositeItems.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitCost) || 0), 0);
   const productWizard = (
     <Dialog
       open={dialogOpen}
@@ -743,6 +815,7 @@ export default function AdminStore() {
 
               <div className="flex-1 px-5 py-5 sm:px-7 sm:py-6">
                 {wizardStep === 0 && (
+                  <div className="space-y-6">
                   <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_230px]">
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="space-y-1.5 sm:col-span-2">
@@ -837,6 +910,74 @@ export default function AdminStore() {
                       {uploading && <div className="absolute inset-0 flex items-center justify-center bg-white/75"><Loader2 className="h-7 w-7 animate-spin text-sky-600" /></div>}
                     </div>
                     <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => { const image = event.target.files?.[0]; if (image) handleImagePick(image); event.target.value = ""; }} />
+                  </div>
+                  {form.productType === "bundle" && (
+                    <section className="overflow-hidden rounded-3xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-sky-50 shadow-sm">
+                      <div className="flex flex-col gap-4 border-b border-indigo-100 bg-white/75 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-start gap-3">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-600 text-white shadow-md shadow-indigo-200"><Warehouse className="h-5 w-5" /></span>
+                          <div>
+                            <h4 className="text-sm font-bold text-indigo-950">{t("storeCompositeTitle")}</h4>
+                            <p className="mt-0.5 max-w-xl text-xs leading-relaxed text-indigo-800/70">{t("storeCompositeHint")}</p>
+                          </div>
+                        </div>
+                        <div className="w-full sm:w-64">
+                          <Label className="mb-1.5 block text-xs text-indigo-950">{t("storeRawMaterialWarehouse")}</Label>
+                          <Select value={form.rawMaterialWarehouse} onValueChange={(value) => setForm((current) => ({ ...current, rawMaterialWarehouse: value }))}>
+                            <SelectTrigger className="h-10 border-indigo-200 bg-white"><SelectValue placeholder={t("storeRawMaterialWarehousePh")} /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="main">{t("storeRawMaterialWarehouseMain")}</SelectItem>
+                              <SelectItem value="showroom-1">{t("storeRawMaterialWarehouseShowroom")}</SelectItem>
+                              <SelectItem value="reserve">{t("storeRawMaterialWarehouseReserve")}</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                      <div className="overflow-x-auto p-3 sm:p-4">
+                        <Table className="min-w-[770px]">
+                          <TableHeader>
+                            <TableRow className="border-indigo-100 hover:bg-transparent">
+                              <TableHead className="text-xs font-bold text-indigo-900">{t("storeCompositeProduct")}</TableHead>
+                              <TableHead className="text-xs font-bold text-indigo-900">{t("storeCompositeUnit")}</TableHead>
+                              <TableHead className="text-xs font-bold text-indigo-900">{t("storeCompositeQuantity")}</TableHead>
+                              <TableHead className="text-xs font-bold text-indigo-900">{t("storeCompositeCost")}</TableHead>
+                              <TableHead className="text-xs font-bold text-indigo-900">{t("storeCompositeTotal")}</TableHead>
+                              <TableHead className="w-12"><span className="sr-only">{t("storeCompositeRemoveItem")}</span></TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {form.compositeItems.length === 0 ? (
+                              <TableRow><TableCell colSpan={6} className="py-7 text-center text-xs text-indigo-700/70">{t("storeCompositeEmpty")}</TableCell></TableRow>
+                            ) : form.compositeItems.map((item, index) => {
+                              const lineTotal = (Number(item.quantity) || 0) * (Number(item.unitCost) || 0);
+                              return (
+                                <TableRow key={`composite-item-${index}`} className="border-indigo-100/80 bg-white/55 hover:bg-white">
+                                  <TableCell className="min-w-56">
+                                    <Select value={item.componentProductId || undefined} onValueChange={(value) => {
+                                      const component = compositeProductOptions.find((product) => product.id === Number(value));
+                                      updateCompositeItem(index, { componentProductId: value, unitLabel: component?.unitLabel ?? "", unitCost: component?.costPrice != null ? String(Number(component.costPrice)) : "" });
+                                    }}>
+                                      <SelectTrigger className="h-10 bg-white"><SelectValue placeholder={t("storeCompositeProductPh")} /></SelectTrigger>
+                                      <SelectContent>{compositeProductOptions.map((product) => <SelectItem key={product.id} value={String(product.id)}>{product.name}{product.productCode ? ` · ${product.productCode}` : ""}</SelectItem>)}</SelectContent>
+                                    </Select>
+                                  </TableCell>
+                                  <TableCell className="min-w-28"><Input value={item.unitLabel} onChange={(event) => updateCompositeItem(index, { unitLabel: event.target.value })} placeholder={t("storeUnitLabel")} className="h-10 bg-white" /></TableCell>
+                                  <TableCell className="min-w-28"><Input type="number" min="0.001" step="0.001" dir="ltr" value={item.quantity} onChange={(event) => updateCompositeItem(index, { quantity: event.target.value })} className="h-10 bg-white" /></TableCell>
+                                  <TableCell className="min-w-32"><Input type="number" min="0" step="0.001" dir="ltr" value={item.unitCost} onChange={(event) => updateCompositeItem(index, { unitCost: event.target.value })} placeholder="0.000" className="h-10 bg-white" /></TableCell>
+                                  <TableCell className="whitespace-nowrap text-sm font-bold tabular-nums text-indigo-950">{lineTotal.toFixed(3)} <span className="text-[10px] font-semibold text-indigo-600">BHD</span></TableCell>
+                                  <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removeCompositeItem(index)} className="h-9 w-9 text-rose-600 hover:bg-rose-50 hover:text-rose-700" aria-label={t("storeCompositeRemoveItem")}><Trash2 className="h-4 w-4" /></Button></TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </div>
+                      <div className="flex flex-col gap-3 border-t border-indigo-100 bg-white/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                        <Button type="button" variant="outline" onClick={addCompositeItem} disabled={compositeProductOptions.length === 0 || form.compositeItems.length >= 50} className="border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50"><Plus className="h-4 w-4" />{t("storeCompositeAddItem")}</Button>
+                        <p className="text-sm font-bold text-indigo-950">{t("storeCompositeTotal")}: <span dir="ltr" className="tabular-nums">{compositeItemsTotal.toFixed(3)} BHD</span></p>
+                      </div>
+                    </section>
+                  )}
                   </div>
                 )}
 
