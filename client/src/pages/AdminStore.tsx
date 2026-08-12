@@ -1,5 +1,6 @@
 // صفحة إدارة المتجر الإلكتروني — إدارة أصناف المتجر (صورة، اسم، سعر، تصنيف) المعروضة في بوابة العملاء
 import AdminLayout from "@/components/AdminLayout";
+import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -171,6 +172,8 @@ export default function AdminStore() {
   const [editing, setEditing] = useState<ProductRow | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [compositeSearch, setCompositeSearch] = useState("");
+  const [compositeScannerOpen, setCompositeScannerOpen] = useState(false);
+  const [compositeCostManuallyEdited, setCompositeCostManuallyEdited] = useState(false);
   const [wizardStep, setWizardStep] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductRow | null>(null);
@@ -285,6 +288,8 @@ export default function AdminStore() {
     setEditing(null);
     setForm(emptyForm);
     setCompositeSearch("");
+    setCompositeScannerOpen(false);
+    setCompositeCostManuallyEdited(false);
     setWizardStep(0);
     setDialogOpen(true);
   };
@@ -301,6 +306,8 @@ export default function AdminStore() {
   const openEdit = (p: ProductRow) => {
     setEditing(p);
     setCompositeSearch("");
+    setCompositeScannerOpen(false);
+    setCompositeCostManuallyEdited(false);
     setWizardStep(0);
     let tiers: TierForm[] = [];
     if (p.tierPrices) {
@@ -736,6 +743,23 @@ export default function AdminStore() {
     setCompositeSearch("");
   };
   const compositeItemsTotal = form.compositeItems.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitCost) || 0), 0);
+  const compositeSuggestedCost = compositeItemsTotal > 0 ? compositeItemsTotal.toFixed(3) : "";
+
+  useEffect(() => {
+    if (editing || form.productType !== "bundle" || compositeCostManuallyEdited || !compositeSuggestedCost) return;
+    setForm((current) => current.costPrice === compositeSuggestedCost ? current : { ...current, costPrice: compositeSuggestedCost });
+  }, [compositeCostManuallyEdited, compositeSuggestedCost, editing, form.productType]);
+
+  const handleCompositeBarcodeDetected = (barcode: string) => {
+    const normalizedBarcode = barcode.trim().toLocaleLowerCase();
+    setCompositeSearch(barcode.trim());
+    const matchedProduct = compositeProductOptions.find((product) => product.barcode?.trim().toLocaleLowerCase() === normalizedBarcode);
+    if (matchedProduct) {
+      addCompositeProductFromSearch(matchedProduct);
+      toast.success(t("inventoryBarcodeMatched"));
+    }
+  };
+
   const productWizard = (
     <Dialog
       open={dialogOpen}
@@ -744,6 +768,8 @@ export default function AdminStore() {
         if (!open) {
           setWizardStep(0);
           setCompositeSearch("");
+          setCompositeScannerOpen(false);
+          setCompositeCostManuallyEdited(false);
         }
       }}
     >
@@ -894,7 +920,10 @@ export default function AdminStore() {
                       </div>
                       <div className="space-y-1.5">
                         <Label>{t("storeProductType")}</Label>
-                        <Select value={form.productType} onValueChange={(value) => setForm((current) => ({ ...current, productType: value as ProductType }))}>
+                        <Select value={form.productType} onValueChange={(value) => {
+                          setCompositeCostManuallyEdited(value === "bundle" && Boolean(form.costPrice.trim()));
+                          setForm((current) => ({ ...current, productType: value as ProductType }));
+                        }}>
                           <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="standard">{t("storeProductTypeStandard")}</SelectItem>
@@ -979,8 +1008,19 @@ export default function AdminStore() {
                             onChange={(event) => setCompositeSearch(event.target.value)}
                             placeholder={t("storeCompositeSearchPh")}
                             autoComplete="off"
-                            className="h-11 border-indigo-200 bg-white ps-10 shadow-sm focus-visible:ring-indigo-400"
+                            className="h-11 border-indigo-200 bg-white ps-10 pe-12 shadow-sm focus-visible:ring-indigo-400"
                           />
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="absolute end-1.5 top-1/2 h-8 w-8 -translate-y-1/2 rounded-lg text-indigo-700 hover:bg-indigo-100 hover:text-indigo-900"
+                            onClick={() => setCompositeScannerOpen(true)}
+                            title={t("inventoryScanBarcode")}
+                            aria-label={t("inventoryScanBarcode")}
+                          >
+                            <Barcode className="h-4 w-4" />
+                          </Button>
                         </div>
                         {compositeSearchQuery && (
                           <div className="mt-2 overflow-hidden rounded-xl border border-indigo-100 bg-white shadow-sm" aria-live="polite">
@@ -1067,9 +1107,17 @@ export default function AdminStore() {
                       <div className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-4">
                         <Label className="text-violet-900">{t("storeCostPrice")}</Label>
                         <div className="relative mt-2">
-                          <Input type="number" min="0" step="0.001" dir="ltr" value={form.costPrice} onChange={(event) => setForm((value) => ({ ...value, costPrice: event.target.value }))} placeholder="0.000" className="h-12 ps-14 text-base font-bold" />
+                          <Input type="number" min="0" step="0.001" dir="ltr" value={form.costPrice} onChange={(event) => { setCompositeCostManuallyEdited(form.productType === "bundle"); setForm((value) => ({ ...value, costPrice: event.target.value })); }} placeholder="0.000" className="h-12 ps-14 text-base font-bold" />
                           <span className="absolute start-3 top-1/2 -translate-y-1/2 text-xs font-bold text-violet-600">BHD</span>
                         </div>
+                        {form.productType === "bundle" && compositeSuggestedCost && (
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3 py-2 text-xs text-indigo-900">
+                            <span className="font-semibold">{t("storeCompositeCostSuggestion").replace("{total}", compositeSuggestedCost)}</span>
+                            <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-indigo-700 hover:bg-indigo-100 hover:text-indigo-900" onClick={() => { setCompositeCostManuallyEdited(false); setForm((current) => ({ ...current, costPrice: compositeSuggestedCost })); }}>
+                              {t("storeCompositeUseSuggestedCost")}
+                            </Button>
+                          </div>
+                        )}
                         <p className="mt-2 text-[11px] leading-relaxed text-violet-800/70">{t("storeCostPriceHint")}</p>
                         <Label className="mt-4 block text-violet-900">{t("storeUnitLabel")}</Label>
                         <Input value={form.unitLabel} onChange={(event) => setForm((value) => ({ ...value, unitLabel: event.target.value }))} placeholder={t("storeUnitLabelPh")} maxLength={40} className="mt-2 h-10" />
@@ -1511,6 +1559,11 @@ export default function AdminStore() {
       </div>
 
       {productWizard}
+      <BarcodeCameraScanner
+        open={compositeScannerOpen}
+        onOpenChange={setCompositeScannerOpen}
+        onDetected={handleCompositeBarcodeDetected}
+      />
 
       {/* نافذة إضافة/تعديل صنف */}
       {false && (

@@ -137,6 +137,24 @@ describe("معالج إضافة الصنف", () => {
     });
   });
 
+  it("يدعم مسح باركود مكوّنات التجميعة واقتراح إجمالي التكلفة لتكلفة الوحدة", () => {
+    [
+      'import BarcodeCameraScanner from "@/components/BarcodeCameraScanner"',
+      "compositeScannerOpen",
+      "handleCompositeBarcodeDetected",
+      "product.barcode?.trim().toLocaleLowerCase() === normalizedBarcode",
+      "addCompositeProductFromSearch(matchedProduct)",
+      "inventoryScanBarcode",
+      "compositeSuggestedCost",
+      "compositeCostManuallyEdited",
+      "storeCompositeCostSuggestion",
+      "storeCompositeUseSuggestedCost",
+    ].forEach((field) => expect(source).toContain(field));
+    ["storeCompositeCostSuggestion", "storeCompositeUseSuggestedCost"].forEach((key) => {
+      expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
+    });
+  });
+
   it("يعرض رقم المنتج ونوع الصنف في بطاقة الصنف ويحمي عقود التفرد من التراجع", () => {
     ["productCode", "productType", "<Hash", 't("storeProductTypeBundle")', "storeProductCode"].forEach((field) => {
       expect(source).toContain(field);
