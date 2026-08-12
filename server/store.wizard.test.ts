@@ -118,6 +118,25 @@ describe("معالج إضافة الصنف", () => {
     });
   });
 
+  it("يدعم بحث مكونات التجميعة بالاسم أو رقم الصنف أو رقم المنتج وإدراج النتيجة", () => {
+    [
+      "compositeSearch",
+      "compositeSearchResults",
+      "addCompositeProductFromSearch",
+      "product.nameEn",
+      "product.productCode",
+      "product.barcode",
+      "String(product.id)",
+      "storeCompositeSearchLabel",
+      "storeCompositeSearchPh",
+      "storeCompositeSearchResults",
+      "storeCompositeSearchEmpty",
+    ].forEach((field) => expect(source).toContain(field));
+    ["storeCompositeSearchLabel", "storeCompositeSearchHint", "storeCompositeSearchPh", "storeCompositeSearchResults", "storeCompositeSearchEmpty"].forEach((key) => {
+      expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
+    });
+  });
+
   it("يعرض رقم المنتج ونوع الصنف في بطاقة الصنف ويحمي عقود التفرد من التراجع", () => {
     ["productCode", "productType", "<Hash", 't("storeProductTypeBundle")', "storeProductCode"].forEach((field) => {
       expect(source).toContain(field);

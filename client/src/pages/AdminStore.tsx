@@ -55,6 +55,7 @@ import {
   Package,
   Pencil,
   Plus,
+  Search,
   ShoppingBag,
   Tag,
   Trash2,
@@ -169,6 +170,7 @@ export default function AdminStore() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ProductRow | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [compositeSearch, setCompositeSearch] = useState("");
   const [wizardStep, setWizardStep] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductRow | null>(null);
@@ -282,6 +284,7 @@ export default function AdminStore() {
   const openCreate = () => {
     setEditing(null);
     setForm(emptyForm);
+    setCompositeSearch("");
     setWizardStep(0);
     setDialogOpen(true);
   };
@@ -297,6 +300,7 @@ export default function AdminStore() {
 
   const openEdit = (p: ProductRow) => {
     setEditing(p);
+    setCompositeSearch("");
     setWizardStep(0);
     let tiers: TierForm[] = [];
     if (p.tierPrices) {
@@ -705,13 +709,42 @@ export default function AdminStore() {
   const ActiveWizardIcon = wizardSteps[wizardStep].icon;
   const hasSalePrice = form.salePrice.trim() !== "" && Number(form.salePrice) > 0;
   const compositeProductOptions = (products ?? []).filter((product) => product.id !== editing?.id);
+  const compositeSearchQuery = compositeSearch.trim().toLocaleLowerCase();
+  const compositeSearchResults = compositeSearchQuery
+    ? compositeProductOptions.filter((product) => [
+        product.name,
+        product.nameEn,
+        product.productCode,
+        product.barcode,
+        String(product.id),
+      ].some((value) => value?.toLocaleLowerCase().includes(compositeSearchQuery))).slice(0, 8)
+    : [];
+  const addCompositeProductFromSearch = (product: (typeof compositeProductOptions)[number]) => {
+    if (form.compositeItems.some((item) => item.componentProductId === String(product.id))) {
+      toast.error(t("storeCompositeDuplicate"));
+      return;
+    }
+    setForm((current) => ({
+      ...current,
+      compositeItems: [...current.compositeItems, {
+        componentProductId: String(product.id),
+        unitLabel: product.unitLabel ?? "",
+        quantity: "1",
+        unitCost: product.costPrice != null ? String(Number(product.costPrice)) : "",
+      }],
+    }));
+    setCompositeSearch("");
+  };
   const compositeItemsTotal = form.compositeItems.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitCost) || 0), 0);
   const productWizard = (
     <Dialog
       open={dialogOpen}
       onOpenChange={(open) => {
         setDialogOpen(open);
-        if (!open) setWizardStep(0);
+        if (!open) {
+          setWizardStep(0);
+          setCompositeSearch("");
+        }
       }}
     >
       <DialogContent
@@ -932,6 +965,45 @@ export default function AdminStore() {
                             </SelectContent>
                           </Select>
                         </div>
+                      </div>
+                      <div className="border-b border-indigo-100 bg-indigo-50/35 px-4 py-4 sm:px-5">
+                        <div className="flex flex-col gap-1.5">
+                          <Label htmlFor="composite-product-search" className="text-sm font-bold text-indigo-950">{t("storeCompositeSearchLabel")}</Label>
+                          <p className="text-xs leading-relaxed text-indigo-800/70">{t("storeCompositeSearchHint")}</p>
+                        </div>
+                        <div className="relative mt-3">
+                          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-indigo-500" />
+                          <Input
+                            id="composite-product-search"
+                            value={compositeSearch}
+                            onChange={(event) => setCompositeSearch(event.target.value)}
+                            placeholder={t("storeCompositeSearchPh")}
+                            autoComplete="off"
+                            className="h-11 border-indigo-200 bg-white ps-10 shadow-sm focus-visible:ring-indigo-400"
+                          />
+                        </div>
+                        {compositeSearchQuery && (
+                          <div className="mt-2 overflow-hidden rounded-xl border border-indigo-100 bg-white shadow-sm" aria-live="polite">
+                            <p className="border-b border-indigo-50 bg-indigo-50/60 px-3 py-2 text-[11px] font-bold text-indigo-800">
+                              {compositeSearchResults.length > 0 ? t("storeCompositeSearchResults") : t("storeCompositeSearchEmpty")}
+                            </p>
+                            {compositeSearchResults.map((product) => (
+                              <button
+                                key={product.id}
+                                type="button"
+                                onClick={() => addCompositeProductFromSearch(product)}
+                                className="flex w-full items-center gap-3 border-b border-indigo-50 px-3 py-2.5 text-start transition-colors last:border-b-0 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+                              >
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700"><Package className="h-4 w-4" /></span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-semibold text-indigo-950">{product.name}</span>
+                                  <span dir="ltr" className="block truncate text-[11px] text-indigo-700/70">{[product.productCode, product.barcode, `#${product.id}`].filter(Boolean).join(" · ")}</span>
+                                </span>
+                                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-indigo-700"><Plus className="h-3.5 w-3.5" />{t("storeCompositeAddItem")}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <div className="overflow-x-auto p-3 sm:p-4">
                         <Table className="min-w-[770px]">
