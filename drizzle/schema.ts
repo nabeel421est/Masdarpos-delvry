@@ -462,8 +462,16 @@ export const storeProducts = mysqlTable("store_products", {
   maxPerOrder: int("maxPerOrder"),
   /** كمية المخزون المتاحة (NULL = غير محدود) */
   stockQuantity: int("stockQuantity"),
+  /** حد إعادة الطلب والتنبيه عند بلوغه (اختياري) */
+  reorderPoint: int("reorderPoint"),
+  /** تفعيل تنبيه حد إعادة الطلب لهذا الصنف */
+  stockAlertEnabled: boolean("stockAlertEnabled").default(false).notNull(),
   /** سلوك نفاد المخزون: badge = شارة "نفدت الكمية"، hide = إخفاء الصنف */
   outOfStockBehavior: mysqlEnum("outOfStockBehavior", ["badge", "hide"]).default("badge").notNull(),
+  /** تكلفة شراء الوحدة لأغراض الربحية والمراجعة الداخلية (لا تظهر للعميل) */
+  costPrice: decimal("costPrice", { precision: 10, scale: 3 }),
+  /** وحدة بيع الصنف، مثل حبة أو كرتون أو كغ */
+  unitLabel: varchar("unitLabel", { length: 40 }),
   /** رقم الباركود (اختياري) */
   barcode: varchar("barcode", { length: 64 }),
   /** شرائح التسعير حسب الكمية — JSON: [{minQty, maxQty|null, price}] (حتى 3 شرائح، الأولوية على السعر العادي/العرض) */
@@ -483,6 +491,21 @@ export const storeProducts = mysqlTable("store_products", {
 });
 export type StoreProduct = typeof storeProducts.$inferSelect;
 export type InsertStoreProduct = typeof storeProducts.$inferInsert;
+
+/** موردون اختياريون مرتبطون بالصنف لتوثيق جهات التوريد داخل لوحة الإدارة. */
+export const storeProductSuppliers = mysqlTable("store_product_suppliers", {
+  id: int("id").autoincrement().primaryKey(),
+  productId: int("productId").notNull(),
+  supplierName: varchar("supplierName", { length: 200 }).notNull(),
+  phone: varchar("phone", { length: 40 }),
+  supplierCode: varchar("supplierCode", { length: 100 }),
+  notes: varchar("notes", { length: 500 }),
+  isPrimary: boolean("isPrimary").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type StoreProductSupplier = typeof storeProductSuppliers.$inferSelect;
+export type InsertStoreProductSupplier = typeof storeProductSuppliers.$inferInsert;
 
 /**
  * سجل حركات المخزون — مصدر التدقيق لكل زيادة أو نقص في رصيد أي صنف.

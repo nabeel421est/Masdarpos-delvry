@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../client/src/pages/AdminStore.tsx", import.meta.url), "utf8");
 const translations = readFileSync(new URL("../client/src/i18n/translations.ts", import.meta.url), "utf8");
+const schema = readFileSync(new URL("../drizzle/schema.ts", import.meta.url), "utf8");
+const storeRouter = readFileSync(new URL("./routers/store.ts", import.meta.url), "utf8");
 
 describe("معالج إضافة الصنف", () => {
   it("يعرض المراحل الخمس المتفق عليها مع مؤشرات تقدم قابلة للوصول", () => {
@@ -45,5 +47,20 @@ describe("معالج إضافة الصنف", () => {
     ["storeWizardTitle", "storeWizardNext", "storeWizardPrevious", "storeWizardFinish"].forEach((key) => {
       expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
     });
+  });
+
+  it("يحفظ بيانات التشغيل الاختيارية والموردين دون إظهارها للعميل", () => {
+    ["form.costPrice", "form.unitLabel", "form.reorderPoint", "form.stockAlertEnabled", "form.suppliers"].forEach((field) => {
+      expect(source).toContain(field);
+    });
+    expect(source).toContain("trpc.store.listProductSuppliers.useQuery");
+    expect(source).toContain("storeCostPriceHint");
+    expect(source).toContain("storeSuppliersTitle");
+    expect(source).toContain("storeReorderPointInvalid");
+    ["costPrice", "unitLabel", "reorderPoint", "stockAlertEnabled", "storeProductSuppliers"].forEach((field) => {
+      expect(schema).toContain(field);
+    });
+    expect(storeRouter).toContain("listProductSuppliers");
+    expect(storeRouter).toContain("suppliers:");
   });
 });

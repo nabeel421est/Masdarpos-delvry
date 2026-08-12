@@ -67,7 +67,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import CouponsManager from "@/components/CouponsManager";
 
@@ -83,7 +83,11 @@ type ProductRow = {
   saleOncePerDay: boolean;
   maxPerOrder: number | null;
   stockQuantity: number | null;
+  reorderPoint: number | null;
+  stockAlertEnabled: boolean;
   outOfStockBehavior: "badge" | "hide";
+  costPrice: string | null;
+  unitLabel: string | null;
   barcode: string | null;
   tierPrices: string | null;
   imageUrl: string | null;
@@ -102,6 +106,7 @@ type CategoryRow = {
 };
 
 type TierForm = { minQty: string; maxQty: string; price: string };
+type SupplierForm = { supplierName: string; phone: string; supplierCode: string; notes: string; isPrimary: boolean };
 
 const emptyForm = {
   name: "",
@@ -113,9 +118,14 @@ const emptyForm = {
   saleOncePerDay: false,
   maxPerOrder: "",
   stockQuantity: "",
+  reorderPoint: "",
+  stockAlertEnabled: false,
   outOfStockBehavior: "badge" as "badge" | "hide",
+  costPrice: "",
+  unitLabel: "",
   barcode: "",
   tiers: [] as TierForm[],
+  suppliers: [] as SupplierForm[],
   imageUrl: "",
   categoryId: "none",
   sortOrder: "0",
@@ -148,6 +158,24 @@ export default function AdminStore() {
   const [uploading, setUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductRow | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const { data: supplierRows } = trpc.store.listProductSuppliers.useQuery(
+    { productId: editing?.id ?? 1 },
+    { enabled: Boolean(editing) }
+  );
+
+  useEffect(() => {
+    if (!editing || !supplierRows?.every((supplier) => supplier.productId === editing.id)) return;
+    setForm((current) => ({
+      ...current,
+      suppliers: supplierRows.map((supplier) => ({
+        supplierName: supplier.supplierName,
+        phone: supplier.phone ?? "",
+        supplierCode: supplier.supplierCode ?? "",
+        notes: supplier.notes ?? "",
+        isPrimary: supplier.isPrimary,
+      })),
+    }));
+  }, [editing, supplierRows]);
 
   // حالة إدارة التصنيفات
   const [catDialogOpen, setCatDialogOpen] = useState(false);
@@ -255,9 +283,14 @@ export default function AdminStore() {
       saleOncePerDay: p.saleOncePerDay ?? false,
       maxPerOrder: p.maxPerOrder != null ? String(p.maxPerOrder) : "",
       stockQuantity: p.stockQuantity != null ? String(p.stockQuantity) : "",
+      reorderPoint: p.reorderPoint != null ? String(p.reorderPoint) : "",
+      stockAlertEnabled: p.stockAlertEnabled ?? false,
       outOfStockBehavior: p.outOfStockBehavior ?? "badge",
+      costPrice: p.costPrice != null ? String(Number(p.costPrice)) : "",
+      unitLabel: p.unitLabel ?? "",
       barcode: p.barcode ?? "",
       tiers,
+      suppliers: [],
       imageUrl: p.imageUrl ?? "",
       categoryId: p.categoryId != null ? String(p.categoryId) : "none",
       sortOrder: String(p.sortOrder),
@@ -375,6 +408,10 @@ export default function AdminStore() {
         toast.error(t("storePriceRequired"));
         return false;
       }
+      if (form.costPrice.trim() && (isNaN(Number(form.costPrice)) || Number(form.costPrice) < 0)) {
+        toast.error(t("storeCostPriceInvalid"));
+        return false;
+      }
       const tiers = form.tiers
         .filter((tier) => tier.minQty.trim() || tier.maxQty.trim() || tier.price.trim())
         .map((tier) => ({
@@ -421,6 +458,18 @@ export default function AdminStore() {
         toast.error(t("storeStockInvalid"));
         return false;
       }
+      if (form.reorderPoint.trim() && (isNaN(Number(form.reorderPoint)) || Number(form.reorderPoint) < 0)) {
+        toast.error(t("storeReorderPointInvalid"));
+        return false;
+      }
+      if (form.stockAlertEnabled && !form.reorderPoint.trim()) {
+        toast.error(t("storeReorderPointInvalid"));
+        return false;
+      }
+    }
+    if (step === 4 && form.suppliers.some((supplier) => !supplier.supplierName.trim())) {
+      toast.error(t("storeSupplierNameRequired"));
+      return false;
     }
     return true;
   };
@@ -449,6 +498,19 @@ export default function AdminStore() {
     const stockQuantity = form.stockQuantity.trim() ? Number(form.stockQuantity) : null;
     if (stockQuantity != null && (isNaN(stockQuantity) || stockQuantity < 0)) {
       toast.error(t("storeStockInvalid"));
+      return;
+    }
+    const costPrice = form.costPrice.trim() ? Number(form.costPrice) : null;
+    if (costPrice != null && (isNaN(costPrice) || costPrice < 0)) {
+      toast.error(t("storeCostPriceInvalid"));
+      return;
+    }
+    const reorderPoint = form.reorderPoint.trim() ? Number(form.reorderPoint) : null;
+    if (
+      (reorderPoint != null && (isNaN(reorderPoint) || reorderPoint < 0)) ||
+      (form.stockAlertEnabled && reorderPoint == null)
+    ) {
+      toast.error(t("storeReorderPointInvalid"));
       return;
     }
     const saleEndsAt = form.saleEndsAt ? new Date(form.saleEndsAt).getTime() : null;
@@ -491,6 +553,10 @@ export default function AdminStore() {
         return;
       }
     }
+    if (form.suppliers.some((supplier) => !supplier.supplierName.trim())) {
+      toast.error(t("storeSupplierNameRequired"));
+      return;
+    }
     const selectedCat =
       form.categoryId !== "none" ? categories?.find((c) => c.id === Number(form.categoryId)) : null;
     const payload = {
@@ -503,7 +569,11 @@ export default function AdminStore() {
       saleOncePerDay: form.saleOncePerDay,
       maxPerOrder,
       stockQuantity,
+      reorderPoint,
+      stockAlertEnabled: form.stockAlertEnabled,
       outOfStockBehavior: form.outOfStockBehavior,
+      costPrice,
+      unitLabel: form.unitLabel.trim() || null,
       barcode: form.barcode.trim() || null,
       tierPrices: sortedTiers.length > 0 ? sortedTiers : null,
       imageUrl: form.imageUrl || null,
@@ -511,6 +581,13 @@ export default function AdminStore() {
       categoryId: selectedCat?.id ?? null,
       sortOrder: Number(form.sortOrder) || 0,
       isActive: form.isActive,
+      suppliers: form.suppliers.map((supplier, index) => ({
+        supplierName: supplier.supplierName.trim(),
+        phone: supplier.phone.trim() || null,
+        supplierCode: supplier.supplierCode.trim() || null,
+        notes: supplier.notes.trim() || null,
+        isPrimary: index === 0,
+      })),
     };
     if (editing) {
       updateMutation.mutate({ ...payload, id: editing.id });
@@ -702,6 +779,16 @@ export default function AdminStore() {
                         </div>
                         <p className="mt-2 text-[11px] text-sky-700/70">{language === "ar" ? "السعر الأساسي الظاهر قبل أي عروض." : "Base price shown before any offers."}</p>
                       </div>
+                      <div className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-4">
+                        <Label className="text-violet-900">{t("storeCostPrice")}</Label>
+                        <div className="relative mt-2">
+                          <Input type="number" min="0" step="0.001" dir="ltr" value={form.costPrice} onChange={(event) => setForm((value) => ({ ...value, costPrice: event.target.value }))} placeholder="0.000" className="h-12 ps-14 text-base font-bold" />
+                          <span className="absolute start-3 top-1/2 -translate-y-1/2 text-xs font-bold text-violet-600">BHD</span>
+                        </div>
+                        <p className="mt-2 text-[11px] leading-relaxed text-violet-800/70">{t("storeCostPriceHint")}</p>
+                        <Label className="mt-4 block text-violet-900">{t("storeUnitLabel")}</Label>
+                        <Input value={form.unitLabel} onChange={(event) => setForm((value) => ({ ...value, unitLabel: event.target.value }))} placeholder={t("storeUnitLabelPh")} maxLength={40} className="mt-2 h-10" />
+                      </div>
                       <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4">
                         <p className="text-sm font-bold text-indigo-900">{t("storeQtyPricing")}</p>
                         <p className="mt-1 text-[11px] leading-relaxed text-indigo-700/75">{t("storeTierHint")}</p>
@@ -764,6 +851,8 @@ export default function AdminStore() {
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4"><Label className="text-emerald-900">{t("storeStockQuantity")}</Label><Input type="number" min="0" dir="ltr" value={form.stockQuantity} onChange={(event) => setForm((value) => ({ ...value, stockQuantity: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] text-emerald-800/70">{t("storeStockHint")}</p></div>
                     <div className="rounded-2xl border border-sky-200 bg-sky-50/60 p-4"><Label className="text-sky-900">{t("storeMaxPerOrder")}</Label><Input type="number" min="1" dir="ltr" value={form.maxPerOrder} onChange={(event) => setForm((value) => ({ ...value, maxPerOrder: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] text-sky-800/70">{t("storeMaxPerOrderHint")}</p></div>
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4"><Label className="text-amber-900">{t("storeReorderPoint")}</Label><Input type="number" min="0" dir="ltr" value={form.reorderPoint} onChange={(event) => setForm((value) => ({ ...value, reorderPoint: event.target.value }))} placeholder={t("storeReorderPointPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] leading-relaxed text-amber-800/70">{t("storeStockAlertHint")}</p></div>
+                    <div className="flex items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4"><div><Label className="text-amber-950">{t("storeStockAlertEnabled")}</Label><p className="mt-1 max-w-xs text-[11px] leading-relaxed text-amber-800/70">{t("storeStockAlertHint")}</p></div><Switch checked={form.stockAlertEnabled} onCheckedChange={(value) => setForm((current) => ({ ...current, stockAlertEnabled: value }))} /></div>
                     <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 sm:col-span-2"><Label>{t("storeOutOfStockBehavior")}</Label><Select value={form.outOfStockBehavior} onValueChange={(value) => setForm((current) => ({ ...current, outOfStockBehavior: value as "badge" | "hide" }))}><SelectTrigger className="h-11"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="badge">{t("storeOobBadge")}</SelectItem><SelectItem value="hide">{t("storeOobHide")}</SelectItem></SelectContent></Select><p className="text-[11px] text-muted-foreground">{t("storeStockHint")}</p></div>
                   </div>
                 )}
@@ -775,6 +864,10 @@ export default function AdminStore() {
                       <div className="space-y-1.5"><Label>{t("storeSortOrder")}</Label><Input type="number" dir="ltr" value={form.sortOrder} onChange={(event) => setForm((value) => ({ ...value, sortOrder: event.target.value }))} className="h-11" /></div>
                     </div>
                     <div className="flex items-center justify-between gap-4 rounded-2xl border border-sky-200 bg-sky-50/60 p-4"><div><Label className="text-sky-950">{t("storeVisibleToCustomers")}</Label><p className="mt-1 text-[11px] text-sky-800/70">{language === "ar" ? "يمكنك إخفاء الصنف مؤقتاً مع الاحتفاظ بجميع بياناته." : "Hide the product temporarily while keeping all its data."}</p></div><Switch checked={form.isActive} onCheckedChange={(value) => setForm((current) => ({ ...current, isActive: value }))} /></div>
+                    <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50/80 to-white p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm font-bold text-indigo-950">{t("storeSuppliersTitle")}</p><p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-indigo-800/70">{t("storeSuppliersHint")}</p></div>{form.suppliers.length < 10 && <Button type="button" size="sm" variant="outline" className="border-indigo-200 bg-white text-indigo-800 hover:bg-indigo-100" onClick={() => setForm((current) => ({ ...current, suppliers: [...current.suppliers, { supplierName: "", phone: "", supplierCode: "", notes: "", isPrimary: current.suppliers.length === 0 }] }))}><Plus className="h-4 w-4" />{t("storeAddSupplier")}</Button>}</div>
+                      {form.suppliers.length === 0 ? <p className="mt-4 rounded-xl border border-dashed border-indigo-200 bg-white/70 px-3 py-3 text-xs text-indigo-700/75">{t("storeNoSuppliers")}</p> : <div className="mt-4 space-y-3">{form.suppliers.map((supplier, index) => <div key={index} className="rounded-xl border border-indigo-100 bg-white/80 p-3"><div className="mb-3 flex items-center justify-between gap-3"><p className="text-xs font-bold text-indigo-900">{supplier.isPrimary ? `${t("storeSupplierName")} · ${language === "ar" ? "أساسي" : "Primary"}` : `${t("storeSupplierName")} ${index + 1}`}</p><Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700" aria-label={t("storeRemoveSupplier")} onClick={() => setForm((current) => ({ ...current, suppliers: current.suppliers.filter((_, supplierIndex) => supplierIndex !== index).map((item, supplierIndex) => ({ ...item, isPrimary: supplierIndex === 0 })) }))}><Trash2 className="h-4 w-4" /></Button></div><div className="grid gap-2 sm:grid-cols-2"><Input value={supplier.supplierName} onChange={(event) => setForm((current) => ({ ...current, suppliers: current.suppliers.map((item, supplierIndex) => supplierIndex === index ? { ...item, supplierName: event.target.value } : item) }))} placeholder={t("storeSupplierName")} /><Input dir="ltr" value={supplier.phone} onChange={(event) => setForm((current) => ({ ...current, suppliers: current.suppliers.map((item, supplierIndex) => supplierIndex === index ? { ...item, phone: event.target.value } : item) }))} placeholder={t("storeSupplierPhone")} /><Input value={supplier.supplierCode} onChange={(event) => setForm((current) => ({ ...current, suppliers: current.suppliers.map((item, supplierIndex) => supplierIndex === index ? { ...item, supplierCode: event.target.value } : item) }))} placeholder={t("storeSupplierCode")} /><Input value={supplier.notes} onChange={(event) => setForm((current) => ({ ...current, suppliers: current.suppliers.map((item, supplierIndex) => supplierIndex === index ? { ...item, notes: event.target.value } : item) }))} placeholder={t("storeSupplierNotes")} /></div></div>)}</div>}
+                    </div>
                     <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-4"><p className="text-sm font-bold text-slate-900">{language === "ar" ? "ملخص الصنف" : "Product summary"}</p><div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4"><div><p className="text-muted-foreground">{t("storeProductName")}</p><p className="mt-1 truncate font-semibold">{form.name || "—"}</p></div><div><p className="text-muted-foreground">{t("storePrice")}</p><p className="mt-1 font-semibold" dir="ltr">{form.price || "—"} BHD</p></div><div><p className="text-muted-foreground">{t("storeCategory")}</p><p className="mt-1 truncate font-semibold">{form.categoryId !== "none" ? categories?.find((category) => category.id === Number(form.categoryId))?.name ?? "—" : t("storeNoCategory")}</p></div><div><p className="text-muted-foreground">{t("storeBarcode")}</p><p className="mt-1 truncate font-mono font-semibold" dir="ltr">{form.barcode || "—"}</p></div></div></div>
                   </div>
                 )}

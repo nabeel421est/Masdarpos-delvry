@@ -232,6 +232,13 @@
       "when": 1786543365110,
       "tag": "0032_talented_harrier",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1786556713281,
+      "tag": "0033_black_lord_hawal",
+      "breakpoints": true
     }
   ]
 }

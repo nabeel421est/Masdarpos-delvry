@@ -12,6 +12,14 @@ const tierSchema = z.object({
   price: z.number().min(0).max(9999999),
 });
 
+const productSupplierSchema = z.object({
+  supplierName: z.string().trim().min(1).max(200),
+  phone: z.string().trim().max(40).optional().nullable(),
+  supplierCode: z.string().trim().max(100).optional().nullable(),
+  notes: z.string().trim().max(500).optional().nullable(),
+  isPrimary: z.boolean().default(false),
+});
+
 const productInput = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(500).optional().nullable(),
@@ -22,7 +30,11 @@ const productInput = z.object({
   saleOncePerDay: z.boolean().default(false),
   maxPerOrder: z.number().int().min(1).max(9999999).optional().nullable(),
   stockQuantity: z.number().int().min(0).max(9999999).optional().nullable(),
+  reorderPoint: z.number().int().min(0).max(9999999).optional().nullable(),
+  stockAlertEnabled: z.boolean().default(false),
   outOfStockBehavior: z.enum(["badge", "hide"]).default("badge"),
+  costPrice: z.number().min(0).max(9999999).optional().nullable(),
+  unitLabel: z.string().trim().max(40).optional().nullable(),
   barcode: z.string().max(64).optional().nullable(),
   tierPrices: z.array(tierSchema).max(3).optional().nullable(),
   imageUrl: z.string().max(500).optional().nullable(),
@@ -30,6 +42,7 @@ const productInput = z.object({
   categoryId: z.number().int().optional().nullable(),
   sortOrder: z.number().int().default(0),
   isActive: z.boolean().default(true),
+  suppliers: z.array(productSupplierSchema).max(10).default([]),
 });
 
 const categoryInput = z.object({
@@ -127,6 +140,11 @@ export const storeRouter = router({
     return db.getAllStoreProducts();
   }),
 
+  /** قائمة موردي صنف محدد لإظهارها وتعديلها في معالج الإدارة. */
+  listProductSuppliers: adminSessionProcedure
+    .input(z.object({ productId: z.number().int().positive() }))
+    .query(async ({ input }) => db.getStoreProductSuppliers(input.productId)),
+
   create: adminSessionProcedure.input(productInput).mutation(async ({ input }) => {
     validateSalePrice(input.price, input.salePrice);
     validateTiers(input.tierPrices);
@@ -140,7 +158,11 @@ export const storeRouter = router({
       saleOncePerDay: input.saleOncePerDay,
       maxPerOrder: input.maxPerOrder ?? null,
       stockQuantity: input.stockQuantity ?? null,
+      reorderPoint: input.reorderPoint ?? null,
+      stockAlertEnabled: input.stockAlertEnabled,
       outOfStockBehavior: input.outOfStockBehavior,
+      costPrice: input.costPrice != null ? String(input.costPrice) : null,
+      unitLabel: input.unitLabel?.trim() || null,
       barcode: input.barcode?.trim() || null,
       tierPrices: tiersToJson(input.tierPrices),
       imageUrl: input.imageUrl ?? null,
@@ -149,6 +171,7 @@ export const storeRouter = router({
       sortOrder: input.sortOrder,
       isActive: input.isActive,
     });
+    await db.replaceStoreProductSuppliers(id, input.suppliers);
     if (input.stockQuantity != null) {
       await db.addInventoryMovement({
         productId: id,
@@ -188,7 +211,11 @@ export const storeRouter = router({
         maxPerOrder: input.maxPerOrder ?? null,
         ...(saleChanged ? { saleSoldCount: 0 } : {}),
         stockQuantity: input.stockQuantity ?? null,
+        reorderPoint: input.reorderPoint ?? null,
+        stockAlertEnabled: input.stockAlertEnabled,
         outOfStockBehavior: input.outOfStockBehavior,
+        costPrice: input.costPrice != null ? String(input.costPrice) : null,
+        unitLabel: input.unitLabel?.trim() || null,
         barcode: input.barcode?.trim() || null,
         tierPrices: tiersToJson(input.tierPrices),
         imageUrl: input.imageUrl ?? null,
@@ -197,6 +224,7 @@ export const storeRouter = router({
         sortOrder: input.sortOrder,
         isActive: input.isActive,
       });
+      await db.replaceStoreProductSuppliers(input.id, input.suppliers);
       if (input.stockQuantity != null && input.stockQuantity !== (existing.stockQuantity ?? null)) {
         const quantityBefore = existing.stockQuantity ?? 0;
         await db.addInventoryMovement({

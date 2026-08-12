@@ -34,6 +34,7 @@ import {
   users,
   storeProducts,
   type InsertStoreProduct,
+  storeProductSuppliers,
   inventoryMovements,
   purchaseOrders,
   purchaseOrderItems,
@@ -2077,10 +2078,56 @@ export async function updateStoreProduct(
   await db.update(storeProducts).set(data).where(eq(storeProducts.id, id));
 }
 
+export type StoreProductSupplierInput = {
+  supplierName: string;
+  phone?: string | null;
+  supplierCode?: string | null;
+  notes?: string | null;
+  isPrimary?: boolean;
+};
+
+/** موردو الصنف، مرتبون بالمورد الأساسي ثم الاسم. */
+export async function getStoreProductSuppliers(productId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(storeProductSuppliers)
+    .where(eq(storeProductSuppliers.productId, productId))
+    .orderBy(desc(storeProductSuppliers.isPrimary), storeProductSuppliers.supplierName);
+}
+
+/** استبدال قائمة الموردين كاملة ضمن معاملة واحدة بعد حفظ الصنف. */
+export async function replaceStoreProductSuppliers(
+  productId: number,
+  suppliers: StoreProductSupplierInput[]
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.transaction(async (tx) => {
+    await tx.delete(storeProductSuppliers).where(eq(storeProductSuppliers.productId, productId));
+    if (suppliers.length > 0) {
+      await tx.insert(storeProductSuppliers).values(
+        suppliers.map((supplier, index) => ({
+          productId,
+          supplierName: supplier.supplierName,
+          phone: supplier.phone ?? null,
+          supplierCode: supplier.supplierCode ?? null,
+          notes: supplier.notes ?? null,
+          isPrimary: index === 0 ? true : Boolean(supplier.isPrimary),
+        }))
+      );
+    }
+  });
+}
+
 export async function deleteStoreProduct(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.delete(storeProducts).where(eq(storeProducts.id, id));
+  await db.transaction(async (tx) => {
+    await tx.delete(storeProductSuppliers).where(eq(storeProductSuppliers.productId, id));
+    await tx.delete(storeProducts).where(eq(storeProducts.id, id));
+  });
 }
 
 /** خصم المخزون لأصناف طلب متجر مع تسجيل حركة بيع لكل صنف ذي رصيد محدود. */
