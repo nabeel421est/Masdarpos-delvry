@@ -65,6 +65,29 @@ describe("معالج إضافة الصنف", () => {
     expect(storeRouter).toContain("suppliers:");
   });
 
+  it("يدعم بيانات تعريف الصنف والأنواع الخمسة في المعالج والعقود", () => {
+    ["form.nameEn", "form.productCode", "form.productType", "productType: value as ProductType"].forEach((field) => {
+      expect(source).toContain(field);
+    });
+    ["standard", "bundle", "manufactured", "digital", "service"].forEach((type) => {
+      expect(source).toContain(`value=\"${type}\"`);
+    });
+    ["nameEn", "productCode", "productType"].forEach((field) => {
+      expect(schema).toContain(field);
+      expect(storeRouter).toContain(field);
+    });
+    [
+      "storeProductNameEn",
+      "storeProductCode",
+      "storeProductType",
+      "storeProductTypeStandard",
+      "storeProductTypeBundle",
+      "storeProductTypeManufactured",
+      "storeProductTypeDigital",
+      "storeProductTypeService",
+    ].forEach((key) => expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2));
+  });
+
   it("ينقل اختصارات جميع الأصناف والصنف الجديد إلى قسم الأصناف بالقائمة الجانبية", () => {
     expect(adminLayout).toContain('{ labelKey: "storeAllProductsAction", href: "/store" }');
     expect(adminLayout).toContain('{ labelKey: "storeAddProduct", href: "/store?create=1", action: "create" }');

@@ -72,9 +72,14 @@ import { toast } from "sonner";
 import CouponsManager from "@/components/CouponsManager";
 import { useLocation } from "wouter";
 
+type ProductType = "standard" | "bundle" | "manufactured" | "digital" | "service";
+
 type ProductRow = {
   id: number;
   name: string;
+  nameEn: string | null;
+  productCode: string | null;
+  productType: ProductType;
   description: string | null;
   price: string;
   salePrice: string | null;
@@ -111,6 +116,9 @@ type SupplierForm = { supplierName: string; phone: string; supplierCode: string;
 
 const emptyForm = {
   name: "",
+  nameEn: "",
+  productCode: "",
+  productType: "standard" as ProductType,
   description: "",
   price: "",
   salePrice: "",
@@ -287,6 +295,9 @@ export default function AdminStore() {
     }
     setForm({
       name: p.name,
+      nameEn: p.nameEn ?? "",
+      productCode: p.productCode ?? "",
+      productType: p.productType ?? "standard",
       description: p.description ?? "",
       price: String(Number(p.price)),
       salePrice: p.salePrice != null ? String(Number(p.salePrice)) : "",
@@ -573,6 +584,9 @@ export default function AdminStore() {
       form.categoryId !== "none" ? categories?.find((c) => c.id === Number(form.categoryId)) : null;
     const payload = {
       name: form.name.trim(),
+      nameEn: form.nameEn.trim() || null,
+      productCode: form.productCode.trim() || null,
+      productType: form.productType,
       description: form.description.trim() || null,
       price,
       salePrice,
@@ -739,6 +753,51 @@ export default function AdminStore() {
                           className="h-11"
                         />
                       </div>
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label>{t("storeProductNameEn")}</Label>
+                        <Input
+                          dir="ltr"
+                          value={form.nameEn}
+                          onChange={(event) => setForm((value) => ({ ...value, nameEn: event.target.value }))}
+                          placeholder={t("storeProductNameEnPh")}
+                          className="h-11"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>{t("storeProductCode")}</Label>
+                        <Input
+                          dir="ltr"
+                          value={form.productCode}
+                          onChange={(event) => setForm((value) => ({ ...value, productCode: event.target.value }))}
+                          placeholder={t("storeProductCodePh")}
+                          maxLength={64}
+                          className="h-11"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="flex items-center gap-1.5"><Barcode className="h-4 w-4 text-sky-600" />{t("storeBarcode")}</Label>
+                        <Input
+                          dir="ltr"
+                          value={form.barcode}
+                          onChange={(event) => setForm((value) => ({ ...value, barcode: event.target.value }))}
+                          placeholder={t("storeBarcodePh")}
+                          maxLength={64}
+                          className="h-11"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>{t("storeProductType")}</Label>
+                        <Select value={form.productType} onValueChange={(value) => setForm((current) => ({ ...current, productType: value as ProductType }))}>
+                          <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="standard">{t("storeProductTypeStandard")}</SelectItem>
+                            <SelectItem value="bundle">{t("storeProductTypeBundle")}</SelectItem>
+                            <SelectItem value="manufactured">{t("storeProductTypeManufactured")}</SelectItem>
+                            <SelectItem value="digital">{t("storeProductTypeDigital")}</SelectItem>
+                            <SelectItem value="service">{t("storeProductTypeService")}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                       <div className="space-y-1.5">
                         <Label>{t("storeCategory")}</Label>
                         <Select value={form.categoryId} onValueChange={(value) => setForm((current) => ({ ...current, categoryId: value }))}>
@@ -872,7 +931,6 @@ export default function AdminStore() {
                 {wizardStep === 4 && (
                   <div className="space-y-5">
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-1.5"><Label className="flex items-center gap-1.5"><Barcode className="h-4 w-4 text-sky-600" />{t("storeBarcode")}</Label><Input dir="ltr" value={form.barcode} onChange={(event) => setForm((value) => ({ ...value, barcode: event.target.value }))} placeholder={t("storeBarcodePh")} maxLength={64} className="h-11" /></div>
                       <div className="space-y-1.5"><Label>{t("storeSortOrder")}</Label><Input type="number" dir="ltr" value={form.sortOrder} onChange={(event) => setForm((value) => ({ ...value, sortOrder: event.target.value }))} className="h-11" /></div>
                     </div>
                     <div className="flex items-center justify-between gap-4 rounded-2xl border border-sky-200 bg-sky-50/60 p-4"><div><Label className="text-sky-950">{t("storeVisibleToCustomers")}</Label><p className="mt-1 text-[11px] text-sky-800/70">{language === "ar" ? "يمكنك إخفاء الصنف مؤقتاً مع الاحتفاظ بجميع بياناته." : "Hide the product temporarily while keeping all its data."}</p></div><Switch checked={form.isActive} onCheckedChange={(value) => setForm((current) => ({ ...current, isActive: value }))} /></div>

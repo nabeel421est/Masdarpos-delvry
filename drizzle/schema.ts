@@ -444,6 +444,12 @@ export const storeProducts = mysqlTable("store_products", {
   id: int("id").autoincrement().primaryKey(),
   /** اسم الصنف */
   name: varchar("name", { length: 200 }).notNull(),
+  /** الاسم الإنجليزي للصنف للاستخدام التشغيلي والبحث متعدد اللغات */
+  nameEn: varchar("nameEn", { length: 200 }),
+  /** رقم المنتج الداخلي أو رمز SKU */
+  productCode: varchar("productCode", { length: 100 }),
+  /** طبيعة الصنف: معياري أو تجميعي أو تصنيعي أو رقمي أو خدمي */
+  productType: mysqlEnum("productType", ["standard", "bundle", "manufactured", "digital", "service"]).default("standard").notNull(),
   /** وصف مختصر اختياري */
   description: varchar("description", { length: 500 }),
   /** السعر */

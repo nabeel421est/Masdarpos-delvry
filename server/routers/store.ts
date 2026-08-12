@@ -22,6 +22,9 @@ const productSupplierSchema = z.object({
 
 const productInput = z.object({
   name: z.string().min(1).max(200),
+  nameEn: z.string().trim().max(200).optional().nullable(),
+  productCode: z.string().trim().max(100).optional().nullable(),
+  productType: z.enum(["standard", "bundle", "manufactured", "digital", "service"]).default("standard"),
   description: z.string().max(500).optional().nullable(),
   price: z.number().min(0).max(9999999),
   salePrice: z.number().min(0).max(9999999).optional().nullable(),
@@ -150,6 +153,9 @@ export const storeRouter = router({
     validateTiers(input.tierPrices);
     const id = await db.createStoreProduct({
       name: input.name,
+      nameEn: input.nameEn?.trim() || null,
+      productCode: input.productCode?.trim() || null,
+      productType: input.productType,
       description: input.description ?? null,
       price: String(input.price),
       salePrice: input.salePrice != null ? String(input.salePrice) : null,
@@ -202,6 +208,9 @@ export const storeRouter = router({
         (input.saleQuantity ?? null) !== (existing.saleQuantity ?? null);
       await db.updateStoreProduct(input.id, {
         name: input.name,
+        nameEn: input.nameEn?.trim() || null,
+        productCode: input.productCode?.trim() || null,
+        productType: input.productType,
         description: input.description ?? null,
         price: String(input.price),
         salePrice: input.salePrice != null ? String(input.salePrice) : null,
