@@ -188,6 +188,25 @@ describe("معالج إضافة الصنف", () => {
     expect(storeRouter).toContain("مستخدم بالفعل للصنف");
   });
 
+  it("يعرض جميع الأصناف في جدول تشغيلي مع البحث والفلاتر والترقيم وإجراءات الإدارة", () => {
+    [
+      "productSearch",
+      "productCategoryFilter",
+      "productTypeFilter",
+      "productStatusFilter",
+      "filteredProducts",
+      "paginatedProducts",
+      "buildPageList",
+      'data-testid="store-products-table"',
+      'toggleMutation.mutate({ id: p.id, isActive: value })',
+      "openEdit(p as ProductRow)",
+      "setDeleteTarget(p as ProductRow)",
+    ].forEach((field) => expect(source).toContain(field));
+    ["storeProductsSearch", "storeFilterAllCategories", "storeTableBarcode", "storeProductsPageSummary"].forEach((key) => {
+      expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
+    });
+  });
+
   it("ينقل اختصارات جميع الأصناف والصنف الجديد إلى قسم الأصناف بالقائمة الجانبية", () => {
     expect(adminLayout).toContain('{ labelKey: "storeAllProductsAction", href: "/store" }');
     expect(adminLayout).toContain('{ labelKey: "storeAddProduct", href: "/store?create=1", action: "create" }');

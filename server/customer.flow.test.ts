@@ -177,7 +177,7 @@ describe("تغيير كلمة مرور المدير", () => {
 });
 
 describe("إلغاء الطلب من العميل", () => {
-  const phone = `075${Date.now().toString().slice(-8)}`;
+  const phone = `075${Math.floor(Math.random() * 100_000_000).toString().padStart(8, "0")}`;
   const password = "cancel12345";
   let customerToken = "";
 

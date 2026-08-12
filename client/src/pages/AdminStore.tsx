@@ -70,7 +70,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import CouponsManager from "@/components/CouponsManager";
 import { useLocation } from "wouter";
@@ -163,6 +163,13 @@ function toLocalInputValue(d: Date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function buildPageList(current: number, total: number): Array<number | "ellipsis"> {
+  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
+  if (current <= 4) return [1, 2, 3, 4, 5, "ellipsis", total];
+  if (current >= total - 3) return [1, "ellipsis", total - 4, total - 3, total - 2, total - 1, total];
+  return [1, "ellipsis", current - 1, current, current + 1, "ellipsis", total];
+}
+
 export default function AdminStore() {
   const { t, language } = useLanguage();
   const [location] = useLocation();
@@ -179,6 +186,11 @@ export default function AdminStore() {
   const [wizardStep, setWizardStep] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductRow | null>(null);
+  const [productSearch, setProductSearch] = useState("");
+  const [productCategoryFilter, setProductCategoryFilter] = useState("all");
+  const [productTypeFilter, setProductTypeFilter] = useState<"all" | ProductType>("all");
+  const [productStatusFilter, setProductStatusFilter] = useState<"all" | "active" | "hidden">("all");
+  const [productPage, setProductPage] = useState(1);
   const fileRef = useRef<HTMLInputElement>(null);
   const createShortcutHandled = useRef(false);
   const { data: supplierRows } = trpc.store.listProductSuppliers.useQuery(
@@ -708,6 +720,27 @@ export default function AdminStore() {
 
   const saving = createMutation.isPending || updateMutation.isPending;
   const catSaving = createCatMutation.isPending || updateCatMutation.isPending;
+  const filteredProducts = useMemo(() => {
+    const query = productSearch.trim().toLocaleLowerCase();
+    return (products ?? []).filter((product) => {
+      if (productCategoryFilter !== "all" && String(product.categoryId ?? "none") !== productCategoryFilter) return false;
+      if (productTypeFilter !== "all" && product.productType !== productTypeFilter) return false;
+      if (productStatusFilter === "active" && !product.isActive) return false;
+      if (productStatusFilter === "hidden" && product.isActive) return false;
+      if (!query) return true;
+      return [product.name, product.nameEn, product.productCode, product.barcode, product.category, String(product.id)]
+        .some((value) => value?.toLocaleLowerCase().includes(query));
+    });
+  }, [productCategoryFilter, productSearch, productStatusFilter, productTypeFilter, products]);
+  const productPageSize = 10;
+  const productTotalPages = Math.max(1, Math.ceil(filteredProducts.length / productPageSize));
+  const currentProductPage = Math.min(productPage, productTotalPages);
+  const paginatedProducts = filteredProducts.slice((currentProductPage - 1) * productPageSize, currentProductPage * productPageSize);
+
+  useEffect(() => {
+    setProductPage(1);
+  }, [productCategoryFilter, productSearch, productStatusFilter, productTypeFilter]);
+
   const wizardSteps = [
     { title: t("storeWizardStepBasics"), hint: t("storeWizardBasicsHint"), icon: Package },
     { title: t("storeWizardStepPricing"), hint: t("storeWizardPricingHint"), icon: Layers },
@@ -1265,6 +1298,55 @@ export default function AdminStore() {
           </TabsList>
 
         <TabsContent value="products" className="space-y-4 pt-3">
+        <div className="rounded-2xl border border-sky-100 bg-white/90 p-3 shadow-sm">
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sky-500" />
+              <Input
+                value={productSearch}
+                onChange={(event) => setProductSearch(event.target.value)}
+                placeholder={t("storeProductsSearchPh")}
+                className="h-10 border-sky-100 bg-sky-50/50 ps-9 focus-visible:ring-sky-400"
+                aria-label={t("storeProductsSearch")}
+              />
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3 xl:flex xl:items-center">
+              <Select value={productCategoryFilter} onValueChange={setProductCategoryFilter}>
+                <SelectTrigger className="h-10 min-w-36 bg-white"><SelectValue placeholder={t("storeFilterCategory")} /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("storeFilterAllCategories")}</SelectItem>
+                  {(categories ?? []).map((category) => <SelectItem key={category.id} value={String(category.id)}>{category.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Select value={productTypeFilter} onValueChange={(value) => setProductTypeFilter(value as "all" | ProductType)}>
+                <SelectTrigger className="h-10 min-w-36 bg-white"><SelectValue placeholder={t("storeFilterType")} /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("storeFilterAllTypes")}</SelectItem>
+                  <SelectItem value="standard">{t("storeProductTypeStandard")}</SelectItem>
+                  <SelectItem value="bundle">{t("storeProductTypeBundle")}</SelectItem>
+                  <SelectItem value="manufactured">{t("storeProductTypeManufactured")}</SelectItem>
+                  <SelectItem value="digital">{t("storeProductTypeDigital")}</SelectItem>
+                  <SelectItem value="service">{t("storeProductTypeService")}</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={productStatusFilter} onValueChange={(value) => setProductStatusFilter(value as "all" | "active" | "hidden")}>
+                <SelectTrigger className="h-10 min-w-32 bg-white"><SelectValue placeholder={t("storeFilterStatus")} /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("storeFilterAllStatuses")}</SelectItem>
+                  <SelectItem value="active">{t("storeStatusActive")}</SelectItem>
+                  <SelectItem value="hidden">{t("storeHidden")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <Badge variant="outline" className="h-9 shrink-0 justify-center border-sky-200 bg-sky-50 px-3 text-sky-800">
+              {t("storeProductCount").replace("{count}", String(filteredProducts.length))}
+            </Badge>
+            <Button onClick={openCreate} className="h-10 shrink-0 bg-gradient-to-l from-sky-600 to-cyan-500 shadow-sm hover:from-sky-700 hover:to-cyan-600">
+              <Plus className="h-4 w-4" />{t("storeAddProduct")}
+            </Button>
+          </div>
+        </div>
+
         {isLoading ? (
           <div className="flex justify-center py-16">
             <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
@@ -1280,194 +1362,72 @@ export default function AdminStore() {
               </Button>
             </CardContent>
           </Card>
+        ) : filteredProducts.length === 0 ? (
+          <Card className="border-dashed">
+            <CardContent className="flex min-h-52 flex-col items-center justify-center gap-3 text-center">
+              <Search className="h-10 w-10 text-sky-200" />
+              <div>
+                <p className="font-semibold text-slate-800">{t("storeProductsNoResults")}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t("storeProductsNoResultsHint")}</p>
+              </div>
+              <Button variant="outline" onClick={() => { setProductSearch(""); setProductCategoryFilter("all"); setProductTypeFilter("all"); setProductStatusFilter("all"); }}>
+                {t("storeProductsClearFilters")}
+              </Button>
+            </CardContent>
+          </Card>
         ) : (
-          <div id="all-store-products" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 scroll-mt-4">
-            {products.map((p) => (
-              <Card
-                key={p.id}
-                className={`overflow-hidden border-0 shadow-sm hover:shadow-md transition-shadow ${
-                  !p.isActive ? "opacity-60" : ""
-                }`}
-              >
-                <div className="relative aspect-square bg-gradient-to-br from-sky-50 to-sky-100/50">
-                  {p.imageUrl ? (
-                    <img
-                      src={p.imageUrl}
-                      alt={p.name}
-                      className="w-full h-full object-contain p-1.5"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Package className="w-10 h-10 text-sky-200" />
-                    </div>
-                  )}
-                  {!p.isActive && (
-                    <Badge className="absolute top-2 start-2 bg-gray-500/90 text-white hover:bg-gray-500/90">
-                      {t("storeHidden")}
-                    </Badge>
-                  )}
-                  {p.salePrice != null && (
-                    <div className="absolute top-2 end-2 flex flex-col items-end gap-1">
-                      <Badge className="bg-gradient-to-br from-rose-500 to-red-600 text-white hover:from-rose-500 hover:to-red-600 gap-0.5">
-                        <Tag className="w-3 h-3" />
-                        -{Math.round((1 - Number(p.salePrice) / Number(p.price)) * 100)}%
-                      </Badge>
-                      {p.saleQuantity != null && (
-                        <Badge
-                          className={`text-[10px] text-white gap-0.5 ${
-                            p.saleQuantity - p.saleSoldCount > 0
-                              ? "bg-gradient-to-br from-amber-400 to-orange-500 hover:from-amber-400 hover:to-orange-500"
-                              : "bg-slate-500/90 hover:bg-slate-500/90"
-                          }`}
-                        >
-                          {p.saleQuantity - p.saleSoldCount > 0
-                            ? t("storeSaleRemaining").replace(
-                                "{n}",
-                                String(p.saleQuantity - p.saleSoldCount)
-                              )
-                            : t("storeSaleSoldOut")}
-                        </Badge>
-                      )}
-                    </div>
-                  )}
-                  {p.stockQuantity === 0 && (
-                    <Badge className="absolute bottom-2 end-2 bg-red-600/90 text-white hover:bg-red-600/90 text-[10px]">
-                      {t("storeOutOfStock")}
-                    </Badge>
-                  )}
-                  {p.stockQuantity != null && p.stockQuantity > 0 && (
-                    <Badge className="absolute bottom-2 end-2 bg-emerald-600/90 text-white hover:bg-emerald-600/90 text-[10px]">
-                      {t("storeStockLeft").replace("{count}", String(p.stockQuantity))}
-                    </Badge>
-                  )}
-                  {p.category && (
-                    <Badge className="absolute bottom-2 start-2 bg-white/90 text-sky-700 hover:bg-white/90 text-[10px]">
-                      {p.category}
-                    </Badge>
-                  )}
-                </div>
-                <CardContent className="p-2.5 space-y-1.5">
-                  <p className="text-sm font-semibold leading-tight line-clamp-1">{p.name}</p>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {p.productCode && (
-                      <Badge variant="outline" className="h-5 gap-1 border-sky-200 bg-sky-50 px-1.5 text-[10px] font-mono text-sky-700" dir="ltr">
-                        <Hash className="h-3 w-3" />
-                        {p.productCode}
-                      </Badge>
-                    )}
-                    <Badge variant="outline" className="h-5 border-violet-200 bg-violet-50 px-1.5 text-[10px] text-violet-700">
-                      {p.productType === "bundle"
-                        ? t("storeProductTypeBundle")
-                        : p.productType === "manufactured"
-                          ? t("storeProductTypeManufactured")
-                          : p.productType === "digital"
-                            ? t("storeProductTypeDigital")
-                            : p.productType === "service"
-                              ? t("storeProductTypeService")
-                              : t("storeProductTypeStandard")}
-                    </Badge>
-                  </div>
-                  {p.barcode && (
-                    <p
-                      className="text-[10px] text-muted-foreground flex items-center gap-1 font-mono"
-                      dir="ltr"
-                    >
-                      <Barcode className="w-3 h-3 shrink-0" />
-                      {p.barcode}
-                    </p>
-                  )}
-                  {p.salePrice != null ? (
-                    <p className="text-sm" dir="ltr">
-                      <span className="text-rose-600 font-bold">
-                        {Number(p.salePrice).toFixed(3)} {t("currencyBHD")}
-                      </span>{" "}
-                      <span className="text-muted-foreground line-through text-xs">
-                        {Number(p.price).toFixed(3)}
-                      </span>
-                    </p>
-                  ) : (
-                    <p className="text-sky-600 font-bold text-sm" dir="ltr">
-                      {Number(p.price).toFixed(3)} {t("currencyBHD")}
-                    </p>
-                  )}
-                  {p.tierPrices && (
-                    <Badge
-                      variant="outline"
-                      className="text-[10px] gap-0.5 border-amber-300 text-amber-700 bg-amber-50"
-                    >
-                      <Layers className="w-3 h-3" />
-                      {t("storeQtyPricing")}
-                    </Badge>
-                  )}
-                  {p.saleOncePerDay && p.salePrice != null && (
-                    <Badge
-                      variant="outline"
-                      className="text-[10px] gap-0.5 border-violet-300 text-violet-700 bg-violet-50"
-                    >
-                      <CalendarClock className="w-3 h-3" />
-                      {t("storeOncePerDayBadge")}
-                    </Badge>
-                  )}
-                  {p.maxPerOrder != null && (
-                    <Badge
-                      variant="outline"
-                      className="text-[10px] gap-0.5 border-sky-300 text-sky-700 bg-sky-50"
-                    >
-                      {t("storeMaxPerOrderBadge").replace("{n}", String(p.maxPerOrder))}
-                    </Badge>
-                  )}
-                  {p.salePrice != null && p.saleQuantity != null && p.saleQuantity > 0 && (
-                    <div className="space-y-1 pt-0.5">
-                      <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                        <span>{t("storeSaleProgressLabel")}</span>
-                        <span dir="ltr" className="font-mono">
-                          {Math.min(p.saleSoldCount, p.saleQuantity)}/{p.saleQuantity} (
-                          {Math.min(
-                            Math.round((p.saleSoldCount / p.saleQuantity) * 100),
-                            100
-                          )}
-                          %)
-                        </span>
-                      </div>
-                      <Progress
-                        value={Math.min((p.saleSoldCount / p.saleQuantity) * 100, 100)}
-                        className={`h-1.5 ${
-                          p.saleSoldCount >= p.saleQuantity
-                            ? "[&>div]:bg-slate-400"
-                            : "[&>div]:bg-gradient-to-r [&>div]:from-amber-400 [&>div]:to-orange-500"
-                        }`}
-                      />
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between pt-1">
-                    <Switch
-                      checked={p.isActive}
-                      onCheckedChange={(v) => toggleMutation.mutate({ id: p.id, isActive: v })}
-                    />
-                    <div className="flex gap-1">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7"
-                        onClick={() => openEdit(p as ProductRow)}
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7 text-red-500 hover:text-red-600"
-                        onClick={() => setDeleteTarget(p as ProductRow)}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+          <>
+            <Card id="all-store-products" className="overflow-hidden border-0 shadow-sm scroll-mt-4">
+              <CardContent className="p-0">
+                <Table data-testid="store-products-table" className="min-w-[1120px]">
+                  <TableHeader className="bg-gradient-to-l from-sky-50 via-white to-cyan-50">
+                    <TableRow className="border-sky-100 hover:bg-transparent">
+                      <TableHead className="h-12 text-start font-bold text-sky-950">{t("storeTableImage")}</TableHead>
+                      <TableHead className="text-start font-bold text-sky-950">{t("storeTableName")}</TableHead>
+                      <TableHead className="text-start font-bold text-sky-950">{t("storeTableBarcode")}</TableHead>
+                      <TableHead className="text-start font-bold text-sky-950">{t("storeProductCode")}</TableHead>
+                      <TableHead className="text-start font-bold text-sky-950">{t("storeProductType")}</TableHead>
+                      <TableHead className="text-start font-bold text-sky-950">{t("storePrice")}</TableHead>
+                      <TableHead className="text-start font-bold text-sky-950">{t("storeStockQuantity")}</TableHead>
+                      <TableHead className="text-start font-bold text-sky-950">{t("storeTableStatus")}</TableHead>
+                      <TableHead className="text-start font-bold text-sky-950">{t("storeTableActions")}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedProducts.map((p) => {
+                      const productTypeLabel = p.productType === "bundle" ? t("storeProductTypeBundle") : p.productType === "manufactured" ? t("storeProductTypeManufactured") : p.productType === "digital" ? t("storeProductTypeDigital") : p.productType === "service" ? t("storeProductTypeService") : t("storeProductTypeStandard");
+                      const stockLabel = p.stockQuantity == null ? t("storeUnlimitedStock") : p.stockQuantity === 0 ? t("storeOutOfStock") : t("storeStockLeft").replace("{count}", String(p.stockQuantity));
+                      const stockClass = p.stockQuantity === 0 ? "border-rose-200 bg-rose-50 text-rose-700" : p.stockQuantity != null && p.reorderPoint != null && p.stockQuantity <= p.reorderPoint ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-700";
+                      return (
+                        <TableRow key={p.id} className={`border-slate-100 ${!p.isActive ? "bg-slate-50/60" : "hover:bg-sky-50/40"}`}>
+                          <TableCell className="py-3">
+                            <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-sky-100 bg-gradient-to-br from-sky-50 to-cyan-50">
+                              {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="h-full w-full object-contain p-1" loading="lazy" /> : <Package className="h-5 w-5 text-sky-300" />}
+                            </div>
+                          </TableCell>
+                          <TableCell className="min-w-52 py-3">
+                            <p className="max-w-52 truncate font-semibold text-slate-900" title={p.name}>{p.name}</p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              {p.nameEn && <span className="max-w-36 truncate text-[11px] text-muted-foreground" dir="ltr">{p.nameEn}</span>}
+                              {p.category && <Badge variant="outline" className="h-5 border-sky-100 bg-sky-50 px-1.5 text-[10px] text-sky-700">{p.category}</Badge>}
+                            </div>
+                          </TableCell>
+                          <TableCell className="py-3"><span dir="ltr" className="inline-flex items-center gap-1 font-mono text-xs text-slate-600"><Barcode className="h-3.5 w-3.5 text-sky-500" />{p.barcode ?? t("storeNoBarcode")}</span></TableCell>
+                          <TableCell className="py-3"><span dir="ltr" className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-sky-700"><Hash className="h-3.5 w-3.5" />{p.productCode ?? "—"}</span></TableCell>
+                          <TableCell className="py-3"><Badge variant="outline" className="border-violet-200 bg-violet-50 text-violet-700">{productTypeLabel}</Badge></TableCell>
+                          <TableCell className="py-3"><div dir="ltr" className="whitespace-nowrap"><p className={`font-bold ${p.salePrice != null ? "text-rose-600" : "text-sky-700"}`}>{Number(p.salePrice ?? p.price).toFixed(3)} {t("currencyBHD")}</p>{p.salePrice != null && <p className="text-[11px] text-muted-foreground line-through">{Number(p.price).toFixed(3)}</p>}</div></TableCell>
+                          <TableCell className="py-3"><Badge variant="outline" className={stockClass}>{stockLabel}</Badge>{p.salePrice != null && p.saleQuantity != null && p.saleQuantity > 0 && <p className="mt-1 text-[10px] text-muted-foreground">{t("storeSaleProgressLabel")} {Math.min(p.saleSoldCount, p.saleQuantity)}/{p.saleQuantity}</p>}</TableCell>
+                          <TableCell className="py-3"><div className="flex items-center gap-2"><Badge className={p.isActive ? "bg-emerald-600 text-white hover:bg-emerald-600" : "bg-slate-500 text-white hover:bg-slate-500"}>{p.isActive ? t("storeStatusActive") : t("storeHidden")}</Badge><Switch checked={p.isActive} onCheckedChange={(value) => toggleMutation.mutate({ id: p.id, isActive: value })} aria-label={p.isActive ? t("storeStatusActive") : t("storeHidden")} /></div></TableCell>
+                          <TableCell className="py-3"><div className="flex items-center gap-1"><Button size="icon" variant="outline" className="h-8 w-8 border-sky-200 text-sky-700 hover:bg-sky-50" aria-label={t("storeEditProduct")} onClick={() => openEdit(p as ProductRow)}><Pencil className="h-3.5 w-3.5" /></Button><Button size="icon" variant="outline" className="h-8 w-8 border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700" aria-label={t("delete")} onClick={() => setDeleteTarget(p as ProductRow)}><Trash2 className="h-3.5 w-3.5" /></Button></div></TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+            {productTotalPages > 1 && <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1"><Button variant="outline" size="sm" disabled={currentProductPage === 1} onClick={() => setProductPage(currentProductPage - 1)}><ChevronRight className="h-4 w-4 me-1 rtl:rotate-180" />{t("previousPage")}</Button>{buildPageList(currentProductPage, productTotalPages).map((pageNumber, index) => pageNumber === "ellipsis" ? <span key={`products-ellipsis-${index}`} className="px-1.5 text-sm text-muted-foreground">…</span> : <Button key={pageNumber} variant={pageNumber === currentProductPage ? "default" : "outline"} size="sm" className={pageNumber === currentProductPage ? "bg-sky-600 hover:bg-sky-700" : "bg-white"} onClick={() => setProductPage(pageNumber)}>{pageNumber}</Button>)}<Button variant="outline" size="sm" disabled={currentProductPage === productTotalPages} onClick={() => setProductPage(currentProductPage + 1)}>{t("nextPage")}<ChevronLeft className="h-4 w-4 ms-1 rtl:rotate-180" /></Button><span className="ms-2 text-xs text-muted-foreground">{t("storeProductsPageSummary").replace("{page}", String(currentProductPage)).replace("{total}", String(productTotalPages))}</span></div>}
+          </>
         )}
           </TabsContent>
 
