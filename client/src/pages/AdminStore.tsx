@@ -48,6 +48,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FolderTree,
+  Hash,
   ImagePlus,
   Layers,
   Loader2,
@@ -1077,6 +1078,25 @@ export default function AdminStore() {
                 </div>
                 <CardContent className="p-2.5 space-y-1.5">
                   <p className="text-sm font-semibold leading-tight line-clamp-1">{p.name}</p>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {p.productCode && (
+                      <Badge variant="outline" className="h-5 gap-1 border-sky-200 bg-sky-50 px-1.5 text-[10px] font-mono text-sky-700" dir="ltr">
+                        <Hash className="h-3 w-3" />
+                        {p.productCode}
+                      </Badge>
+                    )}
+                    <Badge variant="outline" className="h-5 border-violet-200 bg-violet-50 px-1.5 text-[10px] text-violet-700">
+                      {p.productType === "bundle"
+                        ? t("storeProductTypeBundle")
+                        : p.productType === "manufactured"
+                          ? t("storeProductTypeManufactured")
+                          : p.productType === "digital"
+                            ? t("storeProductTypeDigital")
+                            : p.productType === "service"
+                              ? t("storeProductTypeService")
+                              : t("storeProductTypeStandard")}
+                    </Badge>
+                  </div>
                   {p.barcode && (
                     <p
                       className="text-[10px] text-muted-foreground flex items-center gap-1 font-mono"

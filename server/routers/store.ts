@@ -48,6 +48,23 @@ const productInput = z.object({
   suppliers: z.array(productSupplierSchema).max(10).default([]),
 });
 
+async function assertUniqueProductIdentity(
+  input: Pick<z.infer<typeof productInput>, "productCode" | "barcode">,
+  excludeProductId?: number
+) {
+  const conflict = await db.findStoreProductIdentityConflict({
+    productCode: input.productCode,
+    barcode: input.barcode,
+    excludeProductId,
+  });
+  if (!conflict) return;
+  const label = conflict.field === "productCode" ? "رقم المنتج" : "رقم الباركود";
+  throw new TRPCError({
+    code: "CONFLICT",
+    message: `${label} مستخدم بالفعل للصنف «${conflict.product.name}».`,
+  });
+}
+
 const categoryInput = z.object({
   name: z.string().min(1).max(100),
   imageUrl: z.string().max(500).optional().nullable(),
@@ -151,6 +168,7 @@ export const storeRouter = router({
   create: adminSessionProcedure.input(productInput).mutation(async ({ input }) => {
     validateSalePrice(input.price, input.salePrice);
     validateTiers(input.tierPrices);
+    await assertUniqueProductIdentity(input);
     const id = await db.createStoreProduct({
       name: input.name,
       nameEn: input.nameEn?.trim() || null,
@@ -201,6 +219,7 @@ export const storeRouter = router({
       }
       validateSalePrice(input.price, input.salePrice);
       validateTiers(input.tierPrices);
+      await assertUniqueProductIdentity(input, input.id);
       // عند تغيير سعر العرض أو كمية العرض يُعاد تصفير عداد المباع (يُعد عرضاً جديداً)
       const saleChanged =
         (input.salePrice ?? null) !==

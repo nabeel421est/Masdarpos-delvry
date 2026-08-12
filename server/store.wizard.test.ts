@@ -88,6 +88,17 @@ describe("معالج إضافة الصنف", () => {
     ].forEach((key) => expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2));
   });
 
+  it("يعرض رقم المنتج ونوع الصنف في بطاقة الصنف ويحمي عقود التفرد من التراجع", () => {
+    ["productCode", "productType", "<Hash", 't("storeProductTypeBundle")', "storeProductCode"].forEach((field) => {
+      expect(source).toContain(field);
+    });
+    expect(schema).toContain('productCode: varchar("productCode", { length: 100 }).unique()');
+    expect(schema).toContain('barcode: varchar("barcode", { length: 64 }).unique()');
+    expect(storeRouter).toContain("findStoreProductIdentityConflict");
+    expect(storeRouter).toContain('"رقم المنتج" : "رقم الباركود"');
+    expect(storeRouter).toContain("مستخدم بالفعل للصنف");
+  });
+
   it("ينقل اختصارات جميع الأصناف والصنف الجديد إلى قسم الأصناف بالقائمة الجانبية", () => {
     expect(adminLayout).toContain('{ labelKey: "storeAllProductsAction", href: "/store" }');
     expect(adminLayout).toContain('{ labelKey: "storeAddProduct", href: "/store?create=1", action: "create" }');

@@ -86,6 +86,35 @@ describe("store products db helpers", () => {
   });
 });
 
+describe("store product identity uniqueness", () => {
+  it("finds conflicting product codes and barcodes while excluding the product being edited", async () => {
+    const suffix = Date.now().toString();
+    const productCode = `TEST-CODE-${suffix}`;
+    const barcode = `TEST-BARCODE-${suffix}`;
+    const id = await db.createStoreProduct({
+      name: "صنف تعريف فريد",
+      price: "1.000",
+      productCode,
+      barcode,
+      sortOrder: 999,
+      isActive: true,
+    });
+    createdIds.push(id);
+
+    await expect(db.findStoreProductIdentityConflict({ productCode })).resolves.toMatchObject({
+      field: "productCode",
+      product: { id },
+    });
+    await expect(db.findStoreProductIdentityConflict({ barcode })).resolves.toMatchObject({
+      field: "barcode",
+      product: { id },
+    });
+    await expect(
+      db.findStoreProductIdentityConflict({ productCode, barcode, excludeProductId: id })
+    ).resolves.toBeUndefined();
+  });
+});
+
 describe("store sale price (special offers)", () => {
   it("stores and reads salePrice on a product", async () => {
     const id = await db.createStoreProduct({

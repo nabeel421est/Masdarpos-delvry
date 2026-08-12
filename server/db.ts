@@ -2062,6 +2062,38 @@ export async function getStoreProductById(id: number) {
   return rows[0];
 }
 
+/** يعيد تعارضاً تعريفياً واحداً للصنف، مع استثناء الصنف الجاري تعديله عند الحاجة. */
+export async function findStoreProductIdentityConflict(input: {
+  productCode?: string | null;
+  barcode?: string | null;
+  excludeProductId?: number;
+}) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const productCode = input.productCode?.trim();
+  const barcode = input.barcode?.trim();
+  const withoutCurrent = <T>(condition: T) =>
+    input.excludeProductId ? and(condition as never, ne(storeProducts.id, input.excludeProductId)) : condition;
+
+  if (productCode) {
+    const rows = await db
+      .select({ id: storeProducts.id, name: storeProducts.name })
+      .from(storeProducts)
+      .where(withoutCurrent(eq(storeProducts.productCode, productCode)) as never)
+      .limit(1);
+    if (rows[0]) return { field: "productCode" as const, product: rows[0] };
+  }
+  if (barcode) {
+    const rows = await db
+      .select({ id: storeProducts.id, name: storeProducts.name })
+      .from(storeProducts)
+      .where(withoutCurrent(eq(storeProducts.barcode, barcode)) as never)
+      .limit(1);
+    if (rows[0]) return { field: "barcode" as const, product: rows[0] };
+  }
+  return undefined;
+}
+
 export async function createStoreProduct(data: InsertStoreProduct) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");

@@ -447,7 +447,7 @@ export const storeProducts = mysqlTable("store_products", {
   /** الاسم الإنجليزي للصنف للاستخدام التشغيلي والبحث متعدد اللغات */
   nameEn: varchar("nameEn", { length: 200 }),
   /** رقم المنتج الداخلي أو رمز SKU */
-  productCode: varchar("productCode", { length: 100 }),
+  productCode: varchar("productCode", { length: 100 }).unique(),
   /** طبيعة الصنف: معياري أو تجميعي أو تصنيعي أو رقمي أو خدمي */
   productType: mysqlEnum("productType", ["standard", "bundle", "manufactured", "digital", "service"]).default("standard").notNull(),
   /** وصف مختصر اختياري */
@@ -479,7 +479,7 @@ export const storeProducts = mysqlTable("store_products", {
   /** وحدة بيع الصنف، مثل حبة أو كرتون أو كغ */
   unitLabel: varchar("unitLabel", { length: 40 }),
   /** رقم الباركود (اختياري) */
-  barcode: varchar("barcode", { length: 64 }),
+  barcode: varchar("barcode", { length: 64 }).unique(),
   /** شرائح التسعير حسب الكمية — JSON: [{minQty, maxQty|null, price}] (حتى 3 شرائح، الأولوية على السعر العادي/العرض) */
   tierPrices: text("tierPrices"),
   /** رابط صورة الصنف (S3) */
