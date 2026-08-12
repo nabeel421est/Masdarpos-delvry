@@ -6,6 +6,8 @@ const adminLayout = readFileSync(new URL("../client/src/components/AdminLayout.t
 const translations = readFileSync(new URL("../client/src/i18n/translations.ts", import.meta.url), "utf8");
 const schema = readFileSync(new URL("../drizzle/schema.ts", import.meta.url), "utf8");
 const storeRouter = readFileSync(new URL("./routers/store.ts", import.meta.url), "utf8");
+const barcodeLabelsPage = readFileSync(new URL("../client/src/pages/AdminBarcodeLabels.tsx", import.meta.url), "utf8");
+const appSource = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf8");
 
 describe("معالج إضافة الصنف", () => {
   it("يعرض المراحل الخمس المتفق عليها مع مؤشرات تقدم قابلة للوصول", () => {
@@ -182,5 +184,23 @@ describe("معالج إضافة الصنف", () => {
     expect(adminLayout).toContain('import { ScrollArea } from "@/components/ui/scroll-area";');
     expect(adminLayout).toContain('<ScrollArea className="flex-1 min-h-0" dir={dir} type="always">');
     expect(adminLayout).toContain("منطقة مستقلة قابلة للسحب");
+  });
+
+  it("يوفر صفحة مستقلة لإعداد ومعاينة وطباعة ملصقات الباركود", () => {
+    expect(appSource).toContain('path="/barcode-labels"');
+    expect(adminLayout).toContain('href: "/barcode-labels"');
+    [
+      'import JsBarcode from "jsbarcode"',
+      "trpc.store.listAll.useQuery",
+      "searchPlaceholder",
+      "updateQuantity",
+      "orientation",
+      "width",
+      "height",
+      "defaultFields",
+      "buildPrintMarkup",
+      "window.print()",
+      "copy.print",
+    ].forEach((field) => expect(barcodeLabelsPage).toContain(field));
   });
 });

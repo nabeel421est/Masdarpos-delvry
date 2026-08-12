@@ -10,9 +10,10 @@ import AdminArchive from "./pages/AdminArchive";
 import AdminDrivers from "./pages/AdminDrivers";
 import AdminCustomers from "./pages/AdminCustomers";
 import AdminMap from "@/pages/AdminMap";
-import AdminStore from "@/pages/AdminStore";
-import AdminInventory from "@/pages/AdminInventory";
-import AdminDeliveryPayments from "@/pages/AdminDeliveryPayments";
+import AdminStore from "./pages/AdminStore";
+import AdminInventory from "./pages/AdminInventory";
+import AdminBarcodeLabels from "./pages/AdminBarcodeLabels";
+import AdminDeliveryPayments from "./pages/AdminDeliveryPayments";
 import AdminOrders from "./pages/AdminOrders";
 import AdminPushDevices from "./pages/AdminPushDevices";
 import AdminPushLogs from "./pages/AdminPushLogs";
@@ -43,6 +44,7 @@ function Router() {
       <Route path="/store" component={AdminStore} />
       <Route path="/inventory" component={AdminInventory} />
       <Route path="/admin/inventory" component={AdminInventory} />
+      <Route path="/barcode-labels" component={AdminBarcodeLabels} />
       <Route path="/delivery-payments" component={AdminDeliveryPayments} />
       <Route path="/supervision" component={AdminSupervision} />
       <Route path="/stats" component={AdminStats} />

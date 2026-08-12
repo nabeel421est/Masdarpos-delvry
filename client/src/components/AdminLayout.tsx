@@ -150,7 +150,7 @@ export const inventoryMenuSections: {
       { labelKey: "inventoryBundledProducts" },
       { labelKey: "inventoryUnitPricing" },
       { labelKey: "inventoryImportProducts", href: "/inventory?tab=count" },
-      { labelKey: "inventoryPrintBarcodes", href: "/inventory?tab=overview&action=print" },
+      { labelKey: "inventoryPrintBarcodes", href: "/barcode-labels" },
     ],
   },
   {
