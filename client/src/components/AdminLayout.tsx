@@ -1,6 +1,7 @@
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { NotificationBell } from "@/components/NotificationBell";
 import { PushToggle } from "@/components/PushToggle";
@@ -333,8 +334,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 p-4 space-y-1">
+        {/* Navigation — منطقة مستقلة قابلة للسحب مع شريط تمرير ظاهر للقوائم الطويلة */}
+        <ScrollArea className="flex-1 min-h-0" dir={dir} type="always">
+        <nav className="p-4 space-y-1">
           {visibleNavItems.map(({ path, icon: Icon, labelKey }) => {
             const isActive = location === path;
             if (path === "/inventory") {
@@ -443,6 +445,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
+        </ScrollArea>
 
         {/* User Info */}
         <div className="p-4 border-t border-sidebar-border">

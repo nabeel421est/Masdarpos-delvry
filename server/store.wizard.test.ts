@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../client/src/pages/AdminStore.tsx", import.meta.url), "utf8");
+const adminLayout = readFileSync(new URL("../client/src/components/AdminLayout.tsx", import.meta.url), "utf8");
 const translations = readFileSync(new URL("../client/src/i18n/translations.ts", import.meta.url), "utf8");
 const schema = readFileSync(new URL("../drizzle/schema.ts", import.meta.url), "utf8");
 const storeRouter = readFileSync(new URL("./routers/store.ts", import.meta.url), "utf8");
@@ -62,5 +63,22 @@ describe("معالج إضافة الصنف", () => {
     });
     expect(storeRouter).toContain("listProductSuppliers");
     expect(storeRouter).toContain("suppliers:");
+  });
+
+  it("يوفر اختصارات واضحة لجميع الأصناف وفتح معالج صنف جديد", () => {
+    expect(source).toContain('t("storeQuickActions")');
+    expect(source).toContain('t("storeAllProductsAction")');
+    expect(source).toContain('document.getElementById("all-store-products")?.scrollIntoView');
+    expect(source).toContain('id="all-store-products"');
+    expect(source).toContain("onClick={openCreate}");
+    ["storeQuickActions", "storeAllProductsAction", "storeNewProductActionHint"].forEach((key) => {
+      expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
+    });
+  });
+
+  it("يبقي قائمة الإدارة قابلة للسحب مع شريط تمرير مستقل", () => {
+    expect(adminLayout).toContain('import { ScrollArea } from "@/components/ui/scroll-area";');
+    expect(adminLayout).toContain('<ScrollArea className="flex-1 min-h-0" dir={dir} type="always">');
+    expect(adminLayout).toContain("منطقة مستقلة قابلة للسحب");
   });
 });
