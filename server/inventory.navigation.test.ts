@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { inventoryTabFromSearch } from "../client/src/pages/AdminInventory";
+import { inventoryMenuSections } from "../client/src/components/AdminLayout";
+
+describe("تنقل أقسام المخزون", () => {
+  it("يعرض النظرة العامة عند عدم وجود تبويب أو عند تمرير قيمة غير معتمدة", () => {
+    expect(inventoryTabFromSearch("")).toBe("overview");
+    expect(inventoryTabFromSearch("?tab=unknown")).toBe("overview");
+  });
+
+  it("يقبل تبويبات الحركة والتوريد والجرد من روابط القائمة الفرعية", () => {
+    expect(inventoryTabFromSearch("?tab=movements")).toBe("movements");
+    expect(inventoryTabFromSearch("?tab=purchases")).toBe("purchases");
+    expect(inventoryTabFromSearch("?tab=count")).toBe("count");
+  });
+
+  it("يحافظ على ترتيب أقسام القائمة الهرمية المرجعية وروابط بيانات الأصناف", () => {
+    expect(inventoryMenuSections.map((section) => section.id)).toEqual([
+      "products",
+      "display-orders",
+      "purchase-orders",
+      "settlement",
+      "stock-count",
+      "manufacturing",
+    ]);
+    expect(inventoryMenuSections[0].children).toHaveLength(6);
+    expect(inventoryMenuSections[0].children?.[0].href).toBe("/store");
+    expect(inventoryMenuSections[4].children?.[0].href).toBe("/inventory?tab=count");
+  });
+});

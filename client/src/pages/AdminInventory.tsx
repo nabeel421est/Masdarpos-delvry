@@ -49,7 +49,7 @@ import {
   Upload,
   XCircle,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 type PurchaseLine = { productId: string; quantity: string; unitCost: string };
@@ -64,6 +64,18 @@ type ExcelImportRow = {
 };
 
 const emptyPurchaseLine = (): PurchaseLine => ({ productId: "", quantity: "", unitCost: "" });
+const inventoryTabs = ["overview", "movements", "purchases", "count"] as const;
+
+export function inventoryTabFromSearch(search: string): (typeof inventoryTabs)[number] {
+  try {
+    const requested = new URLSearchParams(search).get("tab");
+    return inventoryTabs.includes(requested as (typeof inventoryTabs)[number])
+      ? (requested as (typeof inventoryTabs)[number])
+      : "overview";
+  } catch {
+    return "overview";
+  }
+}
 
 const movementStyles: Record<string, string> = {
   opening: "bg-sky-50 text-sky-700 border-sky-200",
@@ -86,7 +98,9 @@ function formatDate(value: Date | string | null | undefined, locale: string) {
 export default function AdminInventory() {
   const { t, language, dir } = useLanguage();
   const utils = trpc.useUtils();
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState<(typeof inventoryTabs)[number]>(() =>
+    inventoryTabFromSearch(typeof window !== "undefined" ? window.location.search : "")
+  );
   const [movementProduct, setMovementProduct] = useState("all");
   const [movementType, setMovementType] = useState("all");
   const [purchaseOpen, setPurchaseOpen] = useState(false);
@@ -373,6 +387,40 @@ export default function AdminInventory() {
   const invalidExcelRows = excelRows.length - validExcelRows.length;
   const isExcelReady = excelRows.length > 0 && invalidExcelRows === 0;
 
+  const selectInventoryTab = (tab: string) => {
+    const nextTab = inventoryTabs.includes(tab as (typeof inventoryTabs)[number])
+      ? (tab as (typeof inventoryTabs)[number])
+      : "overview";
+    setActiveTab(nextTab);
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (nextTab === "overview") params.delete("tab");
+    else params.set("tab", nextTab);
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  };
+
+  useEffect(() => {
+    const syncTabFromAddress = () => setActiveTab(inventoryTabFromSearch(window.location.search));
+    window.addEventListener("popstate", syncTabFromAddress);
+    return () => window.removeEventListener("popstate", syncTabFromAddress);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("action") !== "print") return;
+
+    const printTimer = window.setTimeout(() => {
+      window.print();
+      params.delete("action");
+      const nextSearch = params.toString();
+      window.history.replaceState(null, "", `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}`);
+    }, 250);
+
+    return () => window.clearTimeout(printTimer);
+  }, []);
+
   return (
     <AdminLayout>
       <div className="p-4 md:p-6 space-y-6" dir={dir}>
@@ -411,7 +459,7 @@ export default function AdminInventory() {
             <Button variant="secondary" className="bg-white/95 text-emerald-800 hover:bg-white" onClick={() => window.print()}>
               <Printer className="h-4 w-4" /> {t("inventoryPrintBarcodes")}
             </Button>
-            <Button variant="secondary" className="bg-white/95 text-emerald-800 hover:bg-white" onClick={() => { setActiveTab("count"); openBarcodeScanner("count"); }}>
+            <Button variant="secondary" className="bg-white/95 text-emerald-800 hover:bg-white" onClick={() => { selectInventoryTab("count"); openBarcodeScanner("count"); }}>
               <ScanLine className="h-4 w-4" /> {t("inventoryScanBarcode")}
             </Button>
             <Button className="bg-emerald-950 text-white hover:bg-emerald-900" onClick={() => setPurchaseOpen(true)}>
@@ -420,7 +468,7 @@ export default function AdminInventory() {
           </div>
         </div>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
+        <Tabs value={activeTab} onValueChange={selectInventoryTab} className="space-y-5">
           <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-2xl bg-emerald-50/80 p-1.5 print:hidden">
             <TabsTrigger value="overview" className="rounded-xl px-4 py-2.5 gap-2"><PackageOpen className="h-4 w-4" />{t("inventoryOverview")}</TabsTrigger>
             <TabsTrigger value="movements" className="rounded-xl px-4 py-2.5 gap-2"><History className="h-4 w-4" />{t("inventoryMovements")}</TabsTrigger>

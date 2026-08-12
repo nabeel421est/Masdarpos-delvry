@@ -9,6 +9,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import {
   Archive,
   BarChart3,
+  Barcode,
   Boxes,
   LayoutDashboard,
   LogOut,
@@ -132,6 +133,46 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/settings", icon: Settings, labelKey: "settings" },
 ];
 
+export const inventoryMenuSections: {
+  id: string;
+  labelKey: TranslationKey;
+  children?: { labelKey: TranslationKey; href?: string }[];
+}[] = [
+  {
+    id: "products",
+    labelKey: "inventoryProductsMenu",
+    children: [
+      { labelKey: "inventoryProductData", href: "/store" },
+      { labelKey: "inventoryPointOfSaleProducts" },
+      { labelKey: "inventoryBundledProducts" },
+      { labelKey: "inventoryUnitPricing" },
+      { labelKey: "inventoryImportProducts", href: "/inventory?tab=count" },
+      { labelKey: "inventoryPrintBarcodes", href: "/inventory?tab=overview&action=print" },
+    ],
+  },
+  {
+    id: "display-orders",
+    labelKey: "inventoryDisplayOrdersMenu",
+    children: [{ labelKey: "inventoryMovements", href: "/inventory?tab=movements" }],
+  },
+  {
+    id: "purchase-orders",
+    labelKey: "inventoryPurchaseOrdersMenu",
+    children: [{ labelKey: "inventoryPurchaseOrders", href: "/inventory?tab=purchases" }],
+  },
+  {
+    id: "settlement",
+    labelKey: "inventorySettlementMenu",
+    children: [{ labelKey: "inventoryCountAndAdjust", href: "/inventory?tab=count" }],
+  },
+  {
+    id: "stock-count",
+    labelKey: "inventoryCountMenu",
+    children: [{ labelKey: "inventoryQuickScan", href: "/inventory?tab=count" }],
+  },
+  { id: "manufacturing", labelKey: "inventoryManufacturingQty" },
+];
+
 // استخراج مفتاح الصلاحية من المسار: /dashboard → dashboard، /archive → archive...
 // أجهزة الإشعارات تتبع صلاحية الإعدادات
 const pathToPermission = (path: string) =>
@@ -178,6 +219,17 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       return true;
     }
   });
+  const [inventoryMenuOpen, setInventoryMenuOpen] = useState<boolean>(() => {
+    if (location === "/inventory") return true;
+    try {
+      return localStorage.getItem("admin_inventory_menu_open") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [openInventorySections, setOpenInventorySections] = useState<Record<string, boolean>>({
+    products: true,
+  });
   const toggleSidebar = () => {
     setSidebarOpen((prev) => {
       const next = !prev;
@@ -188,6 +240,20 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       }
       return next;
     });
+  };
+  const toggleInventoryMenu = () => {
+    setInventoryMenuOpen((previous) => {
+      const next = !previous;
+      try {
+        localStorage.setItem("admin_inventory_menu_open", next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
+  const toggleInventorySection = (sectionId: string) => {
+    setOpenInventorySections((previous) => ({ ...previous, [sectionId]: !previous[sectionId] }));
   };
   const closeSidebarOnMobile = () => {
     if (isMobile) setSidebarOpen(false);
@@ -203,6 +269,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const pendingApprovalsCount = pendingApprovals?.count ?? 0;
   // تدرّج القسم الحالي — يُوحّد لون الشريط الجانبي النشط وشريط الرأس مع هوية الصفحة
   const activeGradient = gradientForPath(location);
+  useEffect(() => {
+    if (location === "/inventory") setInventoryMenuOpen(true);
+  }, [location]);
 
   return (
     <div
@@ -268,6 +337,77 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         <nav className="flex-1 p-4 space-y-1">
           {visibleNavItems.map(({ path, icon: Icon, labelKey }) => {
             const isActive = location === path;
+            if (path === "/inventory") {
+              return (
+                <div key={path} className="-mx-4 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={toggleInventoryMenu}
+                    aria-expanded={inventoryMenuOpen}
+                    aria-controls="inventory-sub-navigation"
+                    className="relative flex w-full items-center justify-between bg-[#246b9f] px-5 py-3 text-white shadow-md shadow-slate-950/20 transition-colors hover:bg-[#2b76aa]"
+                  >
+                    <span className="flex items-center gap-2 font-bold text-sm">
+                      <Icon className="h-5 w-5 shrink-0" />
+                      {t(labelKey)}
+                    </span>
+                    <Barcode className="h-5 w-5 opacity-90" aria-hidden="true" />
+                  </button>
+                  <div
+                    id="inventory-sub-navigation"
+                    className={`grid bg-[#103a58] transition-[grid-template-rows] duration-300 ease-out ${inventoryMenuOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="py-1">
+                        {inventoryMenuSections.map((section) => {
+                          const isSectionOpen = Boolean(openInventorySections[section.id]);
+                          const hasChildren = Boolean(section.children?.length);
+                          return (
+                            <div key={section.id}>
+                              <button
+                                type="button"
+                                onClick={() => hasChildren ? toggleInventorySection(section.id) : toast.info(t("inventorySectionComingSoon"))}
+                                aria-expanded={hasChildren ? isSectionOpen : undefined}
+                                className="flex w-full items-center justify-between px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/8"
+                              >
+                                <span>{t(section.labelKey)}</span>
+                                {hasChildren ? (
+                                  <span className="text-xl font-bold leading-none" aria-hidden="true">+</span>
+                                ) : (
+                                  <span className="w-5" aria-hidden="true" />
+                                )}
+                              </button>
+                              {hasChildren && (
+                                <div className={`grid transition-[grid-template-rows] duration-200 ease-out ${isSectionOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+                                  <div className="overflow-hidden">
+                                    {section.children!.map((item) => item.href ? (
+                                      <Link key={item.labelKey} href={item.href} onClick={closeSidebarOnMobile}>
+                                        <div className="px-8 py-2 text-[13px] font-medium text-slate-100/90 transition-colors hover:bg-white/10 hover:text-white">
+                                          {t(item.labelKey)}
+                                        </div>
+                                      </Link>
+                                    ) : (
+                                      <button
+                                        key={item.labelKey}
+                                        type="button"
+                                        onClick={() => toast.info(t("inventorySectionComingSoon"))}
+                                        className="block w-full px-8 py-2 text-start text-[13px] font-medium text-slate-100/90 transition-colors hover:bg-white/10 hover:text-white"
+                                      >
+                                        {t(item.labelKey)}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
             return (
               <Link key={path} href={path} onClick={closeSidebarOnMobile}>
                 <div

@@ -899,3 +899,13 @@
 - [x] إضافة تصدير رصيد المخزون إلى Excel باللغة العربية مع بيانات الصنف والحركة الأخيرة
 - [x] إضافة استيراد Excel مع معاينة الصفوف والتحقق من الباركود والكمية قبل تطبيق التسويات
 - [x] إضافة اختبارات وحدة وتحقق بصري ثم حفظ نقطة تحقق منشورة (381/381 اختبار ناجح + فحص TypeScript)
+
+## دفعة: تنقل أقسام المخزون الفرعية
+- [x] مراجعة بنية شريط الإدارة وتحديد الأقسام الفرعية لوحدة المخزون
+- [x] تحويل رابط المخزون إلى قائمة منسدلة قابلة للتمدد تعرض الأقسام الفرعية وتنتقل إلى التبويب المقابل
+- [x] إضافة اختبار واجهة والتحقق البصري ثم حفظ نقطة تحقق منشورة
+
+## دفعة: بنية قائمة المخزون المرجعية
+- [x] مواءمة صفوف القائمة الرئيسية والفرعية مع ترتيب الصورة المرجعية وعلامات التمدد
+- [x] ربط الأقسام المنفذة بتبويبات المخزون وإظهار رسائل واضحة للأقسام التي لا تملك وظيفة تنفيذ{Jsiiিয়েfunctions.webdev_apply_patch  大发游戏ચાર្លjson  大发快三怎么python code? Wait the tool call got malformed due text invalid. Need retype careful. We must must call one tool. Use updated proper. It's still commentary. Need make JSON no trunc. Let's call. (Note final must then get expected). Let's ensure patch line full. JSON string Arabic. Use apply patch exactly. Need no unescaped. Let's do.numerusformassistant to=functions.webdev_apply_patch  天天中彩票中commentary  天天中彩票有json代码  彩神争霸大发快三{
+- [x] التحقق البصري من القائمة الهرمية على سطح المكتب والجوال ثم حفظ نقطة تحقق منشورة (384/384 اختبار ناجح + فحص TypeScript)
