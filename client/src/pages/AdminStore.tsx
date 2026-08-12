@@ -44,6 +44,7 @@ import {
   Barcode,
   BadgePercent,
   CalendarClock,
+  Check,
   ChevronLeft,
   ChevronRight,
   FolderTree,
@@ -56,6 +57,7 @@ import {
   ShoppingBag,
   Tag,
   Trash2,
+  Warehouse,
 } from "lucide-react";
 import {
   Table,
@@ -134,7 +136,7 @@ function toLocalInputValue(d: Date) {
 }
 
 export default function AdminStore() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const utils = trpc.useUtils();
   const { data: products, isLoading } = trpc.store.listAll.useQuery();
   const { data: categories } = trpc.store.listAllCategories.useQuery();
@@ -142,6 +144,7 @@ export default function AdminStore() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ProductRow | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [wizardStep, setWizardStep] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductRow | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -218,11 +221,13 @@ export default function AdminStore() {
   const openCreate = () => {
     setEditing(null);
     setForm(emptyForm);
+    setWizardStep(0);
     setDialogOpen(true);
   };
 
   const openEdit = (p: ProductRow) => {
     setEditing(p);
+    setWizardStep(0);
     let tiers: TierForm[] = [];
     if (p.tierPrices) {
       try {
@@ -359,6 +364,73 @@ export default function AdminStore() {
     }
   };
 
+  const validateWizardStep = (step: number) => {
+    const price = Number(form.price);
+    if (step === 0 && !form.name.trim()) {
+      toast.error(t("storeNameRequired"));
+      return false;
+    }
+    if (step === 1) {
+      if (!form.price || isNaN(price) || price < 0) {
+        toast.error(t("storePriceRequired"));
+        return false;
+      }
+      const tiers = form.tiers
+        .filter((tier) => tier.minQty.trim() || tier.maxQty.trim() || tier.price.trim())
+        .map((tier) => ({
+          minQty: Number(tier.minQty),
+          maxQty: tier.maxQty.trim() ? Number(tier.maxQty) : null,
+          price: Number(tier.price),
+        }));
+      if (
+        tiers.some(
+          (tier) =>
+            isNaN(tier.minQty) ||
+            tier.minQty < 1 ||
+            isNaN(tier.price) ||
+            tier.price < 0 ||
+            (tier.maxQty != null && (isNaN(tier.maxQty) || tier.maxQty < tier.minQty))
+        )
+      ) {
+        toast.error(t("storeTierInvalid"));
+        return false;
+      }
+      const sorted = [...tiers].sort((a, b) => a.minQty - b.minQty);
+      if (sorted.some((tier, index) => index < sorted.length - 1 && (tier.maxQty == null || sorted[index + 1].minQty <= tier.maxQty))) {
+        toast.error(t("storeTierOverlap"));
+        return false;
+      }
+    }
+    if (step === 2 && form.salePrice.trim()) {
+      const salePrice = Number(form.salePrice);
+      if (isNaN(salePrice) || salePrice < 0 || !form.price || salePrice >= price) {
+        toast.error(t("storeSalePriceInvalid"));
+        return false;
+      }
+      if (form.saleQuantity.trim() && (isNaN(Number(form.saleQuantity)) || Number(form.saleQuantity) < 0)) {
+        toast.error(t("storeStockInvalid"));
+        return false;
+      }
+    }
+    if (step === 3) {
+      if (form.stockQuantity.trim() && (isNaN(Number(form.stockQuantity)) || Number(form.stockQuantity) < 0)) {
+        toast.error(t("storeStockInvalid"));
+        return false;
+      }
+      if (form.maxPerOrder.trim() && (isNaN(Number(form.maxPerOrder)) || Number(form.maxPerOrder) < 1)) {
+        toast.error(t("storeStockInvalid"));
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const goToNextWizardStep = () => {
+    if (validateWizardStep(wizardStep)) {
+      setWizardStep((step) => Math.min(step + 1, 4));
+    }
+  };
+
   const handleSubmit = () => {
     const price = Number(form.price);
     if (!form.name.trim()) {
@@ -449,6 +521,280 @@ export default function AdminStore() {
 
   const saving = createMutation.isPending || updateMutation.isPending;
   const catSaving = createCatMutation.isPending || updateCatMutation.isPending;
+  const wizardSteps = [
+    { title: t("storeWizardStepBasics"), hint: t("storeWizardBasicsHint"), icon: Package },
+    { title: t("storeWizardStepPricing"), hint: t("storeWizardPricingHint"), icon: Layers },
+    { title: t("storeWizardStepOffers"), hint: t("storeWizardOffersHint"), icon: Tag },
+    { title: t("storeWizardStepStock"), hint: t("storeWizardStockHint"), icon: Warehouse },
+    { title: t("storeWizardStepAdditional"), hint: t("storeWizardAdditionalHint"), icon: Barcode },
+  ];
+  const ActiveWizardIcon = wizardSteps[wizardStep].icon;
+  const hasSalePrice = form.salePrice.trim() !== "" && Number(form.salePrice) > 0;
+  const productWizard = (
+    <Dialog
+      open={dialogOpen}
+      onOpenChange={(open) => {
+        setDialogOpen(open);
+        if (!open) setWizardStep(0);
+      }}
+    >
+      <DialogContent
+        dir={language === "ar" ? "rtl" : "ltr"}
+        className="w-[calc(100vw-2rem)] max-w-6xl max-h-[92vh] overflow-y-auto gap-0 border-0 bg-transparent p-0 shadow-2xl sm:max-w-6xl"
+      >
+        <div className="overflow-hidden rounded-3xl border border-sky-100 bg-white text-foreground">
+          <DialogHeader className="border-b border-sky-100 bg-gradient-to-l from-sky-600 via-blue-600 to-indigo-600 px-5 py-4 text-white sm:px-7">
+            <div className="flex items-center justify-between gap-4 text-start">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 shadow-inner ring-1 ring-white/25">
+                  <Package className="h-5 w-5" />
+                </div>
+                <div>
+                  <DialogTitle className="text-lg font-bold text-white">
+                    {editing ? t("storeEditProduct") : t("storeWizardTitle")}
+                  </DialogTitle>
+                  <p className="mt-0.5 text-xs text-sky-100">
+                    {editing ? form.name : t("storeAdminSubtitle")}
+                  </p>
+                </div>
+              </div>
+              <Badge className="border border-white/25 bg-white/15 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/15" dir="ltr">
+                {wizardStep + 1}/5
+              </Badge>
+            </div>
+          </DialogHeader>
+
+          <div className="grid min-h-[590px] lg:grid-cols-[245px_minmax(0,1fr)]">
+            <aside className="border-b border-sky-100 bg-gradient-to-b from-sky-50 via-white to-indigo-50/70 p-4 lg:border-b-0 lg:border-e lg:p-5">
+              <div className="mb-4 px-1">
+                <p className="text-sm font-bold text-sky-950">{t("storeWizardTitle")}</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-sky-700/75">
+                  {language === "ar" ? "أكمل البيانات خطوة بخطوة" : "Complete the details step by step"}
+                </p>
+              </div>
+              <nav aria-label={t("storeWizardTitle")} className="relative space-y-1">
+                {wizardSteps.map((step, index) => {
+                  const StepIcon = step.icon;
+                  const active = index === wizardStep;
+                  const complete = index < wizardStep;
+                  return (
+                    <button
+                      key={step.title}
+                      type="button"
+                      aria-current={active ? "step" : undefined}
+                      disabled={index > wizardStep}
+                      onClick={() => index <= wizardStep && setWizardStep(index)}
+                      className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-start transition-all duration-200 ${
+                        active
+                          ? "bg-white text-sky-900 shadow-sm ring-1 ring-sky-200"
+                          : complete
+                            ? "text-emerald-800 hover:bg-emerald-50"
+                            : "cursor-not-allowed text-slate-400"
+                      }`}
+                    >
+                      {index < wizardSteps.length - 1 && (
+                        <span
+                          className={`absolute top-10 h-7 w-0.5 ${language === "ar" ? "right-[1.9rem]" : "left-[1.9rem]"} ${
+                            complete ? "bg-emerald-400" : "bg-sky-100"
+                          }`}
+                        />
+                      )}
+                      <span
+                        className={`relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                          active
+                            ? "border-sky-500 bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-md shadow-sky-200"
+                            : complete
+                              ? "border-emerald-400 bg-emerald-500 text-white"
+                              : "border-sky-200 bg-white text-sky-300"
+                        }`}
+                      >
+                        {complete ? <Check className="h-4 w-4" /> : <StepIcon className="h-4 w-4" />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-bold leading-tight">{step.title}</span>
+                        <span className={`mt-0.5 block text-[10px] ${active ? "text-sky-600" : "text-muted-foreground"}`}>
+                          {language === "ar" ? `الخطوة ${index + 1}` : `Step ${index + 1}`}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </aside>
+
+            <section className="flex min-w-0 flex-col">
+              <div className="border-b border-slate-100 px-5 py-4 sm:px-7">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+                    <ActiveWizardIcon className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">{wizardSteps[wizardStep].title}</h3>
+                    <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted-foreground">
+                      {wizardSteps[wizardStep].hint}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex-1 px-5 py-5 sm:px-7 sm:py-6">
+                {wizardStep === 0 && (
+                  <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_230px]">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label>{t("storeProductName")} *</Label>
+                        <Input
+                          value={form.name}
+                          onChange={(event) => setForm((value) => ({ ...value, name: event.target.value }))}
+                          placeholder={t("storeProductNamePh")}
+                          className="h-11"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>{t("storeCategory")}</Label>
+                        <Select value={form.categoryId} onValueChange={(value) => setForm((current) => ({ ...current, categoryId: value }))}>
+                          <SelectTrigger className="h-11"><SelectValue placeholder={t("storeCategorySelectPh")} /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">{t("storeNoCategory")}</SelectItem>
+                            {categories?.map((category) => <SelectItem key={category.id} value={String(category.id)}>{category.name}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        {(!categories || categories.length === 0) && <p className="text-[11px] text-muted-foreground">{t("storeNoCategoriesHint")}</p>}
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>{t("storeDescription")}</Label>
+                        <Textarea
+                          rows={2}
+                          value={form.description}
+                          onChange={(event) => setForm((value) => ({ ...value, description: event.target.value }))}
+                          placeholder={t("storeDescriptionPh")}
+                          className="min-h-11 resize-none"
+                        />
+                      </div>
+                    </div>
+                    <div
+                      className="group relative aspect-square min-h-44 cursor-pointer overflow-hidden rounded-2xl border-2 border-dashed border-sky-200 bg-gradient-to-br from-sky-50 to-indigo-50 transition-colors hover:border-sky-400"
+                      onClick={() => fileRef.current?.click()}
+                    >
+                      {form.imageUrl ? (
+                        <img src={form.imageUrl} alt={form.name || t("storeProductName")} className="h-full w-full object-contain p-3" />
+                      ) : (
+                        <div className="flex h-full flex-col items-center justify-center gap-2 text-sky-500">
+                          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white shadow-sm"><ImagePlus className="h-6 w-6" /></span>
+                          <span className="text-xs font-semibold">{t("storePickImage")}</span>
+                          <span className="text-[10px] text-sky-600/70">PNG · JPG · WebP</span>
+                        </div>
+                      )}
+                      {uploading && <div className="absolute inset-0 flex items-center justify-center bg-white/75"><Loader2 className="h-7 w-7 animate-spin text-sky-600" /></div>}
+                    </div>
+                    <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => { const image = event.target.files?.[0]; if (image) handleImagePick(image); event.target.value = ""; }} />
+                  </div>
+                )}
+
+                {wizardStep === 1 && (
+                  <div className="space-y-5">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white p-4">
+                        <Label className="text-sky-900">{t("storePrice")} *</Label>
+                        <div className="relative mt-2">
+                          <Input type="number" min="0" step="0.001" dir="ltr" value={form.price} onChange={(event) => setForm((value) => ({ ...value, price: event.target.value }))} placeholder="0.000" className="h-12 ps-14 text-base font-bold" />
+                          <span className="absolute start-3 top-1/2 -translate-y-1/2 text-xs font-bold text-sky-600">BHD</span>
+                        </div>
+                        <p className="mt-2 text-[11px] text-sky-700/70">{language === "ar" ? "السعر الأساسي الظاهر قبل أي عروض." : "Base price shown before any offers."}</p>
+                      </div>
+                      <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4">
+                        <p className="text-sm font-bold text-indigo-900">{t("storeQtyPricing")}</p>
+                        <p className="mt-1 text-[11px] leading-relaxed text-indigo-700/75">{t("storeTierHint")}</p>
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50/80 to-white p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <Label className="flex items-center gap-1.5 text-amber-900"><Layers className="h-4 w-4" />{t("storeTierPrices")}</Label>
+                          <p className="mt-1 text-[11px] text-amber-800/70">{t("storeTierExample")}</p>
+                        </div>
+                        {form.tiers.length < 3 && <Button type="button" size="sm" variant="outline" className="border-amber-300 text-amber-800 hover:bg-amber-100" onClick={() => setForm((value) => ({ ...value, tiers: [...value.tiers, { minQty: "", maxQty: "", price: "" }] }))}><Plus className="h-4 w-4" />{t("storeTierAdd")}</Button>}
+                      </div>
+                      {form.tiers.length > 0 && (
+                        <div className="mt-4 space-y-2">
+                          <div className="grid grid-cols-[1fr_1fr_1fr_34px] gap-2 px-0.5 text-[11px] font-medium text-amber-900/70"><span>{t("storeTierFrom")}</span><span>{t("storeTierTo")}</span><span>{t("storeTierPrice")}</span><span /></div>
+                          {form.tiers.map((tier, index) => (
+                            <div key={index} className="grid grid-cols-[1fr_1fr_1fr_34px] items-center gap-2">
+                              <Input type="number" min="1" dir="ltr" value={tier.minQty} onChange={(event) => setForm((value) => ({ ...value, tiers: value.tiers.map((item, itemIndex) => itemIndex === index ? { ...item, minQty: event.target.value } : item) }))} placeholder="1" />
+                              <Input type="number" min="1" dir="ltr" value={tier.maxQty} onChange={(event) => setForm((value) => ({ ...value, tiers: value.tiers.map((item, itemIndex) => itemIndex === index ? { ...item, maxQty: event.target.value } : item) }))} placeholder={t("storeTierUnlimited")} />
+                              <Input type="number" min="0" step="0.001" dir="ltr" value={tier.price} onChange={(event) => setForm((value) => ({ ...value, tiers: value.tiers.map((item, itemIndex) => itemIndex === index ? { ...item, price: event.target.value } : item) }))} placeholder="0.000" />
+                              <Button type="button" size="icon" variant="ghost" className="text-rose-600 hover:bg-rose-50 hover:text-rose-700" onClick={() => setForm((value) => ({ ...value, tiers: value.tiers.filter((_, itemIndex) => itemIndex !== index) }))}><Trash2 className="h-4 w-4" /></Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {wizardStep === 2 && (
+                  <div className="space-y-5">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50 to-white p-4">
+                        <Label className="text-rose-700">{t("storeSalePrice")}</Label>
+                        <div className="relative mt-2"><Input type="number" min="0" step="0.001" dir="ltr" value={form.salePrice} onChange={(event) => setForm((value) => ({ ...value, salePrice: event.target.value }))} placeholder={t("storeSalePricePh")} className="h-12 ps-14 text-base font-bold" /><span className="absolute start-3 top-1/2 -translate-y-1/2 text-xs font-bold text-rose-600">BHD</span></div>
+                        {hasSalePrice && form.price && Number(form.price) > Number(form.salePrice) ? <p className="mt-2 text-[11px] font-semibold text-rose-600">{t("storeDiscountPreview").replace("{percent}", String(Math.round((1 - Number(form.salePrice) / Number(form.price)) * 100)))}</p> : <p className="mt-2 text-[11px] text-rose-700/70">{language === "ar" ? "اتركه فارغاً إذا لم يوجد عرض خاص." : "Leave empty when there is no special offer."}</p>}
+                      </div>
+                      <div className={`rounded-2xl border p-4 transition-colors ${hasSalePrice ? "border-rose-200 bg-rose-50/50" : "border-slate-200 bg-slate-50 opacity-70"}`}>
+                        <Label className={hasSalePrice ? "text-rose-700" : "text-muted-foreground"}>{t("storeSaleEndsAt")}</Label>
+                        <Input type="datetime-local" dir="ltr" disabled={!hasSalePrice} value={form.saleEndsAt} onChange={(event) => setForm((value) => ({ ...value, saleEndsAt: event.target.value }))} className="mt-2 h-12" />
+                        <p className="mt-2 text-[11px] text-muted-foreground">{hasSalePrice ? t("storeSaleEndsAtHint") : t("storeSaleFieldsDisabledHint")}</p>
+                      </div>
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className={`rounded-2xl border p-4 ${hasSalePrice ? "border-amber-200 bg-amber-50/70" : "border-slate-200 bg-slate-50 opacity-60"}`}>
+                        <Label className={hasSalePrice ? "text-amber-800" : "text-muted-foreground"}>{t("storeSaleQuantity")}</Label>
+                        <Input type="number" min="0" dir="ltr" disabled={!hasSalePrice} value={form.saleQuantity} onChange={(event) => setForm((value) => ({ ...value, saleQuantity: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-11" />
+                        <p className="mt-2 text-[11px] text-muted-foreground">{hasSalePrice ? t("storeSaleQuantityHint") : t("storeSaleFieldsDisabledHint")}</p>
+                      </div>
+                      <div className={`flex items-center justify-between gap-4 rounded-2xl border p-4 ${hasSalePrice ? "border-violet-200 bg-violet-50/70" : "border-slate-200 bg-slate-50 opacity-60"}`}>
+                        <div><Label className={hasSalePrice ? "text-violet-800" : "text-muted-foreground"}>{t("storeSaleOncePerDay")}</Label><p className="mt-1 max-w-xs text-[11px] leading-relaxed text-muted-foreground">{hasSalePrice ? t("storeSaleOncePerDayHint") : t("storeSaleFieldsDisabledHint")}</p></div>
+                        <Switch disabled={!hasSalePrice} checked={form.saleOncePerDay} onCheckedChange={(value) => setForm((current) => ({ ...current, saleOncePerDay: value }))} />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {wizardStep === 3 && (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4"><Label className="text-emerald-900">{t("storeStockQuantity")}</Label><Input type="number" min="0" dir="ltr" value={form.stockQuantity} onChange={(event) => setForm((value) => ({ ...value, stockQuantity: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] text-emerald-800/70">{t("storeStockHint")}</p></div>
+                    <div className="rounded-2xl border border-sky-200 bg-sky-50/60 p-4"><Label className="text-sky-900">{t("storeMaxPerOrder")}</Label><Input type="number" min="1" dir="ltr" value={form.maxPerOrder} onChange={(event) => setForm((value) => ({ ...value, maxPerOrder: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] text-sky-800/70">{t("storeMaxPerOrderHint")}</p></div>
+                    <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 sm:col-span-2"><Label>{t("storeOutOfStockBehavior")}</Label><Select value={form.outOfStockBehavior} onValueChange={(value) => setForm((current) => ({ ...current, outOfStockBehavior: value as "badge" | "hide" }))}><SelectTrigger className="h-11"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="badge">{t("storeOobBadge")}</SelectItem><SelectItem value="hide">{t("storeOobHide")}</SelectItem></SelectContent></Select><p className="text-[11px] text-muted-foreground">{t("storeStockHint")}</p></div>
+                  </div>
+                )}
+
+                {wizardStep === 4 && (
+                  <div className="space-y-5">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5"><Label className="flex items-center gap-1.5"><Barcode className="h-4 w-4 text-sky-600" />{t("storeBarcode")}</Label><Input dir="ltr" value={form.barcode} onChange={(event) => setForm((value) => ({ ...value, barcode: event.target.value }))} placeholder={t("storeBarcodePh")} maxLength={64} className="h-11" /></div>
+                      <div className="space-y-1.5"><Label>{t("storeSortOrder")}</Label><Input type="number" dir="ltr" value={form.sortOrder} onChange={(event) => setForm((value) => ({ ...value, sortOrder: event.target.value }))} className="h-11" /></div>
+                    </div>
+                    <div className="flex items-center justify-between gap-4 rounded-2xl border border-sky-200 bg-sky-50/60 p-4"><div><Label className="text-sky-950">{t("storeVisibleToCustomers")}</Label><p className="mt-1 text-[11px] text-sky-800/70">{language === "ar" ? "يمكنك إخفاء الصنف مؤقتاً مع الاحتفاظ بجميع بياناته." : "Hide the product temporarily while keeping all its data."}</p></div><Switch checked={form.isActive} onCheckedChange={(value) => setForm((current) => ({ ...current, isActive: value }))} /></div>
+                    <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-4"><p className="text-sm font-bold text-slate-900">{language === "ar" ? "ملخص الصنف" : "Product summary"}</p><div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4"><div><p className="text-muted-foreground">{t("storeProductName")}</p><p className="mt-1 truncate font-semibold">{form.name || "—"}</p></div><div><p className="text-muted-foreground">{t("storePrice")}</p><p className="mt-1 font-semibold" dir="ltr">{form.price || "—"} BHD</p></div><div><p className="text-muted-foreground">{t("storeCategory")}</p><p className="mt-1 truncate font-semibold">{form.categoryId !== "none" ? categories?.find((category) => category.id === Number(form.categoryId))?.name ?? "—" : t("storeNoCategory")}</p></div><div><p className="text-muted-foreground">{t("storeBarcode")}</p><p className="mt-1 truncate font-mono font-semibold" dir="ltr">{form.barcode || "—"}</p></div></div></div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-7" dir="ltr">
+                <Button dir={language === "ar" ? "rtl" : "ltr"} onClick={handleSubmit} disabled={wizardStep !== 4 || saving || uploading} className="gap-2 bg-gradient-to-l from-sky-600 to-blue-600 shadow-sm hover:from-sky-700 hover:to-blue-700">
+                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}{t("storeWizardFinish")}
+                </Button>
+                <div className="flex items-center gap-2" dir={language === "ar" ? "rtl" : "ltr"}>
+                  {wizardStep > 0 && <Button type="button" variant="outline" onClick={() => setWizardStep((step) => Math.max(step - 1, 0))} className="gap-1.5"><ChevronRight className="h-4 w-4 rtl:rotate-180" />{t("storeWizardPrevious")}</Button>}
+                  {wizardStep < 4 && <Button type="button" onClick={goToNextWizardStep} className="gap-1.5 bg-sky-600 hover:bg-sky-700">{t("storeWizardNext")}<ChevronLeft className="h-4 w-4 rtl:rotate-180" /></Button>}
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 
   return (
     <AdminLayout>
@@ -774,7 +1120,10 @@ export default function AdminStore() {
         </Tabs>
       </div>
 
+      {productWizard}
+
       {/* نافذة إضافة/تعديل صنف */}
+      {false && (
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
           <DialogHeader>
@@ -1094,7 +1443,7 @@ export default function AdminStore() {
                   ))}
                 </SelectContent>
               </Select>
-              {(!categories || categories.length === 0) && (
+              {(!categories || categories?.length === 0) && (
                 <p className="text-[11px] text-muted-foreground">{t("storeNoCategoriesHint")}</p>
               )}
             </div>
@@ -1131,6 +1480,7 @@ export default function AdminStore() {
           </div>
         </DialogContent>
       </Dialog>
+      )}
 
       {/* تأكيد الحذف */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
