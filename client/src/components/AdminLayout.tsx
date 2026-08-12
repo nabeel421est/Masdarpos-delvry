@@ -18,6 +18,7 @@ import {
   Menu,
   MessageCircle,
   Package,
+  Plus,
   Settings,
   ShieldCheck,
   ShoppingBag,
@@ -137,13 +138,14 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
 export const inventoryMenuSections: {
   id: string;
   labelKey: TranslationKey;
-  children?: { labelKey: TranslationKey; href?: string }[];
+  children?: { labelKey: TranslationKey; href?: string; action?: "create" }[];
 }[] = [
   {
     id: "products",
     labelKey: "inventoryProductsMenu",
     children: [
-      { labelKey: "inventoryProductData", href: "/store" },
+      { labelKey: "storeAllProductsAction", href: "/store" },
+      { labelKey: "storeAddProduct", href: "/store?create=1", action: "create" },
       { labelKey: "inventoryPointOfSaleProducts" },
       { labelKey: "inventoryBundledProducts" },
       { labelKey: "inventoryUnitPricing" },
@@ -384,7 +386,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                                   <div className="overflow-hidden">
                                     {section.children!.map((item) => item.href ? (
                                       <Link key={item.labelKey} href={item.href} onClick={closeSidebarOnMobile}>
-                                        <div className="px-8 py-2 text-[13px] font-medium text-slate-100/90 transition-colors hover:bg-white/10 hover:text-white">
+                                        <div className={`flex items-center gap-2 px-8 py-2 text-[13px] font-medium transition-colors ${item.action === "create" ? "my-1 mx-3 rounded-lg bg-white/15 text-white shadow-sm hover:bg-white/25" : "text-slate-100/90 hover:bg-white/10 hover:text-white"}`}>
+                                          {item.action === "create" && <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                                           {t(item.labelKey)}
                                         </div>
                                       </Link>

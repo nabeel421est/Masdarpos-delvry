@@ -65,13 +65,14 @@ describe("معالج إضافة الصنف", () => {
     expect(storeRouter).toContain("suppliers:");
   });
 
-  it("يوفر اختصارات واضحة لجميع الأصناف وفتح معالج صنف جديد", () => {
-    expect(source).toContain('t("storeQuickActions")');
-    expect(source).toContain('t("storeAllProductsAction")');
-    expect(source).toContain('document.getElementById("all-store-products")?.scrollIntoView');
-    expect(source).toContain('id="all-store-products"');
-    expect(source).toContain("onClick={openCreate}");
-    ["storeQuickActions", "storeAllProductsAction", "storeNewProductActionHint"].forEach((key) => {
+  it("ينقل اختصارات جميع الأصناف والصنف الجديد إلى قسم الأصناف بالقائمة الجانبية", () => {
+    expect(adminLayout).toContain('{ labelKey: "storeAllProductsAction", href: "/store" }');
+    expect(adminLayout).toContain('{ labelKey: "storeAddProduct", href: "/store?create=1", action: "create" }');
+    expect(adminLayout).toContain('item.action === "create"');
+    expect(source).toContain('new URLSearchParams(window.location.search).get("create") === "1"');
+    expect(source).toContain("createShortcutHandled");
+    expect(source).not.toContain('t("storeQuickActions")');
+    ["storeAllProductsAction", "storeAddProduct"].forEach((key) => {
       expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
     });
   });

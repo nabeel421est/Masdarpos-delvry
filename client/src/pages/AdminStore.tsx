@@ -70,6 +70,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import CouponsManager from "@/components/CouponsManager";
+import { useLocation } from "wouter";
 
 type ProductRow = {
   id: number;
@@ -147,6 +148,7 @@ function toLocalInputValue(d: Date) {
 
 export default function AdminStore() {
   const { t, language } = useLanguage();
+  const [location] = useLocation();
   const utils = trpc.useUtils();
   const { data: products, isLoading } = trpc.store.listAll.useQuery();
   const { data: categories } = trpc.store.listAllCategories.useQuery();
@@ -158,6 +160,7 @@ export default function AdminStore() {
   const [uploading, setUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductRow | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const createShortcutHandled = useRef(false);
   const { data: supplierRows } = trpc.store.listProductSuppliers.useQuery(
     { productId: editing?.id ?? 1 },
     { enabled: Boolean(editing) }
@@ -252,6 +255,15 @@ export default function AdminStore() {
     setWizardStep(0);
     setDialogOpen(true);
   };
+
+  useEffect(() => {
+    const shouldOpenCreate = new URLSearchParams(window.location.search).get("create") === "1";
+    if (shouldOpenCreate && !createShortcutHandled.current) {
+      createShortcutHandled.current = true;
+      openCreate();
+    }
+    if (!shouldOpenCreate) createShortcutHandled.current = false;
+  }, [location]);
 
   const openEdit = (p: ProductRow) => {
     setEditing(p);
@@ -923,31 +935,6 @@ export default function AdminStore() {
           </TabsList>
 
         <TabsContent value="products" className="space-y-4 pt-3">
-        <div className="flex flex-col gap-3 rounded-2xl border border-sky-100 bg-gradient-to-l from-sky-50/80 via-white to-blue-50/70 p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <div className="px-1">
-            <p className="text-sm font-bold text-slate-900">{t("storeQuickActions")}</p>
-            <p className="mt-0.5 text-xs text-slate-500">{t("storeQuickActionsHint")}</p>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:flex">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => document.getElementById("all-store-products")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-              className="h-auto min-h-12 justify-start gap-2 border-sky-200 bg-white px-3 text-sky-800 shadow-sm hover:bg-sky-50"
-            >
-              <Package className="h-4 w-4 shrink-0" />
-              <span className="text-start"><span className="block text-xs font-bold">{t("storeAllProductsAction")}</span><span className="mt-0.5 block text-[10px] font-normal text-sky-700/70">{t("storeAllProductsActionHint")}</span></span>
-            </Button>
-            <Button
-              type="button"
-              onClick={openCreate}
-              className="h-auto min-h-12 justify-start gap-2 bg-gradient-to-l from-sky-600 to-blue-600 px-3 shadow-md shadow-sky-200 hover:from-sky-700 hover:to-blue-700"
-            >
-              <Plus className="h-4 w-4 shrink-0" />
-              <span className="text-start"><span className="block text-xs font-bold">{t("storeAddProduct")}</span><span className="mt-0.5 block text-[10px] font-normal text-white/80">{t("storeNewProductActionHint")}</span></span>
-            </Button>
-          </div>
-        </div>
         {isLoading ? (
           <div className="flex justify-center py-16">
             <Loader2 className="w-6 h-6 animate-spin text-sky-500" />

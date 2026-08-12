@@ -23,8 +23,12 @@ describe("تنقل أقسام المخزون", () => {
       "stock-count",
       "manufacturing",
     ]);
-    expect(inventoryMenuSections[0].children).toHaveLength(6);
+    expect(inventoryMenuSections[0].children).toHaveLength(7);
     expect(inventoryMenuSections[0].children?.[0].href).toBe("/store");
+    expect(inventoryMenuSections[0].children?.[1]).toMatchObject({
+      href: "/store?create=1",
+      action: "create",
+    });
     expect(inventoryMenuSections[4].children?.[0].href).toBe("/inventory?tab=count");
   });
 });
