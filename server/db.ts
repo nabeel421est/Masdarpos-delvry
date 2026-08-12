@@ -2161,7 +2161,7 @@ export type StoreProductCompositeItemInput = {
   unitCost: number;
 };
 
-/** عناصر الصنف التجميعي مرتبة وفق تسلسل العرض، مع بيانات قراءة العنصر المرجعي. */
+/** عناصر صنف يعتمد على مواد خام، مرتبة وفق تسلسل العرض، مع بيانات قراءة المادة المرجعية. */
 export async function getStoreProductCompositeItems(productId: number) {
   const db = await getDb();
   if (!db) return [];
@@ -2178,6 +2178,7 @@ export async function getStoreProductCompositeItems(productId: number) {
       componentProductCode: storeProducts.productCode,
       componentUnitLabel: storeProducts.unitLabel,
       componentCostPrice: storeProducts.costPrice,
+      componentStockQuantity: storeProducts.stockQuantity,
     })
     .from(storeProductCompositeItems)
     .innerJoin(storeProducts, eq(storeProductCompositeItems.componentProductId, storeProducts.id))
@@ -2185,7 +2186,7 @@ export async function getStoreProductCompositeItems(productId: number) {
     .orderBy(storeProductCompositeItems.sortOrder, storeProductCompositeItems.id);
 }
 
-/** استبدال عناصر التجميعة كاملة بعد حفظ الصنف ضمن معاملة واحدة. */
+/** استبدال مواد الصنف كاملةً بعد حفظ صنف تجميعي أو تصنيعي ضمن معاملة واحدة. */
 export async function replaceStoreProductCompositeItems(
   productId: number,
   items: StoreProductCompositeItemInput[]

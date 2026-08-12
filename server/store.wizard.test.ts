@@ -6,6 +6,7 @@ const adminLayout = readFileSync(new URL("../client/src/components/AdminLayout.t
 const translations = readFileSync(new URL("../client/src/i18n/translations.ts", import.meta.url), "utf8");
 const schema = readFileSync(new URL("../drizzle/schema.ts", import.meta.url), "utf8");
 const storeRouter = readFileSync(new URL("./routers/store.ts", import.meta.url), "utf8");
+const dbSource = readFileSync(new URL("./db.ts", import.meta.url), "utf8");
 const barcodeLabelsPage = readFileSync(new URL("../client/src/pages/AdminBarcodeLabels.tsx", import.meta.url), "utf8");
 const appSource = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf8");
 
@@ -92,7 +93,7 @@ describe("معالج إضافة الصنف", () => {
 
   it("يعرض إعداد التجميعة تلقائياً للصنف التجميعي ويحفظ مكوّناته", () => {
     [
-      'form.productType === "bundle"',
+      "usesRawMaterials",
       "form.rawMaterialWarehouse",
       "form.compositeItems",
       "trpc.store.listProductCompositeItems.useQuery",
@@ -153,6 +154,25 @@ describe("معالج إضافة الصنف", () => {
       "storeCompositeUseSuggestedCost",
     ].forEach((field) => expect(source).toContain(field));
     ["storeCompositeCostSuggestion", "storeCompositeUseSuggestedCost"].forEach((key) => {
+      expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
+    });
+  });
+
+  it("يعرض مواد التصنيع للصنف التصنيعي مع رصيد المادة الحي ويحفظها ضمن عقد المكوّنات", () => {
+    [
+      'form.productType === "manufactured"',
+      "usesRawMaterials",
+      "isManufacturedProduct",
+      "storeManufacturedTitle",
+      "storeManufacturedSearchLabel",
+      "storeManufacturedRemaining",
+      "getMaterialRemainingQuantity",
+      "storeManufacturedCostSuggestion",
+      'data-testid="manufactured-materials-form"',
+    ].forEach((field) => expect(source).toContain(field));
+    ["componentStockQuantity", "storeProductCompositeItems"].forEach((field) => expect(dbSource).toContain(field));
+    ["input.productType !== \"manufactured\"", "input.productType === \"manufactured\"", "replaceStoreProductCompositeItems"].forEach((field) => expect(storeRouter).toContain(field));
+    ["storeManufacturedTitle", "storeManufacturedRemaining", "storeManufacturedCostSuggestion"].forEach((key) => {
       expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
     });
   });

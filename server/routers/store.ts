@@ -74,28 +74,30 @@ async function assertUniqueProductIdentity(
   });
 }
 
-/** يتحقق من صحة مكوّنات الصنف التجميعي ومن عدم تكرارها أو الإشارة إلى الصنف ذاته. */
+/** يتحقق من صحة مواد الصنف التجميعي أو التصنيعي ومن عدم تكرارها أو الإشارة إلى الصنف ذاته. */
 async function assertValidCompositeInput(
   input: Pick<z.infer<typeof productInput>, "productType" | "rawMaterialWarehouse" | "compositeItems">,
   productId?: number
 ) {
-  if (input.productType !== "bundle") return;
+  if (input.productType !== "bundle" && input.productType !== "manufactured") return;
+  const productLabel = input.productType === "manufactured" ? "الصنف التصنيعي" : "الصنف التجميعي";
+  const materialLabel = input.productType === "manufactured" ? "مواد التصنيع" : "عناصر التجميعة";
   if (!input.rawMaterialWarehouse?.trim()) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار مخزن المواد الخام للصنف التجميعي" });
+    throw new TRPCError({ code: "BAD_REQUEST", message: `يرجى اختيار مخزن المواد الخام لـ${productLabel}` });
   }
   if (input.compositeItems.length === 0) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "أضف عنصراً واحداً على الأقل إلى التجميعة" });
+    throw new TRPCError({ code: "BAD_REQUEST", message: `أضف مادة واحدة على الأقل إلى ${materialLabel}` });
   }
   const componentIds = input.compositeItems.map((item) => item.componentProductId);
   if (new Set(componentIds).size !== componentIds.length) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن تكرار الصنف نفسه داخل عناصر التجميعة" });
+    throw new TRPCError({ code: "BAD_REQUEST", message: `لا يمكن تكرار الصنف نفسه داخل ${materialLabel}` });
   }
   if (productId && componentIds.includes(productId)) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن إضافة الصنف التجميعي نفسه ضمن عناصره" });
+    throw new TRPCError({ code: "BAD_REQUEST", message: `لا يمكن إضافة ${productLabel} نفسه ضمن مواده` });
   }
   const components = await db.getStoreProductsByIds(componentIds);
   if (components.length !== componentIds.length) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "أحد أصناف التجميعة لم يعد متاحاً" });
+    throw new TRPCError({ code: "BAD_REQUEST", message: `أحد أصناف ${materialLabel} لم يعد متاحاً` });
   }
 }
 
@@ -199,7 +201,7 @@ export const storeRouter = router({
     .input(z.object({ productId: z.number().int().positive() }))
     .query(async ({ input }) => db.getStoreProductSuppliers(input.productId)),
 
-  /** عناصر الصنف التجميعي لإظهارها وتعديلها في معالج الإدارة. */
+  /** مواد الصنف التجميعي أو التصنيعي لإظهارها وتعديلها في معالج الإدارة. */
   listProductCompositeItems: adminSessionProcedure
     .input(z.object({ productId: z.number().int().positive() }))
     .query(async ({ input }) => db.getStoreProductCompositeItems(input.productId)),
@@ -214,7 +216,7 @@ export const storeRouter = router({
       nameEn: input.nameEn?.trim() || null,
       productCode: input.productCode?.trim() || null,
       productType: input.productType,
-      rawMaterialWarehouse: input.productType === "bundle" ? input.rawMaterialWarehouse?.trim() || null : null,
+      rawMaterialWarehouse: input.productType === "bundle" || input.productType === "manufactured" ? input.rawMaterialWarehouse?.trim() || null : null,
       description: input.description ?? null,
       price: String(input.price),
       salePrice: input.salePrice != null ? String(input.salePrice) : null,
@@ -237,7 +239,7 @@ export const storeRouter = router({
       isActive: input.isActive,
     });
     await db.replaceStoreProductSuppliers(id, input.suppliers);
-    await db.replaceStoreProductCompositeItems(id, input.productType === "bundle" ? input.compositeItems : []);
+    await db.replaceStoreProductCompositeItems(id, input.productType === "bundle" || input.productType === "manufactured" ? input.compositeItems : []);
     if (input.stockQuantity != null) {
       await db.addInventoryMovement({
         productId: id,
@@ -273,7 +275,7 @@ export const storeRouter = router({
         nameEn: input.nameEn?.trim() || null,
         productCode: input.productCode?.trim() || null,
         productType: input.productType,
-        rawMaterialWarehouse: input.productType === "bundle" ? input.rawMaterialWarehouse?.trim() || null : null,
+        rawMaterialWarehouse: input.productType === "bundle" || input.productType === "manufactured" ? input.rawMaterialWarehouse?.trim() || null : null,
         description: input.description ?? null,
         price: String(input.price),
         salePrice: input.salePrice != null ? String(input.salePrice) : null,
@@ -297,7 +299,7 @@ export const storeRouter = router({
         isActive: input.isActive,
       });
       await db.replaceStoreProductSuppliers(input.id, input.suppliers);
-      await db.replaceStoreProductCompositeItems(input.id, input.productType === "bundle" ? input.compositeItems : []);
+      await db.replaceStoreProductCompositeItems(input.id, input.productType === "bundle" || input.productType === "manufactured" ? input.compositeItems : []);
       if (input.stockQuantity != null && input.stockQuantity !== (existing.stockQuantity ?? null)) {
         const quantityBefore = existing.stockQuantity ?? 0;
         await db.addInventoryMovement({

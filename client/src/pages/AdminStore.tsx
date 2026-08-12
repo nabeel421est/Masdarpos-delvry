@@ -119,6 +119,8 @@ type TierForm = { minQty: string; maxQty: string; price: string };
 type SupplierForm = { supplierName: string; phone: string; supplierCode: string; notes: string; isPrimary: boolean };
 type CompositeItemForm = { componentProductId: string; unitLabel: string; quantity: string; unitCost: string };
 
+const usesRawMaterials = (productType: ProductType) => productType === "bundle" || productType === "manufactured";
+
 const emptyForm = {
   name: "",
   nameEn: "",
@@ -185,7 +187,7 @@ export default function AdminStore() {
   );
   const { data: compositeItemRows } = trpc.store.listProductCompositeItems.useQuery(
     { productId: editing?.id ?? 1 },
-    { enabled: Boolean(editing && editing.productType === "bundle") }
+    { enabled: Boolean(editing && usesRawMaterials(editing.productType)) }
   );
 
   useEffect(() => {
@@ -203,7 +205,7 @@ export default function AdminStore() {
   }, [editing, supplierRows]);
 
   useEffect(() => {
-    if (!editing || editing.productType !== "bundle" || !compositeItemRows?.every((item) => item.productId === editing.id)) return;
+    if (!editing || !usesRawMaterials(editing.productType) || !compositeItemRows?.every((item) => item.productId === editing.id)) return;
     setForm((current) => ({
       ...current,
       compositeItems: compositeItemRows.map((item) => ({
@@ -479,13 +481,13 @@ export default function AdminStore() {
       toast.error(t("storeNameRequired"));
       return false;
     }
-    if (step === 0 && form.productType === "bundle") {
+    if (step === 0 && usesRawMaterials(form.productType)) {
       if (!form.rawMaterialWarehouse) {
         toast.error(t("storeRawMaterialWarehouseRequired"));
         return false;
       }
       if (form.compositeItems.length === 0) {
-        toast.error(t("storeCompositeItemsRequired"));
+        toast.error(t(form.productType === "manufactured" ? "storeManufacturedItemsRequired" : "storeCompositeItemsRequired"));
         return false;
       }
       const componentIds = form.compositeItems.map((item) => item.componentProductId).filter(Boolean);
@@ -493,11 +495,11 @@ export default function AdminStore() {
         !item.quantity.trim() || Number(item.quantity) <= 0 || !item.unitCost.trim() || Number(item.unitCost) < 0
       );
       if (componentIds.length !== form.compositeItems.length || hasInvalidItem) {
-        toast.error(t("storeCompositeInvalid"));
+        toast.error(t(form.productType === "manufactured" ? "storeManufacturedInvalid" : "storeCompositeInvalid"));
         return false;
       }
       if (componentIds.length !== new Set(componentIds).size) {
-        toast.error(t("storeCompositeDuplicate"));
+        toast.error(t(form.productType === "manufactured" ? "storeManufacturedDuplicate" : "storeCompositeDuplicate"));
         return false;
       }
     }
@@ -652,7 +654,7 @@ export default function AdminStore() {
       toast.error(t("storeSupplierNameRequired"));
       return;
     }
-    const compositeItems = form.productType === "bundle"
+    const compositeItems = usesRawMaterials(form.productType)
       ? form.compositeItems.map((item) => ({
           componentProductId: Number(item.componentProductId),
           unitLabel: item.unitLabel.trim() || null,
@@ -667,7 +669,7 @@ export default function AdminStore() {
       nameEn: form.nameEn.trim() || null,
       productCode: form.productCode.trim() || null,
       productType: form.productType,
-      rawMaterialWarehouse: form.productType === "bundle" ? form.rawMaterialWarehouse : null,
+      rawMaterialWarehouse: usesRawMaterials(form.productType) ? form.rawMaterialWarehouse : null,
       description: form.description.trim() || null,
       price,
       salePrice,
@@ -715,6 +717,8 @@ export default function AdminStore() {
   ];
   const ActiveWizardIcon = wizardSteps[wizardStep].icon;
   const hasSalePrice = form.salePrice.trim() !== "" && Number(form.salePrice) > 0;
+  const isManufacturedProduct = form.productType === "manufactured";
+  const isMaterialsProduct = usesRawMaterials(form.productType);
   const compositeProductOptions = (products ?? []).filter((product) => product.id !== editing?.id);
   const compositeSearchQuery = compositeSearch.trim().toLocaleLowerCase();
   const compositeSearchResults = compositeSearchQuery
@@ -744,9 +748,13 @@ export default function AdminStore() {
   };
   const compositeItemsTotal = form.compositeItems.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitCost) || 0), 0);
   const compositeSuggestedCost = compositeItemsTotal > 0 ? compositeItemsTotal.toFixed(3) : "";
+  const getMaterialRemainingQuantity = (componentProductId: string) => {
+    const component = compositeProductOptions.find((product) => product.id === Number(componentProductId));
+    return component?.stockQuantity ?? null;
+  };
 
   useEffect(() => {
-    if (editing || form.productType !== "bundle" || compositeCostManuallyEdited || !compositeSuggestedCost) return;
+    if (editing || !usesRawMaterials(form.productType) || compositeCostManuallyEdited || !compositeSuggestedCost) return;
     setForm((current) => current.costPrice === compositeSuggestedCost ? current : { ...current, costPrice: compositeSuggestedCost });
   }, [compositeCostManuallyEdited, compositeSuggestedCost, editing, form.productType]);
 
@@ -921,7 +929,7 @@ export default function AdminStore() {
                       <div className="space-y-1.5">
                         <Label>{t("storeProductType")}</Label>
                         <Select value={form.productType} onValueChange={(value) => {
-                          setCompositeCostManuallyEdited(value === "bundle" && Boolean(form.costPrice.trim()));
+                          setCompositeCostManuallyEdited(usesRawMaterials(value as ProductType) && Boolean(form.costPrice.trim()));
                           setForm((current) => ({ ...current, productType: value as ProductType }));
                         }}>
                           <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
@@ -973,14 +981,14 @@ export default function AdminStore() {
                     </div>
                     <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => { const image = event.target.files?.[0]; if (image) handleImagePick(image); event.target.value = ""; }} />
                   </div>
-                  {form.productType === "bundle" && (
-                    <section className="overflow-hidden rounded-3xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-sky-50 shadow-sm">
+                  {isMaterialsProduct && (
+                    <section data-testid="manufactured-materials-form" className="overflow-hidden rounded-3xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-sky-50 shadow-sm">
                       <div className="flex flex-col gap-4 border-b border-indigo-100 bg-white/75 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-start gap-3">
                           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-600 text-white shadow-md shadow-indigo-200"><Warehouse className="h-5 w-5" /></span>
                           <div>
-                            <h4 className="text-sm font-bold text-indigo-950">{t("storeCompositeTitle")}</h4>
-                            <p className="mt-0.5 max-w-xl text-xs leading-relaxed text-indigo-800/70">{t("storeCompositeHint")}</p>
+                            <h4 className="text-sm font-bold text-indigo-950">{t(isManufacturedProduct ? "storeManufacturedTitle" : "storeCompositeTitle")}</h4>
+                            <p className="mt-0.5 max-w-xl text-xs leading-relaxed text-indigo-800/70">{t(isManufacturedProduct ? "storeManufacturedHint" : "storeCompositeHint")}</p>
                           </div>
                         </div>
                         <div className="w-full sm:w-64">
@@ -997,8 +1005,8 @@ export default function AdminStore() {
                       </div>
                       <div className="border-b border-indigo-100 bg-indigo-50/35 px-4 py-4 sm:px-5">
                         <div className="flex flex-col gap-1.5">
-                          <Label htmlFor="composite-product-search" className="text-sm font-bold text-indigo-950">{t("storeCompositeSearchLabel")}</Label>
-                          <p className="text-xs leading-relaxed text-indigo-800/70">{t("storeCompositeSearchHint")}</p>
+                          <Label htmlFor="composite-product-search" className="text-sm font-bold text-indigo-950">{t(isManufacturedProduct ? "storeManufacturedSearchLabel" : "storeCompositeSearchLabel")}</Label>
+                          <p className="text-xs leading-relaxed text-indigo-800/70">{t(isManufacturedProduct ? "storeManufacturedSearchHint" : "storeCompositeSearchHint")}</p>
                         </div>
                         <div className="relative mt-3">
                           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-indigo-500" />
@@ -1052,6 +1060,7 @@ export default function AdminStore() {
                               <TableHead className="text-xs font-bold text-indigo-900">{t("storeCompositeProduct")}</TableHead>
                               <TableHead className="text-xs font-bold text-indigo-900">{t("storeCompositeUnit")}</TableHead>
                               <TableHead className="text-xs font-bold text-indigo-900">{t("storeCompositeQuantity")}</TableHead>
+                              {isManufacturedProduct && <TableHead className="text-xs font-bold text-indigo-900">{t("storeManufacturedRemaining")}</TableHead>}
                               <TableHead className="text-xs font-bold text-indigo-900">{t("storeCompositeCost")}</TableHead>
                               <TableHead className="text-xs font-bold text-indigo-900">{t("storeCompositeTotal")}</TableHead>
                               <TableHead className="w-12"><span className="sr-only">{t("storeCompositeRemoveItem")}</span></TableHead>
@@ -1059,7 +1068,7 @@ export default function AdminStore() {
                           </TableHeader>
                           <TableBody>
                             {form.compositeItems.length === 0 ? (
-                              <TableRow><TableCell colSpan={6} className="py-7 text-center text-xs text-indigo-700/70">{t("storeCompositeEmpty")}</TableCell></TableRow>
+                              <TableRow><TableCell colSpan={isManufacturedProduct ? 7 : 6} className="py-7 text-center text-xs text-indigo-700/70">{t(isManufacturedProduct ? "storeManufacturedEmpty" : "storeCompositeEmpty")}</TableCell></TableRow>
                             ) : form.compositeItems.map((item, index) => {
                               const lineTotal = (Number(item.quantity) || 0) * (Number(item.unitCost) || 0);
                               return (
@@ -1075,6 +1084,7 @@ export default function AdminStore() {
                                   </TableCell>
                                   <TableCell className="min-w-28"><Input value={item.unitLabel} onChange={(event) => updateCompositeItem(index, { unitLabel: event.target.value })} placeholder={t("storeUnitLabel")} className="h-10 bg-white" /></TableCell>
                                   <TableCell className="min-w-28"><Input type="number" min="0.001" step="0.001" dir="ltr" value={item.quantity} onChange={(event) => updateCompositeItem(index, { quantity: event.target.value })} className="h-10 bg-white" /></TableCell>
+                                  {isManufacturedProduct && <TableCell className="min-w-28 whitespace-nowrap text-sm font-bold tabular-nums text-emerald-700">{getMaterialRemainingQuantity(item.componentProductId) == null ? t("storeManufacturedRemainingUnlimited") : getMaterialRemainingQuantity(item.componentProductId)}</TableCell>}
                                   <TableCell className="min-w-32"><Input type="number" min="0" step="0.001" dir="ltr" value={item.unitCost} onChange={(event) => updateCompositeItem(index, { unitCost: event.target.value })} placeholder="0.000" className="h-10 bg-white" /></TableCell>
                                   <TableCell className="whitespace-nowrap text-sm font-bold tabular-nums text-indigo-950">{lineTotal.toFixed(3)} <span className="text-[10px] font-semibold text-indigo-600">BHD</span></TableCell>
                                   <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removeCompositeItem(index)} className="h-9 w-9 text-rose-600 hover:bg-rose-50 hover:text-rose-700" aria-label={t("storeCompositeRemoveItem")}><Trash2 className="h-4 w-4" /></Button></TableCell>
@@ -1086,7 +1096,7 @@ export default function AdminStore() {
                       </div>
                       <div className="flex flex-col gap-3 border-t border-indigo-100 bg-white/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                         <Button type="button" variant="outline" onClick={addCompositeItem} disabled={compositeProductOptions.length === 0 || form.compositeItems.length >= 50} className="border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50"><Plus className="h-4 w-4" />{t("storeCompositeAddItem")}</Button>
-                        <p className="text-sm font-bold text-indigo-950">{t("storeCompositeTotal")}: <span dir="ltr" className="tabular-nums">{compositeItemsTotal.toFixed(3)} BHD</span></p>
+                        <p className="text-sm font-bold text-indigo-950">{t(isManufacturedProduct ? "storeManufacturedTotal" : "storeCompositeTotal")}: <span dir="ltr" className="tabular-nums">{compositeItemsTotal.toFixed(3)} BHD</span></p>
                       </div>
                     </section>
                   )}
@@ -1107,12 +1117,12 @@ export default function AdminStore() {
                       <div className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-4">
                         <Label className="text-violet-900">{t("storeCostPrice")}</Label>
                         <div className="relative mt-2">
-                          <Input type="number" min="0" step="0.001" dir="ltr" value={form.costPrice} onChange={(event) => { setCompositeCostManuallyEdited(form.productType === "bundle"); setForm((value) => ({ ...value, costPrice: event.target.value })); }} placeholder="0.000" className="h-12 ps-14 text-base font-bold" />
+                          <Input type="number" min="0" step="0.001" dir="ltr" value={form.costPrice} onChange={(event) => { setCompositeCostManuallyEdited(usesRawMaterials(form.productType)); setForm((value) => ({ ...value, costPrice: event.target.value })); }} placeholder="0.000" className="h-12 ps-14 text-base font-bold" />
                           <span className="absolute start-3 top-1/2 -translate-y-1/2 text-xs font-bold text-violet-600">BHD</span>
                         </div>
-                        {form.productType === "bundle" && compositeSuggestedCost && (
+                        {isMaterialsProduct && compositeSuggestedCost && (
                           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3 py-2 text-xs text-indigo-900">
-                            <span className="font-semibold">{t("storeCompositeCostSuggestion").replace("{total}", compositeSuggestedCost)}</span>
+                            <span className="font-semibold">{t(isManufacturedProduct ? "storeManufacturedCostSuggestion" : "storeCompositeCostSuggestion").replace("{total}", compositeSuggestedCost)}</span>
                             <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-indigo-700 hover:bg-indigo-100 hover:text-indigo-900" onClick={() => { setCompositeCostManuallyEdited(false); setForm((current) => ({ ...current, costPrice: compositeSuggestedCost })); }}>
                               {t("storeCompositeUseSuggestedCost")}
                             </Button>
