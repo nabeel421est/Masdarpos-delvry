@@ -451,6 +451,7 @@ export const translations = {
     // المتجر الإلكتروني
     storeNav: "المتجر",
     inventoryNav: "المخزون",
+    inventoryShortcutHint: "فتح أو طي المخزون — Ctrl + Alt + I",
     inventorySubtitle: "راقب أرصدة الأصناف وسجّل التوريد والجرد والتسويات من مكان واحد",
     inventoryOverview: "نظرة عامة",
     inventoryMovements: "حركات المخزون",
@@ -1838,6 +1839,7 @@ export const translations = {
     // Store
     storeNav: "Store",
     inventoryNav: "Inventory",
+    inventoryShortcutHint: "Toggle inventory — Ctrl + Alt + I",
     inventorySubtitle: "Monitor stock balances and manage purchasing, counts and adjustments in one place",
     inventoryOverview: "Overview",
     inventoryMovements: "Stock movements",

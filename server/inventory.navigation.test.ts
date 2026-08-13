@@ -67,7 +67,7 @@ describe("تنقل أقسام المخزون", () => {
       "utf8"
     );
     expect(layoutSource).toMatch(/const \[purchasesMenuOpen, setPurchasesMenuOpen\][\s\S]*?window\.innerWidth >= 768/);
-    expect(layoutSource).toContain("const togglePurchasesMenu = () => {");
+    expect(layoutSource).toContain("const togglePurchasesMenu = useCallback(() => {");
   });
 
   it("يحفظ تفضيل المشتريات ويستعيده قبل الإعداد الافتراضي للهاتف أو سطح المكتب", () => {
@@ -107,5 +107,29 @@ describe("تنقل أقسام المخزون", () => {
     expect(inventoryBranch).toContain("aria-expanded={inventoryMenuOpen}");
     expect(inventoryBranch).not.toContain("<Barcode");
     expect(inventoryBranch).not.toContain("Barcode className");
+  });
+
+  it("يُبقي قسماً رئيسياً واحداً فقط مفتوحاً ويجعل عناوين المجموعات الداخلية قابلة للطي", () => {
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
+      "utf8"
+    );
+    expect(layoutSource).toContain("if (next) closePurchasesMenu();");
+    expect(layoutSource).toContain("if (next) closeInventoryMenu();");
+    expect(layoutSource).toContain("const toggleInventorySection = (sectionId: string) => {");
+    expect(layoutSource).toContain("const togglePurchaseSection = (sectionId: string) => {");
+    expect(layoutSource).toContain("onClick={() => togglePurchaseSection(section.id)}");
+    expect(layoutSource).toContain("aria-expanded={Boolean(openPurchaseSections[section.id])}");
+  });
+
+  it("يوفر اختصار Ctrl+Alt+I لفتح أو طي المخزون من دون اعتراض الكتابة في الحقول", () => {
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
+      "utf8"
+    );
+    expect(layoutSource).toContain('aria-keyshortcuts="Control+Alt+I"');
+    expect(layoutSource).toContain('event.ctrlKey && event.altKey && event.code === "KeyI"');
+    expect(layoutSource).toContain('target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes');
+    expect(layoutSource).toContain('t("inventoryShortcutHint")');
   });
 });
