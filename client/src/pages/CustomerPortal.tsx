@@ -64,6 +64,7 @@ import {
 } from "@/components/ui/tooltip";
 import { parseTiers, progressiveTotal, round3, type PriceTier } from "@shared/storePricing";
 import { BENEFIT_LOGO } from "@/lib/paymentAssets";
+import { compressImageFile } from "@/lib/imageCompression";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
 import { trpc } from "@/lib/trpc";
@@ -1548,6 +1549,7 @@ function StoreTab({
   } | null>(null);
   const receiptInputRef = useRef<HTMLInputElement>(null);
   const receiptCameraInputRef = useRef<HTMLInputElement>(null);
+  const [receiptProcessing, setReceiptProcessing] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const fulfillType: "delivery" | "pickup" = deliveryOption === "pickup" ? "pickup" : "delivery";
   const [appliedCoupon, setAppliedCoupon] = useState<{
@@ -1960,28 +1962,43 @@ function StoreTab({
     submitOrder();
   };
 
-  /** اختيار ملف إيصال الدفع وتحويله إلى base64 */
-  const onReceiptPicked = (file: File) => {
+  /** اختيار إيصال الدفع وضغط الصور محلياً قبل تحويلها إلى base64. */
+  const onReceiptPicked = async (file: File) => {
     const allowed = ["image/png", "image/jpeg", "image/webp", "application/pdf"] as const;
     if (!allowed.includes(file.type as (typeof allowed)[number])) {
       toast.error(t("benefitReceiptInvalid"));
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
+    const isImage = file.type.startsWith("image/");
+    if ((!isImage && file.size > 5 * 1024 * 1024) || (isImage && file.size > 12 * 1024 * 1024)) {
       toast.error(t("benefitReceiptTooLarge"));
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || "");
-      const base64 = result.includes(",") ? result.split(",")[1] : result;
-      setReceiptFile({
-        name: file.name,
-        base64,
-        mimeType: file.type as (typeof allowed)[number],
+    setReceiptProcessing(isImage);
+    try {
+      const compressed = isImage ? await compressImageFile(file) : null;
+      const preparedFile = compressed?.file ?? file;
+      const mimeType = compressed?.mimeType ?? (file.type as (typeof allowed)[number]);
+      if (preparedFile.size > 5 * 1024 * 1024) {
+        toast.error(t("benefitReceiptTooLarge"));
+        return;
+      }
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          resolve(result.includes(",") ? result.split(",")[1] : result);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(preparedFile);
       });
-    };
-    reader.readAsDataURL(file);
+      setReceiptFile({ name: preparedFile.name, base64, mimeType });
+      if (compressed?.wasCompressed) toast.success(t("storeImageCompressed"));
+    } catch {
+      toast.error(t("benefitReceiptInvalid"));
+    } finally {
+      setReceiptProcessing(false);
+    }
   };
 
   if (isLoading) {
@@ -3240,6 +3257,7 @@ function StoreTab({
                   type="button"
                   className="bg-violet-600 hover:bg-violet-700"
                   onClick={() => receiptCameraInputRef.current?.click()}
+                  disabled={receiptProcessing}
                 >
                   <Camera className="w-4 h-4 me-1.5" />
                   {t("benefitReceiptCapture")}
@@ -3249,12 +3267,14 @@ function StoreTab({
                   variant="outline"
                   className="border-dashed border-violet-300 text-violet-700"
                   onClick={() => receiptInputRef.current?.click()}
+                  disabled={receiptProcessing}
                 >
                   <Upload className="w-4 h-4 me-1.5" />
                   {t("benefitReceiptPick")}
                 </Button>
               </div>
               <p className="text-[11px] leading-relaxed text-muted-foreground">{t("benefitReceiptCameraHint")}</p>
+              {receiptProcessing && <div role="status" className="flex items-center gap-2 rounded-lg border border-violet-100 bg-violet-50 px-2.5 py-2 text-xs font-semibold text-violet-800"><Loader2 className="h-4 w-4 animate-spin" />{t("storeImageCompressing")}</div>}
               {receiptFile && (
                 <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-2.5 py-1.5">
                   <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />

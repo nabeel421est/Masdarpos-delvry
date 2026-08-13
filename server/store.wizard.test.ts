@@ -11,8 +11,22 @@ const barcodeLabelsPage = readFileSync(new URL("../client/src/pages/AdminBarcode
 const appSource = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf8");
 const barcodeScanner = readFileSync(new URL("../client/src/components/BarcodeCameraScanner.tsx", import.meta.url), "utf8");
 const customerPortal = readFileSync(new URL("../client/src/pages/CustomerPortal.tsx", import.meta.url), "utf8");
+const imageCompression = readFileSync(new URL("../client/src/lib/imageCompression.ts", import.meta.url), "utf8");
 
 describe("معالج إضافة الصنف", () => {
+  it("يضغط صور العملاء والإدارة محلياً قبل الرفع مع الحفاظ على بديل آمن عند عدم جدوى الضغط", () => {
+    expect(imageCompression).toContain("MAX_IMAGE_DIMENSION = 1600");
+    expect(imageCompression).toContain("IMAGE_COMPRESSION_QUALITY = 0.82");
+    expect(imageCompression).toContain("canvas.toBlob");
+    expect(imageCompression).toContain("blob.size >= file.size");
+    expect(source).toContain("compressImageFile(file)");
+    expect(customerPortal).toContain("compressImageFile(file)");
+    expect(customerPortal).toContain("receiptProcessing");
+    ["storeImageCompressing", "storeImageUploading", "storeImageCompressed"].forEach((key) => {
+      expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
+    });
+  });
+
   it("يعرض المراحل الخمس المتفق عليها مع مؤشرات تقدم قابلة للوصول", () => {
     expect(source).toContain("storeWizardStepBasics");
     expect(source).toContain("storeWizardStepPricing");

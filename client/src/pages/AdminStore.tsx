@@ -40,6 +40,7 @@ import { Switch } from "@/components/ui/switch";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { compressImageFile } from "@/lib/imageCompression";
 import { trpc } from "@/lib/trpc";
 import {
   Barcode,
@@ -185,6 +186,7 @@ export default function AdminStore() {
   const [compositeCostManuallyEdited, setCompositeCostManuallyEdited] = useState(false);
   const [wizardStep, setWizardStep] = useState(0);
   const [uploading, setUploading] = useState(false);
+  const [imageUploadStage, setImageUploadStage] = useState<"compressing" | "uploading" | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ProductRow | null>(null);
   const [productSearch, setProductSearch] = useState("");
   const [productCategoryFilter, setProductCategoryFilter] = useState("all");
@@ -234,6 +236,7 @@ export default function AdminStore() {
   const [editingCat, setEditingCat] = useState<CategoryRow | null>(null);
   const [catForm, setCatForm] = useState(emptyCatForm);
   const [catUploading, setCatUploading] = useState(false);
+  const [catImageUploadStage, setCatImageUploadStage] = useState<"compressing" | "uploading" | null>(null);
   const [deleteCatTarget, setDeleteCatTarget] = useState<CategoryRow | null>(null);
   const catFileRef = useRef<HTMLInputElement>(null);
 
@@ -406,18 +409,23 @@ export default function AdminStore() {
       return;
     }
     setCatUploading(true);
+    setCatImageUploadStage("compressing");
     try {
-      const base64 = await readFileBase64(file);
+      const compressed = await compressImageFile(file);
+      setCatImageUploadStage("uploading");
+      const base64 = await readFileBase64(compressed.file);
       const { url } = await uploadCatMutation.mutateAsync({
         base64,
-        mimeType: file.type as "image/png" | "image/jpeg" | "image/webp",
+        mimeType: compressed.mimeType,
       });
       setCatForm((f) => ({ ...f, imageUrl: url }));
+      if (compressed.wasCompressed) toast.success(t("storeImageCompressed"));
       toast.success(t("storeImageUploaded"));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
     } finally {
       setCatUploading(false);
+      setCatImageUploadStage(null);
     }
   };
 
@@ -449,23 +457,23 @@ export default function AdminStore() {
       return;
     }
     setUploading(true);
+    setImageUploadStage("compressing");
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve((reader.result as string).split(",")[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
+      const compressed = await compressImageFile(file);
+      setImageUploadStage("uploading");
+      const base64 = await readFileBase64(compressed.file);
       const { url } = await uploadMutation.mutateAsync({
         base64,
-        mimeType: file.type as "image/png" | "image/jpeg" | "image/webp",
+        mimeType: compressed.mimeType,
       });
       setForm((f) => ({ ...f, imageUrl: url }));
+      if (compressed.wasCompressed) toast.success(t("storeImageCompressed"));
       toast.success(t("storeImageUploaded"));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
     } finally {
       setUploading(false);
+      setImageUploadStage(null);
     }
   };
 
@@ -1010,7 +1018,7 @@ export default function AdminStore() {
                           <span className="text-[10px] text-sky-600/70">PNG · JPG · WebP</span>
                         </div>
                       )}
-                      {uploading && <div className="absolute inset-0 flex items-center justify-center bg-white/75"><Loader2 className="h-7 w-7 animate-spin text-sky-600" /></div>}
+                      {uploading && <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/85 text-center"><Loader2 className="h-7 w-7 animate-spin text-sky-600" /><span className="text-xs font-bold text-sky-800">{t(imageUploadStage === "compressing" ? "storeImageCompressing" : "storeImageUploading")}</span></div>}
                     </div>
                     <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" capture="environment" className="hidden" onChange={(event) => { const image = event.target.files?.[0]; if (image) handleImagePick(image); event.target.value = ""; }} />
                   </div>
@@ -1943,8 +1951,9 @@ export default function AdminStore() {
                 </div>
               )}
               {catUploading && (
-                <div className="absolute inset-0 bg-white/70 flex items-center justify-center">
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-white/85 text-center">
                   <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
+                  <span className="px-2 text-[10px] font-bold text-sky-800">{t(catImageUploadStage === "compressing" ? "storeImageCompressing" : "storeImageUploading")}</span>
                 </div>
               )}
             </div>
