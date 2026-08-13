@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { inventoryTabFromSearch } from "../client/src/pages/AdminInventory";
 import { inventoryMenuSections, purchaseInvoicePath, purchasesMenuSections } from "../client/src/components/AdminLayout";
 
@@ -45,5 +47,15 @@ describe("تنقل أقسام المخزون", () => {
       "/inventory?tab=movements",
       "/inventory?tab=movements",
     ]);
+  });
+
+  it("يضع مجموعة المشتريات داخل القائمة الفرعية للمخزون", () => {
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
+      "utf8"
+    );
+    expect(layoutSource).toMatch(
+      /inventoryMenuSections\.map\(\(section\)[\s\S]*?border-t border-white\/15[\s\S]*?id="purchases-sub-navigation"/
+    );
   });
 });
