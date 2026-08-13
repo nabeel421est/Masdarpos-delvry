@@ -49,14 +49,16 @@ describe("تنقل أقسام المخزون", () => {
     ]);
   });
 
-  it("يضع مجموعة المشتريات داخل القائمة الفرعية للمخزون", () => {
+  it("يعرض مجموعة المشتريات كقسم مستقل بعد قائمة المخزون", () => {
     const layoutSource = readFileSync(
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
       "utf8"
     );
-    expect(layoutSource).toMatch(
-      /inventoryMenuSections\.map\(\(section\)[\s\S]*?border-t border-white\/15[\s\S]*?id="purchases-sub-navigation"/
-    );
+    const inventoryBranchIndex = layoutSource.indexOf('if (path === "/inventory") {');
+    const purchasesBranchIndex = layoutSource.indexOf("{(isSuperadmin || (allowedPerms ?? []).includes(\"inventory\")) && (");
+    expect(inventoryBranchIndex).toBeGreaterThan(-1);
+    expect(purchasesBranchIndex).toBeGreaterThan(inventoryBranchIndex);
+    expect(layoutSource.slice(inventoryBranchIndex, purchasesBranchIndex)).not.toContain("purchasesMenuSections.map");
   });
 
   it("يبدأ قائمة المشتريات مطوية افتراضياً على الهاتف مع بقاء فتحها اليدوي متاحاً", () => {
@@ -64,9 +66,31 @@ describe("تنقل أقسام المخزون", () => {
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
       "utf8"
     );
-    expect(layoutSource).toMatch(
-      /const \[purchasesMenuOpen, setPurchasesMenuOpen\][\s\S]*?window\.innerWidth < 768\) return false;[\s\S]*?admin_purchases_menu_open/
-    );
+    expect(layoutSource).toMatch(/const \[purchasesMenuOpen, setPurchasesMenuOpen\][\s\S]*?window\.innerWidth >= 768/);
     expect(layoutSource).toContain("const togglePurchasesMenu = () => {");
+  });
+
+  it("يحفظ تفضيل المشتريات ويستعيده قبل الإعداد الافتراضي للهاتف أو سطح المكتب", () => {
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
+      "utf8"
+    );
+    expect(layoutSource).toContain('const PURCHASES_NAV_STORAGE_KEY = "admin-purchases-open"');
+    expect(layoutSource).toMatch(
+      /const savedPreference = localStorage\.getItem\(PURCHASES_NAV_STORAGE_KEY\)[\s\S]*?if \(savedPreference !== null\) return savedPreference === "1";[\s\S]*?window\.innerWidth >= 768/
+    );
+    expect(layoutSource).toContain('localStorage.setItem(PURCHASES_NAV_STORAGE_KEY, next ? "1" : "0")');
+  });
+
+  it("يعرض شارة مسودات التوريد ويطبق انتقالاً قابلاً للعكس على قائمة المشتريات", () => {
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
+      "utf8"
+    );
+    expect(layoutSource).toContain("trpc.store.purchaseOrders.list.useQuery");
+    expect(layoutSource).toContain('order.status === "draft"');
+    expect(layoutSource).toContain("openPurchaseOrdersCount > 0");
+    expect(layoutSource).toContain("transition-[grid-template-rows,opacity]");
+    expect(layoutSource).toContain("motion-reduce:transition-none");
   });
 });
