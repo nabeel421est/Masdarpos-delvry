@@ -313,6 +313,27 @@ export const appSettings = mysqlTable("appSettings", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
+// محطات نقاط البيع: تُعرّف كل جهاز/كاونتر بصورة مستقلة حتى لا تتداخل الإعدادات بين المحطات.
+export const posTerminals = mysqlTable("posTerminals", {
+  id: int("id").autoincrement().primaryKey(),
+  code: varchar("code", { length: 40 }).notNull().unique(),
+  name: varchar("name", { length: 150 }).notNull(),
+  nameEn: varchar("nameEn", { length: 150 }),
+  branchId: int("branchId"),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+// إعدادات كل محطة: سجل واحد لكل محطة، مع حفظ القيمة كاملة بصيغة JSON قابلة للتوسع.
+export const posTerminalSettings = mysqlTable("posTerminalSettings", {
+  id: int("id").autoincrement().primaryKey(),
+  terminalId: int("terminalId").notNull().unique(),
+  settingsJson: text("settingsJson").notNull(),
+  updatedByAdminId: int("updatedByAdminId"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
 // جدول سجل تحويلات الطلبات بين المناديب
 export const orderReassignments = mysqlTable("orderReassignments", {
   id: int("id").autoincrement().primaryKey(),
@@ -647,6 +668,10 @@ export type Rating = typeof ratings.$inferSelect;
 export type InsertRating = typeof ratings.$inferInsert;
 export type AppSetting = typeof appSettings.$inferSelect;
 export type InsertAppSetting = typeof appSettings.$inferInsert;
+export type PosTerminal = typeof posTerminals.$inferSelect;
+export type InsertPosTerminal = typeof posTerminals.$inferInsert;
+export type PosTerminalSettings = typeof posTerminalSettings.$inferSelect;
+export type InsertPosTerminalSettings = typeof posTerminalSettings.$inferInsert;
 export type OrderReassignment = typeof orderReassignments.$inferSelect;
 export type InsertOrderReassignment = typeof orderReassignments.$inferInsert;
 export type Branch = typeof branches.$inferSelect;

@@ -226,7 +226,30 @@ describe("تنقل أقسام المخزون", () => {
     expect(settingsSource).toContain("الحقول المخصصة للاستلام");
     expect(settingsSource).toContain("إعدادات شاشة العرض");
     expect(settingsSource).toContain("إعدادات العرض");
-    expect(settingsSource).toContain('localStorage.setItem("masdar-pos-settings"');
+    expect(settingsSource).toContain("trpc.pos.terminals.useQuery");
+    expect(settingsSource).toContain("trpc.pos.settings.useQuery");
+    expect(settingsSource).toContain("trpc.pos.saveSettings.useMutation");
+    expect(settingsSource).toContain("حفظ إعدادات المحطة");
+    expect(settingsSource).not.toContain('localStorage.setItem("masdar-pos-settings"');
+  });
+
+  it("يحفظ إعدادات نقاط البيع بصورة مستقلة لكل محطة عمل", () => {
+    const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
+    const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    expect(schemaSource).toContain('export const posTerminals = mysqlTable("posTerminals"');
+    expect(schemaSource).toContain('export const posTerminalSettings = mysqlTable("posTerminalSettings"');
+    expect(schemaSource).toContain('terminalId: int("terminalId").notNull().unique()');
+    expect(dbSource).toContain("async function ensureDefaultPosTerminal()");
+    expect(dbSource).toContain("export async function listPosTerminals()");
+    expect(dbSource).toContain("export async function getPosTerminalSettings(terminalId: number)");
+    expect(dbSource).toContain("export async function savePosTerminalSettings(input:");
+    expect(dbSource).toContain(".onDuplicateKeyUpdate({");
+    expect(routerSource).toContain("const posRouter = router({");
+    expect(routerSource).toContain("terminals: adminSessionProcedure.query");
+    expect(routerSource).toContain("saveSettings: adminSessionProcedure");
+    expect(routerSource).toContain("updatedByAdminId: ctx.admin.id");
+    expect(routerSource).toContain("pos: posRouter,");
   });
 
   it("يوحّد هوية رؤوس الأقسام ولوحاتها وعناصرها الفرعية مع نمط المخزون والمشتريات", () => {

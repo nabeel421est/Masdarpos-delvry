@@ -47,6 +47,8 @@ import {
   coupons,
   couponUsageLog,
   deliveryZones,
+  posTerminals,
+  posTerminalSettings,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -1495,6 +1497,69 @@ export async function setAppSetting(key: string, value: string) {
     .insert(appSettings)
     .values({ settingKey: key, settingValue: value })
     .onDuplicateKeyUpdate({ set: { settingValue: value } });
+}
+
+// ==================== POS TERMINAL SETTINGS ====================
+// لكل محطة سجل إعدادات مستقل حتى لا تتشارك الأجهزة التفضيلات التشغيلية.
+const DEFAULT_POS_TERMINAL = {
+  code: "POS-001",
+  name: "نقطة البيع الرئيسية",
+  nameEn: "Main sales counter",
+} as const;
+
+async function ensureDefaultPosTerminal() {
+  const db = await getDb();
+  if (!db) return;
+  const existing = await db.select({ id: posTerminals.id }).from(posTerminals).limit(1);
+  if (existing.length > 0) return;
+  await db.insert(posTerminals).values(DEFAULT_POS_TERMINAL);
+}
+
+export async function listPosTerminals() {
+  const db = await getDb();
+  if (!db) return [];
+  await ensureDefaultPosTerminal();
+  return db
+    .select()
+    .from(posTerminals)
+    .where(eq(posTerminals.isActive, true))
+    .orderBy(posTerminals.name, posTerminals.id);
+}
+
+export async function getPosTerminalById(terminalId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(posTerminals).where(eq(posTerminals.id, terminalId)).limit(1);
+  return rows[0];
+}
+
+export async function getPosTerminalSettings(terminalId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(posTerminalSettings)
+    .where(eq(posTerminalSettings.terminalId, terminalId))
+    .limit(1);
+  return rows[0];
+}
+
+export async function savePosTerminalSettings(input: {
+  terminalId: number;
+  settingsJson: string;
+  updatedByAdminId: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .insert(posTerminalSettings)
+    .values(input)
+    .onDuplicateKeyUpdate({
+      set: {
+        settingsJson: input.settingsJson,
+        updatedByAdminId: input.updatedByAdminId,
+      },
+    });
 }
 
 // ==================== شرائح البنر الإعلاني ====================

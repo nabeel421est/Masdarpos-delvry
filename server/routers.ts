@@ -34,6 +34,57 @@ const superadminProcedure = adminSessionProcedure.use(({ ctx, next }) => {
   return next({ ctx });
 });
 
+const posTerminalSettingsPayloadSchema = z.object({
+  values: z
+    .record(z.string(), z.string().max(500))
+    .refine((entries) => Object.keys(entries).length <= 120, "عدد حقول إعدادات المحطة غير صالح"),
+  toggles: z
+    .record(z.string(), z.boolean())
+    .refine((entries) => Object.keys(entries).length <= 60, "عدد مفاتيح إعدادات المحطة غير صالح"),
+});
+
+function parsePosTerminalSettings(settingsJson: string | null | undefined) {
+  if (!settingsJson) return { values: {}, toggles: {} };
+  try {
+    return posTerminalSettingsPayloadSchema.parse(JSON.parse(settingsJson));
+  } catch {
+    return { values: {}, toggles: {} };
+  }
+}
+
+const posRouter = router({
+  terminals: adminSessionProcedure.query(async () => db.listPosTerminals()),
+  settings: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      }
+      const saved = await db.getPosTerminalSettings(input.terminalId);
+      return {
+        terminal,
+        ...parsePosTerminalSettings(saved?.settingsJson),
+        updatedAt: saved?.updatedAt ?? null,
+        updatedByAdminId: saved?.updatedByAdminId ?? null,
+      };
+    }),
+  saveSettings: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive() }).merge(posTerminalSettingsPayloadSchema))
+    .mutation(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      }
+      await db.savePosTerminalSettings({
+        terminalId: input.terminalId,
+        settingsJson: JSON.stringify({ values: input.values, toggles: input.toggles }),
+        updatedByAdminId: ctx.admin.id,
+      });
+      return { success: true, terminalId: input.terminalId };
+    }),
+});
+
 // ==================== كوبونات الخصم: تحقق مشترك ====================
 type CouponRow = NonNullable<Awaited<ReturnType<typeof db.getCouponByCode>>>;
 
@@ -4577,5 +4628,6 @@ export const appRouter = router({
   store: storeRouter,
   coupons: couponsRouter,
   delivery: deliveryRouter,
+  pos: posRouter,
 });
 export type AppRouter = typeof appRouter;

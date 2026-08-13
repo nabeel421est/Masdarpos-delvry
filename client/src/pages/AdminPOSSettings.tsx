@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
+import { trpc } from "@/lib/trpc";
 import { Banknote, Check, ChevronLeft, CircleHelp, Keyboard, Monitor, ReceiptText, Save, Settings2, SlidersHorizontal, Sparkles, Tag, UserRound, WalletCards } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
@@ -139,30 +140,58 @@ export default function AdminPOSSettings() {
   const [toggles, setToggles] = useState<Record<string, boolean>>({ ...DEFAULT_TOGGLES });
   const [activeTab, setActiveTab] = useState<TabId>("general");
   const [displaySection, setDisplaySection] = useState<DisplaySection>("general");
+  const [terminalId, setTerminalId] = useState<number | null>(null);
 
   const tr = (ar: string, en: string) => (isArabic ? ar : en);
   const setValue = (key: string, value: string) => setValues((current) => ({ ...current, [key]: value }));
   const setToggle = (key: string, value: boolean) => setToggles((current) => ({ ...current, [key]: value }));
+  const utils = trpc.useUtils();
+  const terminalsQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
+  const terminalSettingsQuery = trpc.pos.settings.useQuery(
+    { terminalId: terminalId ?? 0 },
+    { enabled: isAuthenticated && terminalId !== null }
+  );
+  const saveSettingsMutation = trpc.pos.saveSettings.useMutation({
+    onSuccess: async (_, input) => {
+      await utils.pos.settings.invalidate({ terminalId: input.terminalId });
+      toast.success(tr("تم حفظ إعدادات المحطة في قاعدة البيانات.", "Terminal settings were saved to the database."));
+    },
+    onError: (error) => toast.error(error.message || tr("تعذر حفظ إعدادات المحطة.", "Unable to save terminal settings.")),
+  });
+  const selectedTerminal = terminalsQuery.data?.find((terminal) => terminal.id === terminalId) ?? null;
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/admin");
   }, [isAuthenticated, loading, navigate]);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem("masdar-pos-settings");
-      if (!saved) return;
-      const parsed = JSON.parse(saved) as { values?: Record<string, string>; toggles?: Record<string, boolean> };
-      if (parsed.values) setValues((current) => ({ ...current, ...parsed.values }));
-      if (parsed.toggles) setToggles((current) => ({ ...current, ...parsed.toggles }));
-    } catch {
-      // Keep the safe defaults when a legacy or malformed local value is present.
+    const terminals = terminalsQuery.data;
+    if (!terminals?.length) {
+      setTerminalId(null);
+      return;
     }
-  }, []);
+    setTerminalId((current) => (current && terminals.some((terminal) => terminal.id === current) ? current : terminals[0].id));
+  }, [terminalsQuery.data]);
+
+  useEffect(() => {
+    if (terminalId === null) return;
+    setValues({ ...DEFAULT_VALUES });
+    setToggles({ ...DEFAULT_TOGGLES });
+  }, [terminalId]);
+
+  useEffect(() => {
+    const saved = terminalSettingsQuery.data;
+    if (!saved) return;
+    setValues({ ...DEFAULT_VALUES, ...saved.values });
+    setToggles({ ...DEFAULT_TOGGLES, ...saved.toggles });
+  }, [terminalSettingsQuery.data]);
 
   const saveSettings = () => {
-    window.localStorage.setItem("masdar-pos-settings", JSON.stringify({ values, toggles, savedAt: Date.now() }));
-    toast.success(tr("تم تحديث إعدادات نقاط البيع على هذا الجهاز.", "POS settings were updated on this device."));
+    if (terminalId === null) {
+      toast.error(tr("اختر محطة عمل قبل حفظ الإعدادات.", "Choose a terminal before saving settings."));
+      return;
+    }
+    saveSettingsMutation.mutate({ terminalId, values, toggles });
   };
 
   if (loading) {
@@ -182,14 +211,31 @@ export default function AdminPOSSettings() {
                 <span className="text-xs font-semibold tracking-wide">{tr("نقاط البيع", "Point of sale")}</span>
               </div>
               <h1 className="text-xl font-bold text-white sm:text-2xl">{tr("إعدادات نقاط البيع", "Point of sale settings")}</h1>
-              <p className="mt-1 text-sm text-sky-100">{tr("إعدادات موحّدة للمبيعات والكاشير وشاشة العرض، منظمة بحسب أقسام العمل.", "Unified sales, cashier, and presentation settings, organized by work area.")}</p>
+              <p className="mt-1 text-sm text-sky-100">{tr("إعدادات محفوظة لكل محطة عمل بصورة مستقلة للمبيعات والكاشير وشاشة العرض.", "Settings are saved separately for each sales, cashier, and presentation terminal.")}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge className="border border-white/25 bg-white/10 px-2.5 py-1 text-white hover:bg-white/10"><Check className="me-1 h-3.5 w-3.5" />{tr("حفظ محلي", "Saved locally")}</Badge>
-              <Button onClick={saveSettings} className="bg-white text-sky-800 hover:bg-sky-50"><Save className="me-1.5 h-4 w-4" />{tr("تحديث الإعدادات", "Update settings")}</Button>
+              <Badge className="border border-white/25 bg-white/10 px-2.5 py-1 text-white hover:bg-white/10"><Check className="me-1 h-3.5 w-3.5" />{selectedTerminal ? tr("حفظ لكل محطة", "Saved per terminal") : tr("جارٍ تحميل المحطات", "Loading terminals")}</Badge>
+              <Button onClick={saveSettings} disabled={!selectedTerminal || saveSettingsMutation.isPending || terminalSettingsQuery.isLoading} className="bg-white text-sky-800 hover:bg-sky-50"><Save className="me-1.5 h-4 w-4" />{saveSettingsMutation.isPending ? tr("جارٍ الحفظ...", "Saving...") : tr("حفظ إعدادات المحطة", "Save terminal settings")}</Button>
             </div>
           </div>
         </section>
+
+        <Card className="mt-5 border-sky-100 bg-gradient-to-l from-white to-sky-50/70 shadow-sm">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-slate-800">{tr("محطة العمل", "Workstation")}</p>
+              <p className="mt-1 text-xs text-slate-500">{tr("اختر المحطة التي تريد تحميل إعداداتها وتعديلها. لا تؤثر التغييرات في إعدادات المحطات الأخرى.", "Select the terminal whose settings you want to load and edit. Changes do not affect other terminals.")}</p>
+            </div>
+            <div className="w-full sm:w-80">
+              <Select value={terminalId?.toString() ?? ""} onValueChange={(value) => setTerminalId(Number(value))} disabled={terminalsQuery.isLoading || !terminalsQuery.data?.length}>
+                <SelectTrigger className="h-11 border-sky-200 bg-white text-start"><SelectValue placeholder={tr("اختر محطة العمل", "Select workstation")} /></SelectTrigger>
+                <SelectContent>
+                  {terminalsQuery.data?.map((terminal) => <SelectItem key={terminal.id} value={terminal.id.toString()}>{isArabic ? terminal.name : terminal.nameEn || terminal.name} · {terminal.code}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          </CardContent>
+        </Card>
 
         <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as TabId)} className="mt-5 gap-4">
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
