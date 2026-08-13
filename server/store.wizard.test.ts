@@ -293,7 +293,7 @@ describe("معالج إضافة الصنف", () => {
     ].forEach((field) => expect(barcodeLabelsPage).toContain(field));
   });
 
-  it("يعرض معاينات الفواتير داخل التطبيق دون نافذة منبثقة، مع طباعة وتنزيل آمنين", () => {
+  it("يعرض معاينات الفواتير داخل التطبيق دون نافذة منبثقة، مع طباعة وتنزيل ومشاركة واتساب آمنة", () => {
     [adminOrders, couponsManager].forEach((pageSource) => {
       expect(pageSource).toContain('import { PdfPreviewDialog } from "@/components/PdfPreviewDialog"');
       expect(pageSource).toContain("URL.revokeObjectURL");
@@ -301,12 +301,22 @@ describe("معالج إضافة الصنف", () => {
     });
     expect(adminOrders).not.toContain("openPreviewPopup");
     expect(pdfPreviewDialog).toContain("frameWindow.print()");
-    expect(pdfPreviewDialog).toContain('download="invoice.pdf"');
+    expect(pdfPreviewDialog).toContain("download={fileName}");
     expect(pdfPreviewDialog).toContain('src={url}');
+    expect(pdfPreviewDialog).toContain("navigator.share");
+    expect(pdfPreviewDialog).toContain("buildWhatsAppUrl");
+    expect(pdfPreviewDialog).toContain("buildWhatsAppShareUrl");
+    expect(pdfPreviewDialog).toContain("isPreparing");
+    expect(pdfPreviewDialog).toContain("onLoad={() => setFrameLoading(false)}");
     [
       "invoicePreviewInAppDesc",
       "invoicePreviewPrint",
       "invoicePreviewDownload",
+      "invoicePreviewShareWhatsapp",
+      "invoicePreviewSharing",
+      "invoicePreviewLoadingDisplay",
+      "invoicePreviewShareMessage",
+      "invoicePreviewSampleShareMessage",
       "invoicePreviewClose",
       "invoicePreviewUnavailable",
     ].forEach((key) => expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2));

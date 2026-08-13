@@ -999,8 +999,14 @@ export default function AdminOrders() {
         title={t("invoicePreviewOrder")}
         description={t("invoicePreviewInAppDesc")}
         loadingLabel={t("invoicePreviewLoading")}
+        displayLoadingLabel={t("invoicePreviewLoadingDisplay")}
         printLabel={t("invoicePreviewPrint")}
         downloadLabel={t("invoicePreviewDownload")}
+        shareLabel={t("invoicePreviewShareWhatsapp")}
+        sharingLabel={t("invoicePreviewSharing")}
+        shareMessage={t("invoicePreviewShareMessage").replace("{orderNumber}", selectedOrder?.orderNumber ?? "")}
+        whatsappPhone={selectedOrder?.customerPhone}
+        fileName={`invoice-${selectedOrder?.orderNumber ?? "order"}.pdf`}
         closeLabel={t("invoicePreviewClose")}
         unavailableLabel={t("invoicePreviewUnavailable")}
         dir={dir}
