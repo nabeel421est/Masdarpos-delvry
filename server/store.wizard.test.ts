@@ -12,6 +12,9 @@ const appSource = readFileSync(new URL("../client/src/App.tsx", import.meta.url)
 const barcodeScanner = readFileSync(new URL("../client/src/components/BarcodeCameraScanner.tsx", import.meta.url), "utf8");
 const customerPortal = readFileSync(new URL("../client/src/pages/CustomerPortal.tsx", import.meta.url), "utf8");
 const imageCompression = readFileSync(new URL("../client/src/lib/imageCompression.ts", import.meta.url), "utf8");
+const adminOrders = readFileSync(new URL("../client/src/pages/AdminOrders.tsx", import.meta.url), "utf8");
+const couponsManager = readFileSync(new URL("../client/src/components/CouponsManager.tsx", import.meta.url), "utf8");
+const pdfPreviewDialog = readFileSync(new URL("../client/src/components/PdfPreviewDialog.tsx", import.meta.url), "utf8");
 
 describe("معالج إضافة الصنف", () => {
   it("يضغط صور العملاء والإدارة محلياً قبل الرفع مع الحفاظ على بديل آمن عند عدم جدوى الضغط", () => {
@@ -288,5 +291,24 @@ describe("معالج إضافة الصنف", () => {
       "window.print()",
       "copy.print",
     ].forEach((field) => expect(barcodeLabelsPage).toContain(field));
+  });
+
+  it("يعرض معاينات الفواتير داخل التطبيق دون نافذة منبثقة، مع طباعة وتنزيل آمنين", () => {
+    [adminOrders, couponsManager].forEach((pageSource) => {
+      expect(pageSource).toContain('import { PdfPreviewDialog } from "@/components/PdfPreviewDialog"');
+      expect(pageSource).toContain("URL.revokeObjectURL");
+      expect(pageSource).not.toContain("window.open(");
+    });
+    expect(adminOrders).not.toContain("openPreviewPopup");
+    expect(pdfPreviewDialog).toContain("frameWindow.print()");
+    expect(pdfPreviewDialog).toContain('download="invoice.pdf"');
+    expect(pdfPreviewDialog).toContain('src={url}');
+    [
+      "invoicePreviewInAppDesc",
+      "invoicePreviewPrint",
+      "invoicePreviewDownload",
+      "invoicePreviewClose",
+      "invoicePreviewUnavailable",
+    ].forEach((key) => expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2));
   });
 });

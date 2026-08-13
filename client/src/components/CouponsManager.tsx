@@ -37,6 +37,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import { trpc } from "@/lib/trpc";
 import { BadgePercent, FileText, Loader2, Pencil, Plus, Ticket, Trash2, Truck } from "lucide-react";
 import { useState } from "react";
@@ -71,7 +72,7 @@ const emptyCoupon = {
 };
 
 export default function CouponsManager() {
-  const { t } = useLanguage();
+  const { t, dir } = useLanguage();
   const utils = trpc.useUtils();
   const { data: coupons, isLoading } = trpc.coupons.list.useQuery();
   const { data: usageLog } = trpc.coupons.usageLog.useQuery();
@@ -81,6 +82,8 @@ export default function CouponsManager() {
   const [form, setForm] = useState(emptyCoupon);
   const [deleteTarget, setDeleteTarget] = useState<CouponRow | null>(null);
   const [feeInput, setFeeInput] = useState<string | null>(null);
+  const [samplePreviewOpen, setSamplePreviewOpen] = useState(false);
+  const [samplePreviewUrl, setSamplePreviewUrl] = useState<string | null>(null);
 
   const invalidate = () => utils.coupons.list.invalidate();
 
@@ -171,17 +174,33 @@ export default function CouponsManager() {
   const fmtDate = (d: Date | string | null) =>
     d ? new Date(d).toLocaleDateString("en-GB") : "—";
 
-  // معاينة فاتورة PDF تجريبية بالشعار والألوان الحالية (لا تُرسل لأحد)
+  // معاينة فاتورة PDF تجريبية مدمجة داخل التطبيق (لا تُرسل لأحد).
   const samplePreviewMutation = trpc.coupons.invoicePreviewSample.useMutation({
     onSuccess: (res) => {
       const bytes = Uint8Array.from(atob(res.pdfBase64), (c) => c.charCodeAt(0));
       const blob = new Blob([bytes], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener");
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setSamplePreviewUrl(url);
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => {
+      setSamplePreviewOpen(false);
+      toast.error(e.message);
+    },
   });
+
+  const openSamplePreview = () => {
+    setSamplePreviewUrl(null);
+    setSamplePreviewOpen(true);
+    samplePreviewMutation.mutate();
+  };
+
+  const closeSamplePreview = () => {
+    setSamplePreviewOpen(false);
+    setSamplePreviewUrl((currentUrl) => {
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+      return null;
+    });
+  };
 
   return (
     <div className="space-y-4">
@@ -221,7 +240,7 @@ export default function CouponsManager() {
           variant="outline"
           className="gap-1.5 bg-blue-50 border-blue-300 text-blue-700 hover:bg-blue-100 hover:text-blue-800"
           disabled={samplePreviewMutation.isPending}
-          onClick={() => samplePreviewMutation.mutate()}
+          onClick={openSamplePreview}
         >
           {samplePreviewMutation.isPending ? (
             <Loader2 className="w-4 h-4 animate-spin" />
@@ -529,6 +548,21 @@ export default function CouponsManager() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <PdfPreviewDialog
+        open={samplePreviewOpen}
+        url={samplePreviewUrl}
+        loading={samplePreviewMutation.isPending}
+        title={t("invoicePreviewSample")}
+        description={t("invoicePreviewInAppDesc")}
+        loadingLabel={t("invoicePreviewLoading")}
+        printLabel={t("invoicePreviewPrint")}
+        downloadLabel={t("invoicePreviewDownload")}
+        closeLabel={t("invoicePreviewClose")}
+        unavailableLabel={t("invoicePreviewUnavailable")}
+        dir={dir}
+        onClose={closeSamplePreview}
+      />
     </div>
   );
 }

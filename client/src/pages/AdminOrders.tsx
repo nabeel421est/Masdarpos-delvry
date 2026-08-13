@@ -32,9 +32,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import { trpc } from "@/lib/trpc";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import { closePopup, openPreviewPopup, showPopupContent } from "@/lib/popupWindow";
 import { playNewOrderTone } from "@/lib/newOrderSound";
 import {
   notificationPermission,
@@ -87,7 +87,8 @@ export default function AdminOrders() {
   const [, navigate] = useLocation();
   const { t, dir, language } = useLanguage();
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
-  const invoicePreviewPopupRef = useRef<Window | null>(null);
+  const [invoicePreviewOpen, setInvoicePreviewOpen] = useState(false);
+  const [invoicePreviewUrl, setInvoicePreviewUrl] = useState<string | null>(null);
   const [selectedDriverId, setSelectedDriverId] = useState<string>("");
   const [reassignDriverId, setReassignDriverId] = useState<string>("");
   const [reassignOpen, setReassignOpen] = useState(false);
@@ -252,38 +253,39 @@ export default function AdminOrders() {
     onError: (e) => toast.error(e.message),
   });
 
-  // معاينة فاتورة PDF لطلب متجر (تفتح في تبويب جديد دون إرسالها للعميل)
+  // معاينة فاتورة PDF لطلب متجر داخل التطبيق؛ لا تعتمد على نافذة منبثقة محجوبة في PWA.
   const invoicePreviewMutation = trpc.coupons.invoicePreviewForOrder.useMutation({
     onSuccess: (res) => {
       const bytes = Uint8Array.from(atob(res.pdfBase64), (c) => c.charCodeAt(0));
       const blob = new Blob([bytes], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
-      if (!showPopupContent(invoicePreviewPopupRef.current, url)) {
-        toast.error(t("popupPreviewClosed"));
-      }
-      invoicePreviewPopupRef.current = null;
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setInvoicePreviewUrl(url);
     },
     onError: (e) => {
-      closePopup(invoicePreviewPopupRef.current);
-      invoicePreviewPopupRef.current = null;
+      setInvoicePreviewOpen(false);
       toast.error(e.message);
     },
   });
 
   const handleInvoicePreview = (orderId: number) => {
-    const popup = openPreviewPopup({
-      title: t("invoicePreviewOrder"),
-      message: t("invoicePreviewLoading"),
-      direction: dir,
-    });
-    if (!popup) {
-      toast.error(t("popupWindowBlocked"));
-      return;
-    }
-    invoicePreviewPopupRef.current = popup;
+    setInvoicePreviewUrl(null);
+    setInvoicePreviewOpen(true);
     invoicePreviewMutation.mutate({ orderId });
   };
+
+  const closeInvoicePreview = () => {
+    setInvoicePreviewOpen(false);
+    setInvoicePreviewUrl((currentUrl) => {
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+      return null;
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (invoicePreviewUrl) URL.revokeObjectURL(invoicePreviewUrl);
+    };
+  }, [invoicePreviewUrl]);
 
   const handleCreateCustomer = () => {
     if (
@@ -989,6 +991,21 @@ export default function AdminOrders() {
           )}
         </DialogContent>
       </Dialog>
+
+      <PdfPreviewDialog
+        open={invoicePreviewOpen}
+        url={invoicePreviewUrl}
+        loading={invoicePreviewMutation.isPending}
+        title={t("invoicePreviewOrder")}
+        description={t("invoicePreviewInAppDesc")}
+        loadingLabel={t("invoicePreviewLoading")}
+        printLabel={t("invoicePreviewPrint")}
+        downloadLabel={t("invoicePreviewDownload")}
+        closeLabel={t("invoicePreviewClose")}
+        unavailableLabel={t("invoicePreviewUnavailable")}
+        dir={dir}
+        onClose={closeInvoicePreview}
+      />
 
       {/* نافذة إنشاء طلب جديد من الإدارة */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
