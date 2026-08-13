@@ -203,6 +203,14 @@ const SIDEBAR_SECTION_PANEL_CLASS =
   "grid border-b border-sky-300/10 bg-[linear-gradient(180deg,#103a58_0%,#08293f_100%)] transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none";
 const SIDEBAR_SECTION_CHILD_CLASS =
   "block w-full border-s-2 border-transparent px-8 py-2 text-start text-[13px] font-medium text-slate-100/90 transition-[background-color,color,border-color] duration-200 hover:border-s-sky-200/80 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:bg-white/10 focus-visible:text-white motion-reduce:transition-none";
+// عناصر التنقل الرئيسية تتبع لوحة القسم المفتوح نفسها: الخلفية الكحلية للعناصر العادية
+// وتدرّج رأس المخزون/المشتريات عند النشاط، مع إبقاء المؤشر والشارات دلالاتٍ واضحة للحالة.
+const SIDEBAR_PRIMARY_NAV_ITEM_CLASS =
+  "relative flex w-full items-center gap-3 border-y border-sky-300/10 px-5 py-3 text-sm transition-[background-color,color,filter,box-shadow,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-100/80 active:scale-[0.99] motion-reduce:transition-none";
+const SIDEBAR_PRIMARY_NAV_ACTIVE_CLASS =
+  "bg-[linear-gradient(105deg,#246b9f_0%,#2b76aa_56%,#246b9f_100%)] text-white shadow-[0_10px_24px_rgba(2,20,36,0.28)]";
+const SIDEBAR_PRIMARY_NAV_IDLE_CLASS =
+  "bg-[linear-gradient(180deg,#103a58_0%,#08293f_100%)] text-slate-100/90 hover:brightness-110 hover:text-white hover:shadow-[0_8px_20px_rgba(2,20,36,0.22)]";
 
 export const purchasesMenuSections: {
   id: string;
@@ -740,13 +748,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             return (
               <Link key={path} href={path} onClick={closeSidebarOnMobile}>
                 <div
-                  style={
-                    isActive ? { backgroundImage: gradientForPath(path) } : undefined
-                  }
-                  className={`relative flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer transition-all duration-200 ${
+                  className={`${SIDEBAR_PRIMARY_NAV_ITEM_CLASS} ${
                     isActive
-                      ? "text-white shadow-md shadow-black/30"
-                      : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:translate-x-0.5 rtl:hover:-translate-x-0.5"
+                      ? SIDEBAR_PRIMARY_NAV_ACTIVE_CLASS
+                      : SIDEBAR_PRIMARY_NAV_IDLE_CLASS
                   }`}
                 >
                   {isActive && (
