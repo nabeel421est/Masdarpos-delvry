@@ -195,6 +195,15 @@ const PURCHASES_NAV_STORAGE_KEY = "admin-purchases-open";
 const LEGACY_PURCHASES_NAV_STORAGE_KEY = "admin_purchases_menu_open";
 const ACTIVE_SIDEBAR_SECTION_STORAGE_KEY = "admin-sidebar-open-section";
 
+// قالب بصري موحّد للأقسام القابلة للطي: يحافظ على هوية المخزون والمشتريات
+// ويمنع اختلاف درجات الأزرق أو حدود الأقسام الجديدة عن القائمة الأصلية.
+const SIDEBAR_SECTION_HEADER_CLASS =
+  "relative flex w-full items-center justify-between gap-2 border-y border-sky-300/20 bg-[linear-gradient(105deg,#246b9f_0%,#2b76aa_56%,#246b9f_100%)] px-5 py-3 text-white shadow-[0_10px_24px_rgba(2,20,36,0.28)] transition-[filter,box-shadow,transform] duration-200 hover:brightness-110 hover:shadow-[0_12px_28px_rgba(2,20,36,0.34)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-100/80 motion-reduce:transition-none";
+const SIDEBAR_SECTION_PANEL_CLASS =
+  "grid border-b border-sky-300/10 bg-[linear-gradient(180deg,#103a58_0%,#08293f_100%)] transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none";
+const SIDEBAR_SECTION_CHILD_CLASS =
+  "block w-full border-s-2 border-transparent px-8 py-2 text-start text-[13px] font-medium text-slate-100/90 transition-[background-color,color,border-color] duration-200 hover:border-s-sky-200/80 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:bg-white/10 focus-visible:text-white motion-reduce:transition-none";
+
 export const purchasesMenuSections: {
   id: string;
   labelKey: TranslationKey;
@@ -665,7 +674,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                     aria-controls="inventory-sub-navigation"
                     aria-keyshortcuts="Control+Alt+I"
                     title={t("inventoryShortcutHint")}
-                    className="relative flex w-full items-center justify-between bg-[#246b9f] px-5 py-3 text-white shadow-md shadow-slate-950/20 transition-colors hover:bg-[#2b76aa]"
+                    className={SIDEBAR_SECTION_HEADER_CLASS}
                   >
                     <span className="flex items-center gap-2 font-bold text-sm">
                       <Icon className="h-5 w-5 shrink-0" />
@@ -674,7 +683,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                   </button>
                   <div
                     id="inventory-sub-navigation"
-                    className={`grid bg-[#103a58] transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${inventoryMenuOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                    className={`${SIDEBAR_SECTION_PANEL_CLASS} ${inventoryMenuOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
                   >
                     <div className="overflow-hidden">
                       <div className={`py-1 transition-transform duration-300 ease-out motion-reduce:transition-none ${inventoryMenuOpen ? "translate-y-0" : "-translate-y-1"}`}>
@@ -711,7 +720,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                                         key={item.labelKey}
                                         type="button"
                                         onClick={() => toast.info(t("inventorySectionComingSoon"))}
-                                        className="block w-full px-8 py-2 text-start text-[13px] font-medium text-slate-100/90 transition-colors hover:bg-white/10 hover:text-white"
+                                        className={SIDEBAR_SECTION_CHILD_CLASS}
                                       >
                                         {t(item.labelKey)}
                                       </button>
@@ -769,7 +778,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 onClick={togglePurchasesMenu}
                 aria-expanded={purchasesMenuOpen}
                 aria-controls="purchases-sub-navigation"
-                className="relative flex w-full items-center justify-between gap-2 bg-[#246b9f] px-5 py-3 text-white shadow-md shadow-slate-950/20 transition-colors hover:bg-[#2b76aa]"
+                className={SIDEBAR_SECTION_HEADER_CLASS}
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <Star className="h-5 w-5 shrink-0 fill-current opacity-95" aria-hidden="true" />
@@ -786,7 +795,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               </button>
               <div
                 id="purchases-sub-navigation"
-                className={`grid bg-[#103a58] transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${purchasesMenuOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                className={`${SIDEBAR_SECTION_PANEL_CLASS} ${purchasesMenuOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
               >
                 <div className="overflow-hidden">
                   <div className={`py-1 transition-transform duration-300 ease-out motion-reduce:transition-none ${purchasesMenuOpen ? "translate-y-0" : "-translate-y-1"}`}>
@@ -810,7 +819,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                           <div className="overflow-hidden">
                             {section.children.map((item) => (
                               <Link key={item.labelKey} href={item.href} onClick={closeSidebarOnMobile}>
-                                <div className="block w-full px-8 py-2 text-start text-[13px] font-medium text-slate-100/90 transition-colors hover:bg-white/10 hover:text-white">
+                                <div className={SIDEBAR_SECTION_CHILD_CLASS}>
                                   {t(item.labelKey)}
                                 </div>
                               </Link>
@@ -835,7 +844,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                   onClick={() => toggleReferenceSection(section.id)}
                   aria-expanded={isOpen}
                   aria-controls={navigationId}
-                  className="relative flex w-full items-center justify-between bg-[#246b9f] px-5 py-3 text-white shadow-md shadow-slate-950/20 transition-colors hover:bg-[#2b76aa]"
+                  className={SIDEBAR_SECTION_HEADER_CLASS}
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -850,7 +859,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 </button>
                 <div
                   id={navigationId}
-                  className={`grid bg-[#103a58] transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                  className={`${SIDEBAR_SECTION_PANEL_CLASS} ${isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
                 >
                   <div className="overflow-hidden">
                     <div className={`py-1 transition-transform duration-300 ease-out motion-reduce:transition-none ${isOpen ? "translate-y-0" : "-translate-y-1"}`}>
@@ -862,7 +871,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                             closeSidebarOnMobile();
                             toast.info(t("adminReferenceSectionComingSoon"));
                           }}
-                          className="block w-full px-8 py-2 text-start text-[13px] font-medium text-slate-100/90 transition-colors hover:bg-white/10 hover:text-white"
+                          className={SIDEBAR_SECTION_CHILD_CLASS}
                         >
                           {t(labelKey)}
                         </button>

@@ -193,4 +193,19 @@ describe("تنقل أقسام المخزون", () => {
     expect(layoutSource).toContain("toast.info(t(\"adminReferenceSectionComingSoon\"))");
     expect(layoutSource).toContain("adminReferenceMenuSections.map((section) => {");
   });
+
+  it("يوحّد هوية رؤوس الأقسام ولوحاتها وعناصرها الفرعية مع نمط المخزون والمشتريات", () => {
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
+      "utf8"
+    );
+    expect(layoutSource).toContain("const SIDEBAR_SECTION_HEADER_CLASS");
+    expect(layoutSource).toContain("const SIDEBAR_SECTION_PANEL_CLASS");
+    expect(layoutSource).toContain("const SIDEBAR_SECTION_CHILD_CLASS");
+    expect(layoutSource).toContain("bg-[linear-gradient(105deg,#246b9f_0%,#2b76aa_56%,#246b9f_100%)]");
+    expect(layoutSource).toContain("bg-[linear-gradient(180deg,#103a58_0%,#08293f_100%)]");
+    expect(layoutSource).toContain("className={SIDEBAR_SECTION_HEADER_CLASS}");
+    expect(layoutSource).toContain("className={SIDEBAR_SECTION_CHILD_CLASS}");
+    expect(layoutSource).toContain("${SIDEBAR_SECTION_PANEL_CLASS}");
+  });
 });
