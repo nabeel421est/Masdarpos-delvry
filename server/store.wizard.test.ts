@@ -9,6 +9,8 @@ const storeRouter = readFileSync(new URL("./routers/store.ts", import.meta.url),
 const dbSource = readFileSync(new URL("./db.ts", import.meta.url), "utf8");
 const barcodeLabelsPage = readFileSync(new URL("../client/src/pages/AdminBarcodeLabels.tsx", import.meta.url), "utf8");
 const appSource = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf8");
+const barcodeScanner = readFileSync(new URL("../client/src/components/BarcodeCameraScanner.tsx", import.meta.url), "utf8");
+const customerPortal = readFileSync(new URL("../client/src/pages/CustomerPortal.tsx", import.meta.url), "utf8");
 
 describe("معالج إضافة الصنف", () => {
   it("يعرض المراحل الخمس المتفق عليها مع مؤشرات تقدم قابلة للوصول", () => {
@@ -154,6 +156,24 @@ describe("معالج إضافة الصنف", () => {
       "storeCompositeUseSuggestedCost",
     ].forEach((field) => expect(source).toContain(field));
     ["storeCompositeCostSuggestion", "storeCompositeUseSuggestedCost"].forEach((key) => {
+      expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
+    });
+  });
+
+  it("يطلب إذن كاميرا الهاتف بالنقر المباشر ويوضح الحظر ويتيح التقاط الصور في البوابتين", () => {
+    [
+      "navigator.mediaDevices.getUserMedia",
+      "inventoryCameraPermissionTitle",
+      "inventoryCameraEnable",
+      "inventoryCameraDenied",
+      "inventoryCameraDeniedHint",
+      "inventoryCameraRetry",
+      'type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable"',
+    ].forEach((field) => expect(barcodeScanner).toContain(field));
+    expect(customerPortal).toContain('capture="environment"');
+    expect(customerPortal).toContain("benefitReceiptCapture");
+    expect(source.match(/capture="environment"/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+    ["inventoryCameraPermissionTitle", "inventoryCameraDenied", "benefitReceiptCapture", "benefitReceiptCameraHint"].forEach((key) => {
       expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
     });
   });

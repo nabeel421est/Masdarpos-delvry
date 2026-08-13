@@ -9,7 +9,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { Camera, Keyboard, Loader2, ScanLine } from "lucide-react";
+import { Camera, Keyboard, Loader2, ScanLine, ShieldCheck } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 
 type BarcodeCameraScannerProps = {
@@ -18,83 +18,93 @@ type BarcodeCameraScannerProps = {
   onDetected: (barcode: string) => void;
 };
 
+type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
+
 /**
  * قارئ باركود متجاوب يعتمد كاميرا الجهاز الخلفية عند توفرها.
- * يبقى الإدخال اليدوي متاحاً دوماً عند عدم منح الإذن أو عدم دعم الكاميرا.
+ * يطلب الإذن من حدث نقر مباشر، وهو الشرط الذي تفرضه متصفحات الهاتف لإظهار نافذة السماح.
  */
 export default function BarcodeCameraScanner({ open, onOpenChange, onDetected }: BarcodeCameraScannerProps) {
   const { t, dir } = useLanguage();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
   const detectedHandlerRef = useRef(onDetected);
+  const isOpenRef = useRef(open);
   const [manualValue, setManualValue] = useState("");
-  const [isStarting, setIsStarting] = useState(false);
-  const [cameraError, setCameraError] = useState(false);
+  const [cameraState, setCameraState] = useState<CameraState>("ready");
 
   detectedHandlerRef.current = onDetected;
 
+  const stopCamera = () => {
+    controlsRef.current?.stop();
+    controlsRef.current = null;
+  };
+
   useEffect(() => {
+    isOpenRef.current = open;
     if (!open) {
-      controlsRef.current?.stop();
-      controlsRef.current = null;
+      stopCamera();
       setManualValue("");
-      setCameraError(false);
-      setIsStarting(false);
+      setCameraState("ready");
+    }
+
+    return () => {
+      if (!open) return;
+      stopCamera();
+    };
+  }, [open]);
+
+  const startCamera = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || !videoRef.current) {
+      setCameraState("unavailable");
       return;
     }
 
-    let active = true;
-    const startCamera = async () => {
-      if (!navigator.mediaDevices?.getUserMedia || !videoRef.current) {
-        setCameraError(true);
+    stopCamera();
+    setCameraState("starting");
+
+    try {
+      // يفتح طلب الإذن من النقر المباشر قبل أي تحميل كسول للمكتبة.
+      const permissionStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" } },
+      });
+      permissionStream.getTracks().forEach((track) => track.stop());
+
+      const { BrowserMultiFormatReader } = await import("@zxing/browser");
+      if (!isOpenRef.current || !videoRef.current) return;
+
+      const reader = new BrowserMultiFormatReader();
+      const controls = await reader.decodeFromConstraints(
+        {
+          audio: false,
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+        },
+        videoRef.current,
+        (result) => {
+          const barcode = result?.getText().trim();
+          if (!isOpenRef.current || !barcode) return;
+          stopCamera();
+          detectedHandlerRef.current(barcode);
+          onOpenChange(false);
+        }
+      );
+
+      if (!isOpenRef.current) {
+        controls.stop();
         return;
       }
-
-      setIsStarting(true);
-      setCameraError(false);
-      try {
-        const { BrowserMultiFormatReader } = await import("@zxing/browser");
-        if (!active || !videoRef.current) return;
-        const reader = new BrowserMultiFormatReader();
-        const controls = await reader.decodeFromConstraints(
-          {
-            audio: false,
-            video: {
-              facingMode: { ideal: "environment" },
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
-            },
-          },
-          videoRef.current,
-          (result) => {
-            const barcode = result?.getText().trim();
-            if (!active || !barcode) return;
-            active = false;
-            controlsRef.current?.stop();
-            controlsRef.current = null;
-            detectedHandlerRef.current(barcode);
-            onOpenChange(false);
-          }
-        );
-        if (!active) {
-          controls.stop();
-          return;
-        }
-        controlsRef.current = controls;
-      } catch {
-        if (active) setCameraError(true);
-      } finally {
-        if (active) setIsStarting(false);
-      }
-    };
-
-    startCamera();
-    return () => {
-      active = false;
-      controlsRef.current?.stop();
-      controlsRef.current = null;
-    };
-  }, [open, onOpenChange]);
+      controlsRef.current = controls;
+      setCameraState("active");
+    } catch (error) {
+      const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
+      setCameraState(denied ? "denied" : "unavailable");
+    }
+  };
 
   const submitManual = (event: FormEvent) => {
     event.preventDefault();
@@ -119,11 +129,11 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected }:
 
         <div className="space-y-5 p-5">
           <div className="relative aspect-video overflow-hidden rounded-2xl bg-slate-950 shadow-inner">
-            <video ref={videoRef} className="h-full w-full object-cover" muted playsInline />
-            <div className="pointer-events-none absolute inset-x-8 top-1/2 h-20 -translate-y-1/2 rounded-xl border-2 border-emerald-300/90 shadow-[0_0_0_999px_rgba(15,23,42,.3)]" />
-            <div className="pointer-events-none absolute inset-x-12 top-1/2 h-px -translate-y-1/2 bg-emerald-300 shadow-[0_0_12px_3px_rgba(110,231,183,.8)]" />
-            {isStarting && <div className="absolute inset-0 grid place-items-center bg-slate-950/60 text-white"><div className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />{t("inventoryCameraStarting")}</div></div>}
-            {cameraError && <div className="absolute inset-0 grid place-items-center bg-slate-950/85 px-6 text-center text-sm text-slate-100"><div><Camera className="mx-auto mb-2 h-7 w-7 text-amber-300" /><p className="font-medium">{t("inventoryCameraUnavailable")}</p><p className="mt-1 text-xs text-slate-300">{t("inventoryCameraUnavailableHint")}</p></div></div>}
+            <video ref={videoRef} className="h-full w-full object-cover" muted playsInline autoPlay />
+            {cameraState === "active" && <><div className="pointer-events-none absolute inset-x-8 top-1/2 h-20 -translate-y-1/2 rounded-xl border-2 border-emerald-300/90 shadow-[0_0_0_999px_rgba(15,23,42,.3)]" /><div className="pointer-events-none absolute inset-x-12 top-1/2 h-px -translate-y-1/2 bg-emerald-300 shadow-[0_0_12px_3px_rgba(110,231,183,.8)]" /></>}
+            {cameraState === "ready" && <div className="absolute inset-0 grid place-items-center bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 px-6 text-center text-slate-100"><div><span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-400/15 text-emerald-200"><ShieldCheck className="h-6 w-6" /></span><p className="font-semibold">{t("inventoryCameraPermissionTitle")}</p><p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-slate-300">{t("inventoryCameraPermissionHint")}</p><Button type="button" className="mt-4 bg-emerald-500 hover:bg-emerald-400" onClick={() => void startCamera()}><Camera className="me-2 h-4 w-4" />{t("inventoryCameraEnable")}</Button></div></div>}
+            {cameraState === "starting" && <div className="absolute inset-0 grid place-items-center bg-slate-950/75 text-white"><div className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />{t("inventoryCameraStarting")}</div></div>}
+            {(cameraState === "denied" || cameraState === "unavailable") && <div className="absolute inset-0 grid place-items-center bg-slate-950/90 px-6 text-center text-sm text-slate-100"><div><Camera className="mx-auto mb-2 h-7 w-7 text-amber-300" /><p className="font-medium">{cameraState === "denied" ? t("inventoryCameraDenied") : t("inventoryCameraUnavailable")}</p><p className="mt-1 text-xs leading-relaxed text-slate-300">{cameraState === "denied" ? t("inventoryCameraDeniedHint") : t("inventoryCameraUnavailableHint")}</p><Button type="button" variant="outline" className="mt-3 border-slate-500 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={() => void startCamera()}>{t("inventoryCameraRetry")}</Button></div></div>}
           </div>
 
           <form onSubmit={submitManual} className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">

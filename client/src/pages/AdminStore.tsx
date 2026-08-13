@@ -1012,7 +1012,7 @@ export default function AdminStore() {
                       )}
                       {uploading && <div className="absolute inset-0 flex items-center justify-center bg-white/75"><Loader2 className="h-7 w-7 animate-spin text-sky-600" /></div>}
                     </div>
-                    <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => { const image = event.target.files?.[0]; if (image) handleImagePick(image); event.target.value = ""; }} />
+                    <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" capture="environment" className="hidden" onChange={(event) => { const image = event.target.files?.[0]; if (image) handleImagePick(image); event.target.value = ""; }} />
                   </div>
                   {isMaterialsProduct && (
                     <section data-testid="manufactured-materials-form" className="overflow-hidden rounded-3xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-sky-50 shadow-sm">
@@ -1568,6 +1568,7 @@ export default function AdminStore() {
               ref={fileRef}
               type="file"
               accept="image/png,image/jpeg,image/webp"
+              capture="environment"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
@@ -1951,6 +1952,7 @@ export default function AdminStore() {
               ref={catFileRef}
               type="file"
               accept="image/png,image/jpeg,image/webp"
+              capture="environment"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];

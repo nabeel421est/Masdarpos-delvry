@@ -70,6 +70,7 @@ import { trpc } from "@/lib/trpc";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import {
   Ban,
+  Camera,
   Check,
   ChevronsUpDown,
   CheckCircle2,
@@ -1546,6 +1547,7 @@ function StoreTab({
     mimeType: "image/png" | "image/jpeg" | "image/webp" | "application/pdf";
   } | null>(null);
   const receiptInputRef = useRef<HTMLInputElement>(null);
+  const receiptCameraInputRef = useRef<HTMLInputElement>(null);
   const [couponInput, setCouponInput] = useState("");
   const fulfillType: "delivery" | "pickup" = deliveryOption === "pickup" ? "pickup" : "delivery";
   const [appliedCoupon, setAppliedCoupon] = useState<{
@@ -3221,15 +3223,38 @@ function StoreTab({
                   e.target.value = "";
                 }}
               />
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full border-dashed border-violet-300 text-violet-700"
-                onClick={() => receiptInputRef.current?.click()}
-              >
-                <Upload className="w-4 h-4 me-1.5" />
-                {t("benefitReceiptPick")}
-              </Button>
+              <input
+                ref={receiptCameraInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onReceiptPicked(f);
+                  e.target.value = "";
+                }}
+              />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  className="bg-violet-600 hover:bg-violet-700"
+                  onClick={() => receiptCameraInputRef.current?.click()}
+                >
+                  <Camera className="w-4 h-4 me-1.5" />
+                  {t("benefitReceiptCapture")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="border-dashed border-violet-300 text-violet-700"
+                  onClick={() => receiptInputRef.current?.click()}
+                >
+                  <Upload className="w-4 h-4 me-1.5" />
+                  {t("benefitReceiptPick")}
+                </Button>
+              </div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">{t("benefitReceiptCameraHint")}</p>
               {receiptFile && (
                 <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-2.5 py-1.5">
                   <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
