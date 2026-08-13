@@ -65,6 +65,7 @@ import {
 import { parseTiers, progressiveTotal, round3, type PriceTier } from "@shared/storePricing";
 import { BENEFIT_LOGO } from "@/lib/paymentAssets";
 import { compressImageFile } from "@/lib/imageCompression";
+import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth, CustomerInfo } from "@/hooks/useCustomerAuth";
 import { trpc } from "@/lib/trpc";
@@ -91,6 +92,7 @@ import {
   Receipt,
   FileText,
   Search,
+  ScanLine,
   Sparkles,
   ArrowUpDown,
   Flame,
@@ -1560,6 +1562,7 @@ function StoreTab({
   const [category, setCategory] = useState<string>("all");
   // بحث فوري وفرز — تحسينات تجربة التصفّح البصرية
   const [search, setSearch] = useState("");
+  const [storeBarcodeScannerOpen, setStoreBarcodeScannerOpen] = useState(false);
   const [sortBy, setSortBy] = useState<"featured" | "priceAsc" | "priceDesc" | "offers">("featured");
   // دقيقة واحدة كافية لإعادة تقييم فعالية العروض على مستوى الشبكة (المؤقت له مكوّنه الخاص بثانية)
   const [nowTs, setNowTs] = useState(() => Date.now());
@@ -1567,6 +1570,13 @@ function StoreTab({
     const iv = setInterval(() => setNowTs(Date.now()), 30000);
     return () => clearInterval(iv);
   }, []);
+
+  const handleStoreBarcodeDetected = (barcode: string) => {
+    const normalizedBarcode = barcode.trim();
+    if (!normalizedBarcode) return;
+    setCategory("all");
+    setSearch(normalizedBarcode);
+  };
 
   // التصنيفات المصوّرة من الإدارة + توافق خلفي مع التصنيفات النصية القديمة
   const categories = useMemo(() => {
@@ -2052,6 +2062,11 @@ function StoreTab({
 
   return (
     <div className="space-y-4 pb-24">
+      <BarcodeCameraScanner
+        open={storeBarcodeScannerOpen}
+        onOpenChange={setStoreBarcodeScannerOpen}
+        onDetected={handleStoreBarcodeDetected}
+      />
       {/* ===== رأس المتجر: تدرّج راقٍ + هالات ضوئية + بحث فوري ===== */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-violet-700 via-indigo-700 to-fuchsia-700 px-4 py-4 shadow-lg shadow-violet-300/40">
         {/* هالات ضوئية ناعمة */}
@@ -2086,13 +2101,22 @@ function StoreTab({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t("storeSearchPh")}
-            className="h-10 w-full rounded-2xl border-0 bg-white/15 ps-9 pe-9 text-[13px] font-medium text-white placeholder:text-white/55 outline-none ring-1 ring-white/20 backdrop-blur-sm transition-all focus:bg-white/20 focus:ring-2 focus:ring-white/50"
+            className="h-10 w-full rounded-2xl border-0 bg-white/15 ps-9 pe-20 text-[13px] font-medium text-white placeholder:text-white/55 outline-none ring-1 ring-white/20 backdrop-blur-sm transition-all focus:bg-white/20 focus:ring-2 focus:ring-white/50"
           />
+          <button
+            type="button"
+            onClick={() => setStoreBarcodeScannerOpen(true)}
+            title={t("storeScanBarcode")}
+            aria-label={t("storeScanBarcode")}
+            className="absolute end-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/20 transition-all hover:bg-white/25 active:scale-95"
+          >
+            <ScanLine className="h-4 w-4" />
+          </button>
           {search && (
             <button
               onClick={() => setSearch("")}
               title={t("storeClearSearch")}
-              className="absolute end-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-white/20 text-white transition-transform active:scale-95"
+              className="absolute end-10.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-white/20 text-white transition-transform active:scale-95"
             >
               <X className="h-3.5 w-3.5" />
             </button>

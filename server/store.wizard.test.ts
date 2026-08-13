@@ -192,6 +192,19 @@ describe("معالج إضافة الصنف", () => {
     });
   });
 
+  it("يوفر قارئ باركود داخل بحث متجر العملاء ويعرض نتيجة المسح ضمن البحث الحالي", () => {
+    [
+      'import BarcodeCameraScanner from "@/components/BarcodeCameraScanner"',
+      "storeBarcodeScannerOpen",
+      "handleStoreBarcodeDetected",
+      "setSearch(normalizedBarcode)",
+      "setCategory(\"all\")",
+      "storeScanBarcode",
+      "<ScanLine className=\"h-4 w-4\" />",
+    ].forEach((field) => expect(customerPortal).toContain(field));
+    expect((translations.match(/storeScanBarcode:/g) ?? [])).toHaveLength(2);
+  });
+
   it("يعرض مواد التصنيع للصنف التصنيعي مع رصيد المادة الحي ويحفظها ضمن عقد المكوّنات", () => {
     [
       'form.productType === "manufactured"',
