@@ -58,4 +58,15 @@ describe("تنقل أقسام المخزون", () => {
       /inventoryMenuSections\.map\(\(section\)[\s\S]*?border-t border-white\/15[\s\S]*?id="purchases-sub-navigation"/
     );
   });
+
+  it("يبدأ قائمة المشتريات مطوية افتراضياً على الهاتف مع بقاء فتحها اليدوي متاحاً", () => {
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
+      "utf8"
+    );
+    expect(layoutSource).toMatch(
+      /const \[purchasesMenuOpen, setPurchasesMenuOpen\][\s\S]*?window\.innerWidth < 768\) return false;[\s\S]*?admin_purchases_menu_open/
+    );
+    expect(layoutSource).toContain("const togglePurchasesMenu = () => {");
+  });
 });

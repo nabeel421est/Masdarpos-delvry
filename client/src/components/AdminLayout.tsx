@@ -259,6 +259,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     }
   });
   const [purchasesMenuOpen, setPurchasesMenuOpen] = useState<boolean>(() => {
+    // في الهاتف نبدأ بقائمة مشتريات مدمجة لتقليل طول الشريط الجانبي، ويمكن فتحها يدوياً.
+    if (typeof window !== "undefined" && window.innerWidth < 768) return false;
     try {
       return localStorage.getItem("admin_purchases_menu_open") !== "0";
     } catch {
