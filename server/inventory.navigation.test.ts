@@ -209,7 +209,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(layoutSource).toContain("${SIDEBAR_SECTION_PANEL_CLASS}");
   });
 
-  it("يوحّد العناصر الرئيسية مع تدرّج رؤوس المخزون ولوحها الكحلي ويحافظ على شاراتها", () => {
+  it("يربط العناصر الرئيسية حرفياً بسطحي لون المشتريات ويحافظ على شاراتها", () => {
     const layoutSource = readFileSync(
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
       "utf8"
@@ -217,6 +217,10 @@ describe("تنقل أقسام المخزون", () => {
     expect(layoutSource).toContain("const SIDEBAR_PRIMARY_NAV_ITEM_CLASS");
     expect(layoutSource).toContain("const SIDEBAR_PRIMARY_NAV_ACTIVE_CLASS");
     expect(layoutSource).toContain("const SIDEBAR_PRIMARY_NAV_IDLE_CLASS");
+    expect(layoutSource).toContain("const SIDEBAR_PURCHASES_HEADER_SURFACE_CLASS");
+    expect(layoutSource).toContain("const SIDEBAR_PURCHASES_PANEL_SURFACE_CLASS");
+    expect(layoutSource).toContain("SIDEBAR_PRIMARY_NAV_ACTIVE_CLASS =\n  SIDEBAR_PURCHASES_HEADER_SURFACE_CLASS");
+    expect(layoutSource).toContain("SIDEBAR_PRIMARY_NAV_IDLE_CLASS =\n  SIDEBAR_PURCHASES_PANEL_SURFACE_CLASS");
     expect(layoutSource).toContain("${SIDEBAR_PRIMARY_NAV_ITEM_CLASS}");
     expect(layoutSource).toContain("SIDEBAR_PRIMARY_NAV_ACTIVE_CLASS");
     expect(layoutSource).toContain("SIDEBAR_PRIMARY_NAV_IDLE_CLASS");
