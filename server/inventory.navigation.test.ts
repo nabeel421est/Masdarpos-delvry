@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inventoryTabFromSearch } from "../client/src/pages/AdminInventory";
-import { inventoryMenuSections } from "../client/src/components/AdminLayout";
+import { inventoryMenuSections, purchasesMenuSections } from "../client/src/components/AdminLayout";
 
 describe("تنقل أقسام المخزون", () => {
   it("يعرض النظرة العامة عند عدم وجود تبويب أو عند تمرير قيمة غير معتمدة", () => {
@@ -30,5 +30,19 @@ describe("تنقل أقسام المخزون", () => {
       action: "create",
     });
     expect(inventoryMenuSections[4].children?.[0].href).toBe("/inventory?tab=count");
+  });
+
+  it("يعرض قائمة المشتريات بالنموذج الهرمي وروابط التوريد والحركات", () => {
+    expect(purchasesMenuSections.map((section) => section.id)).toEqual(["purchase-list", "expenses-list"]);
+    expect(purchasesMenuSections[0].children.map((item) => item.href)).toEqual([
+      "/inventory?tab=purchases",
+      "/inventory?tab=movements",
+      "/inventory?tab=purchases",
+    ]);
+    expect(purchasesMenuSections[1].children.map((item) => item.href)).toEqual([
+      "/inventory?tab=purchases",
+      "/inventory?tab=movements",
+      "/inventory?tab=movements",
+    ]);
   });
 });

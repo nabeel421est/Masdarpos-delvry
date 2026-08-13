@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Smartphone,
+  Star,
   BellRing,
   Bike,
   Truck,
@@ -176,6 +177,31 @@ export const inventoryMenuSections: {
   { id: "manufacturing", labelKey: "inventoryManufacturingQty" },
 ];
 
+export const purchasesMenuSections: {
+  id: string;
+  labelKey: TranslationKey;
+  children: { labelKey: TranslationKey; href: string }[];
+}[] = [
+  {
+    id: "purchase-list",
+    labelKey: "purchasesListMenu",
+    children: [
+      { labelKey: "purchasesImportCsv", href: "/inventory?tab=purchases" },
+      { labelKey: "purchasesExpenses", href: "/inventory?tab=movements" },
+      { labelKey: "purchasesReviewWithoutInvoice", href: "/inventory?tab=purchases" },
+    ],
+  },
+  {
+    id: "expenses-list",
+    labelKey: "purchasesExpensesListMenu",
+    children: [
+      { labelKey: "purchasesReceivedQuantities", href: "/inventory?tab=purchases" },
+      { labelKey: "purchasesCreditNotes", href: "/inventory?tab=movements" },
+      { labelKey: "purchasesDebitNotes", href: "/inventory?tab=movements" },
+    ],
+  },
+];
+
 // استخراج مفتاح الصلاحية من المسار: /dashboard → dashboard، /archive → archive...
 // أجهزة الإشعارات تتبع صلاحية الإعدادات
 const pathToPermission = (path: string) =>
@@ -230,6 +256,13 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       return false;
     }
   });
+  const [purchasesMenuOpen, setPurchasesMenuOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("admin_purchases_menu_open") !== "0";
+    } catch {
+      return true;
+    }
+  });
   const [openInventorySections, setOpenInventorySections] = useState<Record<string, boolean>>({
     products: true,
   });
@@ -249,6 +282,17 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       const next = !previous;
       try {
         localStorage.setItem("admin_inventory_menu_open", next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
+  const togglePurchasesMenu = () => {
+    setPurchasesMenuOpen((previous) => {
+      const next = !previous;
+      try {
+        localStorage.setItem("admin_purchases_menu_open", next ? "1" : "0");
       } catch {
         /* ignore */
       }
@@ -447,6 +491,49 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
+          {(isSuperadmin || (allowedPerms ?? []).includes("inventory")) && (
+            <div className="-mx-4 mt-3 overflow-hidden">
+              <button
+                type="button"
+                onClick={togglePurchasesMenu}
+                aria-expanded={purchasesMenuOpen}
+                aria-controls="purchases-sub-navigation"
+                className="relative flex w-full items-center justify-start gap-2 bg-[#246b9f] px-5 py-3 text-white shadow-md shadow-slate-950/20 transition-colors hover:bg-[#2b76aa]"
+              >
+                <Star className="h-5 w-5 fill-current opacity-95" aria-hidden="true" />
+                <span className="text-sm font-bold">{t("purchasesMenu")}</span>
+              </button>
+              <div
+                id="purchases-sub-navigation"
+                className={`grid bg-[#103a58] transition-[grid-template-rows] duration-300 ease-out ${purchasesMenuOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+              >
+                <div className="overflow-hidden">
+                  <div className="py-1">
+                    <Link href="/inventory?tab=purchases" onClick={closeSidebarOnMobile}>
+                      <div className="flex items-center gap-2 px-8 py-2 text-[13px] font-medium text-slate-100/90 transition-colors hover:bg-white/10 hover:text-white">
+                        {t("purchasesAddExternal")}
+                      </div>
+                    </Link>
+                    {purchasesMenuSections.map((section) => (
+                      <div key={section.id}>
+                        <div className="flex w-full items-center justify-between px-5 py-2.5 text-sm font-semibold text-white">
+                          <span>{t(section.labelKey)}</span>
+                          <span className="text-xl font-bold leading-none" aria-hidden="true">+</span>
+                        </div>
+                        {section.children.map((item) => (
+                          <Link key={item.labelKey} href={item.href} onClick={closeSidebarOnMobile}>
+                            <div className="block w-full px-8 py-2 text-start text-[13px] font-medium text-slate-100/90 transition-colors hover:bg-white/10 hover:text-white">
+                              {t(item.labelKey)}
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </nav>
         </ScrollArea>
 
