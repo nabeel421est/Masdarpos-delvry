@@ -402,6 +402,10 @@ export const adminReferenceMenuSections: AdminReferenceMenuSection[] = [
   },
 ];
 
+const adminReferenceRoutes: Partial<Record<TranslationKey, string>> = {
+  adminAccountingChart: "/accounting/chart-of-accounts",
+};
+
 const isReferenceSectionId = (value: string | null) =>
   adminReferenceMenuSections.some((section) => section.id === value);
 
@@ -968,19 +972,26 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 >
                   <div className="overflow-hidden">
                     <div className={`py-1 transition-transform duration-300 ease-out motion-reduce:transition-none ${isOpen ? "translate-y-0" : "-translate-y-1"}`}>
-                      {section.children.map((labelKey) => (
-                        <button
-                          key={labelKey}
-                          type="button"
-                          onClick={() => {
-                            closeSidebarOnMobile();
-                            toast.info(t("adminReferenceSectionComingSoon"));
-                          }}
-                          className={SIDEBAR_SECTION_CHILD_CLASS}
-                        >
-                          {t(labelKey)}
-                        </button>
-                      ))}
+                      {section.children.map((labelKey) => {
+                        const href = adminReferenceRoutes[labelKey];
+                        return href ? (
+                          <Link key={labelKey} href={href} onClick={closeSidebarOnMobile} className={SIDEBAR_SECTION_CHILD_CLASS}>
+                            {t(labelKey)}
+                          </Link>
+                        ) : (
+                          <button
+                            key={labelKey}
+                            type="button"
+                            onClick={() => {
+                              closeSidebarOnMobile();
+                              toast.info(t("adminReferenceSectionComingSoon"));
+                            }}
+                            className={SIDEBAR_SECTION_CHILD_CLASS}
+                          >
+                            {t(labelKey)}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>

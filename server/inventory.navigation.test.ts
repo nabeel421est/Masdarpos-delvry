@@ -180,7 +180,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(adminReferenceMenuSections.find((section) => section.id === "point-of-sale")?.children).toHaveLength(3);
   });
 
-  it("يطوي الأقسام الجديدة متبادلاً ويحفظ القسم المرجعي المفتوح ويعرض رسالة قريباً للفروع", () => {
+  it("يطوي الأقسام الجديدة متبادلاً ويحفظ القسم المرجعي المفتوح ويوفر رابط شجرة الحسابات", () => {
     const layoutSource = readFileSync(
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
       "utf8"
@@ -192,6 +192,15 @@ describe("تنقل أقسام المخزون", () => {
     expect(layoutSource).toContain("localStorage.setItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY, next)");
     expect(layoutSource).toContain("toast.info(t(\"adminReferenceSectionComingSoon\"))");
     expect(layoutSource).toContain("adminReferenceMenuSections.map((section) => {");
+    expect(layoutSource).toContain('adminAccountingChart: "/accounting/chart-of-accounts"');
+    expect(layoutSource).toContain("const href = adminReferenceRoutes[labelKey]");
+    const appSource = readFileSync(resolve(process.cwd(), "client/src/App.tsx"), "utf8");
+    const chartSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminChartOfAccounts.tsx"), "utf8");
+    expect(appSource).toContain('path="/accounting/chart-of-accounts"');
+    expect(chartSource).toContain("const CHART_OF_ACCOUNTS");
+    expect(chartSource).toContain("هيكل الحسابات");
+    expect(chartSource).toContain("رقم الحساب أو اسم الحساب");
+    expect(chartSource).toContain("aria-expanded={hasChildren ? isExpanded : undefined}");
   });
 
   it("يوحّد هوية رؤوس الأقسام ولوحاتها وعناصرها الفرعية مع نمط المخزون والمشتريات", () => {

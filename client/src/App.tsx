@@ -14,6 +14,7 @@ import AdminStore from "./pages/AdminStore";
 import AdminInventory from "./pages/AdminInventory";
 import AdminPurchaseInvoice from "./pages/AdminPurchaseInvoice";
 import AdminBarcodeLabels from "./pages/AdminBarcodeLabels";
+import AdminChartOfAccounts from "./pages/AdminChartOfAccounts";
 import AdminDeliveryPayments from "./pages/AdminDeliveryPayments";
 import AdminOrders from "./pages/AdminOrders";
 import AdminPushDevices from "./pages/AdminPushDevices";
@@ -47,6 +48,7 @@ function Router() {
       <Route path="/admin/inventory" component={AdminInventory} />
       <Route path="/purchases/new" component={AdminPurchaseInvoice} />
       <Route path="/barcode-labels" component={AdminBarcodeLabels} />
+      <Route path="/accounting/chart-of-accounts" component={AdminChartOfAccounts} />
       <Route path="/delivery-payments" component={AdminDeliveryPayments} />
       <Route path="/supervision" component={AdminSupervision} />
       <Route path="/stats" component={AdminStats} />
