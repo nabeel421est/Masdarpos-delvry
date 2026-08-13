@@ -10,7 +10,6 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import {
   Archive,
   BarChart3,
-  Barcode,
   Boxes,
   LayoutDashboard,
   LogOut,
@@ -414,7 +413,6 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                       <Icon className="h-5 w-5 shrink-0" />
                       {t(labelKey)}
                     </span>
-                    <Barcode className="h-5 w-5 opacity-90" aria-hidden="true" />
                   </button>
                   <div
                     id="inventory-sub-navigation"

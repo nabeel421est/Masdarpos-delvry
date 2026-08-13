@@ -93,4 +93,19 @@ describe("تنقل أقسام المخزون", () => {
     expect(layoutSource).toContain("transition-[grid-template-rows,opacity]");
     expect(layoutSource).toContain("motion-reduce:transition-none");
   });
+
+  it("يفتح ويطوي قائمة المخزون بالنقر على عنوانها من دون أيقونة باركود منفصلة", () => {
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
+      "utf8"
+    );
+    const inventoryBranch = layoutSource.slice(
+      layoutSource.indexOf('if (path === "/inventory") {'),
+      layoutSource.indexOf("inventory-sub-navigation") + "inventory-sub-navigation".length
+    );
+    expect(inventoryBranch).toContain("onClick={toggleInventoryMenu}");
+    expect(inventoryBranch).toContain("aria-expanded={inventoryMenuOpen}");
+    expect(inventoryBranch).not.toContain("<Barcode");
+    expect(inventoryBranch).not.toContain("Barcode className");
+  });
 });
