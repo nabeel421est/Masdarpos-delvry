@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inventoryTabFromSearch } from "../client/src/pages/AdminInventory";
-import { inventoryMenuSections, purchasesMenuSections } from "../client/src/components/AdminLayout";
+import { inventoryMenuSections, purchaseInvoicePath, purchasesMenuSections } from "../client/src/components/AdminLayout";
 
 describe("تنقل أقسام المخزون", () => {
   it("يعرض النظرة العامة عند عدم وجود تبويب أو عند تمرير قيمة غير معتمدة", () => {
@@ -33,6 +33,7 @@ describe("تنقل أقسام المخزون", () => {
   });
 
   it("يعرض قائمة المشتريات بالنموذج الهرمي وروابط التوريد والحركات", () => {
+    expect(purchaseInvoicePath).toBe("/purchases/new");
     expect(purchasesMenuSections.map((section) => section.id)).toEqual(["purchase-list", "expenses-list"]);
     expect(purchasesMenuSections[0].children.map((item) => item.href)).toEqual([
       "/inventory?tab=purchases",

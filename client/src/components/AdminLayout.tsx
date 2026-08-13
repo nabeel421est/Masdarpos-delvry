@@ -177,6 +177,8 @@ export const inventoryMenuSections: {
   { id: "manufacturing", labelKey: "inventoryManufacturingQty" },
 ];
 
+export const purchaseInvoicePath = "/purchases/new";
+
 export const purchasesMenuSections: {
   id: string;
   labelKey: TranslationKey;
@@ -509,7 +511,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               >
                 <div className="overflow-hidden">
                   <div className="py-1">
-                    <Link href="/inventory?tab=purchases" onClick={closeSidebarOnMobile}>
+                    <Link href={purchaseInvoicePath} onClick={closeSidebarOnMobile}>
                       <div className="flex items-center gap-2 px-8 py-2 text-[13px] font-medium text-slate-100/90 transition-colors hover:bg-white/10 hover:text-white">
                         {t("purchasesAddExternal")}
                       </div>
@@ -518,7 +520,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                       <div key={section.id}>
                         <div className="flex w-full items-center justify-between px-5 py-2.5 text-sm font-semibold text-white">
                           <span>{t(section.labelKey)}</span>
-                          <span className="text-xl font-bold leading-none" aria-hidden="true">+</span>
+                          {section.id === "purchase-list" ? (
+                            <Link href={purchaseInvoicePath} onClick={closeSidebarOnMobile} aria-label={t("purchasesAddExternal")} className="flex h-7 w-7 items-center justify-center rounded-sm text-xl font-bold leading-none transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">+</Link>
+                          ) : <span className="text-xl font-bold leading-none" aria-hidden="true">+</span>}
                         </div>
                         {section.children.map((item) => (
                           <Link key={item.labelKey} href={item.href} onClick={closeSidebarOnMobile}>
