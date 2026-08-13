@@ -203,6 +203,32 @@ describe("تنقل أقسام المخزون", () => {
     expect(chartSource).toContain("aria-expanded={hasChildren ? isExpanded : undefined}");
   });
 
+  it("يربط صفحات نقاط البيع المستقلة ويحافظ على تبويبات الإعدادات المرجعية", () => {
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
+      "utf8"
+    );
+    const appSource = readFileSync(resolve(process.cwd(), "client/src/App.tsx"), "utf8");
+    const salesSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSSales.tsx"), "utf8");
+    const terminalsSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSTerminals.tsx"), "utf8");
+    const settingsSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSSettings.tsx"), "utf8");
+    expect(layoutSource).toContain('adminPointOfSaleSales: "/point-of-sale/sales"');
+    expect(layoutSource).toContain('adminPointOfSaleTerminals: "/point-of-sale/terminals"');
+    expect(layoutSource).toContain('adminPointOfSaleSettings: "/point-of-sale/settings"');
+    expect(appSource).toContain('path="/point-of-sale/sales"');
+    expect(appSource).toContain('path="/point-of-sale/terminals"');
+    expect(appSource).toContain('path="/point-of-sale/settings"');
+    expect(salesSource).toContain("مبيعات نقاط البيع");
+    expect(terminalsSource).toContain("فتح السجل النقدي");
+    expect(terminalsSource).toContain("الرصيد الافتتاحي");
+    expect(terminalsSource).toContain("فتح السجل / بدء الوردية");
+    expect(terminalsSource).toContain("updateBalance(balanceNumber + BALANCE_STEP)");
+    expect(settingsSource).toContain("الحقول المخصصة للاستلام");
+    expect(settingsSource).toContain("إعدادات شاشة العرض");
+    expect(settingsSource).toContain("إعدادات العرض");
+    expect(settingsSource).toContain('localStorage.setItem("masdar-pos-settings"');
+  });
+
   it("يوحّد هوية رؤوس الأقسام ولوحاتها وعناصرها الفرعية مع نمط المخزون والمشتريات", () => {
     const layoutSource = readFileSync(
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),

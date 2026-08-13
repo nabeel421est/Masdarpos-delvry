@@ -404,6 +404,9 @@ export const adminReferenceMenuSections: AdminReferenceMenuSection[] = [
 
 const adminReferenceRoutes: Partial<Record<TranslationKey, string>> = {
   adminAccountingChart: "/accounting/chart-of-accounts",
+  adminPointOfSaleSales: "/point-of-sale/sales",
+  adminPointOfSaleTerminals: "/point-of-sale/terminals",
+  adminPointOfSaleSettings: "/point-of-sale/settings",
 };
 
 const isReferenceSectionId = (value: string | null) =>
