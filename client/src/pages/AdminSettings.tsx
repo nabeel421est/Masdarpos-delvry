@@ -26,7 +26,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { Archive, Bell, ImagePlus, KeyRound, Loader2, MapPin, Pencil, Phone, Plus, Share2, ShieldAlert, ShieldCheck, Smartphone, Store, Timer, Trash2, Truck, UserCog } from "lucide-react";
+import { Archive, Bell, ImagePlus, KeyRound, Loader2, MapPin, Palette, Pencil, Phone, Plus, Share2, ShieldAlert, ShieldCheck, Smartphone, Store, Timer, Trash2, Truck, UserCog } from "lucide-react";
+import { ACTIVE_SIDEBAR_COLOR_STORAGE_KEY, DEFAULT_SIDEBAR_ACTIVE_COLOR, SIDEBAR_COUNT_BADGE_CLASS } from "@/components/AdminLayout";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PushToggle } from "@/components/PushToggle";
 import { PushTestButton } from "@/components/PushTestButton";
@@ -226,6 +227,9 @@ function SettingsContent() {
 
       {/* شعار النظام المخصص */}
       <AppLogoSettingsCard />
+
+      {/* هوية القائمة الجانبية ولون العنصر النشط */}
+      <SidebarIdentitySettingsCard />
 
       {/* شاشة البداية لكل بوابة (لون + شعار) */}
       <PortalSplashSettingsCard />
@@ -775,6 +779,143 @@ function lightenHex(hex: string, amount: number): string {
 }
 
 const HEX_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+function SidebarIdentitySettingsCard() {
+  const { t } = useLanguage();
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.settings.sidebarIdentity.useQuery();
+  const [activeColor, setActiveColor] = useState(DEFAULT_SIDEBAR_ACTIVE_COLOR);
+  const [initialized, setInitialized] = useState(false);
+
+  useEffect(() => {
+    if (data && !initialized) {
+      setActiveColor(data.activeColor);
+      setInitialized(true);
+    }
+  }, [data, initialized]);
+
+  const syncActiveColorLocally = (color: string) => {
+    try {
+      localStorage.setItem(ACTIVE_SIDEBAR_COLOR_STORAGE_KEY, color);
+    } catch {
+      /* يعاد تطبيق اللون من الإعداد المحفوظ عند تعذر التخزين المحلي */
+    }
+    window.dispatchEvent(new CustomEvent("admin-sidebar-active-color-change", { detail: color }));
+  };
+  const saveMutation = trpc.settings.setSidebarIdentity.useMutation({
+    onSuccess: async ({ activeColor: savedColor }) => {
+      syncActiveColorLocally(savedColor);
+      toast.success(t("sidebarIdentitySaved"));
+      await utils.settings.sidebarIdentity.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const validColor = /^#[0-9a-fA-F]{6}$/.test(activeColor);
+  const previewColor = validColor ? activeColor : DEFAULT_SIDEBAR_ACTIVE_COLOR;
+  const hasUnsavedChange =
+    data !== undefined && activeColor.toLowerCase() !== data.activeColor.toLowerCase();
+
+  const saveColor = (color = activeColor) => {
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) {
+      toast.error(t("sidebarIdentityColorInvalid"));
+      return;
+    }
+    saveMutation.mutate({ activeColor: color });
+  };
+
+  return (
+    <Card className="overflow-hidden border-sky-100 shadow-sm">
+      <CardHeader className="border-b border-sky-100 bg-[linear-gradient(135deg,#f0f9ff_0%,#ffffff_62%,#eff6ff_100%)]">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Palette className="h-4 w-4 text-sky-600" />
+          {t("sidebarIdentityTitle")}
+        </CardTitle>
+        <CardDescription className="text-xs leading-relaxed">{t("sidebarIdentityDescription")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4 pt-5">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="sidebar-active-color" className="text-sm font-semibold">
+                {t("sidebarIdentityColorLabel")}
+              </Label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="sidebar-active-color"
+                  type="color"
+                  value={validColor ? activeColor : DEFAULT_SIDEBAR_ACTIVE_COLOR}
+                  onChange={(event) => setActiveColor(event.target.value)}
+                  className="h-10 w-11 cursor-pointer rounded-lg border border-slate-200 bg-transparent p-1 shadow-sm"
+                  aria-label={t("sidebarIdentityColorLabel")}
+                />
+                <Input
+                  value={activeColor}
+                  onChange={(event) => setActiveColor(event.target.value.trim())}
+                  className="h-10 max-w-44 font-mono text-sm"
+                  dir="ltr"
+                  placeholder={DEFAULT_SIDEBAR_ACTIVE_COLOR}
+                  aria-describedby="sidebar-active-color-hint"
+                />
+              </div>
+              <p id="sidebar-active-color-hint" className="text-xs text-muted-foreground">
+                {t("sidebarIdentityColorHint")}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                className="bg-sky-600 text-white hover:bg-sky-700"
+                disabled={!validColor || !hasUnsavedChange || saveMutation.isPending || isLoading}
+                onClick={() => saveColor()}
+              >
+                {saveMutation.isPending ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <Palette className="me-2 h-4 w-4" />}
+                {t("sidebarIdentitySave")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={saveMutation.isPending || isLoading}
+                onClick={() => {
+                  setActiveColor(DEFAULT_SIDEBAR_ACTIVE_COLOR);
+                  saveColor(DEFAULT_SIDEBAR_ACTIVE_COLOR);
+                }}
+              >
+                {t("sidebarIdentityReset")}
+              </Button>
+              {hasUnsavedChange ? (
+                <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800">
+                  {t("sidebarIdentityUnsaved")}
+                </Badge>
+              ) : null}
+            </div>
+          </div>
+
+          <div
+            className="overflow-hidden rounded-xl border border-slate-200 bg-[linear-gradient(180deg,#103a58_0%,#08293f_100%)] p-2 shadow-inner"
+            style={{ ["--sidebar-active-color" as string]: previewColor }}
+            aria-label={t("sidebarIdentityPreview")}
+          >
+            <p className="mb-2 px-2 text-[11px] font-semibold text-sky-100">{t("sidebarIdentityPreview")}</p>
+            <div className="sidebar-active-surface flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold">
+              <Palette className="h-4 w-4" />
+              <span className="flex-1">{t("sidebarIdentityPreviewActive")}</span>
+              <span className={SIDEBAR_COUNT_BADGE_CLASS}>4</span>
+            </div>
+            <div className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-slate-100/90">
+              <Bell className="h-4 w-4" />
+              <span>{t("sidebarIdentityPreviewIdle")}</span>
+            </div>
+            <div className="mt-1 border-t border-sky-200/10 px-3 py-2 text-xs text-slate-300">
+              {t("sidebarIdentityPreviewSection")}
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 function PortalSplashRow({ portal }: { portal: SplashPortal }) {
   const { t } = useLanguage();

@@ -199,21 +199,30 @@ describe("تنقل أقسام المخزون", () => {
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
       "utf8"
     );
+    const stylesSource = readFileSync(resolve(process.cwd(), "client/src/index.css"), "utf8");
     expect(layoutSource).toContain("const SIDEBAR_SECTION_HEADER_CLASS");
     expect(layoutSource).toContain("const SIDEBAR_SECTION_PANEL_CLASS");
     expect(layoutSource).toContain("const SIDEBAR_SECTION_CHILD_CLASS");
-    expect(layoutSource).toContain("bg-[linear-gradient(105deg,#246b9f_0%,#2b76aa_56%,#246b9f_100%)]");
+    expect(layoutSource).toContain('"sidebar-active-surface"');
+    expect(stylesSource).toContain(".sidebar-active-surface");
+    expect(stylesSource).toContain("color-mix(in srgb, var(--sidebar-active-color");
     expect(layoutSource).toContain("bg-[linear-gradient(180deg,#103a58_0%,#08293f_100%)]");
     expect(layoutSource).toContain("className={SIDEBAR_SECTION_HEADER_CLASS}");
     expect(layoutSource).toContain("className={SIDEBAR_SECTION_CHILD_CLASS}");
     expect(layoutSource).toContain("${SIDEBAR_SECTION_PANEL_CLASS}");
   });
 
-  it("يربط العناصر الرئيسية حرفياً بسطحي لون المشتريات ويحافظ على شاراتها", () => {
+  it("يربط العناصر الرئيسية بسطح النشاط المركزي ويحافظ على شاراتها الموحدة", () => {
     const layoutSource = readFileSync(
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
       "utf8"
     );
+    const stylesSource = readFileSync(resolve(process.cwd(), "client/src/index.css"), "utf8");
+    const settingsSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/AdminSettings.tsx"),
+      "utf8"
+    );
+    const routersSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
     expect(layoutSource).toContain("const SIDEBAR_PRIMARY_NAV_ITEM_CLASS");
     expect(layoutSource).toContain("const SIDEBAR_PRIMARY_NAV_ACTIVE_CLASS");
     expect(layoutSource).toContain("const SIDEBAR_PRIMARY_NAV_IDLE_CLASS");
@@ -226,5 +235,17 @@ describe("تنقل أقسام المخزون", () => {
     expect(layoutSource).toContain("SIDEBAR_PRIMARY_NAV_IDLE_CLASS");
     expect(layoutSource).toContain('path === "/orders" && unreadCount > 0');
     expect(layoutSource).toContain('path === "/delivery-payments" && pendingApprovalsCount > 0');
+    expect(layoutSource).toContain("export const SIDEBAR_COUNT_BADGE_CLASS");
+    expect(layoutSource).toContain("function SidebarCounterBadge");
+    expect(layoutSource.match(/<SidebarCounterBadge/g)?.length).toBe(3);
+    expect(layoutSource).toContain("ACTIVE_SIDEBAR_COLOR_STORAGE_KEY");
+    expect(layoutSource).toContain("trpc.settings.sidebarIdentity.useQuery()");
+    expect(stylesSource).toContain(".sidebar-active-surface");
+    expect(stylesSource).toContain("--sidebar-active-color");
+    expect(settingsSource).toContain("function SidebarIdentitySettingsCard()");
+    expect(settingsSource).toContain("sidebarIdentityPreview");
+    expect(settingsSource).toContain("trpc.settings.setSidebarIdentity.useMutation");
+    expect(routersSource).toContain("sidebarIdentity: adminSessionProcedure.query");
+    expect(routersSource).toContain("setSidebarIdentity: adminSessionProcedure");
   });
 });

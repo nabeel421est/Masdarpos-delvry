@@ -246,6 +246,24 @@
     background-image: var(--section-grad, var(--grad-brand));
     box-shadow: var(--shadow-soft-lg);
   }
+
+  /* سطح العنصر النشط في قائمة الإدارة: اللون يُدار مركزياً من الإعدادات. */
+  .sidebar-active-surface {
+    border-block: 1px solid rgb(125 211 252 / 0.20);
+    color: #fff;
+    background-color: var(--sidebar-active-color, #246b9f);
+    background-image: linear-gradient(
+      105deg,
+      color-mix(in srgb, var(--sidebar-active-color, #246b9f) 78%, #08293f) 0%,
+      var(--sidebar-active-color, #246b9f) 56%,
+      color-mix(in srgb, var(--sidebar-active-color, #246b9f) 78%, #ffffff) 100%
+    );
+    box-shadow: 0 10px 24px rgb(2 20 36 / 0.28);
+  }
+  .sidebar-active-surface:hover {
+    filter: brightness(1.1);
+    box-shadow: 0 12px 28px rgb(2 20 36 / 0.34);
+  }
   .section-hero::before {
     content: "";
     position: absolute;

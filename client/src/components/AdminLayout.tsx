@@ -194,11 +194,14 @@ export const purchaseInvoicePath = "/purchases/new";
 const PURCHASES_NAV_STORAGE_KEY = "admin-purchases-open";
 const LEGACY_PURCHASES_NAV_STORAGE_KEY = "admin_purchases_menu_open";
 const ACTIVE_SIDEBAR_SECTION_STORAGE_KEY = "admin-sidebar-open-section";
+export const ACTIVE_SIDEBAR_COLOR_STORAGE_KEY = "admin-sidebar-active-color";
+export const DEFAULT_SIDEBAR_ACTIVE_COLOR = "#246b9f";
+const SIDEBAR_ACTIVE_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 // أسطح ألوان المشتريات هي المصدر الوحيد لهوية كل عناصر التنقل في الإدارة.
 // تستعملها الرؤوس القابلة للطي والعناصر الرئيسية حرفياً، لمنع اختلاف الدرجات بينها.
 const SIDEBAR_PURCHASES_HEADER_SURFACE_CLASS =
-  "border-y border-sky-300/20 bg-[linear-gradient(105deg,#246b9f_0%,#2b76aa_56%,#246b9f_100%)] text-white shadow-[0_10px_24px_rgba(2,20,36,0.28)] hover:brightness-110 hover:shadow-[0_12px_28px_rgba(2,20,36,0.34)]";
+  "sidebar-active-surface";
 const SIDEBAR_PURCHASES_PANEL_SURFACE_CLASS =
   "border-b border-sky-300/10 bg-[linear-gradient(180deg,#103a58_0%,#08293f_100%)] text-slate-100/90 hover:brightness-110 hover:text-white hover:shadow-[0_8px_20px_rgba(2,20,36,0.22)]";
 const SIDEBAR_SECTION_HEADER_CLASS =
@@ -214,6 +217,20 @@ const SIDEBAR_PRIMARY_NAV_ACTIVE_CLASS =
   SIDEBAR_PURCHASES_HEADER_SURFACE_CLASS;
 const SIDEBAR_PRIMARY_NAV_IDLE_CLASS =
   SIDEBAR_PURCHASES_PANEL_SURFACE_CLASS;
+export const SIDEBAR_COUNT_BADGE_CLASS =
+  "ms-auto inline-flex min-h-5 min-w-5 items-center justify-center rounded-full border border-amber-100/50 bg-[linear-gradient(135deg,#fde68a_0%,#f59e0b_52%,#d97706_100%)] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none tabular-nums text-slate-950 shadow-[0_2px_7px_rgba(2,20,36,0.34)] ring-1 ring-slate-950/10";
+
+function SidebarCounterBadge({ value, label, pulse = false }: { value: number; label: string; pulse?: boolean }) {
+  return (
+    <Badge
+      className={`${SIDEBAR_COUNT_BADGE_CLASS} ${pulse ? "animate-pulse" : ""}`}
+      aria-label={`${value} ${label}`}
+      title={`${value} ${label}`}
+    >
+      {value}
+    </Badge>
+  );
+}
 
 export const purchasesMenuSections: {
   id: string;
@@ -420,6 +437,16 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       return true;
     }
   });
+  const [activeSidebarColor, setActiveSidebarColor] = useState<string>(() => {
+    try {
+      const savedColor = localStorage.getItem(ACTIVE_SIDEBAR_COLOR_STORAGE_KEY);
+      return savedColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(savedColor)
+        ? savedColor
+        : DEFAULT_SIDEBAR_ACTIVE_COLOR;
+    } catch {
+      return DEFAULT_SIDEBAR_ACTIVE_COLOR;
+    }
+  });
   const [inventoryMenuOpen, setInventoryMenuOpen] = useState<boolean>(() => {
     if (location === "/inventory") return true;
     try {
@@ -604,6 +631,34 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     refetchInterval: 30000,
   });
   const openPurchaseOrdersCount = purchaseOrders.filter((order) => order.status === "draft").length;
+  const { data: sidebarIdentity } = trpc.settings.sidebarIdentity.useQuery();
+  useEffect(() => {
+    const savedColor = sidebarIdentity?.activeColor;
+    if (!savedColor || !SIDEBAR_ACTIVE_COLOR_PATTERN.test(savedColor)) return;
+    setActiveSidebarColor(savedColor);
+    try {
+      localStorage.setItem(ACTIVE_SIDEBAR_COLOR_STORAGE_KEY, savedColor);
+    } catch {
+      /* التخزين المحلي اختياري؛ تظل القيمة المحفوظة في إعدادات النظام هي المرجع */
+    }
+  }, [sidebarIdentity?.activeColor]);
+  useEffect(() => {
+    const syncActiveSidebarColor = (event: Event) => {
+      const requestedColor = (event as CustomEvent<string>).detail;
+      if (requestedColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(requestedColor)) {
+        setActiveSidebarColor(requestedColor);
+        return;
+      }
+      try {
+        const savedColor = localStorage.getItem(ACTIVE_SIDEBAR_COLOR_STORAGE_KEY);
+        if (savedColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(savedColor)) setActiveSidebarColor(savedColor);
+      } catch {
+        /* ignore */
+      }
+    };
+    window.addEventListener("admin-sidebar-active-color-change", syncActiveSidebarColor);
+    return () => window.removeEventListener("admin-sidebar-active-color-change", syncActiveSidebarColor);
+  }, []);
   // تدرّج القسم الحالي — يُوحّد لون الشريط الجانبي النشط وشريط الرأس مع هوية الصفحة
   const activeGradient = gradientForPath(location);
   useEffect(() => {
@@ -614,7 +669,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     <div
       className="flex h-screen bg-background overflow-hidden"
       dir={dir}
-      style={{ ["--section-grad" as string]: activeGradient }}
+      style={{
+        ["--section-grad" as string]: activeGradient,
+        ["--sidebar-active-color" as string]: activeSidebarColor,
+      }}
     >
       {/* Mobile overlay backdrop */}
       {isMobile && sidebarOpen && (
@@ -763,17 +821,14 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                   <Icon className="h-5 w-5 flex-shrink-0" />
                   <span className="font-medium text-sm">{t(labelKey)}</span>
                   {path === "/orders" && unreadCount > 0 && (
-                    <Badge className="ms-auto bg-red-500 text-white text-xs px-1.5 py-0.5 min-w-[20px] text-center">
-                      {unreadCount}
-                    </Badge>
+                    <SidebarCounterBadge value={unreadCount} label={t("orders")} />
                   )}
                   {path === "/delivery-payments" && pendingApprovalsCount > 0 && (
-                    <Badge
-                      title={t("pendingApprovalsBadgeTitle")}
-                      className="ms-auto bg-amber-500 text-white text-xs px-1.5 py-0.5 min-w-[20px] text-center animate-pulse"
-                    >
-                      {pendingApprovalsCount}
-                    </Badge>
+                    <SidebarCounterBadge
+                      value={pendingApprovalsCount}
+                      label={t("pendingApprovalsBadgeTitle")}
+                      pulse
+                    />
                   )}
                 </div>
               </Link>
@@ -793,12 +848,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                   <span className="truncate text-sm font-bold">{t("purchasesMenu")}</span>
                 </span>
                 {openPurchaseOrdersCount > 0 && (
-                  <Badge
-                    className="min-w-5 rounded-full border-0 bg-amber-400 px-1.5 py-0.5 text-center text-xs font-bold text-slate-950 shadow-sm shadow-slate-950/25 hover:bg-amber-400"
-                    aria-label={`${openPurchaseOrdersCount} ${t("inventoryPurchaseOrders")}`}
-                  >
-                    {openPurchaseOrdersCount}
-                  </Badge>
+                  <SidebarCounterBadge
+                    value={openPurchaseOrdersCount}
+                    label={t("inventoryPurchaseOrders")}
+                  />
                 )}
               </button>
               <div

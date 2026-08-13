@@ -2737,6 +2737,10 @@ const storeInfoSchema = z.object({
   lat: z.number(),
   lng: z.number(),
 });
+const sidebarIdentitySchema = z.object({
+  activeColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/),
+});
+const DEFAULT_SIDEBAR_ACTIVE_COLOR = "#246b9f";
 
 const settingsRouter = router({
   // عام: بيانات المحل (عنوان + موقع) — تُعرض للعميل عند اختيار الاستلام من المحل
@@ -2838,6 +2842,23 @@ const settingsRouter = router({
     .mutation(async ({ input }) => {
       await db.setAppSetting("delay_threshold_minutes", String(input.minutes));
       return { success: true };
+    }),
+
+  // إداري: هوية العنصر النشط في قائمة لوحة التحكم.
+  sidebarIdentity: adminSessionProcedure.query(async () => {
+    const activeColor = (await db.getAppSetting("admin_sidebar_active_color"))?.trim();
+    return {
+      activeColor:
+        activeColor && /^#[0-9a-fA-F]{6}$/.test(activeColor)
+          ? activeColor
+          : DEFAULT_SIDEBAR_ACTIVE_COLOR,
+    };
+  }),
+  setSidebarIdentity: adminSessionProcedure
+    .input(sidebarIdentitySchema)
+    .mutation(async ({ input }) => {
+      await db.setAppSetting("admin_sidebar_active_color", input.activeColor);
+      return { success: true, activeColor: input.activeColor };
     }),
 
   // عام: شعار النظام المخصص (يظهر في كافة الشاشات بدلاً من أيقونة الشاحنة)
