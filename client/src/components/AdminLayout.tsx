@@ -180,6 +180,7 @@ export const purchaseInvoicePath = "/purchases/new";
 
 const PURCHASES_NAV_STORAGE_KEY = "admin-purchases-open";
 const LEGACY_PURCHASES_NAV_STORAGE_KEY = "admin_purchases_menu_open";
+const ACTIVE_SIDEBAR_SECTION_STORAGE_KEY = "admin-sidebar-open-section";
 
 export const purchasesMenuSections: {
   id: string;
@@ -255,6 +256,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const [inventoryMenuOpen, setInventoryMenuOpen] = useState<boolean>(() => {
     if (location === "/inventory") return true;
     try {
+      const activeSection = localStorage.getItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY);
+      if (activeSection === "inventory") return true;
+      if (activeSection === "purchases") return false;
       return localStorage.getItem("admin_inventory_menu_open") === "1";
     } catch {
       return false;
@@ -262,6 +266,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   });
   const [purchasesMenuOpen, setPurchasesMenuOpen] = useState<boolean>(() => {
     try {
+      const activeSection = localStorage.getItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY);
+      if (activeSection === "purchases") return true;
+      if (activeSection === "inventory") return false;
       // يمنح التفضيل المحفوظ أولوية على الإعداد الافتراضي للهاتف أو سطح المكتب.
       const savedPreference = localStorage.getItem(PURCHASES_NAV_STORAGE_KEY)
         ?? localStorage.getItem(LEGACY_PURCHASES_NAV_STORAGE_KEY);
@@ -293,6 +300,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     setInventoryMenuOpen(false);
     try {
       localStorage.setItem("admin_inventory_menu_open", "0");
+      if (localStorage.getItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY) === "inventory") {
+        localStorage.removeItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY);
+      }
     } catch {
       /* ignore */
     }
@@ -301,6 +311,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     setPurchasesMenuOpen(false);
     try {
       localStorage.setItem(PURCHASES_NAV_STORAGE_KEY, "0");
+      if (localStorage.getItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY) === "purchases") {
+        localStorage.removeItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY);
+      }
     } catch {
       /* ignore */
     }
@@ -311,6 +324,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       if (next) closePurchasesMenu();
       try {
         localStorage.setItem("admin_inventory_menu_open", next ? "1" : "0");
+        if (next) localStorage.setItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY, "inventory");
+        else localStorage.removeItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY);
       } catch {
         /* ignore */
       }
@@ -323,6 +338,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       if (next) closeInventoryMenu();
       try {
         localStorage.setItem(PURCHASES_NAV_STORAGE_KEY, next ? "1" : "0");
+        if (next) localStorage.setItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY, "purchases");
+        else localStorage.removeItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY);
       } catch {
         /* ignore */
       }
@@ -466,16 +483,13 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                       <Icon className="h-5 w-5 shrink-0" />
                       {t(labelKey)}
                     </span>
-                    <kbd className="rounded border border-white/30 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-white/90" aria-hidden="true">
-                      Ctrl + Alt + I
-                    </kbd>
                   </button>
                   <div
                     id="inventory-sub-navigation"
-                    className={`grid bg-[#103a58] transition-[grid-template-rows] duration-300 ease-out ${inventoryMenuOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+                    className={`grid bg-[#103a58] transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${inventoryMenuOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
                   >
                     <div className="overflow-hidden">
-                      <div className="py-1">
+                      <div className={`py-1 transition-transform duration-300 ease-out motion-reduce:transition-none ${inventoryMenuOpen ? "translate-y-0" : "-translate-y-1"}`}>
                         {inventoryMenuSections.map((section) => {
                           const isSectionOpen = Boolean(openInventorySections[section.id]);
                           const hasChildren = Boolean(section.children?.length);
@@ -489,13 +503,13 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                               >
                                 <span>{t(section.labelKey)}</span>
                                 {hasChildren ? (
-                                  <span className="text-xl font-bold leading-none" aria-hidden="true">+</span>
+                                  <span className={`text-xl font-bold leading-none transition-transform duration-200 ease-out motion-reduce:transition-none ${isSectionOpen ? "rotate-45" : "rotate-0"}`} aria-hidden="true">+</span>
                                 ) : (
                                   <span className="w-5" aria-hidden="true" />
                                 )}
                               </button>
                               {hasChildren && (
-                                <div className={`grid transition-[grid-template-rows] duration-200 ease-out ${isSectionOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+                                <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${isSectionOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
                                   <div className="overflow-hidden">
                                     {section.children!.map((item) => item.href ? (
                                       <Link key={item.labelKey} href={item.href} onClick={closeSidebarOnMobile}>
@@ -584,10 +598,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               </button>
               <div
                 id="purchases-sub-navigation"
-                className={`grid bg-[#103a58] transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${purchasesMenuOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                className={`grid bg-[#103a58] transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${purchasesMenuOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
               >
                 <div className="overflow-hidden">
-                  <div className={`py-1 transition-transform duration-200 ease-out motion-reduce:transition-none ${purchasesMenuOpen ? "translate-y-0" : "-translate-y-1"}`}>
+                  <div className={`py-1 transition-transform duration-300 ease-out motion-reduce:transition-none ${purchasesMenuOpen ? "translate-y-0" : "-translate-y-1"}`}>
                     <Link href={purchaseInvoicePath} onClick={closeSidebarOnMobile}>
                       <div className="flex items-center gap-2 px-8 py-2 text-[13px] font-medium text-slate-100/90 transition-colors hover:bg-white/10 hover:text-white">
                         {t("purchasesAddExternal")}
@@ -604,7 +618,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                           <span>{t(section.labelKey)}</span>
                           <span className={`text-xl font-bold leading-none transition-transform duration-200 ease-out ${openPurchaseSections[section.id] ? "rotate-45" : "rotate-0"}`} aria-hidden="true">+</span>
                         </button>
-                        <div className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${openPurchaseSections[section.id] ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+                        <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${openPurchaseSections[section.id] ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
                           <div className="overflow-hidden">
                             {section.children.map((item) => (
                               <Link key={item.labelKey} href={item.href} onClick={closeSidebarOnMobile}>

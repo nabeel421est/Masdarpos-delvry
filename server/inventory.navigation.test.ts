@@ -82,7 +82,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(layoutSource).toContain('localStorage.setItem(PURCHASES_NAV_STORAGE_KEY, next ? "1" : "0")');
   });
 
-  it("يعرض شارة مسودات التوريد ويطبق انتقالاً قابلاً للعكس على قائمة المشتريات", () => {
+  it("يعرض شارة مسودات التوريد ويطبق انتقالاً قابلاً للعكس على القوائم", () => {
     const layoutSource = readFileSync(
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
       "utf8"
@@ -92,6 +92,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(layoutSource).toContain("openPurchaseOrdersCount > 0");
     expect(layoutSource).toContain("transition-[grid-template-rows,opacity]");
     expect(layoutSource).toContain("motion-reduce:transition-none");
+    expect(layoutSource).toContain("transition-transform duration-300 ease-out");
   });
 
   it("يفتح ويطوي قائمة المخزون بالنقر على عنوانها من دون أيقونة باركود منفصلة", () => {
@@ -122,7 +123,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(layoutSource).toContain("aria-expanded={Boolean(openPurchaseSections[section.id])}");
   });
 
-  it("يوفر اختصار Ctrl+Alt+I لفتح أو طي المخزون من دون اعتراض الكتابة في الحقول", () => {
+  it("يبقي اختصار Ctrl+Alt+I وظيفياً من دون إظهاره أو اعتراض الكتابة في الحقول", () => {
     const layoutSource = readFileSync(
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
       "utf8"
@@ -131,5 +132,22 @@ describe("تنقل أقسام المخزون", () => {
     expect(layoutSource).toContain('event.ctrlKey && event.altKey && event.code === "KeyI"');
     expect(layoutSource).toContain('target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes');
     expect(layoutSource).toContain('t("inventoryShortcutHint")');
+    const inventoryBranch = layoutSource.slice(
+      layoutSource.indexOf('if (path === "/inventory") {'),
+      layoutSource.indexOf("inventory-sub-navigation") + "inventory-sub-navigation".length
+    );
+    expect(inventoryBranch).not.toContain("<kbd");
+  });
+
+  it("يحفظ القسم الرئيسي المفتوح ويستعيده قبل التفضيلات القديمة", () => {
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
+      "utf8"
+    );
+    expect(layoutSource).toContain('const ACTIVE_SIDEBAR_SECTION_STORAGE_KEY = "admin-sidebar-open-section"');
+    expect(layoutSource).toContain('localStorage.getItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY)');
+    expect(layoutSource).toContain('localStorage.setItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY, "inventory")');
+    expect(layoutSource).toContain('localStorage.setItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY, "purchases")');
+    expect(layoutSource).toContain('localStorage.removeItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY)');
   });
 });
