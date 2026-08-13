@@ -34,6 +34,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
+import { closePopup, openPreviewPopup, showPopupContent } from "@/lib/popupWindow";
 import { playNewOrderTone } from "@/lib/newOrderSound";
 import {
   notificationPermission,
@@ -86,6 +87,7 @@ export default function AdminOrders() {
   const [, navigate] = useLocation();
   const { t, dir, language } = useLanguage();
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const invoicePreviewPopupRef = useRef<Window | null>(null);
   const [selectedDriverId, setSelectedDriverId] = useState<string>("");
   const [reassignDriverId, setReassignDriverId] = useState<string>("");
   const [reassignOpen, setReassignOpen] = useState(false);
@@ -256,11 +258,32 @@ export default function AdminOrders() {
       const bytes = Uint8Array.from(atob(res.pdfBase64), (c) => c.charCodeAt(0));
       const blob = new Blob([bytes], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener");
+      if (!showPopupContent(invoicePreviewPopupRef.current, url)) {
+        toast.error(t("popupPreviewClosed"));
+      }
+      invoicePreviewPopupRef.current = null;
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => {
+      closePopup(invoicePreviewPopupRef.current);
+      invoicePreviewPopupRef.current = null;
+      toast.error(e.message);
+    },
   });
+
+  const handleInvoicePreview = (orderId: number) => {
+    const popup = openPreviewPopup({
+      title: t("invoicePreviewOrder"),
+      message: t("invoicePreviewLoading"),
+      direction: dir,
+    });
+    if (!popup) {
+      toast.error(t("popupWindowBlocked"));
+      return;
+    }
+    invoicePreviewPopupRef.current = popup;
+    invoicePreviewMutation.mutate({ orderId });
+  };
 
   const handleCreateCustomer = () => {
     if (
@@ -765,7 +788,7 @@ export default function AdminOrders() {
                     variant="outline"
                     className="w-full bg-blue-50 border-blue-300 text-blue-700 hover:bg-blue-100 hover:text-blue-800"
                     disabled={invoicePreviewMutation.isPending}
-                    onClick={() => invoicePreviewMutation.mutate({ orderId: selectedOrder.id })}
+                    onClick={() => handleInvoicePreview(selectedOrder.id)}
                   >
                     <FileText className="h-4 w-4 me-2" />
                     {invoicePreviewMutation.isPending ? t("invoicePreviewLoading") : t("invoicePreviewOrder")}
