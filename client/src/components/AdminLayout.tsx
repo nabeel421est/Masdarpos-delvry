@@ -196,6 +196,8 @@ const LEGACY_PURCHASES_NAV_STORAGE_KEY = "admin_purchases_menu_open";
 const ACTIVE_SIDEBAR_SECTION_STORAGE_KEY = "admin-sidebar-open-section";
 export const ACTIVE_SIDEBAR_COLOR_STORAGE_KEY = "admin-sidebar-active-color";
 export const DEFAULT_SIDEBAR_ACTIVE_COLOR = "#246b9f";
+export const ACTIVE_SIDEBAR_WARNING_BADGE_COLOR_STORAGE_KEY = "admin-sidebar-warning-badge-color";
+export const DEFAULT_SIDEBAR_WARNING_BADGE_COLOR = "#f59e0b";
 const SIDEBAR_ACTIVE_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 // أسطح ألوان المشتريات هي المصدر الوحيد لهوية كل عناصر التنقل في الإدارة.
@@ -219,11 +221,23 @@ const SIDEBAR_PRIMARY_NAV_IDLE_CLASS =
   SIDEBAR_PURCHASES_PANEL_SURFACE_CLASS;
 export const SIDEBAR_COUNT_BADGE_CLASS =
   "ms-auto inline-flex min-h-5 min-w-5 items-center justify-center rounded-full border border-amber-100/50 bg-[linear-gradient(135deg,#fde68a_0%,#f59e0b_52%,#d97706_100%)] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none tabular-nums text-slate-950 shadow-[0_2px_7px_rgba(2,20,36,0.34)] ring-1 ring-slate-950/10";
+export const SIDEBAR_WARNING_BADGE_CLASS =
+  "sidebar-warning-badge ms-auto inline-flex min-h-5 min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold leading-none tabular-nums text-slate-950";
 
-function SidebarCounterBadge({ value, label, pulse = false }: { value: number; label: string; pulse?: boolean }) {
+function SidebarCounterBadge({
+  value,
+  label,
+  pulse = false,
+  variant = "standard",
+}: {
+  value: number;
+  label: string;
+  pulse?: boolean;
+  variant?: "standard" | "warning";
+}) {
   return (
     <Badge
-      className={`${SIDEBAR_COUNT_BADGE_CLASS} ${pulse ? "animate-pulse" : ""}`}
+      className={`${variant === "warning" ? SIDEBAR_WARNING_BADGE_CLASS : SIDEBAR_COUNT_BADGE_CLASS} ${pulse ? "animate-pulse" : ""}`}
       aria-label={`${value} ${label}`}
       title={`${value} ${label}`}
     >
@@ -447,6 +461,16 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       return DEFAULT_SIDEBAR_ACTIVE_COLOR;
     }
   });
+  const [warningBadgeColor, setWarningBadgeColor] = useState<string>(() => {
+    try {
+      const savedColor = localStorage.getItem(ACTIVE_SIDEBAR_WARNING_BADGE_COLOR_STORAGE_KEY);
+      return savedColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(savedColor)
+        ? savedColor
+        : DEFAULT_SIDEBAR_WARNING_BADGE_COLOR;
+    } catch {
+      return DEFAULT_SIDEBAR_WARNING_BADGE_COLOR;
+    }
+  });
   const [inventoryMenuOpen, setInventoryMenuOpen] = useState<boolean>(() => {
     if (location === "/inventory") return true;
     try {
@@ -634,30 +658,48 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const { data: sidebarIdentity } = trpc.settings.sidebarIdentity.useQuery();
   useEffect(() => {
     const savedColor = sidebarIdentity?.activeColor;
-    if (!savedColor || !SIDEBAR_ACTIVE_COLOR_PATTERN.test(savedColor)) return;
-    setActiveSidebarColor(savedColor);
+    const savedWarningColor = sidebarIdentity?.warningBadgeColor;
+    if (savedColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(savedColor)) {
+      setActiveSidebarColor(savedColor);
+    }
+    if (savedWarningColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(savedWarningColor)) {
+      setWarningBadgeColor(savedWarningColor);
+    }
     try {
-      localStorage.setItem(ACTIVE_SIDEBAR_COLOR_STORAGE_KEY, savedColor);
+      if (savedColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(savedColor)) {
+        localStorage.setItem(ACTIVE_SIDEBAR_COLOR_STORAGE_KEY, savedColor);
+      }
+      if (savedWarningColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(savedWarningColor)) {
+        localStorage.setItem(ACTIVE_SIDEBAR_WARNING_BADGE_COLOR_STORAGE_KEY, savedWarningColor);
+      }
     } catch {
       /* التخزين المحلي اختياري؛ تظل القيمة المحفوظة في إعدادات النظام هي المرجع */
     }
-  }, [sidebarIdentity?.activeColor]);
+  }, [sidebarIdentity?.activeColor, sidebarIdentity?.warningBadgeColor]);
   useEffect(() => {
-    const syncActiveSidebarColor = (event: Event) => {
-      const requestedColor = (event as CustomEvent<string>).detail;
-      if (requestedColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(requestedColor)) {
-        setActiveSidebarColor(requestedColor);
-        return;
+    const syncSidebarIdentity = (event: Event) => {
+      const requestedIdentity = (event as CustomEvent<{ activeColor?: string; warningBadgeColor?: string } | string>).detail;
+      if (typeof requestedIdentity === "string" && SIDEBAR_ACTIVE_COLOR_PATTERN.test(requestedIdentity)) {
+        setActiveSidebarColor(requestedIdentity);
+      } else if (requestedIdentity && typeof requestedIdentity === "object") {
+        if (requestedIdentity.activeColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(requestedIdentity.activeColor)) {
+          setActiveSidebarColor(requestedIdentity.activeColor);
+        }
+        if (requestedIdentity.warningBadgeColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(requestedIdentity.warningBadgeColor)) {
+          setWarningBadgeColor(requestedIdentity.warningBadgeColor);
+        }
       }
       try {
         const savedColor = localStorage.getItem(ACTIVE_SIDEBAR_COLOR_STORAGE_KEY);
         if (savedColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(savedColor)) setActiveSidebarColor(savedColor);
+        const savedWarningColor = localStorage.getItem(ACTIVE_SIDEBAR_WARNING_BADGE_COLOR_STORAGE_KEY);
+        if (savedWarningColor && SIDEBAR_ACTIVE_COLOR_PATTERN.test(savedWarningColor)) setWarningBadgeColor(savedWarningColor);
       } catch {
         /* ignore */
       }
     };
-    window.addEventListener("admin-sidebar-active-color-change", syncActiveSidebarColor);
-    return () => window.removeEventListener("admin-sidebar-active-color-change", syncActiveSidebarColor);
+    window.addEventListener("admin-sidebar-identity-change", syncSidebarIdentity);
+    return () => window.removeEventListener("admin-sidebar-identity-change", syncSidebarIdentity);
   }, []);
   // تدرّج القسم الحالي — يُوحّد لون الشريط الجانبي النشط وشريط الرأس مع هوية الصفحة
   const activeGradient = gradientForPath(location);
@@ -672,6 +714,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       style={{
         ["--section-grad" as string]: activeGradient,
         ["--sidebar-active-color" as string]: activeSidebarColor,
+        ["--sidebar-warning-badge-color" as string]: warningBadgeColor,
       }}
     >
       {/* Mobile overlay backdrop */}
@@ -828,6 +871,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                       value={pendingApprovalsCount}
                       label={t("pendingApprovalsBadgeTitle")}
                       pulse
+                      variant="warning"
                     />
                   )}
                 </div>

@@ -2739,8 +2739,10 @@ const storeInfoSchema = z.object({
 });
 const sidebarIdentitySchema = z.object({
   activeColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/),
+  warningBadgeColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/),
 });
 const DEFAULT_SIDEBAR_ACTIVE_COLOR = "#246b9f";
+const DEFAULT_SIDEBAR_WARNING_BADGE_COLOR = "#f59e0b";
 
 const settingsRouter = router({
   // عام: بيانات المحل (عنوان + موقع) — تُعرض للعميل عند اختيار الاستلام من المحل
@@ -2847,18 +2849,24 @@ const settingsRouter = router({
   // إداري: هوية العنصر النشط في قائمة لوحة التحكم.
   sidebarIdentity: adminSessionProcedure.query(async () => {
     const activeColor = (await db.getAppSetting("admin_sidebar_active_color"))?.trim();
+    const warningBadgeColor = (await db.getAppSetting("admin_sidebar_warning_badge_color"))?.trim();
     return {
       activeColor:
         activeColor && /^#[0-9a-fA-F]{6}$/.test(activeColor)
           ? activeColor
           : DEFAULT_SIDEBAR_ACTIVE_COLOR,
+      warningBadgeColor:
+        warningBadgeColor && /^#[0-9a-fA-F]{6}$/.test(warningBadgeColor)
+          ? warningBadgeColor
+          : DEFAULT_SIDEBAR_WARNING_BADGE_COLOR,
     };
   }),
   setSidebarIdentity: adminSessionProcedure
     .input(sidebarIdentitySchema)
     .mutation(async ({ input }) => {
       await db.setAppSetting("admin_sidebar_active_color", input.activeColor);
-      return { success: true, activeColor: input.activeColor };
+      await db.setAppSetting("admin_sidebar_warning_badge_color", input.warningBadgeColor);
+      return { success: true, activeColor: input.activeColor, warningBadgeColor: input.warningBadgeColor };
     }),
 
   // عام: شعار النظام المخصص (يظهر في كافة الشاشات بدلاً من أيقونة الشاحنة)

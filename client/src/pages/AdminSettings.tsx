@@ -27,7 +27,14 @@ import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
 import { Archive, Bell, ImagePlus, KeyRound, Loader2, MapPin, Palette, Pencil, Phone, Plus, Share2, ShieldAlert, ShieldCheck, Smartphone, Store, Timer, Trash2, Truck, UserCog } from "lucide-react";
-import { ACTIVE_SIDEBAR_COLOR_STORAGE_KEY, DEFAULT_SIDEBAR_ACTIVE_COLOR, SIDEBAR_COUNT_BADGE_CLASS } from "@/components/AdminLayout";
+import {
+  ACTIVE_SIDEBAR_COLOR_STORAGE_KEY,
+  ACTIVE_SIDEBAR_WARNING_BADGE_COLOR_STORAGE_KEY,
+  DEFAULT_SIDEBAR_ACTIVE_COLOR,
+  DEFAULT_SIDEBAR_WARNING_BADGE_COLOR,
+  SIDEBAR_COUNT_BADGE_CLASS,
+  SIDEBAR_WARNING_BADGE_CLASS,
+} from "@/components/AdminLayout";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PushToggle } from "@/components/PushToggle";
 import { PushTestButton } from "@/components/PushTestButton";
@@ -779,48 +786,64 @@ function lightenHex(hex: string, amount: number): string {
 }
 
 const HEX_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+const SIDEBAR_IDENTITY_PRESETS = [
+  { id: "masdar", activeColor: "#246b9f", warningBadgeColor: "#f59e0b" },
+  { id: "customer", activeColor: "#7c3aed", warningBadgeColor: "#f97316" },
+  { id: "driver", activeColor: "#ea580c", warningBadgeColor: "#facc15" },
+  { id: "evergreen", activeColor: "#047857", warningBadgeColor: "#fb923c" },
+] as const;
 
 function SidebarIdentitySettingsCard() {
   const { t } = useLanguage();
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.settings.sidebarIdentity.useQuery();
   const [activeColor, setActiveColor] = useState(DEFAULT_SIDEBAR_ACTIVE_COLOR);
+  const [warningBadgeColor, setWarningBadgeColor] = useState(DEFAULT_SIDEBAR_WARNING_BADGE_COLOR);
   const [initialized, setInitialized] = useState(false);
 
   useEffect(() => {
     if (data && !initialized) {
       setActiveColor(data.activeColor);
+      setWarningBadgeColor(data.warningBadgeColor);
       setInitialized(true);
     }
   }, [data, initialized]);
 
-  const syncActiveColorLocally = (color: string) => {
+  const syncSidebarIdentityLocally = (identity: { activeColor: string; warningBadgeColor: string }) => {
     try {
-      localStorage.setItem(ACTIVE_SIDEBAR_COLOR_STORAGE_KEY, color);
+      localStorage.setItem(ACTIVE_SIDEBAR_COLOR_STORAGE_KEY, identity.activeColor);
+      localStorage.setItem(ACTIVE_SIDEBAR_WARNING_BADGE_COLOR_STORAGE_KEY, identity.warningBadgeColor);
     } catch {
       /* يعاد تطبيق اللون من الإعداد المحفوظ عند تعذر التخزين المحلي */
     }
-    window.dispatchEvent(new CustomEvent("admin-sidebar-active-color-change", { detail: color }));
+    window.dispatchEvent(new CustomEvent("admin-sidebar-identity-change", { detail: identity }));
   };
   const saveMutation = trpc.settings.setSidebarIdentity.useMutation({
-    onSuccess: async ({ activeColor: savedColor }) => {
-      syncActiveColorLocally(savedColor);
+    onSuccess: async ({ activeColor: savedColor, warningBadgeColor: savedWarningColor }) => {
+      syncSidebarIdentityLocally({ activeColor: savedColor, warningBadgeColor: savedWarningColor });
       toast.success(t("sidebarIdentitySaved"));
       await utils.settings.sidebarIdentity.invalidate();
     },
     onError: (err) => toast.error(err.message),
   });
   const validColor = /^#[0-9a-fA-F]{6}$/.test(activeColor);
+  const validWarningBadgeColor = /^#[0-9a-fA-F]{6}$/.test(warningBadgeColor);
   const previewColor = validColor ? activeColor : DEFAULT_SIDEBAR_ACTIVE_COLOR;
-  const hasUnsavedChange =
-    data !== undefined && activeColor.toLowerCase() !== data.activeColor.toLowerCase();
+  const previewWarningBadgeColor = validWarningBadgeColor ? warningBadgeColor : DEFAULT_SIDEBAR_WARNING_BADGE_COLOR;
+  const hasUnsavedChange = data !== undefined && (
+    activeColor.toLowerCase() !== data.activeColor.toLowerCase()
+    || warningBadgeColor.toLowerCase() !== data.warningBadgeColor.toLowerCase()
+  );
 
-  const saveColor = (color = activeColor) => {
-    if (!/^#[0-9a-fA-F]{6}$/.test(color)) {
+  const saveIdentity = (
+    nextActiveColor = activeColor,
+    nextWarningBadgeColor = warningBadgeColor,
+  ) => {
+    if (!/^#[0-9a-fA-F]{6}$/.test(nextActiveColor) || !/^#[0-9a-fA-F]{6}$/.test(nextWarningBadgeColor)) {
       toast.error(t("sidebarIdentityColorInvalid"));
       return;
     }
-    saveMutation.mutate({ activeColor: color });
+    saveMutation.mutate({ activeColor: nextActiveColor, warningBadgeColor: nextWarningBadgeColor });
   };
 
   return (
@@ -835,6 +858,36 @@ function SidebarIdentitySettingsCard() {
       <CardContent className="space-y-4 pt-5">
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
           <div className="space-y-3">
+            <div className="space-y-2 rounded-xl border border-sky-100 bg-sky-50/60 p-3">
+              <p className="text-sm font-semibold text-slate-800">{t("sidebarIdentityPresetsTitle")}</p>
+              <p className="text-xs text-muted-foreground">{t("sidebarIdentityPresetsDescription")}</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {SIDEBAR_IDENTITY_PRESETS.map((preset) => {
+                  const selected = activeColor.toLowerCase() === preset.activeColor.toLowerCase()
+                    && warningBadgeColor.toLowerCase() === preset.warningBadgeColor.toLowerCase();
+                  return (
+                    <Button
+                      key={preset.id}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setActiveColor(preset.activeColor);
+                        setWarningBadgeColor(preset.warningBadgeColor);
+                      }}
+                      className={`h-auto min-h-16 flex-col gap-1.5 px-2 py-2 text-xs ${selected ? "border-sky-500 bg-white shadow-sm" : "border-slate-200 bg-white/70"}`}
+                    >
+                      <span className="flex items-center gap-1" aria-hidden="true">
+                        <span className="h-3.5 w-3.5 rounded-full ring-1 ring-slate-900/10" style={{ backgroundColor: preset.activeColor }} />
+                        <span className="h-3.5 w-3.5 rounded-full ring-1 ring-slate-900/10" style={{ backgroundColor: preset.warningBadgeColor }} />
+                      </span>
+                      <span>{t(`sidebarIdentityPreset${preset.id.charAt(0).toUpperCase()}${preset.id.slice(1)}` as "sidebarIdentityPresetMasdar")}</span>
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="sidebar-active-color" className="text-sm font-semibold">
                 {t("sidebarIdentityColorLabel")}
@@ -861,13 +914,39 @@ function SidebarIdentitySettingsCard() {
                 {t("sidebarIdentityColorHint")}
               </p>
             </div>
+            <div className="space-y-1.5 border-t border-slate-100 pt-3">
+              <Label htmlFor="sidebar-warning-badge-color" className="text-sm font-semibold">
+                {t("sidebarIdentityWarningBadgeColorLabel")}
+              </Label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="sidebar-warning-badge-color"
+                  type="color"
+                  value={validWarningBadgeColor ? warningBadgeColor : DEFAULT_SIDEBAR_WARNING_BADGE_COLOR}
+                  onChange={(event) => setWarningBadgeColor(event.target.value)}
+                  className="h-10 w-11 cursor-pointer rounded-lg border border-slate-200 bg-transparent p-1 shadow-sm"
+                  aria-label={t("sidebarIdentityWarningBadgeColorLabel")}
+                />
+                <Input
+                  value={warningBadgeColor}
+                  onChange={(event) => setWarningBadgeColor(event.target.value.trim())}
+                  className="h-10 max-w-44 font-mono text-sm"
+                  dir="ltr"
+                  placeholder={DEFAULT_SIDEBAR_WARNING_BADGE_COLOR}
+                  aria-describedby="sidebar-warning-badge-color-hint"
+                />
+              </div>
+              <p id="sidebar-warning-badge-color-hint" className="text-xs text-muted-foreground">
+                {t("sidebarIdentityWarningBadgeColorHint")}
+              </p>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 size="sm"
                 className="bg-sky-600 text-white hover:bg-sky-700"
-                disabled={!validColor || !hasUnsavedChange || saveMutation.isPending || isLoading}
-                onClick={() => saveColor()}
+                disabled={!validColor || !validWarningBadgeColor || !hasUnsavedChange || saveMutation.isPending || isLoading}
+                onClick={() => saveIdentity()}
               >
                 {saveMutation.isPending ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <Palette className="me-2 h-4 w-4" />}
                 {t("sidebarIdentitySave")}
@@ -879,7 +958,8 @@ function SidebarIdentitySettingsCard() {
                 disabled={saveMutation.isPending || isLoading}
                 onClick={() => {
                   setActiveColor(DEFAULT_SIDEBAR_ACTIVE_COLOR);
-                  saveColor(DEFAULT_SIDEBAR_ACTIVE_COLOR);
+                  setWarningBadgeColor(DEFAULT_SIDEBAR_WARNING_BADGE_COLOR);
+                  saveIdentity(DEFAULT_SIDEBAR_ACTIVE_COLOR, DEFAULT_SIDEBAR_WARNING_BADGE_COLOR);
                 }}
               >
                 {t("sidebarIdentityReset")}
@@ -894,14 +974,17 @@ function SidebarIdentitySettingsCard() {
 
           <div
             className="overflow-hidden rounded-xl border border-slate-200 bg-[linear-gradient(180deg,#103a58_0%,#08293f_100%)] p-2 shadow-inner"
-            style={{ ["--sidebar-active-color" as string]: previewColor }}
+            style={{
+              ["--sidebar-active-color" as string]: previewColor,
+              ["--sidebar-warning-badge-color" as string]: previewWarningBadgeColor,
+            }}
             aria-label={t("sidebarIdentityPreview")}
           >
             <p className="mb-2 px-2 text-[11px] font-semibold text-sky-100">{t("sidebarIdentityPreview")}</p>
             <div className="sidebar-active-surface flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold">
               <Palette className="h-4 w-4" />
               <span className="flex-1">{t("sidebarIdentityPreviewActive")}</span>
-              <span className={SIDEBAR_COUNT_BADGE_CLASS}>4</span>
+              <span className={SIDEBAR_WARNING_BADGE_CLASS}>4</span>
             </div>
             <div className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-slate-100/90">
               <Bell className="h-4 w-4" />
