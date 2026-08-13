@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { inventoryTabFromSearch } from "../client/src/pages/AdminInventory";
-import { inventoryMenuSections, purchaseInvoicePath, purchasesMenuSections } from "../client/src/components/AdminLayout";
+import {
+  adminReferenceMenuSections,
+  inventoryMenuSections,
+  purchaseInvoicePath,
+  purchasesMenuSections,
+} from "../client/src/components/AdminLayout";
 
 describe("تنقل أقسام المخزون", () => {
   it("يعرض النظرة العامة عند عدم وجود تبويب أو عند تمرير قيمة غير معتمدة", () => {
@@ -115,8 +120,9 @@ describe("تنقل أقسام المخزون", () => {
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
       "utf8"
     );
-    expect(layoutSource).toContain("if (next) closePurchasesMenu();");
-    expect(layoutSource).toContain("if (next) closeInventoryMenu();");
+    expect(layoutSource).toContain("if (next) {");
+    expect(layoutSource).toContain("closePurchasesMenu();");
+    expect(layoutSource).toContain("closeInventoryMenu();");
     expect(layoutSource).toContain("const toggleInventorySection = (sectionId: string) => {");
     expect(layoutSource).toContain("const togglePurchaseSection = (sectionId: string) => {");
     expect(layoutSource).toContain("onClick={() => togglePurchaseSection(section.id)}");
@@ -149,5 +155,42 @@ describe("تنقل أقسام المخزون", () => {
     expect(layoutSource).toContain('localStorage.setItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY, "inventory")');
     expect(layoutSource).toContain('localStorage.setItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY, "purchases")');
     expect(layoutSource).toContain('localStorage.removeItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY)');
+  });
+
+  it("يعرض الأقسام المرجعية كأربعة عشر قسماً مستقلاً بترتيب وفروع ثابتة", () => {
+    expect(adminReferenceMenuSections.map((section) => section.id)).toEqual([
+      "system-settings",
+      "statistical-reports",
+      "financial-reports",
+      "offers-discounts",
+      "templates",
+      "sales",
+      "users",
+      "accounting-system",
+      "inventory-transfer",
+      "price-quotes",
+      "discount-coupons",
+      "sales-representatives",
+      "point-of-sale",
+      "customer-points",
+    ]);
+    expect(adminReferenceMenuSections.find((section) => section.id === "system-settings")?.children).toHaveLength(17);
+    expect(adminReferenceMenuSections.find((section) => section.id === "statistical-reports")?.children).toHaveLength(36);
+    expect(adminReferenceMenuSections.find((section) => section.id === "accounting-system")?.children).toHaveLength(26);
+    expect(adminReferenceMenuSections.find((section) => section.id === "point-of-sale")?.children).toHaveLength(3);
+  });
+
+  it("يطوي الأقسام الجديدة متبادلاً ويحفظ القسم المرجعي المفتوح ويعرض رسالة قريباً للفروع", () => {
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
+      "utf8"
+    );
+    expect(layoutSource).toContain("const toggleReferenceSection = useCallback((sectionId: string) => {");
+    expect(layoutSource).toContain("const closeReferenceMenu = useCallback(() => {");
+    expect(layoutSource).toContain("setOpenReferenceSectionId(null);");
+    expect(layoutSource).toContain("isReferenceSectionId(activeSection)");
+    expect(layoutSource).toContain("localStorage.setItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY, next)");
+    expect(layoutSource).toContain("toast.info(t(\"adminReferenceSectionComingSoon\"))");
+    expect(layoutSource).toContain("adminReferenceMenuSections.map((section) => {");
   });
 });

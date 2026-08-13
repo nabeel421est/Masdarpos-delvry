@@ -9,23 +9,36 @@ import SiteFooter from "@/components/SiteFooter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
   Archive,
+  ArrowRightLeft,
   BarChart3,
+  BadgeDollarSign,
+  BadgePercent,
   Boxes,
+  CircleDollarSign,
+  ClipboardList,
+  FileText,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Map,
   Menu,
   MessageCircle,
+  MonitorSmartphone,
   Package,
+  PanelTop,
   Plus,
+  ReceiptText,
   Settings,
   ShieldCheck,
   ShoppingBag,
   Smartphone,
   Star,
+  Tag,
+  TicketPercent,
   BellRing,
   Bike,
   Truck,
+  UserCog,
   Users,
 } from "lucide-react";
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -207,6 +220,140 @@ export const purchasesMenuSections: {
   },
 ];
 
+type AdminReferenceMenuSection = {
+  id: string;
+  labelKey: TranslationKey;
+  icon: typeof LayoutDashboard;
+  children: TranslationKey[];
+};
+
+// أقسام مستقلة مطابقة لمجموعات الصور المرجعية. تحفظ الفروع كعناصر مستقلة لأن صفحاتها
+// لم تُنفّذ بعد، ويظهر تنبيه «قريباً» بدلاً من نقل المستخدم إلى صفحة فارغة.
+export const adminReferenceMenuSections: AdminReferenceMenuSection[] = [
+  {
+    id: "system-settings",
+    labelKey: "adminSystemSettingsNav",
+    icon: Settings,
+    children: [
+      "adminSystemSettingsGeneral", "adminSystemSettingsZatca", "adminSystemSettingsCustomerGroups",
+      "adminSystemSettingsChangeLogo", "adminSystemSettingsCustomFields", "adminSystemSettingsBulkPrices",
+      "adminSystemSettingsCategories", "adminSystemSettingsExpenseCategories", "adminSystemSettingsUnits",
+      "adminSystemSettingsBrands", "adminSystemSettingsVariants", "adminSystemSettingsTaxRates",
+      "adminSystemSettingsBranches", "adminSystemSettingsGroupInvoices", "adminSystemSettingsEmailTemplates",
+      "adminSystemSettingsWhatsapp", "adminSystemSettingsWhatsappTemplates",
+    ],
+  },
+  {
+    id: "statistical-reports",
+    labelKey: "adminStatisticalReportsNav",
+    icon: BarChart3,
+    children: [
+      "adminStatsTaxInvoices", "adminStatsDailyPos", "adminStatsBestSellingProducts", "adminStatsSubInventoryChart",
+      "adminStatsSlowMovingProducts", "adminStatsOutOfStockAlert", "adminStatsProductSales", "adminStatsProductExpiryAlert",
+      "adminStatsInventoryCount", "adminStatsItemSales", "adminStatsRawItemSales", "adminStatsItemPurchases",
+      "adminStatsTransferredItemQuantities", "adminStatsInventoryMovement", "adminStatsInventoryTransfer", "adminStatsPurchases",
+      "adminStatsDailySales", "adminStatsMonthlySales", "adminStatsCommercialSales", "adminStatsSalesReport",
+      "adminStatsTopSales", "adminStatsDriversByPayment", "adminStatsDailyPurchases", "adminStatsMonthlyPurchases",
+      "adminStatsPurchaseCount", "adminStatsGroups", "adminStatsCustomers", "adminStatsSuppliers", "adminStatsEmployees",
+      "adminStatsInventoryIssueOrders", "adminStatsIssueOrders", "adminStatsInventorySettlements", "adminStatsTransferReceipts",
+      "adminStatsGrossProfit", "adminStatsTrees", "adminStatsSecretWarehouseReceipts",
+    ],
+  },
+  {
+    id: "financial-reports",
+    labelKey: "adminFinancialReportsNav",
+    icon: FileText,
+    children: [
+      "adminFinancialOptionalReports", "adminFinancialCostCenters", "adminFinancialCashLiquidity", "adminFinancialSalesCosts",
+      "adminFinancialExpenses", "adminFinancialCustomersSuppliers", "adminFinancialSupplierAging", "adminFinancialPurchaseInvoiceAging",
+      "adminFinancialCustomerAging", "adminFinancialSalesInvoiceAging",
+    ],
+  },
+  {
+    id: "offers-discounts",
+    labelKey: "adminOffersDiscountsNav",
+    icon: Tag,
+    children: ["adminOffersDiscountsList"],
+  },
+  {
+    id: "templates",
+    labelKey: "adminTemplatesNav",
+    icon: PanelTop,
+    children: ["adminTemplatesList", "adminTemplatesImport"],
+  },
+  {
+    id: "sales",
+    labelKey: "adminSalesNav",
+    icon: ReceiptText,
+    children: [
+      "adminSalesList", "adminSalesDebitNotes", "adminSalesCreditNotes", "adminSalesZatca",
+      "adminSalesRecurringInvoices", "adminSalesCsvImport", "adminSalesDelivery", "adminSalesGiftCards", "adminSalesAddInvoice",
+    ],
+  },
+  {
+    id: "users",
+    labelKey: "adminUsersNav",
+    icon: UserCog,
+    children: ["adminUsersMembers", "adminUsersCashiers", "adminUsersCustomers", "adminUsersSuppliers", "adminUsersLogs"],
+  },
+  {
+    id: "accounting-system",
+    labelKey: "adminAccountingSystemNav",
+    icon: Landmark,
+    children: [
+      "adminAccountingChart", "adminAccountingAccounts", "adminAccountingJournalEntries", "adminAccountingAllVouchers",
+      "adminAccountingPaymentVouchers", "adminAccountingReceiptVouchers", "adminAccountingTransferVouchers", "adminAccountingItemBalances",
+      "adminAccountingCustomerBalances", "adminAccountingSupplierBalances", "adminAccountingTrialBalance", "adminAccountingIncomeStatement",
+      "adminAccountingFinancialPosition", "adminAccountingBudgets", "adminAccountingCashFlows", "adminAccountingProfitLossDistribution",
+      "adminAccountingAssetDepreciation", "adminAccountingCostCenters", "adminAccountingDetailedCostCenters", "adminAccountingPartnersCapital",
+      "adminAccountingChequeBooks", "adminAccountingPaidCheques", "adminAccountingReceivedCheques", "adminAccountingPaymentMethods",
+      "adminAccountingCurrencies", "adminAccountingSettings",
+    ],
+  },
+  {
+    id: "inventory-transfer",
+    labelKey: "adminInventoryTransferNav",
+    icon: ArrowRightLeft,
+    children: ["adminInventoryTransferList", "adminInventoryTransferCsvImport"],
+  },
+  {
+    id: "price-quotes",
+    labelKey: "adminPriceQuotesNav",
+    icon: BadgePercent,
+    children: ["adminPriceQuotesList"],
+  },
+  {
+    id: "discount-coupons",
+    labelKey: "adminDiscountCouponsNav",
+    icon: TicketPercent,
+    children: ["adminDiscountCouponsList", "adminDiscountCouponsReport"],
+  },
+  {
+    id: "sales-representatives",
+    labelKey: "adminSalesRepresentativesNav",
+    icon: BadgeDollarSign,
+    children: [
+      "adminSalesRepresentativesList", "adminSalesRepresentativesCommissions", "adminSalesRepresentativesReport",
+      "adminSalesRepresentativesPositions", "adminSalesRepresentativesItemCommissions", "adminSalesRepresentativesCommissionSettings",
+    ],
+  },
+  {
+    id: "point-of-sale",
+    labelKey: "adminPointOfSaleNav",
+    icon: MonitorSmartphone,
+    children: ["adminPointOfSaleSales", "adminPointOfSaleTerminals", "adminPointOfSaleSettings"],
+  },
+  {
+    id: "customer-points",
+    labelKey: "adminCustomerPointsNav",
+    icon: CircleDollarSign,
+    children: ["adminCustomerPointsList", "adminCustomerPointsProgram", "adminCustomerPointsReport"],
+  },
+];
+
+const isReferenceSectionId = (value: string | null) =>
+  adminReferenceMenuSections.some((section) => section.id === value);
+
 // استخراج مفتاح الصلاحية من المسار: /dashboard → dashboard، /archive → archive...
 // أجهزة الإشعارات تتبع صلاحية الإعدادات
 const pathToPermission = (path: string) =>
@@ -258,7 +405,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     try {
       const activeSection = localStorage.getItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY);
       if (activeSection === "inventory") return true;
-      if (activeSection === "purchases") return false;
+      if (activeSection === "purchases" || isReferenceSectionId(activeSection)) return false;
       return localStorage.getItem("admin_inventory_menu_open") === "1";
     } catch {
       return false;
@@ -268,7 +415,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     try {
       const activeSection = localStorage.getItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY);
       if (activeSection === "purchases") return true;
-      if (activeSection === "inventory") return false;
+      if (activeSection === "inventory" || isReferenceSectionId(activeSection)) return false;
       // يمنح التفضيل المحفوظ أولوية على الإعداد الافتراضي للهاتف أو سطح المكتب.
       const savedPreference = localStorage.getItem(PURCHASES_NAV_STORAGE_KEY)
         ?? localStorage.getItem(LEGACY_PURCHASES_NAV_STORAGE_KEY);
@@ -284,6 +431,14 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   });
   const [openPurchaseSections, setOpenPurchaseSections] = useState<Record<string, boolean>>({
     "purchase-list": true,
+  });
+  const [openReferenceSectionId, setOpenReferenceSectionId] = useState<string | null>(() => {
+    try {
+      const activeSection = localStorage.getItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY);
+      return isReferenceSectionId(activeSection) ? activeSection : null;
+    } catch {
+      return null;
+    }
   });
   const toggleSidebar = () => {
     setSidebarOpen((prev) => {
@@ -318,10 +473,24 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       /* ignore */
     }
   }, []);
+  const closeReferenceMenu = useCallback(() => {
+    setOpenReferenceSectionId(null);
+    try {
+      const activeSection = localStorage.getItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY);
+      if (isReferenceSectionId(activeSection)) {
+        localStorage.removeItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
   const toggleInventoryMenu = useCallback(() => {
     setInventoryMenuOpen((previous) => {
       const next = !previous;
-      if (next) closePurchasesMenu();
+      if (next) {
+        closePurchasesMenu();
+        closeReferenceMenu();
+      }
       try {
         localStorage.setItem("admin_inventory_menu_open", next ? "1" : "0");
         if (next) localStorage.setItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY, "inventory");
@@ -331,11 +500,14 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       }
       return next;
     });
-  }, [closePurchasesMenu]);
+  }, [closePurchasesMenu, closeReferenceMenu]);
   const togglePurchasesMenu = useCallback(() => {
     setPurchasesMenuOpen((previous) => {
       const next = !previous;
-      if (next) closeInventoryMenu();
+      if (next) {
+        closeInventoryMenu();
+        closeReferenceMenu();
+      }
       try {
         localStorage.setItem(PURCHASES_NAV_STORAGE_KEY, next ? "1" : "0");
         if (next) localStorage.setItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY, "purchases");
@@ -345,7 +517,23 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       }
       return next;
     });
-  }, [closeInventoryMenu]);
+  }, [closeInventoryMenu, closeReferenceMenu]);
+  const toggleReferenceSection = useCallback((sectionId: string) => {
+    setOpenReferenceSectionId((previous) => {
+      const next = previous === sectionId ? null : sectionId;
+      if (next) {
+        closeInventoryMenu();
+        closePurchasesMenu();
+      }
+      try {
+        if (next) localStorage.setItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY, next);
+        else localStorage.removeItem(ACTIVE_SIDEBAR_SECTION_STORAGE_KEY);
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, [closeInventoryMenu, closePurchasesMenu]);
   const toggleInventorySection = (sectionId: string) => {
     setOpenInventorySections((previous) =>
       Object.fromEntries(
@@ -636,6 +824,55 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               </div>
             </div>
           )}
+          {adminReferenceMenuSections.map((section) => {
+            const Icon = section.icon;
+            const isOpen = openReferenceSectionId === section.id;
+            const navigationId = `${section.id}-sub-navigation`;
+            return (
+              <div key={section.id} className="-mx-4 mt-2 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => toggleReferenceSection(section.id)}
+                  aria-expanded={isOpen}
+                  aria-controls={navigationId}
+                  className="relative flex w-full items-center justify-between bg-[#246b9f] px-5 py-3 text-white shadow-md shadow-slate-950/20 transition-colors hover:bg-[#2b76aa]"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    <span className="truncate text-sm font-bold">{t(section.labelKey)}</span>
+                  </span>
+                  <span
+                    className={`text-xl font-bold leading-none transition-transform duration-200 ease-out motion-reduce:transition-none ${isOpen ? "rotate-45" : "rotate-0"}`}
+                    aria-hidden="true"
+                  >
+                    +
+                  </span>
+                </button>
+                <div
+                  id={navigationId}
+                  className={`grid bg-[#103a58] transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                >
+                  <div className="overflow-hidden">
+                    <div className={`py-1 transition-transform duration-300 ease-out motion-reduce:transition-none ${isOpen ? "translate-y-0" : "-translate-y-1"}`}>
+                      {section.children.map((labelKey) => (
+                        <button
+                          key={labelKey}
+                          type="button"
+                          onClick={() => {
+                            closeSidebarOnMobile();
+                            toast.info(t("adminReferenceSectionComingSoon"));
+                          }}
+                          className="block w-full px-8 py-2 text-start text-[13px] font-medium text-slate-100/90 transition-colors hover:bg-white/10 hover:text-white"
+                        >
+                          {t(labelKey)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </nav>
         </ScrollArea>
 
