@@ -657,6 +657,32 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     refetchInterval: 15000,
   });
   const pendingApprovalsCount = pendingApprovals?.count ?? 0;
+  // تقارير ورديات نقاط البيع المعلّقة تظهر في الشريط الجانبي وتطلق تنبيهاً مرة واحدة لكل تقرير جديد.
+  const notifiedPendingShiftReviewIdsRef = useRef<Set<number>>(new Set());
+  const { data: pendingShiftReviews = [] } = trpc.pos.pendingShiftReviews.useQuery(undefined, {
+    refetchInterval: 15000,
+    refetchIntervalInBackground: true,
+  });
+  const pendingShiftReviewCount = pendingShiftReviews.length;
+  useEffect(() => {
+    const newReviews = pendingShiftReviews.filter(
+      (review) => !notifiedPendingShiftReviewIdsRef.current.has(review.shift.id)
+    );
+    if (newReviews.length === 0) return;
+
+    newReviews.forEach((review) => notifiedPendingShiftReviewIdsRef.current.add(review.shift.id));
+    toast.warning(
+      t("posPendingShiftReviewToast").replace("{count}", String(newReviews.length)),
+      {
+        duration: 10000,
+        action: {
+          label: t("adminPointOfSaleTerminals"),
+          onClick: () => navigate("/point-of-sale/terminals"),
+        },
+      }
+    );
+    if (soundPrefOn()) playDelayAlertSound();
+  }, [pendingShiftReviews, t, navigate]);
   // شارة المشتريات تعرض مسودات التوريد التي ما زالت بانتظار الاستلام أو الإلغاء.
   const { data: purchaseOrders = [] } = trpc.store.purchaseOrders.list.useQuery(undefined, {
     refetchInterval: 30000,
@@ -962,11 +988,21 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                     <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                     <span className="truncate text-sm font-bold">{t(section.labelKey)}</span>
                   </span>
-                  <span
-                    className={`text-xl font-bold leading-none transition-transform duration-200 ease-out motion-reduce:transition-none ${isOpen ? "rotate-45" : "rotate-0"}`}
-                    aria-hidden="true"
-                  >
-                    +
+                  <span className="flex items-center gap-2">
+                    {section.id === "point-of-sale" && pendingShiftReviewCount > 0 && (
+                      <SidebarCounterBadge
+                        value={pendingShiftReviewCount}
+                        label={t("posPendingShiftReviewsBadge")}
+                        pulse
+                        variant="warning"
+                      />
+                    )}
+                    <span
+                      className={`text-xl font-bold leading-none transition-transform duration-200 ease-out motion-reduce:transition-none ${isOpen ? "rotate-45" : "rotate-0"}`}
+                      aria-hidden="true"
+                    >
+                      +
+                    </span>
                   </span>
                 </button>
                 <div

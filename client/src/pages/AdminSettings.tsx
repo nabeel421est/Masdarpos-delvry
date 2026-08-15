@@ -2080,16 +2080,17 @@ function DelayThresholdCard() {
 }
 
 // ==================== إدارة مستخدمي النظام والصلاحيات (superadmin فقط) ====================
-const PERMISSION_KEYS = ["dashboard", "orders", "drivers", "customers", "map", "stats", "archive", "settings"] as const;
+const PERMISSION_KEYS = ["dashboard", "orders", "drivers", "customers", "map", "stats", "archive", "settings", "pos_shift_review"] as const;
 type PermissionKey = (typeof PERMISSION_KEYS)[number];
 
 function SystemUsersCard() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { admin } = useAdminAuth();
   const utils = trpc.useUtils();
   const isSuperadmin = (admin as { role?: string } | null)?.role === "superadmin";
 
   const { data: users, isLoading } = trpc.users.list.useQuery(undefined, { enabled: isSuperadmin });
+  const { data: branches = [] } = trpc.branches.list.useQuery(undefined, { enabled: isSuperadmin });
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -2097,6 +2098,7 @@ function SystemUsersCard() {
   const [uUsername, setUUsername] = useState("");
   const [uPassword, setUPassword] = useState("");
   const [uPerms, setUPerms] = useState<PermissionKey[]>([]);
+  const [uReviewBranches, setUReviewBranches] = useState<number[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
 
   const resetForm = () => {
@@ -2105,6 +2107,7 @@ function SystemUsersCard() {
     setUUsername("");
     setUPassword("");
     setUPerms([]);
+    setUReviewBranches([]);
   };
 
   const createMutation = trpc.users.create.useMutation({
@@ -2141,17 +2144,21 @@ function SystemUsersCard() {
     setFormOpen(true);
   };
 
-  const openEdit = (u: { id: number; name: string; username: string; permissions: string[] | null }) => {
+  const openEdit = (u: { id: number; name: string; username: string; permissions: string[] | null; posShiftApprovalBranchIds?: number[] }) => {
     setEditingId(u.id);
     setUName(u.name);
     setUUsername(u.username);
     setUPassword("");
     setUPerms((u.permissions ?? []) as PermissionKey[]);
+    setUReviewBranches(u.posShiftApprovalBranchIds ?? []);
     setFormOpen(true);
   };
 
   const togglePerm = (p: PermissionKey, checked: boolean) => {
     setUPerms((prev) => (checked ? [...prev, p] : prev.filter((x) => x !== p)));
+  };
+  const toggleReviewBranch = (branchId: number, checked: boolean) => {
+    setUReviewBranches((prev) => (checked ? Array.from(new Set([...prev, branchId])) : prev.filter((id) => id !== branchId)));
   };
 
   const handleSubmit = () => {
@@ -2164,18 +2171,21 @@ function SystemUsersCard() {
         toast.error(t("userFormInvalid"));
         return;
       }
-      createMutation.mutate({ name: uName.trim(), username: uUsername.trim(), password: uPassword, permissions: uPerms });
+      createMutation.mutate({ name: uName.trim(), username: uUsername.trim(), password: uPassword, permissions: uPerms, posShiftApprovalBranchIds: uPerms.includes("pos_shift_review") ? uReviewBranches : [] });
     } else {
       updateMutation.mutate({
         id: editingId,
         name: uName.trim(),
         permissions: uPerms,
+        posShiftApprovalBranchIds: uPerms.includes("pos_shift_review") ? uReviewBranches : [],
         ...(uPassword ? { password: uPassword } : {}),
       });
     }
   };
 
-  const permLabel = (p: PermissionKey) => t(p === "archive" ? "ordersArchive" : (p as PermissionKey & Parameters<typeof t>[0]));
+  const permLabel = (p: PermissionKey) => p === "pos_shift_review"
+    ? (language === "ar" ? "مراجعة تقارير ورديات نقاط البيع" : "POS shift closeout review")
+    : t(p === "archive" ? "ordersArchive" : (p as PermissionKey & Parameters<typeof t>[0]));
 
   return (
     <Card>
@@ -2218,11 +2228,18 @@ function SystemUsersCard() {
                     {!u.isActive && <Badge variant="destructive" className="text-[10px]">{t("inactive")}</Badge>}
                   </div>
                   {u.role !== "superadmin" && (
-                    <p className="text-xs text-muted-foreground mt-1 truncate">
-                      {(u.permissions ?? []).length > 0
-                        ? (u.permissions ?? []).map((p) => permLabel(p as PermissionKey)).join("، ")
-                        : t("noPermissions")}
-                    </p>
+                    <div className="mt-1 space-y-1">
+                      <p className="text-xs text-muted-foreground truncate">
+                        {(u.permissions ?? []).length > 0
+                          ? (u.permissions ?? []).map((p) => permLabel(p as PermissionKey)).join("، ")
+                          : t("noPermissions")}
+                      </p>
+                      {(u.permissions ?? []).includes("pos_shift_review") && (
+                        <p className="text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                          {language === "ar" ? `نطاق اعتماد الورديات: ${(u.posShiftApprovalBranchIds ?? []).length ? `${(u.posShiftApprovalBranchIds ?? []).length} فرع` : "لم يُحدّد"}` : `Shift review scope: ${(u.posShiftApprovalBranchIds ?? []).length ? `${(u.posShiftApprovalBranchIds ?? []).length} branch(es)` : "not assigned"}`}
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
                 {u.role !== "superadmin" && (
@@ -2283,6 +2300,26 @@ function SystemUsersCard() {
               </div>
               <p className="text-xs text-muted-foreground">{t("permissionsHint")}</p>
             </div>
+            {uPerms.includes("pos_shift_review") && (
+              <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/60 p-3 dark:border-sky-900 dark:bg-sky-950/25">
+                <div>
+                  <Label className="text-sky-950 dark:text-sky-100">{language === "ar" ? "فروع اعتماد تقارير الورديات" : "Shift-closeout approval branches"}</Label>
+                  <p className="mt-1 text-xs text-sky-700 dark:text-sky-300">{language === "ar" ? "لن يستطيع هذا المدير اعتماد إلا تقارير محطات الفروع المحددة أدناه." : "This manager can approve reports only for terminals in the selected branches."}</p>
+                </div>
+                {branches.length ? (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {branches.map((branch) => (
+                      <label key={branch.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-sky-100 bg-background/80 p-2 text-sm hover:bg-white dark:border-sky-900 dark:hover:bg-sky-950/50">
+                        <Checkbox checked={uReviewBranches.includes(branch.id)} onCheckedChange={(checked) => toggleReviewBranch(branch.id, checked === true)} />
+                        <span className="min-w-0 truncate">{branch.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-lg border border-dashed border-sky-200 p-2 text-xs text-sky-700 dark:border-sky-900 dark:text-sky-300">{language === "ar" ? "أضف فرعاً واحداً على الأقل قبل تحديد نطاق الاعتماد." : "Add at least one branch before assigning an approval scope."}</p>
+                )}
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setFormOpen(false)}>{t("cancel")}</Button>
               <Button onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>

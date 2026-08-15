@@ -32,6 +32,8 @@ export const admins = mysqlTable("admins", {
   isActive: boolean("isActive").default(true).notNull(),
   role: varchar("role", { length: 20 }).default("staff").notNull(),
   permissions: text("permissions"),
+  // قائمة JSON بمعرّفات الفروع التي يجوز للمدير اعتماد وردياتها في نقاط البيع.
+  posShiftApprovalBranchIds: text("posShiftApprovalBranchIds"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -357,6 +359,9 @@ export const posCashRegisterShifts = mysqlTable("posCashRegisterShifts", {
   reviewedByAdminId: int("reviewedByAdminId"),
   reviewedAt: timestamp("reviewedAt"),
   reviewNote: varchar("reviewNote", { length: 500 }),
+  // تبقى بيانات الوردية محفوظة دائماً؛ الأرشفة تغيّر موضع عرض التقرير فقط ولا تحذفه.
+  archivedAt: timestamp("archivedAt"),
+  archivedByAdminId: int("archivedByAdminId"),
 });
 
 // سجل تدقيق الإعدادات: يحفظ التغييرات مع المدير والوقت السابق واللاحق للمراجعة.

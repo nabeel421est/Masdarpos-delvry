@@ -146,6 +146,7 @@ export async function listAdmins() {
       isActive: admins.isActive,
       role: admins.role,
       permissions: admins.permissions,
+      posShiftApprovalBranchIds: admins.posShiftApprovalBranchIds,
       createdAt: admins.createdAt,
     })
     .from(admins)
@@ -154,7 +155,7 @@ export async function listAdmins() {
 
 export async function updateAdminUser(
   id: number,
-  data: Partial<Pick<InsertAdmin, "name" | "username" | "isActive" | "role" | "permissions" | "passwordHash">>
+  data: Partial<Pick<InsertAdmin, "name" | "username" | "isActive" | "role" | "permissions" | "posShiftApprovalBranchIds" | "passwordHash">>
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
@@ -1717,6 +1718,78 @@ export async function listPosCashRegisterShifts(terminalId: number, limit = 12) 
     .limit(limit);
 }
 
+export async function getPosCashRegisterShiftById(shiftId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(posCashRegisterShifts).where(eq(posCashRegisterShifts.id, shiftId)).limit(1);
+  return rows[0];
+}
+
+export type PosShiftArchiveFilters = {
+  terminalId?: number;
+  branchId?: number;
+  branchIds?: number[];
+  approvalStatus?: "pending" | "approved" | "rejected";
+  from?: Date;
+  to?: Date;
+  archiveState?: "active" | "archived" | "all";
+  limit?: number;
+};
+
+/** سجل تقارير الإغلاق المغلقة مع فلاتر زمنية وحالة الاعتماد والأرشفة. */
+export async function listPosCashRegisterShiftArchive(filters: PosShiftArchiveFilters = {}) {
+  const db = await getDb();
+  if (!db) return [];
+
+  const conditions = [eq(posCashRegisterShifts.status, "closed")];
+  if (filters.terminalId) conditions.push(eq(posCashRegisterShifts.terminalId, filters.terminalId));
+  if (filters.approvalStatus) conditions.push(eq(posCashRegisterShifts.approvalStatus, filters.approvalStatus));
+  if (filters.from) conditions.push(gte(posCashRegisterShifts.closedAt, filters.from));
+  if (filters.to) conditions.push(lte(posCashRegisterShifts.closedAt, filters.to));
+  if (filters.archiveState === "archived") conditions.push(isNotNull(posCashRegisterShifts.archivedAt));
+  if (filters.archiveState === "active") conditions.push(isNull(posCashRegisterShifts.archivedAt));
+
+  const requestedBranchIds = filters.branchId ? [filters.branchId] : filters.branchIds;
+  if (requestedBranchIds?.length) {
+    const branchTerminals = await db
+      .select({ id: posTerminals.id })
+      .from(posTerminals)
+      .where(inArray(posTerminals.branchId, requestedBranchIds));
+    const terminalIds = branchTerminals.map((terminal) => terminal.id);
+    if (terminalIds.length === 0) return [];
+    conditions.push(inArray(posCashRegisterShifts.terminalId, terminalIds));
+  }
+
+  const shifts = await db
+    .select()
+    .from(posCashRegisterShifts)
+    .where(and(...conditions))
+    .orderBy(desc(posCashRegisterShifts.closedAt), desc(posCashRegisterShifts.id))
+    .limit(Math.min(Math.max(filters.limit ?? 100, 1), 250));
+  const reports = await Promise.all(shifts.map((shift) => getPosCashRegisterShiftCloseout(shift.terminalId, shift.id)));
+  return reports.filter((report): report is NonNullable<typeof report> => report !== undefined);
+}
+
+/** ينقل التقرير المعتمد أو المرفوض إلى الأرشيف من دون أي حذف للبيانات المالية. */
+export async function setPosCashRegisterShiftArchived(input: {
+  shiftId: number;
+  archivedByAdminId: number;
+  archived: boolean;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const shift = await getPosCashRegisterShiftById(input.shiftId);
+  if (!shift || shift.status !== "closed" || shift.approvalStatus === "pending") return undefined;
+  await db
+    .update(posCashRegisterShifts)
+    .set({
+      archivedAt: input.archived ? new Date() : null,
+      archivedByAdminId: input.archived ? input.archivedByAdminId : null,
+    })
+    .where(eq(posCashRegisterShifts.id, input.shiftId));
+  return getPosCashRegisterShiftCloseout(shift.terminalId, shift.id);
+}
+
 export async function getPosCashRegisterShiftCloseout(terminalId: number, shiftId: number) {
   const db = await getDb();
   if (!db) return undefined;
@@ -1750,17 +1823,13 @@ export async function getPosCashRegisterShiftCloseout(terminalId: number, shiftI
 }
 
 /** تقارير الإغلاق المغلقة التي تنتظر قراراً إدارياً نهائياً. */
-export async function listPendingPosCashRegisterShiftReviews(limit = 24) {
-  const db = await getDb();
-  if (!db) return [];
-  const shifts = await db
-    .select()
-    .from(posCashRegisterShifts)
-    .where(and(eq(posCashRegisterShifts.status, "closed"), eq(posCashRegisterShifts.approvalStatus, "pending")))
-    .orderBy(desc(posCashRegisterShifts.closedAt), desc(posCashRegisterShifts.id))
-    .limit(limit);
-  const reports = await Promise.all(shifts.map((shift) => getPosCashRegisterShiftCloseout(shift.terminalId, shift.id)));
-  return reports.filter((report): report is NonNullable<typeof report> => report !== undefined);
+export async function listPendingPosCashRegisterShiftReviews(limit = 24, branchIds?: number[] | null) {
+  if (Array.isArray(branchIds) && branchIds.length === 0) return [];
+  const reports = await listPosCashRegisterShiftArchive({ approvalStatus: "pending", archiveState: "all", limit: 250 });
+  const scopedReports = branchIds
+    ? reports.filter((report) => report.terminal.branchId !== null && branchIds.includes(report.terminal.branchId))
+    : reports;
+  return scopedReports.slice(0, Math.min(limit, 100));
 }
 
 /** يثبت قرار المراجعة مرة واحدة، ولا يسمح باستبدال قرار صدر سابقاً. */

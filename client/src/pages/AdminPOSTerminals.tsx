@@ -48,6 +48,11 @@ export default function AdminPOSTerminals() {
   const [reviewTarget, setReviewTarget] = useState<{ shiftId: number; terminalName: string; terminalCode: string; openingBalance: string | number | null; closingBalance: string | number | null; difference: string } | null>(null);
   const [reviewNote, setReviewNote] = useState("");
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [archiveFrom, setArchiveFrom] = useState("");
+  const [archiveTo, setArchiveTo] = useState("");
+  const [archiveTerminalId, setArchiveTerminalId] = useState("all");
+  const [archiveApprovalStatus, setArchiveApprovalStatus] = useState<"all" | "pending" | "approved" | "rejected">("all");
+  const [archiveState, setArchiveState] = useState<"active" | "archived" | "all">("all");
 
   const activeTerminalsQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
   const managedTerminalsQuery = trpc.pos.manageTerminals.useQuery(undefined, { enabled: isAuthenticated });
@@ -55,6 +60,15 @@ export default function AdminPOSTerminals() {
   const overdueShiftsQuery = trpc.pos.overdueCashShifts.useQuery(undefined, { enabled: isAuthenticated, refetchInterval: 60_000 });
   const terminalStatusBoardQuery = trpc.pos.terminalStatusBoard.useQuery(undefined, { enabled: isAuthenticated, refetchInterval: 30_000 });
   const pendingReviewsQuery = trpc.pos.pendingShiftReviews.useQuery({ limit: 24 }, { enabled: isAuthenticated, refetchInterval: 30_000 });
+  const archiveFilters = useMemo(() => ({
+    terminalId: archiveTerminalId === "all" ? undefined : Number(archiveTerminalId),
+    approvalStatus: archiveApprovalStatus === "all" ? undefined : archiveApprovalStatus,
+    from: archiveFrom ? new Date(`${archiveFrom}T00:00:00`) : undefined,
+    to: archiveTo ? new Date(`${archiveTo}T23:59:59.999`) : undefined,
+    archiveState,
+    limit: 100,
+  }), [archiveApprovalStatus, archiveFrom, archiveState, archiveTerminalId, archiveTo]);
+  const shiftArchiveQuery = trpc.pos.shiftCloseoutArchive.useQuery(archiveFilters, { enabled: isAuthenticated, refetchInterval: 60_000 });
   const registerQuery = trpc.pos.cashRegister.useQuery(
     { terminalId: terminalId ?? 0 },
     { enabled: isAuthenticated && terminalId !== null },
@@ -102,12 +116,20 @@ export default function AdminPOSTerminals() {
         utils.pos.terminalStatusBoard.invalidate(),
         utils.pos.cashRegister.invalidate(),
         utils.pos.shiftCloseoutReport.invalidate(),
+        utils.pos.shiftCloseoutArchive.invalidate(),
       ]);
       setReviewTarget(null);
       setReviewNote("");
       toast.success(variables.decision === "approved" ? tr("تم اعتماد تقرير الإغلاق وتثبيته.", "The closeout report was approved and finalized.") : tr("تم رفض تقرير الإغلاق مع حفظ الملاحظة.", "The closeout report was rejected and the note was saved."));
     },
     onError: (error) => toast.error(error.message || tr("تعذر حفظ قرار المراجعة.", "Unable to save the review decision.")),
+  });
+  const archiveShiftMutation = trpc.pos.archiveShiftCloseout.useMutation({
+    onSuccess: async (_, variables) => {
+      await Promise.all([utils.pos.shiftCloseoutArchive.invalidate(), utils.pos.terminalStatusBoard.invalidate()]);
+      toast.success(variables.archived ? tr("تمت أرشفة التقرير مع الإبقاء على بياناته المالية.", "The report was archived while keeping its financial data.") : tr("تمت إعادة التقرير إلى السجل النشط.", "The report was restored to the active register."));
+    },
+    onError: (error) => toast.error(error.message || tr("تعذر تحديث أرشفة التقرير.", "Unable to update report archiving.")),
   });
 
   const selectedTerminal = registerQuery.data?.terminal ?? activeTerminalsQuery.data?.find((terminal) => terminal.id === terminalId) ?? null;
@@ -245,6 +267,18 @@ export default function AdminPOSTerminals() {
     }
     reviewShiftMutation.mutate({ shiftId: reviewTarget.shiftId, decision, reviewNote: reviewNote.trim() || undefined });
   };
+  const resetArchiveFilters = () => {
+    setArchiveFrom("");
+    setArchiveTo("");
+    setArchiveTerminalId("all");
+    setArchiveApprovalStatus("all");
+    setArchiveState("all");
+  };
+  const openArchiveReport = (report: NonNullable<typeof shiftArchiveQuery.data>[number]) => {
+    setTerminalId(report.terminal.id);
+    setReportShiftId(report.shift.id);
+    setReportOpen(true);
+  };
 
   if (loading) return <AdminLayout><div className="p-6 text-center text-muted-foreground">{tr("جارٍ تحميل نقطة البيع...", "Loading point of sale...")}</div></AdminLayout>;
   if (!isAuthenticated) return null;
@@ -268,6 +302,7 @@ export default function AdminPOSTerminals() {
         </section>
 
         {overdueShiftsQuery.data?.length ? <Alert className="mt-5 border-amber-200 bg-amber-50 text-amber-950 shadow-sm"><TriangleAlert className="h-4 w-4 text-amber-600" /><AlertTitle className="font-bold">{tr("تنبيه: ورديات مفتوحة تحتاج مراجعة", "Alert: open shifts need review")}</AlertTitle><AlertDescription className="mt-1 text-amber-800">{tr(`هناك ${overdueShiftsQuery.data.length} وردية تجاوزت مدة التشغيل المسموحة. راجع المحطات وأغلق الوردية بعد مطابقة الرصيد الفعلي.`, `${overdueShiftsQuery.data.length} shift(s) exceeded the allowed duration. Review the terminals and close each shift after reconciling the actual cash.`)}</AlertDescription></Alert> : null}
+        {pendingReviewsQuery.data?.length ? <Alert id="shift-review-center" className="mt-3 border-violet-200 bg-violet-50 text-violet-950 shadow-sm" aria-live="polite"><ShieldCheck className="h-4 w-4 text-violet-600" /><AlertTitle className="font-bold">{tr("تنبيه اعتماد: تقارير ورديات بانتظار المراجعة", "Approval alert: shift reports await review")}</AlertTitle><AlertDescription className="mt-1 flex flex-col gap-3 text-violet-800 sm:flex-row sm:items-center sm:justify-between"><span>{tr(`يوجد ${pendingReviewsQuery.data.length} تقرير إغلاق معلّق. يقتصر العرض والاعتماد على الفروع المسندة للمدير.`, `${pendingReviewsQuery.data.length} closeout report(s) are pending. Visibility and approval are limited to the manager's assigned branches.`)}</span><Button size="sm" variant="outline" className="shrink-0 border-violet-200 bg-white text-violet-800 hover:bg-violet-100" onClick={() => document.getElementById("shift-review-panel")?.scrollIntoView({ behavior: "smooth", block: "center" })}>{tr("مراجعة الآن", "Review now")}</Button></AlertDescription></Alert> : null}
 
         <section className="mt-5 grid gap-5 2xl:grid-cols-[minmax(0,1.5fr)_minmax(330px,.75fr)]">
           <Card className="overflow-hidden border-slate-200 shadow-sm">
@@ -285,11 +320,35 @@ export default function AdminPOSTerminals() {
             </CardContent>
           </Card>
 
-          <Card className="overflow-hidden border-amber-200 shadow-sm">
+          <Card id="shift-review-panel" className="overflow-hidden border-amber-200 shadow-sm">
             <CardHeader className="border-b border-amber-100 bg-gradient-to-l from-amber-50 to-white"><CardTitle className="flex items-center gap-2 text-base text-slate-800"><ShieldCheck className="h-4 w-4 text-amber-600" />{tr("مركز اعتماد الإغلاقات", "Closeout approval center")}</CardTitle><CardDescription>{tr("تُثبت التقارير بعد مراجعة المدير وإضافة الملاحظة عند الرفض.", "Reports are finalized after manager review; a note is required when rejected.")}</CardDescription></CardHeader>
             <CardContent className="space-y-3 p-4">{pendingReviewsQuery.isLoading ? <div className="py-6 text-center text-sm text-slate-500">{tr("جارٍ تحميل المراجعات...", "Loading reviews...")}</div> : pendingReviewsQuery.data?.length ? pendingReviewsQuery.data.map((report) => <div key={report.shift.id} className="rounded-xl border border-amber-100 bg-amber-50/60 p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-bold text-slate-800">{isArabic ? report.terminal.name : report.terminal.nameEn || report.terminal.name}</p><p className="mt-1 font-mono text-xs text-slate-500">{report.terminal.code} · #{report.shift.id}</p></div><Badge className="border-amber-200 bg-amber-100 text-amber-800 hover:bg-amber-100">{tr("بانتظار الاعتماد", "Pending")}</Badge></div><div className="mt-3 flex items-center justify-between text-xs text-slate-600"><span>{tr("الفرق", "Difference")}</span><b dir="ltr" className="font-mono text-slate-800">{report.difference} BHD</b></div><Button variant="outline" size="sm" className="mt-3 w-full border-amber-200 bg-white text-amber-800 hover:bg-amber-100" onClick={() => openReviewDialog(report)}><ShieldCheck className="me-1.5 h-3.5 w-3.5" />{tr("مراجعة التقرير", "Review report")}</Button></div>) : <div className="rounded-xl border border-dashed border-amber-200 bg-amber-50/50 p-6 text-center"><CheckCircle2 className="mx-auto h-6 w-6 text-emerald-500" /><p className="mt-2 text-sm font-semibold text-slate-700">{tr("لا توجد تقارير بانتظار الاعتماد", "No reports awaiting approval")}</p><p className="mt-1 text-xs text-slate-500">{tr("ستظهر هنا تقارير الورديات فور إغلاقها.", "Closed shift reports will appear here.")}</p></div>}</CardContent>
           </Card>
         </section>
+
+        <Card className="mt-5 overflow-hidden border-violet-100 shadow-sm">
+          <CardHeader className="border-b border-violet-100 bg-gradient-to-l from-violet-50/90 to-white">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between"><div><CardTitle className="flex items-center gap-2 text-base text-slate-800"><History className="h-4 w-4 text-violet-600" />{tr("أرشيف تقارير إغلاق الورديات", "Shift closeout archive")}</CardTitle><CardDescription>{tr("ابحث في التقارير القديمة حسب الفترة والمحطة وحالة الاعتماد. تظهر نتائج المدير ضمن نطاق فروعه فقط.", "Search historical reports by period, terminal, and approval status. Manager results are limited to assigned branches.")}</CardDescription></div><Button variant="outline" size="sm" className="border-violet-200 text-violet-700 hover:bg-violet-50" onClick={() => shiftArchiveQuery.refetch()} disabled={shiftArchiveQuery.isFetching}><RefreshCw className={`me-1.5 h-3.5 w-3.5 ${shiftArchiveQuery.isFetching ? "animate-spin" : ""}`} />{tr("تحديث النتائج", "Refresh results")}</Button></div>
+          </CardHeader>
+          <CardContent className="p-4 sm:p-5">
+            <div className="grid gap-3 rounded-2xl border border-violet-100 bg-violet-50/40 p-3 sm:grid-cols-2 xl:grid-cols-6">
+              <div><Label htmlFor="archive-from" className="text-xs text-slate-600">{tr("من تاريخ", "From date")}</Label><Input id="archive-from" type="date" value={archiveFrom} onChange={(event) => setArchiveFrom(event.target.value)} className="mt-1.5 bg-white" /></div>
+              <div><Label htmlFor="archive-to" className="text-xs text-slate-600">{tr("إلى تاريخ", "To date")}</Label><Input id="archive-to" type="date" value={archiveTo} onChange={(event) => setArchiveTo(event.target.value)} className="mt-1.5 bg-white" /></div>
+              <div><Label className="text-xs text-slate-600">{tr("المحطة", "Terminal")}</Label><Select value={archiveTerminalId} onValueChange={setArchiveTerminalId}><SelectTrigger className="mt-1.5 bg-white"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{tr("كل المحطات", "All terminals")}</SelectItem>{managedTerminalsQuery.data?.map((terminal) => <SelectItem key={terminal.id} value={terminal.id.toString()}>{isArabic ? terminal.name : terminal.nameEn || terminal.name} · {terminal.code}</SelectItem>)}</SelectContent></Select></div>
+              <div><Label className="text-xs text-slate-600">{tr("الاعتماد", "Approval")}</Label><Select value={archiveApprovalStatus} onValueChange={(value) => setArchiveApprovalStatus(value as typeof archiveApprovalStatus)}><SelectTrigger className="mt-1.5 bg-white"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{tr("كل الحالات", "All statuses")}</SelectItem><SelectItem value="pending">{tr("بانتظار الاعتماد", "Pending")}</SelectItem><SelectItem value="approved">{tr("معتمد", "Approved")}</SelectItem><SelectItem value="rejected">{tr("مرفوض", "Rejected")}</SelectItem></SelectContent></Select></div>
+              <div><Label className="text-xs text-slate-600">{tr("السجل", "Register")}</Label><Select value={archiveState} onValueChange={(value) => setArchiveState(value as typeof archiveState)}><SelectTrigger className="mt-1.5 bg-white"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{tr("النشط والأرشيف", "Active & archived")}</SelectItem><SelectItem value="active">{tr("النشط فقط", "Active only")}</SelectItem><SelectItem value="archived">{tr("الأرشيف فقط", "Archived only")}</SelectItem></SelectContent></Select></div>
+              <div className="flex items-end"><Button variant="outline" className="w-full border-violet-200 bg-white text-violet-700 hover:bg-violet-100" onClick={resetArchiveFilters}>{tr("إعادة ضبط", "Reset")}</Button></div>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-3"><p className="text-xs text-slate-500">{shiftArchiveQuery.data ? tr(`${shiftArchiveQuery.data.length} تقرير مطابق للفلترة`, `${shiftArchiveQuery.data.length} matching report(s)`) : tr("جارٍ جلب التقارير...", "Loading reports...")}</p>{shiftArchiveQuery.data?.some((report) => report.shift.archivedAt) ? <Badge className="border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-100">{tr("التقارير المؤرشفة محفوظة ولا تُحذف", "Archived reports are retained")}</Badge> : null}</div>
+            <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              {shiftArchiveQuery.isLoading ? <div className="p-8 text-center text-sm text-slate-500">{tr("جارٍ تحميل الأرشيف...", "Loading archive...")}</div> : shiftArchiveQuery.data?.length ? <div className="divide-y divide-slate-100">{shiftArchiveQuery.data.map((report) => {
+                const statusLabel = report.shift.approvalStatus === "approved" ? tr("معتمد", "Approved") : report.shift.approvalStatus === "rejected" ? tr("مرفوض", "Rejected") : tr("بانتظار الاعتماد", "Pending");
+                const statusTone = report.shift.approvalStatus === "approved" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : report.shift.approvalStatus === "rejected" ? "border-rose-200 bg-rose-50 text-rose-700" : "border-amber-200 bg-amber-50 text-amber-700";
+                return <div key={report.shift.id} className={`flex flex-col gap-3 p-4 transition sm:flex-row sm:items-center sm:justify-between ${report.shift.archivedAt ? "bg-slate-50/80" : "bg-white"}`}><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="font-bold text-slate-800">{isArabic ? report.terminal.name : report.terminal.nameEn || report.terminal.name}</p><Badge className={statusTone}>{statusLabel}</Badge>{report.shift.archivedAt ? <Badge className="border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-100">{tr("مؤرشف", "Archived")}</Badge> : null}</div><p className="mt-1 font-mono text-xs text-slate-500">{report.terminal.code} · #{report.shift.id} · {report.shift.closedAt ? new Date(report.shift.closedAt).toLocaleString(isArabic ? "ar-BH" : "en-GB") : "—"}</p><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600"><span>{tr("الإقفال", "Closing")}: <b dir="ltr">{formatMoney(report.shift.closingBalance)} BHD</b></span><span>{tr("الفرق", "Difference")}: <b dir="ltr">{report.difference} BHD</b></span>{report.reviewedByName ? <span>{tr("راجعه", "Reviewed by")}: <b>{report.reviewedByName}</b></span> : null}</div></div><div className="flex shrink-0 flex-wrap gap-2"><Button size="sm" variant="outline" className="border-sky-200 text-sky-700 hover:bg-sky-50" onClick={() => openArchiveReport(report)}><FileText className="me-1.5 h-3.5 w-3.5" />{tr("عرض", "View")}</Button>{report.shift.approvalStatus !== "pending" ? <Button size="sm" variant="outline" className={report.shift.archivedAt ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50" : "border-slate-200 text-slate-700 hover:bg-slate-50"} onClick={() => archiveShiftMutation.mutate({ shiftId: report.shift.id, archived: !Boolean(report.shift.archivedAt) })} disabled={archiveShiftMutation.isPending}>{report.shift.archivedAt ? tr("استعادة", "Restore") : tr("أرشفة", "Archive")}</Button> : null}</div></div>;
+              })}</div> : <div className="p-8 text-center"><History className="mx-auto h-7 w-7 text-violet-300" /><p className="mt-2 text-sm font-semibold text-slate-700">{tr("لا توجد تقارير مطابقة", "No matching reports")}</p><p className="mt-1 text-xs text-slate-500">{tr("غيّر نطاق التاريخ أو الحالة أو المحطة للوصول إلى تقارير أخرى.", "Change the date range, status, or terminal to find other reports.")}</p></div>}
+            </div>
+          </CardContent>
+        </Card>
 
         <Card className="mt-5 border-sky-100 bg-gradient-to-l from-white to-sky-50/70 shadow-sm">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between">

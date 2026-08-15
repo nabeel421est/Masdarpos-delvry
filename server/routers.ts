@@ -100,6 +100,51 @@ async function assertAssignableCashier(cashierId: number | null | undefined) {
   }
 }
 
+function parsePosShiftApprovalBranchIds(value: string | null | undefined) {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter((branchId): branchId is number => Number.isInteger(branchId) && branchId > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function hasPosShiftReviewPermission(admin: { role: string; permissions: string | null }) {
+  if (admin.role === "superadmin") return true;
+  try {
+    const permissions = JSON.parse(admin.permissions ?? "[]");
+    return Array.isArray(permissions) && permissions.includes("pos_shift_review");
+  } catch {
+    return false;
+  }
+}
+
+function posShiftReviewBranchScope(admin: { role: string; permissions: string | null; posShiftApprovalBranchIds: string | null }) {
+  if (admin.role === "superadmin") return null;
+  if (!hasPosShiftReviewPermission(admin)) return [];
+  return parsePosShiftApprovalBranchIds(admin.posShiftApprovalBranchIds);
+}
+
+async function assertPosShiftReviewAccess(
+  admin: { id: number; role: string; permissions: string | null; posShiftApprovalBranchIds: string | null },
+  shiftId: number,
+) {
+  if (admin.role === "superadmin") return;
+  if (!hasPosShiftReviewPermission(admin)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "لا تملك صلاحية اعتماد تقارير ورديات نقاط البيع" });
+  }
+  const shift = await db.getPosCashRegisterShiftById(shiftId);
+  if (!shift) throw new TRPCError({ code: "NOT_FOUND", message: "تقرير إغلاق الوردية غير موجود" });
+  const terminal = await db.getPosTerminalById(shift.terminalId);
+  const allowedBranchIds = parsePosShiftApprovalBranchIds(admin.posShiftApprovalBranchIds);
+  if (!terminal?.branchId || !allowedBranchIds.includes(terminal.branchId)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "يمكنك مراجعة تقارير الفروع المسندة إليك فقط" });
+  }
+}
+
 const posRouter = router({
   terminals: adminSessionProcedure.query(async () => db.listPosTerminals()),
   manageTerminals: adminSessionProcedure.query(async () => db.listAllPosTerminals()),
@@ -246,7 +291,28 @@ const posRouter = router({
     }),
   pendingShiftReviews: adminSessionProcedure
     .input(z.object({ limit: z.number().int().min(1).max(100).optional() }).optional())
-    .query(async ({ input }) => db.listPendingPosCashRegisterShiftReviews(input?.limit ?? 24)),
+    .query(async ({ ctx, input }) => db.listPendingPosCashRegisterShiftReviews(input?.limit ?? 24, posShiftReviewBranchScope(ctx.admin))),
+  shiftCloseoutArchive: adminSessionProcedure
+    .input(
+      z.object({
+        terminalId: z.number().int().positive().optional(),
+        branchId: z.number().int().positive().optional(),
+        approvalStatus: z.enum(["pending", "approved", "rejected"]).optional(),
+        from: z.coerce.date().optional(),
+        to: z.coerce.date().optional(),
+        archiveState: z.enum(["active", "archived", "all"]).optional(),
+        limit: z.number().int().min(1).max(250).optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const branchScope = posShiftReviewBranchScope(ctx.admin);
+      if (branchScope === null) return db.listPosCashRegisterShiftArchive(input);
+      if (branchScope.length === 0) return [];
+      if (input.branchId && !branchScope.includes(input.branchId)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "يمكنك الاطلاع على تقارير فروعك المسندة فقط" });
+      }
+      return db.listPosCashRegisterShiftArchive({ ...input, branchIds: branchScope });
+    }),
   reviewShiftCloseout: adminSessionProcedure
     .input(
       z.object({
@@ -256,6 +322,7 @@ const posRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      await assertPosShiftReviewAccess(ctx.admin, input.shiftId);
       const report = await db.reviewPosCashRegisterShift({
         shiftId: input.shiftId,
         reviewedByAdminId: ctx.admin.id,
@@ -263,6 +330,18 @@ const posRouter = router({
         reviewNote: input.reviewNote,
       });
       if (!report) throw new TRPCError({ code: "CONFLICT", message: "لا يمكن مراجعة هذا التقرير؛ قد يكون تم اتخاذ قرار عليه بالفعل" });
+      return { success: true, report };
+    }),
+  archiveShiftCloseout: adminSessionProcedure
+    .input(z.object({ shiftId: z.number().int().positive(), archived: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      await assertPosShiftReviewAccess(ctx.admin, input.shiftId);
+      const report = await db.setPosCashRegisterShiftArchived({
+        shiftId: input.shiftId,
+        archivedByAdminId: ctx.admin.id,
+        archived: input.archived,
+      });
+      if (!report) throw new TRPCError({ code: "CONFLICT", message: "لا يمكن أرشفة تقرير قيد المراجعة أو غير موجود" });
       return { success: true, report };
     }),
   terminalStatusBoard: adminSessionProcedure.query(async () => db.getPosTerminalStatusBoard()),
@@ -3559,6 +3638,7 @@ const ALL_PERMISSIONS = [
   "stats",
   "archive",
   "settings",
+  "pos_shift_review",
 ] as const;
 
 const usersRouter = router({
@@ -3568,6 +3648,7 @@ const usersRouter = router({
     return rows.map((r) => ({
       ...r,
       permissions: r.permissions ? (JSON.parse(r.permissions) as string[]) : null,
+      posShiftApprovalBranchIds: parsePosShiftApprovalBranchIds(r.posShiftApprovalBranchIds),
     }));
   }),
 
@@ -3579,12 +3660,20 @@ const usersRouter = router({
         username: z.string().min(3),
         password: z.string().min(6),
         permissions: z.array(z.enum(ALL_PERMISSIONS)),
+        posShiftApprovalBranchIds: z.array(z.number().int().positive()).max(100).optional(),
       })
     )
     .mutation(async ({ input }) => {
       const existing = await db.getAdminByUsername(input.username);
       if (existing) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "اسم المستخدم مستخدم بالفعل" });
+      }
+      const branchScope = Array.from(new Set(input.posShiftApprovalBranchIds ?? []));
+      if (branchScope.length > 0) {
+        const branchIds = new Set((await db.getAllBranches()).map((branch) => branch.id));
+        if (branchScope.some((branchId) => !branchIds.has(branchId))) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "يتضمن نطاق اعتماد الوردية فرعاً غير موجود" });
+        }
       }
       const passwordHash = await bcrypt.hash(input.password, 10);
       const id = await db.createAdmin({
@@ -3593,6 +3682,7 @@ const usersRouter = router({
         passwordHash,
         role: "staff",
         permissions: JSON.stringify(input.permissions),
+        posShiftApprovalBranchIds: JSON.stringify(branchScope),
       });
       return { id };
     }),
@@ -3604,6 +3694,7 @@ const usersRouter = router({
         id: z.number(),
         name: z.string().min(1).optional(),
         permissions: z.array(z.enum(ALL_PERMISSIONS)).optional(),
+        posShiftApprovalBranchIds: z.array(z.number().int().positive()).max(100).optional(),
         isActive: z.boolean().optional(),
         password: z.string().min(6).optional(),
       })
@@ -3618,6 +3709,14 @@ const usersRouter = router({
       const data: Record<string, unknown> = {};
       if (input.name !== undefined) data.name = input.name;
       if (input.permissions !== undefined) data.permissions = JSON.stringify(input.permissions);
+      if (input.posShiftApprovalBranchIds !== undefined) {
+        const branchScope = Array.from(new Set(input.posShiftApprovalBranchIds));
+        const branchIds = new Set((await db.getAllBranches()).map((branch) => branch.id));
+        if (branchScope.some((branchId) => !branchIds.has(branchId))) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "يتضمن نطاق اعتماد الوردية فرعاً غير موجود" });
+        }
+        data.posShiftApprovalBranchIds = JSON.stringify(branchScope);
+      }
       if (input.isActive !== undefined) data.isActive = input.isActive;
       if (input.password) data.passwordHash = await bcrypt.hash(input.password, 10);
       if (Object.keys(data).length === 0) return { success: true };

@@ -314,6 +314,34 @@ describe("تنقل أقسام المخزون", () => {
     expect(terminalsSource).toContain("approvalStatusLabel");
   });
 
+  it("يدعم أرشفة تقارير الورديات وفلترتها وتنبيهات المراجعة وصلاحيات اعتماد الفروع", () => {
+    const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
+    const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const terminalsSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSTerminals.tsx"), "utf8");
+    const settingsSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminSettings.tsx"), "utf8");
+    const layoutSource = readFileSync(resolve(process.cwd(), "client/src/components/AdminLayout.tsx"), "utf8");
+
+    expect(schemaSource).toContain('isArchived: boolean("isArchived")');
+    expect(schemaSource).toContain('archivedAt: timestamp("archivedAt")');
+    expect(schemaSource).toContain('posShiftApprovalBranchIds: text("posShiftApprovalBranchIds")');
+    expect(dbSource).toContain("export async function listPosCashRegisterShiftArchive(");
+    expect(dbSource).toContain("export async function setPosCashRegisterShiftArchived(");
+    expect(dbSource).toContain("branchIds?: number[] | null");
+    expect(routerSource).toContain("posShiftReviewBranchScope(ctx.admin)");
+    expect(routerSource).toContain("pos_shift_review");
+    expect(routerSource).toContain("shiftCloseoutArchive: adminSessionProcedure");
+    expect(routerSource).toContain("archiveShiftCloseout: adminSessionProcedure");
+    expect(terminalsSource).toContain("أرشيف تقارير إغلاق الورديات");
+    expect(terminalsSource).toContain("archiveState");
+    expect(terminalsSource).toContain("من تاريخ");
+    expect(settingsSource).toContain("posShiftApprovalBranchIds");
+    expect(settingsSource).toContain("pos_shift_review");
+    expect(layoutSource).toContain("trpc.pos.pendingShiftReviews.useQuery");
+    expect(layoutSource).toContain("posPendingShiftReviewToast");
+    expect(layoutSource).toContain('section.id === "point-of-sale" && pendingShiftReviewCount > 0');
+  });
+
   it("يوحّد هوية رؤوس الأقسام ولوحاتها وعناصرها الفرعية مع نمط المخزون والمشتريات", () => {
     const layoutSource = readFileSync(
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
@@ -358,7 +386,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(layoutSource).toContain("export const SIDEBAR_COUNT_BADGE_CLASS");
     expect(layoutSource).toContain("export const SIDEBAR_WARNING_BADGE_CLASS");
     expect(layoutSource).toContain("function SidebarCounterBadge");
-    expect(layoutSource.match(/<SidebarCounterBadge/g)?.length).toBe(3);
+    expect(layoutSource.match(/<SidebarCounterBadge/g)?.length).toBe(4);
     expect(layoutSource).toContain("ACTIVE_SIDEBAR_COLOR_STORAGE_KEY");
     expect(layoutSource).toContain("ACTIVE_SIDEBAR_WARNING_BADGE_COLOR_STORAGE_KEY");
     expect(layoutSource).toContain('variant="warning"');
