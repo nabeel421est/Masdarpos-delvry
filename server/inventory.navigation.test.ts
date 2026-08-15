@@ -499,4 +499,22 @@ describe("تنقل أقسام المخزون", () => {
     expect(routersSource).toContain("setSidebarIdentity: adminSessionProcedure");
     expect(routersSource).toContain("admin_sidebar_warning_badge_color");
   });
+
+  it("يعرض وحدة الصنف وشريط تشغيل نقطة البيع مع تحكم إنهاء الوردية", () => {
+    const registerSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"),
+      "utf8"
+    );
+    const routersSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+
+    expect(registerSource).toContain('tr("وحدة الصنف", "Item unit")');
+    expect(registerSource).toContain('item.unitLabel || tr("قطعة", "Piece")');
+    expect(registerSource).toContain('navigate("/point-of-sale/terminals")');
+    expect(registerSource).toContain('tr("الرئيسية", "Home")');
+    expect(registerSource).toContain("<UserRound");
+    expect(registerSource).toContain("closeCashRegisterMutation");
+    expect(registerSource).toContain('tr("إنهاء الوردية", "End shift")');
+    expect(registerSource).toContain("closingBalance");
+    expect(routersSource).toContain("closeCashRegister: adminSessionProcedure");
+  });
 });

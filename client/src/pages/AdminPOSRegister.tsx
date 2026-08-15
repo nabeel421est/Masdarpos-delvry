@@ -5,12 +5,13 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { trpc } from "@/lib/trpc";
 import {
-  ChevronLeft,
   CirclePlus,
   Clock3,
   CreditCard,
   GripVertical,
+  Home,
   LockKeyhole,
+  LogOut,
   Minus,
   PackageSearch,
   Plus,
@@ -19,6 +20,7 @@ import {
   ShoppingBag,
   Trash2,
   Truck,
+  UserRound,
   UserPlus,
   UsersRound,
   WalletCards,
@@ -98,7 +100,7 @@ function money(value: number) {
 }
 
 export default function AdminPOSRegister() {
-  const { isAuthenticated, loading } = useAdminAuth();
+  const { admin, isAuthenticated, loading } = useAdminAuth();
   const { language, dir } = useLanguage();
   const [, navigate] = useLocation();
   const isArabic = language === "ar";
@@ -126,6 +128,9 @@ export default function AdminPOSRegister() {
   const [fulfillmentType, setFulfillmentType] = useState<"instant" | "delivery">("instant");
   const [selectedDriverId, setSelectedDriverId] = useState("");
   const [deliveryTrackerOpen, setDeliveryTrackerOpen] = useState(false);
+  const [endShiftDialogOpen, setEndShiftDialogOpen] = useState(false);
+  const [closingBalance, setClosingBalance] = useState("");
+  const [closingNote, setClosingNote] = useState("");
   const customerPickerRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
 
@@ -287,6 +292,24 @@ export default function AdminPOSRegister() {
     onError: (error) => toast.error(error.message),
   });
 
+  const closeCashRegisterMutation = trpc.pos.closeCashRegister.useMutation({
+    onSuccess: async () => {
+      await Promise.all([
+        utils.pos.cashRegister.invalidate({ terminalId }),
+        utils.pos.deliveryOrders.invalidate({ terminalId }),
+        utils.pos.overdueCashShifts.invalidate(),
+        utils.pos.terminalStatusBoard.invalidate(),
+        utils.pos.pendingShiftReviews.invalidate(),
+      ]);
+      setEndShiftDialogOpen(false);
+      setClosingBalance("");
+      setClosingNote("");
+      toast.success(tr("تم إنهاء الوردية وتوثيق الرصيد الختامي.", "The shift was closed and its final balance recorded."));
+      navigate("/point-of-sale/terminals");
+    },
+    onError: (error) => toast.error(error.message || tr("تعذر إنهاء الوردية.", "Unable to close the shift.")),
+  });
+
   const requestInvoiceCancellation = () => {
     const hasInvoiceData = cart.length > 0 || Boolean(selectedCustomerId || saleNote || Number(discount));
     if (!hasInvoiceData) {
@@ -303,6 +326,20 @@ export default function AdminPOSRegister() {
       return;
     }
     verifyCancellationMutation.mutate({ pin: managerPin });
+  };
+
+  const requestShiftClose = () => {
+    setClosingBalance("");
+    setClosingNote("");
+    setEndShiftDialogOpen(true);
+  };
+
+  const confirmShiftClose = () => {
+    if (!closingBalance.trim()) {
+      toast.error(tr("أدخل الرصيد النقدي الفعلي عند الإغلاق.", "Enter the actual cash balance at closing."));
+      return;
+    }
+    closeCashRegisterMutation.mutate({ terminalId, closingBalance, closingNote: closingNote.trim() || undefined });
   };
 
   const completeSaleMutation = trpc.pos.completeSale.useMutation({
@@ -445,14 +482,25 @@ export default function AdminPOSRegister() {
           <button
             type="button"
             onClick={() => navigate("/point-of-sale/terminals")}
-            className="flex h-full w-7 items-center justify-center border-r border-[#6b8592] bg-[#186a9f] text-lg text-white transition hover:bg-[#0e5888]"
-            aria-label={tr("العودة إلى المحطات", "Back to terminals")}
+            className="flex h-full items-center justify-center gap-1 border-r border-[#6b8592] bg-[#186a9f] px-3 text-[11px] font-bold text-white transition hover:bg-[#0e5888]"
+            aria-label={tr("الرئيسية", "Home")}
           >
-            <ChevronLeft className="h-4 w-4" />
+            <Home className="h-3.5 w-3.5" />
+            <span>{tr("الرئيسية", "Home")}</span>
           </button>
           <div dir={dir} className="flex flex-1 items-center justify-center gap-3">
             <span className="font-bold">{isArabic ? terminal.name : terminal.nameEn || terminal.name}</span>
             <span className="text-[#6c7d84]">{terminal.code} · {tr("وردية مفتوحة", "Open shift")}</span>
+          </div>
+          <div dir={dir} className="flex h-full items-center gap-2 border-s border-[#aabcc5] px-2.5">
+            <div className="flex items-center gap-1.5 text-[#34434a]" title={tr("المستخدم الحالي", "Current user")}>
+              <UserRound className="h-3.5 w-3.5 text-[#1e6c9c]" />
+              <span className="max-w-28 truncate font-bold">{admin?.name || admin?.username || tr("مستخدم", "User")}</span>
+            </div>
+            <button type="button" onClick={requestShiftClose} className="flex h-6 items-center gap-1 border border-[#b9556e] bg-[#d95c81] px-2 text-[10px] font-bold text-white transition hover:bg-[#bd3e63]" aria-label={tr("إنهاء الوردية", "End shift")}>
+              <LogOut className="h-3.5 w-3.5" />
+              <span>{tr("إنهاء الوردية", "End shift")}</span>
+            </button>
           </div>
           <span className="px-3 font-bold text-[#233037]">CASH</span>
         </header>
@@ -502,13 +550,13 @@ export default function AdminPOSRegister() {
                 {productMenuOpen && search.trim() && (
                   <div className="absolute inset-x-0 top-[calc(100%+3px)] z-40 overflow-hidden border border-[#94b5c7] bg-white shadow-xl">
                     <div dir={dir} className="grid grid-cols-[80px_minmax(0,1fr)_74px_130px] bg-[#e7f1f6] px-3 py-1.5 text-[10px] font-bold text-[#527181]">
-                      <span className="text-center">{tr("المخزون", "Stock")}</span><span className="text-right">{tr("اسم الصنف", "Item name")}</span><span className="text-center">{tr("الكمية", "Qty")}</span><span className="text-left">{tr("الباركود", "Barcode")}</span>
+                      <span className="text-center">{tr("المخزون", "Stock")}</span><span className="text-right">{tr("اسم الصنف", "Item name")}</span><span className="text-center">{tr("الوحدة", "Unit")}</span><span className="text-left">{tr("الباركود", "Barcode")}</span>
                     </div>
                     {visibleProducts.length ? visibleProducts.map((product) => (
                       <button key={product.id} type="button" onClick={() => addProduct(product)} className="grid w-full grid-cols-[80px_minmax(0,1fr)_74px_130px] items-center border-t border-[#e4ecef] px-3 py-2 text-[11px] transition hover:bg-[#e4f3fb]">
                         <span dir="ltr" className="text-center font-bold text-[#2c83b7]">{product.stockQuantity ?? 0}</span>
                         <span dir={dir} className="truncate text-right font-semibold text-[#35454d]">{isArabic ? product.name : product.nameEn || product.name}</span>
-                        <span dir="ltr" className="text-center font-semibold text-[#52666f]">{cart.find((item) => item.id === product.id)?.quantity ?? 0}</span>
+                        <span dir={dir} className="text-center font-semibold text-[#52666f]">{product.unitLabel || tr("قطعة", "Piece")}</span>
                         <span dir="ltr" className="text-left font-mono text-[#647982]">{product.barcode || product.productCode || "—"}</span>
                       </button>
                     )) : <p className="px-3 py-3 text-center text-xs text-[#7c8d94]">{tr("لا توجد أصناف مطابقة", "No matching items")}</p>}
@@ -520,9 +568,9 @@ export default function AdminPOSRegister() {
 
             <div dir="ltr" className="grid grid-cols-[118px_82px_98px_98px_minmax(0,1fr)] bg-[#2f89c2] text-center text-[11px] font-bold text-white">
               <span className="border-r border-white/20 py-1.5">{tr("المجموع", "Total")}</span>
-              <span className="border-r border-white/20 py-1.5">{tr("الكمية", "Qty")}</span>
+              <span className="border-r border-white/20 py-1.5">{tr("وحدة الصنف", "Item unit")}</span>
               <span className="border-r border-white/20 py-1.5">{tr("السعر", "Price")}</span>
-              <span className="border-r border-white/20 py-1.5">{tr("الوحدة", "Unit")}</span>
+              <span className="border-r border-white/20 py-1.5">{tr("الكمية", "Qty")}</span>
               <span className="py-1.5">{tr("المنتج", "Product")}</span>
             </div>
 
@@ -535,13 +583,13 @@ export default function AdminPOSRegister() {
                   {item ? (
                     <>
                       <span className="border-r border-[#d8dddf] text-center font-semibold" dir="ltr">{money(Number(item.price || 0) * item.quantity)}</span>
+                      <span className="border-r border-[#d8dddf] text-center" dir={dir}>{item.unitLabel || tr("قطعة", "Piece")}</span>
+                      <span className="border-r border-[#d8dddf] text-center" dir="ltr">{money(Number(item.price || 0))}</span>
                       <div className="flex h-full items-center justify-center gap-1 border-r border-[#d8dddf]" dir="ltr">
                         <button type="button" onClick={() => setQuantity(item.id, -1)} className="grid h-5 w-5 place-items-center text-[#2e89c2] hover:bg-[#d8edf9]" aria-label={tr("إنقاص الكمية", "Decrease quantity")}><Minus className="h-3 w-3" /></button>
                         <span className="w-5 text-center">{item.quantity}</span>
                         <button type="button" onClick={() => setQuantity(item.id, 1)} className="grid h-5 w-5 place-items-center text-[#2e89c2] hover:bg-[#d8edf9]" aria-label={tr("زيادة الكمية", "Increase quantity")}><Plus className="h-3 w-3" /></button>
                       </div>
-                      <span className="border-r border-[#d8dddf] text-center" dir="ltr">{money(Number(item.price || 0))}</span>
-                      <span className="border-r border-[#d8dddf] text-center" dir={dir}>{item.unitLabel || tr("قطعة", "Piece")}</span>
                       <div dir={dir} className="flex min-w-0 items-center gap-2 px-3 text-right">
                         <button type="button" onClick={() => removeItem(item.id)} className="text-[#df5d87] hover:text-[#bf3d68]" aria-label={tr("حذف الصنف", "Remove item")}><Trash2 className="h-3.5 w-3.5" /></button>
                         <span className="truncate font-semibold">{isArabic ? item.name : item.nameEn || item.name}</span>
@@ -741,6 +789,29 @@ export default function AdminPOSRegister() {
             <div className="flex justify-end gap-2 border-t border-[#e0e9ed] pt-4">
               <Button type="button" variant="outline" onClick={() => setNewCustomerOpen(false)} className="border-[#b5c7d0]">{tr("إلغاء", "Cancel")}</Button>
               <Button type="submit" disabled={createCustomerMutation.isPending} className="bg-[#2f89c2] hover:bg-[#1f73aa]">{createCustomerMutation.isPending ? tr("جارٍ الحفظ…", "Saving…") : tr("حفظ وإضافة للفاتورة", "Save and select")}</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={endShiftDialogOpen} onOpenChange={(open) => { if (!closeCashRegisterMutation.isPending) setEndShiftDialogOpen(open); }}>
+        <DialogContent dir={dir} className="max-w-md overflow-hidden border-[#b98799] bg-[#fffafb] p-0">
+          <DialogHeader className="border-b border-[#edd5dc] bg-[#d95c81] px-6 py-4 text-white">
+            <DialogTitle className="flex items-center gap-2 text-base text-white"><LogOut className="h-5 w-5" />{tr("إنهاء الوردية", "End shift")}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={(event) => { event.preventDefault(); confirmShiftClose(); }} className="space-y-4 p-6">
+            <p className="text-sm leading-6 text-[#5e4a50]">{tr("سيُغلق السجل النقدي لهذه المحطة وتُرسل بيانات الوردية للمراجعة. أدخل الرصيد النقدي الفعلي قبل التأكيد.", "This terminal register will be closed and the shift submitted for review. Enter the actual cash balance before confirming.")}</p>
+            <label className="block space-y-1.5 text-xs font-bold text-[#564149]" htmlFor="pos-closing-balance">
+              <span>{tr("الرصيد الختامي الفعلي", "Actual closing balance")}</span>
+              <Input id="pos-closing-balance" autoFocus value={closingBalance} onChange={(event) => setClosingBalance(event.target.value)} inputMode="decimal" placeholder="0.000" className="h-10 border-[#d7b2bf] bg-white text-sm focus-visible:ring-[#d9587f]" />
+            </label>
+            <label className="block space-y-1.5 text-xs font-bold text-[#564149]" htmlFor="pos-closing-note">
+              <span>{tr("ملاحظة الإغلاق (اختيارية)", "Closing note (optional)")}</span>
+              <textarea id="pos-closing-note" value={closingNote} onChange={(event) => setClosingNote(event.target.value)} maxLength={500} className="h-20 w-full resize-none border border-[#d7b2bf] bg-white p-2 text-sm outline-none focus:border-[#d9587f]" />
+            </label>
+            <div className="flex justify-end gap-2 border-t border-[#f1dbe2] pt-4">
+              <Button type="button" variant="outline" disabled={closeCashRegisterMutation.isPending} onClick={() => setEndShiftDialogOpen(false)} className="border-[#caaebb] text-[#69515a]">{tr("تراجع", "Back")}</Button>
+              <Button type="submit" disabled={closeCashRegisterMutation.isPending} className="bg-[#d84d76] hover:bg-[#bd365f]">{closeCashRegisterMutation.isPending ? tr("جارٍ الإنهاء…", "Closing…") : tr("تأكيد إنهاء الوردية", "Confirm end shift")}</Button>
             </div>
           </form>
         </DialogContent>
