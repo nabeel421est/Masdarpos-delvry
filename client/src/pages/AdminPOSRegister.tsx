@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -15,6 +16,8 @@ import {
   Search,
   ShoppingBag,
   Trash2,
+  UserPlus,
+  UsersRound,
   WalletCards,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -30,9 +33,31 @@ type StoreProduct = {
   price: string;
   unitLabel: string | null;
   imageUrl: string | null;
+  stockQuantity: number | null;
 };
 
 type CartItem = StoreProduct & { quantity: number };
+
+type POSCustomer = {
+  id: number;
+  name: string;
+  phone: string;
+  city: string | null;
+  area: string | null;
+};
+
+const EMPTY_CUSTOMER_FORM = {
+  name: "",
+  phone: "",
+  password: "",
+  country: "BH",
+  city: "",
+  area: "",
+  flat: "",
+  building: "",
+  road: "",
+  block: "",
+};
 
 const QUICK_CASH = ["0", "5", "10", "50", "100", "200", "300", "400", "500", "1000"];
 const PAYMENT_METHODS = [
@@ -63,13 +88,21 @@ export default function AdminPOSRegister() {
   const [tendered, setTendered] = useState(0);
   const [heldCount, setHeldCount] = useState(1);
   const [saleNote, setSaleNote] = useState("");
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [selectedCustomerId, setSelectedCustomerId] = useState("");
+  const [customerMenuOpen, setCustomerMenuOpen] = useState(false);
+  const [newCustomerOpen, setNewCustomerOpen] = useState(false);
+  const [newCustomer, setNewCustomer] = useState(EMPTY_CUSTOMER_FORM);
 
   const registerQuery = trpc.pos.cashRegister.useQuery(
     { terminalId: Number.isFinite(terminalId) && terminalId > 0 ? terminalId : 0 },
     { enabled: isAuthenticated && Number.isFinite(terminalId) && terminalId > 0, refetchInterval: 30_000 },
   );
   const productsQuery = trpc.store.listAll.useQuery(undefined, { enabled: isAuthenticated });
+  const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated });
+  const utils = trpc.useUtils();
   const products = (productsQuery.data ?? []) as StoreProduct[];
+  const customers = (customersQuery.data ?? []) as POSCustomer[];
   const terminal = registerQuery.data?.terminal;
   const openShift = registerQuery.data?.openShift;
 
@@ -89,6 +122,16 @@ export default function AdminPOSRegister() {
       .slice(0, 8);
   }, [products, search]);
 
+  const visibleCustomers = useMemo(() => {
+    const needle = customerSearch.trim().toLowerCase();
+    if (!needle) return customers.slice(0, 8);
+    return customers
+      .filter((customer) => [customer.name, customer.phone, customer.city, customer.area].filter(Boolean).some((value) => String(value).toLowerCase().includes(needle)))
+      .slice(0, 8);
+  }, [customerSearch, customers]);
+
+  const selectedCustomer = customers.find((customer) => String(customer.id) === selectedCustomerId) ?? null;
+
   const subtotal = cart.reduce((sum, item) => sum + Number(item.price || 0) * item.quantity, 0);
   const change = Math.max(0, tendered - subtotal);
   const invoiceRows = useMemo(() => Array.from({ length: Math.max(15, cart.length) }, (_, index) => cart[index] ?? null), [cart]);
@@ -99,6 +142,35 @@ export default function AdminPOSRegister() {
       return existing
         ? current.map((item) => (item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item))
         : [...current, { ...product, quantity: 1 }];
+    });
+    setSearch("");
+  };
+
+  const selectCustomer = (customer: POSCustomer) => {
+    setSelectedCustomerId(String(customer.id));
+    setCustomerSearch(customer.name);
+    setCustomerMenuOpen(false);
+  };
+
+  const createCustomerMutation = trpc.customers.adminCreate.useMutation({
+    onSuccess: (customer) => {
+      toast.success(tr(`تمت إضافة العميل ${customer.name} واختياره للفاتورة.`, `${customer.name} was added and selected for the invoice.`));
+      void utils.customers.list.invalidate();
+      setSelectedCustomerId(String(customer.id));
+      setCustomerSearch(customer.name);
+      setCustomerMenuOpen(false);
+      setNewCustomerOpen(false);
+      setNewCustomer(EMPTY_CUSTOMER_FORM);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const submitNewCustomer = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    createCustomerMutation.mutate({
+      ...newCustomer,
+      locationLat: 0,
+      locationLng: 0,
     });
   };
 
@@ -124,10 +196,16 @@ export default function AdminPOSRegister() {
       toast.error(tr("أدخل مبلغاً مدفوعاً يغطي إجمالي الفاتورة.", "Enter a tendered amount that covers the invoice total."));
       return;
     }
-    toast.success(tr("تم تجهيز البيع للدفع في هذه الوردية.", "Sale prepared for payment in this shift."));
+    toast.success(
+      selectedCustomer
+        ? tr(`تم تجهيز بيع العميل ${selectedCustomer.name} للدفع في هذه الوردية.`, `${selectedCustomer.name}'s sale is prepared for payment in this shift.`)
+        : tr("تم تجهيز البيع للدفع في هذه الوردية.", "Sale prepared for payment in this shift."),
+    );
     setCart([]);
     setTendered(0);
     setSaleNote("");
+    setSelectedCustomerId("");
+    setCustomerSearch("");
   };
 
   if (loading || registerQuery.isLoading) return <div className="min-h-screen bg-[#e5e7e8]" />;
@@ -167,6 +245,37 @@ export default function AdminPOSRegister() {
             <span className="font-bold">{isArabic ? terminal.name : terminal.nameEn || terminal.name}</span>
             <span className="text-[#6c7d84]">{terminal.code} · {tr("وردية مفتوحة", "Open shift")}</span>
           </div>
+          <div dir={dir} className="relative me-2 flex h-7 w-[350px] items-stretch border border-[#9eafb7] bg-white shadow-inner">
+            <span className="flex shrink-0 items-center border-e border-[#c6d0d4] bg-[#e8e8e8] px-3 text-xs font-bold text-[#36434a]">{tr("اسم العميل", "Customer")}</span>
+            <div className="relative min-w-0 flex-1">
+              <Input
+                value={customerSearch}
+                onChange={(event) => {
+                  setCustomerSearch(event.target.value);
+                  setSelectedCustomerId("");
+                  setCustomerMenuOpen(true);
+                }}
+                onFocus={() => setCustomerMenuOpen(true)}
+                placeholder={tr("اختر أو ابحث عن عميل", "Select or search a customer")}
+                className="h-full rounded-none border-0 bg-white px-2 text-right text-xs shadow-none focus-visible:ring-0"
+                aria-label={tr("اختيار اسم العميل", "Select customer name")}
+              />
+              {customerMenuOpen && (
+                <div className="absolute inset-x-0 top-[calc(100%+2px)] z-50 max-h-64 overflow-y-auto border border-[#aabdc6] bg-white text-right shadow-lg">
+                  <div className="sticky top-0 border-b border-[#d7e1e5] bg-[#eff6f9] px-3 py-1.5 text-[10px] font-semibold text-[#57707c]">{tr("نتائج العملاء", "Customer results")}</div>
+                  {visibleCustomers.length ? visibleCustomers.map((customer) => (
+                    <button key={customer.id} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => selectCustomer(customer)} className="flex w-full items-center justify-between gap-3 border-b border-[#edf1f2] px-3 py-2 text-xs transition hover:bg-[#e6f3fa]">
+                      <span className="font-semibold text-[#34444c]">{customer.name}</span>
+                      <span dir="ltr" className="text-[10px] text-[#718188]">{customer.phone}</span>
+                    </button>
+                  )) : <p className="px-3 py-3 text-xs text-[#819097]">{tr("لا توجد نتائج مطابقة", "No matching customers")}</p>}
+                </div>
+              )}
+            </div>
+            <button type="button" onClick={() => { setCustomerMenuOpen(false); setNewCustomerOpen(true); }} className="flex w-8 shrink-0 items-center justify-center bg-[#2a8bc5] text-white transition hover:bg-[#1775ad]" aria-label={tr("إضافة عميل جديد", "Add new customer")}>
+              <UserPlus className="h-4 w-4" />
+            </button>
+          </div>
           <span className="px-3 font-bold text-[#233037]">CASH</span>
         </header>
 
@@ -189,6 +298,20 @@ export default function AdminPOSRegister() {
                   placeholder={tr("كود الصنف / اسم المنتج", "Item code / product name")}
                   className="h-8 border-0 bg-transparent pe-8 text-right text-xs shadow-none placeholder:text-[#a0adb3] focus-visible:ring-0"
                 />
+                {search.trim() && (
+                  <div className="absolute inset-x-0 top-[calc(100%+3px)] z-40 overflow-hidden border border-[#94b5c7] bg-white shadow-xl">
+                    <div dir="ltr" className="grid grid-cols-[130px_minmax(0,1fr)_92px] bg-[#e7f1f6] px-3 py-1.5 text-[10px] font-bold text-[#527181]">
+                      <span>{tr("الباركود", "Barcode")}</span><span dir={dir} className="text-right">{tr("اسم الصنف", "Item name")}</span><span dir={dir} className="text-center">{tr("المخزون", "Stock")}</span>
+                    </div>
+                    {visibleProducts.length ? visibleProducts.map((product) => (
+                      <button key={product.id} type="button" onClick={() => addProduct(product)} className="grid w-full grid-cols-[130px_minmax(0,1fr)_92px] items-center border-t border-[#e4ecef] px-3 py-2 text-[11px] transition hover:bg-[#e4f3fb]">
+                        <span dir="ltr" className="text-left font-mono text-[#647982]">{product.barcode || product.productCode || "—"}</span>
+                        <span dir={dir} className="truncate text-right font-semibold text-[#35454d]">{isArabic ? product.name : product.nameEn || product.name}</span>
+                        <span dir="ltr" className="text-center font-bold text-[#2c83b7]">{product.stockQuantity ?? 0}</span>
+                      </button>
+                    )) : <p className="px-3 py-3 text-center text-xs text-[#7c8d94]">{tr("لا توجد أصناف مطابقة", "No matching items")}</p>}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -320,6 +443,40 @@ export default function AdminPOSRegister() {
           </aside>
         </div>
       </div>
+
+      <Dialog open={newCustomerOpen} onOpenChange={setNewCustomerOpen}>
+        <DialogContent dir={dir} className="max-h-[88vh] max-w-2xl overflow-y-auto border-[#9cb7c5] bg-[#fbfdfe] p-0">
+          <DialogHeader className="border-b border-[#c8d9e2] bg-[#2f89c2] px-6 py-4 text-white">
+            <DialogTitle className="flex items-center gap-2 text-base text-white"><UsersRound className="h-5 w-5" />{tr("إضافة عميل جديد", "Add new customer")}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={submitNewCustomer} className="space-y-4 p-6">
+            <p className="text-xs text-[#65777f]">{tr("أدخل بيانات العميل الأساسية ليظهر مباشرة في حقل الفاتورة.", "Enter the customer details to select them directly on the invoice.")}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[
+                ["name", tr("اسم العميل", "Customer name"), "text"],
+                ["phone", tr("رقم الهاتف", "Phone number"), "tel"],
+                ["password", tr("كلمة المرور", "Password"), "password"],
+                ["country", tr("الدولة", "Country"), "text"],
+                ["city", tr("المدينة", "City"), "text"],
+                ["area", tr("المنطقة", "Area"), "text"],
+                ["block", tr("المجمع", "Block"), "text"],
+                ["road", tr("الطريق", "Road"), "text"],
+                ["building", tr("المبنى", "Building"), "text"],
+                ["flat", tr("الشقة", "Flat"), "text"],
+              ].map(([field, label, type]) => (
+                <label key={field} className="space-y-1 text-xs font-medium text-[#43545d]">
+                  <span>{label}</span>
+                  <Input required value={newCustomer[field as keyof typeof EMPTY_CUSTOMER_FORM]} type={type} onChange={(event) => setNewCustomer((current) => ({ ...current, [field]: event.target.value }))} className="h-9 border-[#c9d9e0] bg-white text-sm focus-visible:ring-[#2f89c2]" />
+                </label>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-[#e0e9ed] pt-4">
+              <Button type="button" variant="outline" onClick={() => setNewCustomerOpen(false)} className="border-[#b5c7d0]">{tr("إلغاء", "Cancel")}</Button>
+              <Button type="submit" disabled={createCustomerMutation.isPending} className="bg-[#2f89c2] hover:bg-[#1f73aa]">{createCustomerMutation.isPending ? tr("جارٍ الحفظ…", "Saving…") : tr("حفظ وإضافة للفاتورة", "Save and select")}</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

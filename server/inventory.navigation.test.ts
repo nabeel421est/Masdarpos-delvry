@@ -247,6 +247,12 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("النقد السريع");
     expect(registerSource).toContain("إجمالي المستحق");
     expect(registerSource).toContain("دفع Shift");
+    expect(registerSource).toContain("trpc.customers.list.useQuery");
+    expect(registerSource).toContain("trpc.customers.adminCreate.useMutation");
+    expect(registerSource).toContain("اسم العميل");
+    expect(registerSource).toContain("إضافة عميل جديد");
+    expect(registerSource).toContain("product.barcode || product.productCode");
+    expect(registerSource).toContain("product.stockQuantity ?? 0");
   });
 
   it("يحفظ إعدادات نقاط البيع بصورة مستقلة لكل محطة عمل", () => {
