@@ -81,6 +81,7 @@ export default function AdminPOSTerminals() {
     onSuccess: async () => {
       await Promise.all([utils.pos.cashRegister.invalidate({ terminalId: terminalId ?? 0 }), utils.pos.overdueCashShifts.invalidate(), utils.pos.terminalStatusBoard.invalidate()]);
       toast.success(tr("تم فتح سجل المحطة وبدء ورديتها بنجاح.", "The terminal register was opened and its shift started."));
+      if (terminalId !== null) navigate(`/point-of-sale/register?terminalId=${terminalId}`);
     },
     onError: (error) => toast.error(error.message || tr("تعذر فتح السجل النقدي.", "Unable to open the cash register.")),
   });

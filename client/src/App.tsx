@@ -17,6 +17,7 @@ import AdminBarcodeLabels from "./pages/AdminBarcodeLabels";
 import AdminChartOfAccounts from "./pages/AdminChartOfAccounts";
 import AdminPOSSales from "./pages/AdminPOSSales";
 import AdminPOSTerminals from "./pages/AdminPOSTerminals";
+import AdminPOSRegister from "./pages/AdminPOSRegister";
 import AdminPOSSettings from "./pages/AdminPOSSettings";
 import AdminDeliveryPayments from "./pages/AdminDeliveryPayments";
 import AdminOrders from "./pages/AdminOrders";
@@ -54,6 +55,7 @@ function Router() {
       <Route path="/accounting/chart-of-accounts" component={AdminChartOfAccounts} />
       <Route path="/point-of-sale/sales" component={AdminPOSSales} />
       <Route path="/point-of-sale/terminals" component={AdminPOSTerminals} />
+      <Route path="/point-of-sale/register" component={AdminPOSRegister} />
       <Route path="/point-of-sale/settings" component={AdminPOSSettings} />
       <Route path="/delivery-payments" component={AdminDeliveryPayments} />
       <Route path="/supervision" component={AdminSupervision} />
