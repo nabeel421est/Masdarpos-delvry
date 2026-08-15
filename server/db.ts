@@ -644,6 +644,8 @@ export async function listAllCustomers() {
       area: customers.area,
       locationLat: customers.locationLat,
       locationLng: customers.locationLng,
+      hasDeferredAccount: customers.hasDeferredAccount,
+      deferredBalance: customers.deferredBalance,
       createdAt: customers.createdAt,
       ordersCount: sql<number>`COUNT(${orders.id})`,
     })
@@ -671,6 +673,8 @@ export async function adminUpdateCustomer(
       | "locationLat"
       | "locationLng"
       | "passwordHash"
+      | "hasDeferredAccount"
+      | "deferredBalance"
     >
   >
 ) {

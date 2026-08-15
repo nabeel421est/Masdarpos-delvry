@@ -264,6 +264,31 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("وقف التنفيذ F7");
   });
 
+  it("يفرض ضوابط العميل والحساب الآجل والتحقق السري عند تشغيل نقطة البيع", () => {
+    const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
+    const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
+
+    expect(schemaSource).toContain('hasDeferredAccount: boolean("hasDeferredAccount").default(false).notNull()');
+    expect(schemaSource).toContain('deferredBalance: decimal("deferredBalance", { precision: 10, scale: 3 })');
+    expect(dbSource).toContain("hasDeferredAccount: customers.hasDeferredAccount");
+    expect(dbSource).toContain("deferredBalance: customers.deferredBalance");
+    expect(routerSource).toContain("verifyAdminPin: adminSessionProcedure");
+    expect(routerSource).toContain("bcrypt.compare(input.pin, ctx.admin.passwordHash)");
+    expect(routerSource).toContain("hasDeferredAccount: z.boolean().optional()");
+    expect(routerSource).toContain("updates.deferredBalance = input.deferredBalance.toFixed(3)");
+    expect(registerSource).toContain("customerPickerRef");
+    expect(registerSource).toContain('document.addEventListener("mousedown", closeMenusOnExternalClick)');
+    expect(registerSource).toContain("حساب آجل");
+    expect(registerSource).toContain("customer.hasDeferredAccount");
+    expect(registerSource).toContain("grid-cols-[80px_minmax(0,1fr)_74px_130px]");
+    expect(registerSource).toContain('methodId === "deferred" && !selectedCustomer?.hasDeferredAccount');
+    expect(registerSource).toContain('paymentMethod === "deferred" && !selectedCustomer?.hasDeferredAccount');
+    expect(registerSource).toContain("trpc.pos.verifyAdminPin.useMutation");
+    expect(registerSource).toContain("requestInvoiceCancellation");
+  });
+
   it("يحفظ إعدادات نقاط البيع بصورة مستقلة لكل محطة عمل", () => {
     const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
     const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");

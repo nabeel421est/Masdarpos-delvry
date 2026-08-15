@@ -93,6 +93,12 @@ export const customers = mysqlTable("customers", {
   // رمز استرجاع كلمة المرور (يُرسل عبر واتساب) وتاريخ انتهاء صلاحيته
   resetCode: varchar("resetCode", { length: 10 }),
   resetCodeExpiresAt: timestamp("resetCodeExpiresAt"),
+  /** يحدد إن كان العميل مخولاً للشراء على الحساب في نقطة البيع. */
+  hasDeferredAccount: boolean("hasDeferredAccount").default(false).notNull(),
+  /** الرصيد المستحق حالياً لحساب العميل الآجل. */
+  deferredBalance: decimal("deferredBalance", { precision: 10, scale: 3 })
+    .default("0.000")
+    .notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   country: varchar("country", { length: 100 }),

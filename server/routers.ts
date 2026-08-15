@@ -147,6 +147,16 @@ async function assertPosShiftReviewAccess(
 
 const posRouter = router({
   terminals: adminSessionProcedure.query(async () => db.listPosTerminals()),
+  /** تحقق كلمة مرور المدير قبل تنفيذ إجراء حساس داخل شاشة البيع. */
+  verifyAdminPin: adminSessionProcedure
+    .input(z.object({ pin: z.string().trim().min(1).max(128) }))
+    .mutation(async ({ ctx, input }) => {
+      const valid = await bcrypt.compare(input.pin, ctx.admin.passwordHash);
+      if (!valid) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "الرقم السري غير صحيح" });
+      }
+      return { success: true };
+    }),
   manageTerminals: adminSessionProcedure.query(async () => db.listAllPosTerminals()),
   cashiers: adminSessionProcedure.query(async () => {
     const admins = await db.listAdmins();
@@ -2945,6 +2955,8 @@ const customersRouter = router({
         area: z.string().min(1),
         locationLat: z.number(),
         locationLng: z.number(),
+        hasDeferredAccount: z.boolean().optional(),
+        deferredBalance: z.coerce.number().finite().min(-999999999.999).max(999999999.999).optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -2966,6 +2978,8 @@ const customersRouter = router({
         area: input.area,
         locationLat: String(input.locationLat),
         locationLng: String(input.locationLng),
+        hasDeferredAccount: input.hasDeferredAccount ?? false,
+        deferredBalance: (input.deferredBalance ?? 0).toFixed(3),
       });
       return { id: id as number, name: input.name, phone: input.phone };
     }),
@@ -2986,6 +3000,8 @@ const customersRouter = router({
         locationLat: z.number(),
         locationLng: z.number(),
         password: z.string().min(6).optional().or(z.literal("")),
+        hasDeferredAccount: z.boolean().optional(),
+        deferredBalance: z.coerce.number().finite().min(-999999999.999).max(999999999.999).optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -3011,6 +3027,8 @@ const customersRouter = router({
         locationLat: String(input.locationLat),
         locationLng: String(input.locationLng),
       };
+      if (input.hasDeferredAccount !== undefined) updates.hasDeferredAccount = input.hasDeferredAccount;
+      if (input.deferredBalance !== undefined) updates.deferredBalance = input.deferredBalance.toFixed(3);
       if (input.password && input.password.length >= 6) {
         updates.passwordHash = await bcrypt.hash(input.password, 10);
       }

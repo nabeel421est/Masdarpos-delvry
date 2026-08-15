@@ -21,7 +21,7 @@ import {
   UsersRound,
   WalletCards,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 
@@ -47,6 +47,8 @@ type POSCustomer = {
   phone: string;
   city: string | null;
   area: string | null;
+  hasDeferredAccount: boolean;
+  deferredBalance: string;
 };
 
 type HeldInvoice = {
@@ -82,6 +84,7 @@ const PAYMENT_METHODS = [
   { id: "visa", ar: "فيزا كارد", en: "Visa Card", icon: CreditCard },
   { id: "mastercard", ar: "ماستر كارد", en: "Mastercard", icon: CreditCard },
   { id: "transfer", ar: "تحويل إلى بنك السلام", en: "Bank Transfer", icon: CreditCard },
+  { id: "deferred", ar: "حساب آجل", en: "Deferred account", icon: WalletCards },
   { id: "gift", ar: "بطاقة هدية", en: "Gift Card", icon: CreditCard },
 ];
 
@@ -110,8 +113,13 @@ export default function AdminPOSRegister() {
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [customerMenuOpen, setCustomerMenuOpen] = useState(false);
+  const [productMenuOpen, setProductMenuOpen] = useState(false);
   const [newCustomerOpen, setNewCustomerOpen] = useState(false);
   const [newCustomer, setNewCustomer] = useState(EMPTY_CUSTOMER_FORM);
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [managerPin, setManagerPin] = useState("");
+  const customerPickerRef = useRef<HTMLDivElement>(null);
+  const productSearchRef = useRef<HTMLDivElement>(null);
 
   const registerQuery = trpc.pos.cashRegister.useQuery(
     { terminalId: Number.isFinite(terminalId) && terminalId > 0 ? terminalId : 0 },
@@ -130,6 +138,16 @@ export default function AdminPOSRegister() {
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/admin");
   }, [isAuthenticated, loading, navigate]);
+
+  useEffect(() => {
+    const closeMenusOnExternalClick = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!customerPickerRef.current?.contains(target)) setCustomerMenuOpen(false);
+      if (!productSearchRef.current?.contains(target)) setProductMenuOpen(false);
+    };
+    document.addEventListener("mousedown", closeMenusOnExternalClick);
+    return () => document.removeEventListener("mousedown", closeMenusOnExternalClick);
+  }, []);
 
   const categoryProducts = useMemo(() => {
     if (selectedCategoryId === "all") return products;
@@ -174,6 +192,7 @@ export default function AdminPOSRegister() {
         : [...current, { ...product, quantity: 1 }];
     });
     setSearch("");
+    setProductMenuOpen(false);
   };
 
   const selectCustomer = (customer: POSCustomer) => {
@@ -213,6 +232,15 @@ export default function AdminPOSRegister() {
   const removeItem = (id: number) => setCart((current) => current.filter((item) => item.id !== id));
 
   const selectPaymentMethod = (methodId: string) => {
+    if (methodId === "deferred" && !selectedCustomer?.hasDeferredAccount) {
+      toast.error(
+        tr(
+          "لا يمكن اختيار الدفع الآجل إلا بعد اختيار عميل مفعّل له حساب آجل.",
+          "Deferred payment requires selecting a customer with an enabled deferred account.",
+        ),
+      );
+      return;
+    }
     setPaymentMethod(methodId);
     if (methodId !== "cash") setTendered(totalDue);
   };
@@ -227,12 +255,49 @@ export default function AdminPOSRegister() {
     setPaymentMethod("cash");
   };
 
+  const verifyCancellationMutation = trpc.pos.verifyAdminPin.useMutation({
+    onSuccess: () => {
+      clearInvoice();
+      setManagerPin("");
+      setCancelDialogOpen(false);
+      toast.success(tr("تم إلغاء الفاتورة الحالية.", "The current invoice has been cancelled."));
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const requestInvoiceCancellation = () => {
+    const hasInvoiceData = cart.length > 0 || Boolean(selectedCustomerId || saleNote || Number(discount));
+    if (!hasInvoiceData) {
+      clearInvoice();
+      return;
+    }
+    setManagerPin("");
+    setCancelDialogOpen(true);
+  };
+
+  const confirmInvoiceCancellation = () => {
+    if (!managerPin.trim()) {
+      toast.error(tr("أدخل الرقم السري للمتابعة.", "Enter the password to continue."));
+      return;
+    }
+    verifyCancellationMutation.mutate({ pin: managerPin });
+  };
+
   const completeSale = () => {
     if (!cart.length) {
       toast.error(tr("أضف صنفاً واحداً على الأقل قبل تنفيذ البيع.", "Add at least one item before completing the sale."));
       return;
     }
-    if (tendered < totalDue) {
+    if (paymentMethod === "deferred" && !selectedCustomer?.hasDeferredAccount) {
+      toast.error(
+        tr(
+          "الدفع الآجل متاح فقط لعميل لديه حساب آجل مفعّل.",
+          "Deferred payment is available only for a customer with an enabled deferred account.",
+        ),
+      );
+      return;
+    }
+    if (paymentMethod !== "deferred" && tendered < totalDue) {
       toast.error(tr("أدخل مبلغاً مدفوعاً يغطي إجمالي الفاتورة.", "Enter a tendered amount that covers the invoice total."));
       return;
     }
@@ -340,14 +405,22 @@ export default function AdminPOSRegister() {
         <div dir="ltr" className="grid gap-px bg-[#aebfc8] shadow-[0_1px_2px_rgba(0,0,0,0.18)]" style={{ gridTemplateColumns: `minmax(0,1fr) 84px ${paymentPanelWidth}px 176px` }}>
           <section dir={dir} className="flex min-h-[728px] min-w-0 flex-col bg-white">
             <div className="border-b border-[#b9cbd3] bg-white">
-              <div dir={dir} className="relative ms-auto flex h-7 w-[360px] items-stretch border-b border-s border-[#c6d0d4] bg-white shadow-inner">
+              <div ref={customerPickerRef} dir={dir} className="relative ms-auto flex h-7 w-full max-w-[760px] items-stretch border-b border-s border-[#c6d0d4] bg-white shadow-inner">
                 <span className="flex shrink-0 items-center border-e border-[#c6d0d4] bg-[#e8e8e8] px-3 text-xs font-bold text-[#36434a]">{tr("اسم العميل", "Customer")}</span>
                 <div className="relative min-w-0 flex-1">
                   <Input value={customerSearch} onChange={(event) => { setCustomerSearch(event.target.value); setSelectedCustomerId(""); setCustomerMenuOpen(true); }} onFocus={() => setCustomerMenuOpen(true)} placeholder={tr("اختر أو ابحث عن عميل", "Select or search a customer")} className="h-full rounded-none border-0 bg-white px-2 text-right text-xs shadow-none focus-visible:ring-0" aria-label={tr("اختيار اسم العميل", "Select customer name")} />
                   {customerMenuOpen && (
-                    <div className="absolute inset-x-0 top-[calc(100%+2px)] z-50 max-h-64 overflow-y-auto border border-[#aabdc6] bg-white text-right shadow-lg">
-                      <div className="sticky top-0 border-b border-[#d7e1e5] bg-[#eff6f9] px-3 py-1.5 text-[10px] font-semibold text-[#57707c]">{tr("نتائج العملاء", "Customer results")}</div>
-                      {visibleCustomers.length ? visibleCustomers.map((customer) => <button key={customer.id} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => selectCustomer(customer)} className="flex w-full items-center justify-between gap-3 border-b border-[#edf1f2] px-3 py-2 text-xs transition hover:bg-[#e6f3fa]"><span className="font-semibold text-[#34444c]">{customer.name}</span><span dir="ltr" className="text-[10px] text-[#718188]">{customer.phone}</span></button>) : <p className="px-3 py-3 text-xs text-[#819097]">{tr("لا توجد نتائج مطابقة", "No matching customers")}</p>}
+                    <div className="absolute inset-x-0 top-[calc(100%+2px)] z-50 max-h-64 overflow-y-auto border border-[#94b5c7] bg-white text-right shadow-xl">
+                      <div className="sticky top-0 grid grid-cols-[minmax(0,1fr)_116px_118px] border-b border-[#d7e1e5] bg-[#e7f1f6] px-3 py-1.5 text-[10px] font-bold text-[#527181]">
+                        <span>{tr("اسم العميل", "Customer")}</span><span className="text-center">{tr("الهاتف", "Phone")}</span><span className="text-center">{tr("رصيد الآجل", "Deferred balance")}</span>
+                      </div>
+                      {visibleCustomers.length ? visibleCustomers.map((customer) => (
+                        <button key={customer.id} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => selectCustomer(customer)} className="grid w-full grid-cols-[minmax(0,1fr)_116px_118px] items-center border-b border-[#edf1f2] px-3 py-2 text-xs transition hover:bg-[#e6f3fa]">
+                          <span className="truncate text-right font-semibold text-[#34444c]">{customer.name}</span>
+                          <span dir="ltr" className="text-center text-[10px] text-[#718188]">{customer.phone}</span>
+                          <span dir="ltr" className={`text-center text-[10px] font-bold ${customer.hasDeferredAccount ? "text-[#207e56]" : "text-[#a2adb2]"}`}>{customer.hasDeferredAccount ? money(Number(customer.deferredBalance || 0)) : "—"}</span>
+                        </button>
+                      )) : <p className="px-3 py-3 text-xs text-[#819097]">{tr("لا توجد نتائج مطابقة", "No matching customers")}</p>}
                     </div>
                   )}
                 </div>
@@ -362,24 +435,26 @@ export default function AdminPOSRegister() {
               >
                 <Plus className="h-4 w-4" />
               </button>
-              <div className="relative min-w-0 flex-1">
+              <div ref={productSearchRef} className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6d9ebb]" />
                 <Input
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => { setSearch(event.target.value); setProductMenuOpen(true); }}
+                  onFocus={() => setProductMenuOpen(true)}
                   placeholder={tr("كود الصنف / اسم المنتج", "Item code / product name")}
                   className="h-8 border-0 bg-transparent pe-8 text-right text-xs shadow-none placeholder:text-[#a0adb3] focus-visible:ring-0"
                 />
-                {search.trim() && (
+                {productMenuOpen && search.trim() && (
                   <div className="absolute inset-x-0 top-[calc(100%+3px)] z-40 overflow-hidden border border-[#94b5c7] bg-white shadow-xl">
-                    <div dir="ltr" className="grid grid-cols-[130px_minmax(0,1fr)_92px] bg-[#e7f1f6] px-3 py-1.5 text-[10px] font-bold text-[#527181]">
-                      <span>{tr("الباركود", "Barcode")}</span><span dir={dir} className="text-right">{tr("اسم الصنف", "Item name")}</span><span dir={dir} className="text-center">{tr("المخزون", "Stock")}</span>
+                    <div dir={dir} className="grid grid-cols-[80px_minmax(0,1fr)_74px_130px] bg-[#e7f1f6] px-3 py-1.5 text-[10px] font-bold text-[#527181]">
+                      <span className="text-center">{tr("المخزون", "Stock")}</span><span className="text-right">{tr("اسم الصنف", "Item name")}</span><span className="text-center">{tr("الكمية", "Qty")}</span><span className="text-left">{tr("الباركود", "Barcode")}</span>
                     </div>
                     {visibleProducts.length ? visibleProducts.map((product) => (
-                      <button key={product.id} type="button" onClick={() => addProduct(product)} className="grid w-full grid-cols-[130px_minmax(0,1fr)_92px] items-center border-t border-[#e4ecef] px-3 py-2 text-[11px] transition hover:bg-[#e4f3fb]">
-                        <span dir="ltr" className="text-left font-mono text-[#647982]">{product.barcode || product.productCode || "—"}</span>
-                        <span dir={dir} className="truncate text-right font-semibold text-[#35454d]">{isArabic ? product.name : product.nameEn || product.name}</span>
+                      <button key={product.id} type="button" onClick={() => addProduct(product)} className="grid w-full grid-cols-[80px_minmax(0,1fr)_74px_130px] items-center border-t border-[#e4ecef] px-3 py-2 text-[11px] transition hover:bg-[#e4f3fb]">
                         <span dir="ltr" className="text-center font-bold text-[#2c83b7]">{product.stockQuantity ?? 0}</span>
+                        <span dir={dir} className="truncate text-right font-semibold text-[#35454d]">{isArabic ? product.name : product.nameEn || product.name}</span>
+                        <span dir="ltr" className="text-center font-semibold text-[#52666f]">{cart.find((item) => item.id === product.id)?.quantity ?? 0}</span>
+                        <span dir="ltr" className="text-left font-mono text-[#647982]">{product.barcode || product.productCode || "—"}</span>
                       </button>
                     )) : <p className="px-3 py-3 text-center text-xs text-[#7c8d94]">{tr("لا توجد أصناف مطابقة", "No matching items")}</p>}
                   </div>
@@ -439,7 +514,7 @@ export default function AdminPOSRegister() {
               </div>
             </div>
             <div dir="ltr" className="grid grid-cols-[1fr_1.7fr] gap-1 bg-[#dce7eb] p-1">
-              <button type="button" onClick={clearInvoice} className="h-7 bg-[#e15883] text-[11px] font-bold text-white transition hover:bg-[#c9436e]">{tr("إلغاء F4", "Cancel F4")}</button>
+              <button type="button" onClick={requestInvoiceCancellation} className="h-7 bg-[#e15883] text-[11px] font-bold text-white transition hover:bg-[#c9436e]">{tr("إلغاء F4", "Cancel F4")}</button>
               <button type="button" onClick={holdCurrentInvoice} className="h-7 bg-[#2d8dc8] text-[11px] font-bold text-white transition hover:bg-[#1d77b1]">{tr("وقف التنفيذ F7", "Hold F7")}</button>
             </div>
           </section>
@@ -553,6 +628,25 @@ export default function AdminPOSRegister() {
             <div className="flex justify-end gap-2 border-t border-[#e0e9ed] pt-4">
               <Button type="button" variant="outline" onClick={() => setNewCustomerOpen(false)} className="border-[#b5c7d0]">{tr("إلغاء", "Cancel")}</Button>
               <Button type="submit" disabled={createCustomerMutation.isPending} className="bg-[#2f89c2] hover:bg-[#1f73aa]">{createCustomerMutation.isPending ? tr("جارٍ الحفظ…", "Saving…") : tr("حفظ وإضافة للفاتورة", "Save and select")}</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={cancelDialogOpen} onOpenChange={(open) => { if (!verifyCancellationMutation.isPending) setCancelDialogOpen(open); }}>
+        <DialogContent dir={dir} className="max-w-md overflow-hidden border-[#c98ba0] bg-[#fffafb] p-0">
+          <DialogHeader className="border-b border-[#f0cbd7] bg-[#e15883] px-6 py-4 text-white">
+            <DialogTitle className="flex items-center gap-2 text-base text-white"><LockKeyhole className="h-5 w-5" />{tr("تأكيد إلغاء الفاتورة", "Confirm invoice cancellation")}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={(event) => { event.preventDefault(); confirmInvoiceCancellation(); }} className="space-y-4 p-6">
+            <p className="text-sm leading-6 text-[#5e4a50]">{tr("لحماية عمليات نقطة البيع، أدخل الرقم السري للمدير الحالي قبل إلغاء الفاتورة ومسح الأصناف المختارة.", "To protect POS activity, enter the current manager password before cancelling the invoice and clearing its items.")}</p>
+            <label className="block space-y-1.5 text-xs font-bold text-[#564149]" htmlFor="pos-cancellation-pin">
+              <span>{tr("الرقم السري للمدير", "Manager password")}</span>
+              <Input id="pos-cancellation-pin" autoFocus type="password" autoComplete="current-password" value={managerPin} onChange={(event) => setManagerPin(event.target.value)} className="h-10 border-[#d7b2bf] bg-white text-sm focus-visible:ring-[#d9587f]" />
+            </label>
+            <div className="flex justify-end gap-2 border-t border-[#f1dbe2] pt-4">
+              <Button type="button" variant="outline" disabled={verifyCancellationMutation.isPending} onClick={() => { setManagerPin(""); setCancelDialogOpen(false); }} className="border-[#caaebb] text-[#69515a]">{tr("تراجع", "Back")}</Button>
+              <Button type="submit" disabled={verifyCancellationMutation.isPending} className="bg-[#d84d76] hover:bg-[#bd365f]">{verifyCancellationMutation.isPending ? tr("جارٍ التحقق…", "Verifying…") : tr("تأكيد الإلغاء", "Confirm cancellation")}</Button>
             </div>
           </form>
         </DialogContent>
