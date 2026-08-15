@@ -157,6 +157,16 @@ const posRouter = router({
       }
       return { success: true };
     }),
+  deliveryOrders: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      }
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      return db.listPosDeliveryOrders(input.terminalId);
+    }),
   completeSale: adminSessionProcedure
     .input(
       z.object({

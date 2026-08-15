@@ -315,6 +315,26 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("إضافة إلى الحساب الآجل");
   });
 
+  it("يعرض متابعة طلبات التوصيل من نقطة البيع مع العداد والتفاصيل وحالة التسليم", () => {
+    const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
+
+    expect(dbSource).toContain("export async function listPosDeliveryOrders(terminalId: number)");
+    expect(dbSource).toContain('eq(posSales.fulfillmentType, "delivery")');
+    expect(dbSource).toContain("assignedAt: orders.acceptedAt");
+    expect(routerSource).toContain("deliveryOrders: adminSessionProcedure");
+    expect(routerSource).toContain("return db.listPosDeliveryOrders(input.terminalId)");
+    expect(routerSource).toContain("await assertAssignedCashierAccess(terminal, ctx.admin.id)");
+    expect(registerSource).toContain("trpc.pos.deliveryOrders.useQuery");
+    expect(registerSource).toContain("activeDeliveryCount");
+    expect(registerSource).toContain("setDeliveryTrackerOpen(true)");
+    expect(registerSource).toContain("متابعة طلبات التوصيل");
+    expect(registerSource).toContain("تم التسليم");
+    expect(registerSource).toContain("Clock3");
+    expect(registerSource).toContain("Payment methods");
+  });
+
   it("يحفظ إعدادات نقاط البيع بصورة مستقلة لكل محطة عمل", () => {
     const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
     const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");

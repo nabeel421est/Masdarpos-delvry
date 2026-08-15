@@ -7,6 +7,7 @@ import { trpc } from "@/lib/trpc";
 import {
   ChevronLeft,
   CirclePlus,
+  Clock3,
   CreditCard,
   GripVertical,
   LockKeyhole,
@@ -124,6 +125,7 @@ export default function AdminPOSRegister() {
   const [managerPin, setManagerPin] = useState("");
   const [fulfillmentType, setFulfillmentType] = useState<"instant" | "delivery">("instant");
   const [selectedDriverId, setSelectedDriverId] = useState("");
+  const [deliveryTrackerOpen, setDeliveryTrackerOpen] = useState(false);
   const customerPickerRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
 
@@ -135,11 +137,17 @@ export default function AdminPOSRegister() {
   const categoriesQuery = trpc.store.listActiveCategories.useQuery(undefined, { enabled: isAuthenticated });
   const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated });
   const driversQuery = trpc.drivers.list.useQuery(undefined, { enabled: isAuthenticated });
+  const deliveryOrdersQuery = trpc.pos.deliveryOrders.useQuery(
+    { terminalId: Number.isFinite(terminalId) && terminalId > 0 ? terminalId : 0 },
+    { enabled: isAuthenticated && Number.isFinite(terminalId) && terminalId > 0, refetchInterval: 15_000 },
+  );
   const utils = trpc.useUtils();
   const products = (productsQuery.data ?? []) as StoreProduct[];
   const categories = categoriesQuery.data ?? [];
   const customers = (customersQuery.data ?? []) as POSCustomer[];
   const activeDrivers = (driversQuery.data ?? []).filter((driver) => driver.isActive);
+  const deliveryOrders = deliveryOrdersQuery.data ?? [];
+  const activeDeliveryCount = deliveryOrders.filter((order) => order.status === "accepted" || order.status === "in_delivery").length;
   const terminal = registerQuery.data?.terminal;
   const openShift = registerQuery.data?.openShift;
 
@@ -307,6 +315,7 @@ export default function AdminPOSRegister() {
       toast.success(completionText);
       void utils.customers.list.invalidate();
       void utils.pos.cashRegister.invalidate({ terminalId });
+      void utils.pos.deliveryOrders.invalidate({ terminalId });
       clearInvoice();
     },
     onError: (error) => toast.error(error.message),
@@ -582,7 +591,10 @@ export default function AdminPOSRegister() {
               </div>
               <div className="grid grid-cols-2 gap-1 p-1.5">
                 <button type="button" onClick={() => { setFulfillmentType("instant"); setSelectedDriverId(""); }} className={`flex h-9 items-center justify-center gap-1 rounded-sm text-[10px] font-bold transition ${fulfillmentType === "instant" ? "bg-[#2f8fc6] text-white shadow-sm" : "bg-white text-[#51626a] hover:bg-[#e7f3f8]"}`}><Zap className="h-3.5 w-3.5" />{tr("فورية", "Instant")}</button>
-                <button type="button" onClick={() => setFulfillmentType("delivery")} className={`flex h-9 items-center justify-center gap-1 rounded-sm text-[10px] font-bold transition ${fulfillmentType === "delivery" ? "bg-[#2f8fc6] text-white shadow-sm" : "bg-white text-[#51626a] hover:bg-[#e7f3f8]"}`}><Truck className="h-3.5 w-3.5" />{tr("توصيل طلبات", "Delivery")}</button>
+                <div className="relative">
+                  <button type="button" onClick={() => setFulfillmentType("delivery")} className={`flex h-9 w-full items-center justify-center gap-1 rounded-sm text-[10px] font-bold transition ${fulfillmentType === "delivery" ? "bg-[#2f8fc6] text-white shadow-sm" : "bg-white text-[#51626a] hover:bg-[#e7f3f8]"}`}><Truck className="h-3.5 w-3.5" />{tr("توصيل طلبات", "Delivery")}</button>
+                  <button type="button" onClick={(event) => { event.stopPropagation(); setDeliveryTrackerOpen(true); }} className="absolute -end-1.5 -top-1.5 grid h-4.5 min-w-4.5 place-items-center rounded-full border border-white bg-[#df5d87] px-1 text-[9px] font-black leading-none text-white shadow-sm hover:bg-[#c9436e]" aria-label={tr(`عرض ${activeDeliveryCount} طلبات توصيل نشطة`, `Show ${activeDeliveryCount} active delivery orders`)}>{activeDeliveryCount}</button>
+                </div>
               </div>
               {fulfillmentType === "delivery" && (
                 <div className="border-t border-[#d3e1e7] p-1.5">
@@ -596,13 +608,13 @@ export default function AdminPOSRegister() {
               )}
             </div>
 
-            <div className="mb-1 flex items-center gap-1 px-1 text-[10px] font-bold text-[#4f6b78]"><WalletCards className="h-3.5 w-3.5 text-[#2f8fc6]" />{tr("طرق الدفع", "Payment methods")}</div>
             <div dir="ltr" className="grid h-11 grid-cols-[54px_1fr_54px] overflow-hidden border border-[#d2d7d8] text-center">
               <button type="button" onClick={() => setTendered(tendered + 1)} className="bg-[#e8e8e8] text-xl text-[#4e5960] transition hover:bg-[#d9eef8]">+</button>
               <div className="bg-white py-1 text-2xl font-bold text-[#4c5459]" dir="ltr">{money(paymentMethod === "deferred" ? 0 : tendered)}</div>
               <button type="button" onClick={() => setTendered(Math.max(0, tendered - 1))} className="bg-[#e8e8e8] text-xl text-[#4e5960] transition hover:bg-[#d9eef8]">−</button>
             </div>
 
+            <div className="mb-1 mt-3 flex items-center gap-1 px-1 text-[10px] font-bold text-[#4f6b78]"><WalletCards className="h-3.5 w-3.5 text-[#2f8fc6]" />{tr("طرق الدفع", "Payment methods")}</div>
             <div className="mx-auto mt-3 grid max-w-[245px] grid-cols-2 gap-1">
               {PAYMENT_METHODS.map((method) => {
                 const Icon = method.icon;
@@ -666,6 +678,39 @@ export default function AdminPOSRegister() {
           </aside>
         </div>
       </div>
+
+      <Dialog open={deliveryTrackerOpen} onOpenChange={setDeliveryTrackerOpen}>
+        <DialogContent dir={dir} className="max-w-2xl border-[#b9cdda] bg-[#f8fbfc] p-0">
+          <DialogHeader className="border-b border-[#cfe0e7] bg-[#e3f1f7] px-5 py-4">
+            <DialogTitle className="flex items-center gap-2 text-[#2c6787]"><Truck className="h-5 w-5" />{tr("متابعة طلبات التوصيل", "Delivery order tracking")}</DialogTitle>
+          </DialogHeader>
+          <div className="max-h-[60vh] overflow-y-auto p-4">
+            {deliveryOrders.length ? (
+              <div className="space-y-2">
+                {deliveryOrders.map((order) => {
+                  const isDelivered = order.status === "delivered";
+                  const assignedAt = order.assignedAt ?? order.createdAt;
+                  const elapsedMinutes = Math.max(0, Math.floor((Date.now() - new Date(assignedAt).getTime()) / 60_000));
+                  const elapsed = elapsedMinutes >= 60 ? `${Math.floor(elapsedMinutes / 60)} ${tr("ساعة", "h")} ${elapsedMinutes % 60} ${tr("د", "m")}` : `${elapsedMinutes} ${tr("دقيقة", "min")}`;
+                  return (
+                    <div key={order.saleId} className="grid gap-3 border border-[#cbdbe2] bg-white p-3 text-xs shadow-sm sm:grid-cols-[auto_1fr_auto] sm:items-center">
+                      <div className="rounded-sm bg-[#e6f3f9] px-2 py-1 text-center font-black text-[#2675a5]" dir="ltr">{order.orderNumber}</div>
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-[#374f5b]">{order.customerName || tr("عميل غير محدد", "Unnamed customer")}</p>
+                        <p className="mt-0.5 text-[#74848c]">{tr("المندوب:", "Driver:")} <b className="text-[#4b6470]">{order.driverName || tr("غير مسند", "Unassigned")}</b> · {tr("الإجمالي:", "Total:")} <b dir="ltr">{money(Number(order.total || 0))}</b></p>
+                      </div>
+                      <div className={`flex items-center justify-center gap-1 rounded-sm px-2 py-1.5 font-bold ${isDelivered ? "bg-[#dff3e8] text-[#24764b]" : "bg-[#fff0d6] text-[#a46613]"}`}>
+                        {isDelivered ? <ReceiptText className="h-3.5 w-3.5" /> : <Clock3 className="h-3.5 w-3.5" />}
+                        {isDelivered ? tr("تم التسليم", "Delivered") : `${tr("منذ", "For")} ${elapsed}`}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : <div className="py-12 text-center text-sm text-[#7a8a91]"><Truck className="mx-auto mb-2 h-8 w-8 text-[#9bb8c8]" />{tr("لا توجد طلبات توصيل مسجلة لهذه المحطة حالياً.", "No delivery orders are recorded for this terminal yet.")}</div>}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={newCustomerOpen} onOpenChange={setNewCustomerOpen}>
         <DialogContent dir={dir} className="max-h-[88vh] max-w-2xl overflow-y-auto border-[#9cb7c5] bg-[#fbfdfe] p-0">

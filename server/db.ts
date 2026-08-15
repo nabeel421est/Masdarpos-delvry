@@ -2487,6 +2487,32 @@ export async function getActiveOrdersReport(driverId?: number) {
   return rows;
 }
 
+/** توصيلات أُنشئت من نقطة البيع لمحطة محددة، بما فيها الطلبات التي تم تسليمها حديثاً. */
+export async function listPosDeliveryOrders(terminalId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      saleId: posSales.id,
+      orderId: orders.id,
+      orderNumber: orders.orderNumber,
+      total: posSales.total,
+      status: orders.status,
+      customerName: customers.name,
+      driverName: drivers.name,
+      assignedAt: orders.acceptedAt,
+      pickedUpAt: orders.pickedUpAt,
+      deliveredAt: orders.deliveredAt,
+      createdAt: posSales.createdAt,
+    })
+    .from(posSales)
+    .innerJoin(orders, eq(posSales.orderId, orders.id))
+    .leftJoin(customers, eq(orders.customerId, customers.id))
+    .leftJoin(drivers, eq(orders.driverId, drivers.id))
+    .where(and(eq(posSales.terminalId, terminalId), eq(posSales.fulfillmentType, "delivery")))
+    .orderBy(desc(posSales.createdAt));
+}
+
 // ==================== أصناف المتجر الإلكتروني ====================
 
 /** جميع الأصناف (للوحة الإدارة) مرتبة حسب sortOrder ثم الأحدث */
