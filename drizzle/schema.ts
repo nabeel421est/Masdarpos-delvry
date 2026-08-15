@@ -320,6 +320,10 @@ export const posTerminals = mysqlTable("posTerminals", {
   name: varchar("name", { length: 150 }).notNull(),
   nameEn: varchar("nameEn", { length: 150 }),
   branchId: int("branchId"),
+  // الكاشير المعتمد حصراً لتشغيل وردية هذه المحطة؛ يبقى null للمحطات غير المقيّدة.
+  assignedCashierAdminId: int("assignedCashierAdminId"),
+  // الحد الزمني للوردية المفتوحة قبل ظهور تنبيه مرئي للمديرين (بالدقائق).
+  openShiftAlertMinutes: int("openShiftAlertMinutes").default(480).notNull(),
   isActive: boolean("isActive").default(true).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

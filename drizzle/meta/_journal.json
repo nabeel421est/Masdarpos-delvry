@@ -274,6 +274,13 @@
       "when": 1786789582327,
       "tag": "0038_nappy_goliath",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "5",
+      "when": 1786796718703,
+      "tag": "0039_bored_stranger",
+      "breakpoints": true
     }
   ]
 }

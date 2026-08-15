@@ -1540,6 +1540,8 @@ export async function createPosTerminal(input: {
   name: string;
   nameEn?: string | null;
   branchId?: number | null;
+  assignedCashierAdminId?: number | null;
+  openShiftAlertMinutes?: number;
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
@@ -1554,6 +1556,8 @@ export async function updatePosTerminal(input: {
   name: string;
   nameEn?: string | null;
   branchId?: number | null;
+  assignedCashierAdminId?: number | null;
+  openShiftAlertMinutes?: number;
   isActive: boolean;
 }) {
   const db = await getDb();
@@ -1565,6 +1569,8 @@ export async function updatePosTerminal(input: {
       name: input.name,
       nameEn: input.nameEn ?? null,
       branchId: input.branchId ?? null,
+      assignedCashierAdminId: input.assignedCashierAdminId ?? null,
+      openShiftAlertMinutes: input.openShiftAlertMinutes ?? 480,
       isActive: input.isActive,
     })
     .where(eq(posTerminals.id, input.terminalId));
@@ -1705,6 +1711,58 @@ export async function listPosCashRegisterShifts(terminalId: number, limit = 12) 
     .where(eq(posCashRegisterShifts.terminalId, terminalId))
     .orderBy(desc(posCashRegisterShifts.openedAt), desc(posCashRegisterShifts.id))
     .limit(limit);
+}
+
+export async function getPosCashRegisterShiftCloseout(terminalId: number, shiftId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [terminal, shiftRows] = await Promise.all([
+    getPosTerminalById(terminalId),
+    db
+      .select()
+      .from(posCashRegisterShifts)
+      .where(and(eq(posCashRegisterShifts.id, shiftId), eq(posCashRegisterShifts.terminalId, terminalId)))
+      .limit(1),
+  ]);
+  const shift = shiftRows[0];
+  if (!terminal || !shift) return undefined;
+  const [openedBy, closedBy, assignedCashier] = await Promise.all([
+    getAdminById(shift.openedByAdminId),
+    shift.closedByAdminId ? getAdminById(shift.closedByAdminId) : Promise.resolve(undefined),
+    terminal.assignedCashierAdminId ? getAdminById(terminal.assignedCashierAdminId) : Promise.resolve(undefined),
+  ]);
+  const openingBalance = Number(shift.openingBalance ?? 0);
+  const closingBalance = Number(shift.closingBalance ?? 0);
+  return {
+    terminal,
+    shift,
+    openedByName: openedBy?.name ?? "—",
+    closedByName: closedBy?.name ?? "—",
+    assignedCashierName: assignedCashier?.name ?? null,
+    difference: (closingBalance - openingBalance).toFixed(3),
+  };
+}
+
+export async function listOverduePosCashRegisterShifts() {
+  const db = await getDb();
+  if (!db) return [];
+  const [openShifts, terminals] = await Promise.all([
+    db.select().from(posCashRegisterShifts).where(eq(posCashRegisterShifts.status, "open")),
+    listAllPosTerminals(),
+  ]);
+  const terminalsById = new Map(terminals.map((terminal) => [terminal.id, terminal]));
+  const now = Date.now();
+  return openShifts
+    .map((shift) => {
+      const terminal = terminalsById.get(shift.terminalId);
+      if (!terminal) return null;
+      const alertMinutes = terminal.openShiftAlertMinutes ?? 480;
+      const elapsedMinutes = Math.floor((now - new Date(shift.openedAt).getTime()) / 60_000);
+      if (elapsedMinutes < alertMinutes) return null;
+      return { shift, terminal, alertMinutes, elapsedMinutes };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+    .sort((left, right) => right.elapsedMinutes - left.elapsedMinutes);
 }
 
 // ==================== شرائح البنر الإعلاني ====================

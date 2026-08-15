@@ -264,6 +264,28 @@ describe("تنقل أقسام المخزون", () => {
     expect(routerSource).toContain("pos: posRouter,");
   });
 
+  it("يوفر تقارير إغلاق الورديات وصلاحيات الكاشير وتنبيهات المحطات المتأخرة", () => {
+    const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
+    const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const terminalsSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSTerminals.tsx"), "utf8");
+
+    expect(schemaSource).toContain('assignedCashierAdminId: int("assignedCashierAdminId")');
+    expect(schemaSource).toContain('openShiftAlertMinutes: int("openShiftAlertMinutes")');
+    expect(dbSource).toContain("export async function getPosCashRegisterShiftCloseout(");
+    expect(dbSource).toContain("export async function listOverduePosCashRegisterShifts()");
+    expect(routerSource).toContain("async function assertAssignedCashierAccess(");
+    expect(routerSource).toContain("cashiers: adminSessionProcedure.query");
+    expect(routerSource).toContain("shiftCloseoutReport: adminSessionProcedure");
+    expect(routerSource).toContain("overdueCashShifts: adminSessionProcedure.query");
+    expect(routerSource).toContain("await assertAssignedCashierAccess(terminal, ctx.admin.id)");
+    expect(terminalsSource).toContain("الكاشير المصرح له");
+    expect(terminalsSource).toContain("حد تنبيه الوردية المفتوحة");
+    expect(terminalsSource).toContain("وردية هذه المحطة متأخرة");
+    expect(terminalsSource).toContain("تقرير إغلاق الوردية");
+    expect(terminalsSource).toContain("window.print()");
+  });
+
   it("يوحّد هوية رؤوس الأقسام ولوحاتها وعناصرها الفرعية مع نمط المخزون والمشتريات", () => {
     const layoutSource = readFileSync(
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),

@@ -76,19 +76,46 @@ const posTerminalInputSchema = z.object({
   name: z.string().trim().min(2).max(150),
   nameEn: z.string().trim().max(150).nullable().optional(),
   branchId: z.number().int().positive().nullable().optional(),
+  assignedCashierAdminId: z.number().int().positive().nullable().optional(),
+  openShiftAlertMinutes: z.coerce.number().int().min(30).max(1440).optional(),
 });
 
 const cashBalanceSchema = z.coerce.number().min(0).max(999999999.999).transform((value) => value.toFixed(3));
 
+async function assertAssignedCashierAccess(terminal: { assignedCashierAdminId: number | null }, adminId: number) {
+  if (terminal.assignedCashierAdminId && terminal.assignedCashierAdminId !== adminId) {
+    const cashier = await db.getAdminById(terminal.assignedCashierAdminId);
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: `هذه المحطة مخصصة للكاشير ${cashier?.name ?? "المعيّن"} ولا يمكن تشغيل سجلها بحساب آخر`,
+    });
+  }
+}
+
+async function assertAssignableCashier(cashierId: number | null | undefined) {
+  if (!cashierId) return;
+  const cashier = await db.getAdminById(cashierId);
+  if (!cashier || !cashier.isActive) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "الكاشير المحدد غير موجود أو غير نشط" });
+  }
+}
+
 const posRouter = router({
   terminals: adminSessionProcedure.query(async () => db.listPosTerminals()),
   manageTerminals: adminSessionProcedure.query(async () => db.listAllPosTerminals()),
+  cashiers: adminSessionProcedure.query(async () => {
+    const admins = await db.listAdmins();
+    return admins.filter((admin) => admin.isActive).map((admin) => ({ id: admin.id, name: admin.name, username: admin.username, role: admin.role }));
+  }),
   createTerminal: adminSessionProcedure.input(posTerminalInputSchema).mutation(async ({ input }) => {
+    await assertAssignableCashier(input.assignedCashierAdminId);
     const terminal = await db.createPosTerminal({
       ...input,
       code: input.code.toUpperCase(),
       nameEn: input.nameEn || null,
       branchId: input.branchId ?? null,
+      assignedCashierAdminId: input.assignedCashierAdminId ?? null,
+      openShiftAlertMinutes: input.openShiftAlertMinutes ?? 480,
     });
     return { success: true, terminal };
   }),
@@ -97,11 +124,14 @@ const posRouter = router({
     .mutation(async ({ input }) => {
       const current = await db.getPosTerminalById(input.terminalId);
       if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة" });
+      await assertAssignableCashier(input.assignedCashierAdminId);
       const terminal = await db.updatePosTerminal({
         ...input,
         code: input.code.toUpperCase(),
         nameEn: input.nameEn || null,
         branchId: input.branchId ?? null,
+        assignedCashierAdminId: input.assignedCashierAdminId ?? null,
+        openShiftAlertMinutes: input.openShiftAlertMinutes ?? 480,
       });
       return { success: true, terminal };
     }),
@@ -153,7 +183,7 @@ const posRouter = router({
     }),
   cashRegister: adminSessionProcedure
     .input(z.object({ terminalId: z.number().int().positive() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       const terminal = await db.getPosTerminalById(input.terminalId);
       if (!terminal || !terminal.isActive) {
         throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
@@ -162,7 +192,7 @@ const posRouter = router({
         db.getOpenPosCashRegisterShift(input.terminalId),
         db.listPosCashRegisterShifts(input.terminalId),
       ]);
-      return { terminal, openShift: openShift ?? null, shifts };
+      return { terminal, openShift: openShift ?? null, shifts, canOperate: !terminal.assignedCashierAdminId || terminal.assignedCashierAdminId === ctx.admin.id };
     }),
   openCashRegister: adminSessionProcedure
     .input(z.object({ terminalId: z.number().int().positive(), openingBalance: cashBalanceSchema }))
@@ -171,6 +201,7 @@ const posRouter = router({
       if (!terminal || !terminal.isActive) {
         throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
       }
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
       const openShift = await db.getOpenPosCashRegisterShift(input.terminalId);
       if (openShift) throw new TRPCError({ code: "CONFLICT", message: "يوجد سجل نقدي مفتوح لهذه المحطة بالفعل" });
       const shift = await db.openPosCashRegisterShift({
@@ -189,6 +220,11 @@ const posRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      }
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
       const openShift = await db.getOpenPosCashRegisterShift(input.terminalId);
       if (!openShift) throw new TRPCError({ code: "NOT_FOUND", message: "لا يوجد سجل نقدي مفتوح لهذه المحطة" });
       await db.closePosCashRegisterShift({
@@ -200,6 +236,15 @@ const posRouter = router({
       });
       return { success: true, terminalId: input.terminalId, shiftId: openShift.id };
     }),
+  shiftCloseoutReport: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive(), shiftId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const report = await db.getPosCashRegisterShiftCloseout(input.terminalId, input.shiftId);
+      if (!report) throw new TRPCError({ code: "NOT_FOUND", message: "تقرير إغلاق الوردية غير موجود" });
+      if (report.shift.status !== "closed") throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن إصدار تقرير قبل إغلاق الوردية" });
+      return report;
+    }),
+  overdueCashShifts: adminSessionProcedure.query(async () => db.listOverduePosCashRegisterShifts()),
 });
 
 // ==================== كوبونات الخصم: تحقق مشترك ====================
