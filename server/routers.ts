@@ -244,6 +244,28 @@ const posRouter = router({
       if (report.shift.status !== "closed") throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن إصدار تقرير قبل إغلاق الوردية" });
       return report;
     }),
+  pendingShiftReviews: adminSessionProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(100).optional() }).optional())
+    .query(async ({ input }) => db.listPendingPosCashRegisterShiftReviews(input?.limit ?? 24)),
+  reviewShiftCloseout: adminSessionProcedure
+    .input(
+      z.object({
+        shiftId: z.number().int().positive(),
+        decision: z.enum(["approved", "rejected"]),
+        reviewNote: z.string().trim().max(500).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const report = await db.reviewPosCashRegisterShift({
+        shiftId: input.shiftId,
+        reviewedByAdminId: ctx.admin.id,
+        decision: input.decision,
+        reviewNote: input.reviewNote,
+      });
+      if (!report) throw new TRPCError({ code: "CONFLICT", message: "لا يمكن مراجعة هذا التقرير؛ قد يكون تم اتخاذ قرار عليه بالفعل" });
+      return { success: true, report };
+    }),
+  terminalStatusBoard: adminSessionProcedure.query(async () => db.getPosTerminalStatusBoard()),
   overdueCashShifts: adminSessionProcedure.query(async () => db.listOverduePosCashRegisterShifts()),
 });
 

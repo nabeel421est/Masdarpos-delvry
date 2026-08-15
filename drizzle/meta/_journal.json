@@ -281,6 +281,13 @@
       "when": 1786796718703,
       "tag": "0039_bored_stranger",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "5",
+      "when": 1786799941998,
+      "tag": "0040_add_pos_shift_closeout_review",
+      "breakpoints": true
     }
   ]
 }

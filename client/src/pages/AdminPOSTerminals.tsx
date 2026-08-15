@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { trpc } from "@/lib/trpc";
-import { Banknote, CalendarDays, CheckCircle2, CircleDollarSign, Clock3, History, Minus, MonitorSmartphone, Pencil, Plus, Power, Printer, ReceiptText, Settings2, ShieldCheck, Store, TriangleAlert, UserRound, WalletCards } from "lucide-react";
+import { Banknote, CalendarDays, CheckCircle2, CircleDollarSign, Clock3, FileSpreadsheet, FileText, History, Minus, MonitorSmartphone, Pencil, Plus, Power, Printer, ReceiptText, RefreshCw, Settings2, ShieldCheck, Store, TriangleAlert, UserRound, WalletCards, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -45,11 +45,16 @@ export default function AdminPOSTerminals() {
   const [terminalForm, setTerminalForm] = useState<TerminalForm>(emptyForm);
   const [reportShiftId, setReportShiftId] = useState<number | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState<{ shiftId: number; terminalName: string; terminalCode: string; openingBalance: string | number | null; closingBalance: string | number | null; difference: string } | null>(null);
+  const [reviewNote, setReviewNote] = useState("");
+  const [exportingExcel, setExportingExcel] = useState(false);
 
   const activeTerminalsQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
   const managedTerminalsQuery = trpc.pos.manageTerminals.useQuery(undefined, { enabled: isAuthenticated });
   const cashiersQuery = trpc.pos.cashiers.useQuery(undefined, { enabled: isAuthenticated });
   const overdueShiftsQuery = trpc.pos.overdueCashShifts.useQuery(undefined, { enabled: isAuthenticated, refetchInterval: 60_000 });
+  const terminalStatusBoardQuery = trpc.pos.terminalStatusBoard.useQuery(undefined, { enabled: isAuthenticated, refetchInterval: 30_000 });
+  const pendingReviewsQuery = trpc.pos.pendingShiftReviews.useQuery({ limit: 24 }, { enabled: isAuthenticated, refetchInterval: 30_000 });
   const registerQuery = trpc.pos.cashRegister.useQuery(
     { terminalId: terminalId ?? 0 },
     { enabled: isAuthenticated && terminalId !== null },
@@ -60,14 +65,14 @@ export default function AdminPOSTerminals() {
   );
   const openRegisterMutation = trpc.pos.openCashRegister.useMutation({
     onSuccess: async () => {
-      await Promise.all([utils.pos.cashRegister.invalidate({ terminalId: terminalId ?? 0 }), utils.pos.overdueCashShifts.invalidate()]);
+      await Promise.all([utils.pos.cashRegister.invalidate({ terminalId: terminalId ?? 0 }), utils.pos.overdueCashShifts.invalidate(), utils.pos.terminalStatusBoard.invalidate()]);
       toast.success(tr("تم فتح سجل المحطة وبدء ورديتها بنجاح.", "The terminal register was opened and its shift started."));
     },
     onError: (error) => toast.error(error.message || tr("تعذر فتح السجل النقدي.", "Unable to open the cash register.")),
   });
   const closeRegisterMutation = trpc.pos.closeCashRegister.useMutation({
     onSuccess: async () => {
-      await Promise.all([utils.pos.cashRegister.invalidate({ terminalId: terminalId ?? 0 }), utils.pos.overdueCashShifts.invalidate()]);
+      await Promise.all([utils.pos.cashRegister.invalidate({ terminalId: terminalId ?? 0 }), utils.pos.overdueCashShifts.invalidate(), utils.pos.terminalStatusBoard.invalidate(), utils.pos.pendingShiftReviews.invalidate()]);
       setClosingBalance("");
       setClosingNote("");
       toast.success(tr("تم إغلاق سجل المحطة وتوثيق الرصيد الفعلي.", "The terminal register was closed and the actual balance was recorded."));
@@ -84,11 +89,25 @@ export default function AdminPOSTerminals() {
   });
   const updateTerminalMutation = trpc.pos.updateTerminal.useMutation({
     onSuccess: async () => {
-      await Promise.all([utils.pos.terminals.invalidate(), utils.pos.manageTerminals.invalidate(), utils.pos.cashRegister.invalidate()]);
+      await Promise.all([utils.pos.terminals.invalidate(), utils.pos.manageTerminals.invalidate(), utils.pos.cashRegister.invalidate(), utils.pos.terminalStatusBoard.invalidate()]);
       setEditorOpen(false);
       toast.success(tr("تم تحديث محطة العمل.", "Workstation updated."));
     },
     onError: (error) => toast.error(error.message || tr("تعذر تحديث المحطة.", "Unable to update the terminal.")),
+  });
+  const reviewShiftMutation = trpc.pos.reviewShiftCloseout.useMutation({
+    onSuccess: async (_, variables) => {
+      await Promise.all([
+        utils.pos.pendingShiftReviews.invalidate(),
+        utils.pos.terminalStatusBoard.invalidate(),
+        utils.pos.cashRegister.invalidate(),
+        utils.pos.shiftCloseoutReport.invalidate(),
+      ]);
+      setReviewTarget(null);
+      setReviewNote("");
+      toast.success(variables.decision === "approved" ? tr("تم اعتماد تقرير الإغلاق وتثبيته.", "The closeout report was approved and finalized.") : tr("تم رفض تقرير الإغلاق مع حفظ الملاحظة.", "The closeout report was rejected and the note was saved."));
+    },
+    onError: (error) => toast.error(error.message || tr("تعذر حفظ قرار المراجعة.", "Unable to save the review decision.")),
   });
 
   const selectedTerminal = registerQuery.data?.terminal ?? activeTerminalsQuery.data?.find((terminal) => terminal.id === terminalId) ?? null;
@@ -148,6 +167,84 @@ export default function AdminPOSTerminals() {
     if (terminalForm.terminalId === null) createTerminalMutation.mutate(payload);
     else updateTerminalMutation.mutate({ ...payload, terminalId: terminalForm.terminalId, isActive: terminalForm.isActive });
   };
+  const formatDuration = (minutes: number) => minutes >= 60 ? tr(`${Math.floor(minutes / 60)} س ${minutes % 60} د`, `${Math.floor(minutes / 60)}h ${minutes % 60}m`) : tr(`${minutes} دقيقة`, `${minutes} min`);
+  const openReviewDialog = (report: NonNullable<typeof pendingReviewsQuery.data>[number]) => {
+    setReviewTarget({
+      shiftId: report.shift.id,
+      terminalName: isArabic ? report.terminal.name : report.terminal.nameEn || report.terminal.name,
+      terminalCode: report.terminal.code,
+      openingBalance: report.shift.openingBalance,
+      closingBalance: report.shift.closingBalance,
+      difference: report.difference,
+    });
+    setReviewNote("");
+  };
+  const exportCloseoutExcel = async () => {
+    const report = closeoutReportQuery.data;
+    if (!report) return;
+    setExportingExcel(true);
+    try {
+      const XLSX = await import("xlsx");
+      const rows = [
+        { [tr("البيان", "Item")]: tr("المحطة", "Terminal"), [tr("القيمة", "Value")]: `${isArabic ? report.terminal.name : report.terminal.nameEn || report.terminal.name} · ${report.terminal.code}` },
+        { [tr("البيان", "Item")]: tr("حالة التقرير", "Report status"), [tr("القيمة", "Value")]: approvalStatusLabel(report.shift.approvalStatus, isArabic) },
+        { [tr("البيان", "Item")]: tr("وقت الافتتاح", "Opened at"), [tr("القيمة", "Value")]: formatDate(report.shift.openedAt, isArabic) },
+        { [tr("البيان", "Item")]: tr("وقت الإغلاق", "Closed at"), [tr("القيمة", "Value")]: report.shift.closedAt ? formatDate(report.shift.closedAt, isArabic) : "—" },
+        { [tr("البيان", "Item")]: tr("الرصيد الافتتاحي", "Opening balance"), [tr("القيمة", "Value")]: `${formatMoney(report.shift.openingBalance)} BHD` },
+        { [tr("البيان", "Item")]: tr("الرصيد عند الإغلاق", "Closing balance"), [tr("القيمة", "Value")]: `${formatMoney(report.shift.closingBalance)} BHD` },
+        { [tr("البيان", "Item")]: tr("الفرق النقدي", "Cash difference"), [tr("القيمة", "Value")]: `${report.difference} BHD` },
+        { [tr("البيان", "Item")]: tr("فتح بواسطة", "Opened by"), [tr("القيمة", "Value")]: report.openedByName },
+        { [tr("البيان", "Item")]: tr("أغلق بواسطة", "Closed by"), [tr("القيمة", "Value")]: report.closedByName },
+        { [tr("البيان", "Item")]: tr("راجع بواسطة", "Reviewed by"), [tr("القيمة", "Value")]: report.reviewedByName ?? "—" },
+        { [tr("البيان", "Item")]: tr("ملاحظة الإغلاق", "Closing note"), [tr("القيمة", "Value")]: report.shift.closingNote ?? "—" },
+        { [tr("البيان", "Item")]: tr("ملاحظة المراجعة", "Review note"), [tr("القيمة", "Value")]: report.shift.reviewNote ?? "—" },
+      ];
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+      worksheet["!cols"] = [{ wch: 24 }, { wch: 52 }];
+      const workbook = XLSX.utils.book_new();
+      if (isArabic) workbook.Workbook = { Views: [{ RTL: true }] };
+      XLSX.utils.book_append_sheet(workbook, worksheet, tr("إغلاق الوردية", "Shift closeout").slice(0, 30));
+      XLSX.writeFile(workbook, `pos-shift-closeout-${report.terminal.code}-${report.shift.id}.xlsx`);
+      toast.success(tr("تم تجهيز ملف Excel للتنزيل.", "The Excel file is ready for download."));
+    } catch {
+      toast.error(tr("تعذر تصدير ملف Excel.", "Unable to export the Excel file."));
+    } finally {
+      setExportingExcel(false);
+    }
+  };
+  const exportCloseoutPdf = () => {
+    const report = closeoutReportQuery.data;
+    if (!report) return;
+    const popup = window.open("", "_blank", "noopener,noreferrer");
+    if (!popup) {
+      toast.error(tr("تعذر فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.", "Unable to open the print window. Allow pop-ups and try again."));
+      return;
+    }
+    const safe = (value: string | number | null | undefined) => String(value ?? "—").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[character] ?? character);
+    const terminalName = isArabic ? report.terminal.name : report.terminal.nameEn || report.terminal.name;
+    const rows = [
+      [tr("المحطة", "Terminal"), `${terminalName} · ${report.terminal.code}`],
+      [tr("حالة التقرير", "Report status"), approvalStatusLabel(report.shift.approvalStatus, isArabic)],
+      [tr("وقت الافتتاح", "Opened at"), formatDate(report.shift.openedAt, isArabic)],
+      [tr("وقت الإغلاق", "Closed at"), report.shift.closedAt ? formatDate(report.shift.closedAt, isArabic) : "—"],
+      [tr("الرصيد الافتتاحي", "Opening balance"), `${formatMoney(report.shift.openingBalance)} BHD`],
+      [tr("الرصيد عند الإغلاق", "Closing balance"), `${formatMoney(report.shift.closingBalance)} BHD`],
+      [tr("الفرق النقدي", "Cash difference"), `${report.difference} BHD`],
+      [tr("فتح بواسطة", "Opened by"), report.openedByName],
+      [tr("أغلق بواسطة", "Closed by"), report.closedByName],
+      [tr("راجع بواسطة", "Reviewed by"), report.reviewedByName ?? "—"],
+    ];
+    popup.document.write(`<!doctype html><html lang="${isArabic ? "ar" : "en"}" dir="${dir}"><head><meta charset="utf-8" /><title>${safe(tr("تقرير إغلاق الوردية", "Shift closeout report"))}</title><style>body{font-family:Arial,sans-serif;color:#0f172a;margin:32px;background:#fff}header{border-bottom:3px solid #0284c7;padding-bottom:16px;margin-bottom:24px}.eyebrow{color:#0284c7;font-size:12px;font-weight:700;letter-spacing:.08em}.title{font-size:24px;margin:8px 0}.sub{color:#475569;font-size:14px}table{width:100%;border-collapse:collapse;margin:20px 0}th,td{border:1px solid #dbeafe;padding:11px 12px;text-align:${isArabic ? "right" : "left"};vertical-align:top}th{width:35%;background:#f0f9ff;color:#0c4a6e}td{font-weight:600}.note{margin-top:18px;border:1px solid #e2e8f0;border-radius:8px;padding:12px;background:#f8fafc}.footer{margin-top:28px;border-top:1px solid #e2e8f0;padding-top:12px;color:#64748b;font-size:11px}@media print{body{margin:18px}}</style></head><body><header><div class="eyebrow">${safe(tr("نقاط البيع", "POINT OF SALE"))}</div><h1 class="title">${safe(tr("تقرير إغلاق الوردية", "Shift closeout report"))}</h1><div class="sub">${safe(terminalName)} · ${safe(report.terminal.code)} · #${report.shift.id}</div></header><table><tbody>${rows.map(([label, value]) => `<tr><th>${safe(label)}</th><td>${safe(value)}</td></tr>`).join("")}</tbody></table>${report.shift.closingNote ? `<div class="note"><b>${safe(tr("ملاحظة الإغلاق", "Closing note"))}:</b><br/>${safe(report.shift.closingNote)}</div>` : ""}${report.shift.reviewNote ? `<div class="note"><b>${safe(tr("ملاحظة المراجعة", "Review note"))}:</b><br/>${safe(report.shift.reviewNote)}</div>` : ""}<div class="footer">${safe(tr("تم إنشاء التقرير من نظام مصدر لنقاط البيع", "Generated by Masdar point of sale"))}</div><script>window.onload=()=>window.print()<\/script></body></html>`);
+    popup.document.close();
+  };
+  const submitReview = (decision: "approved" | "rejected") => {
+    if (!reviewTarget) return;
+    if (decision === "rejected" && !reviewNote.trim()) {
+      toast.error(tr("أضف سبب الرفض قبل حفظ القرار.", "Add a rejection reason before saving the decision."));
+      return;
+    }
+    reviewShiftMutation.mutate({ shiftId: reviewTarget.shiftId, decision, reviewNote: reviewNote.trim() || undefined });
+  };
 
   if (loading) return <AdminLayout><div className="p-6 text-center text-muted-foreground">{tr("جارٍ تحميل نقطة البيع...", "Loading point of sale...")}</div></AdminLayout>;
   if (!isAuthenticated) return null;
@@ -171,6 +268,28 @@ export default function AdminPOSTerminals() {
         </section>
 
         {overdueShiftsQuery.data?.length ? <Alert className="mt-5 border-amber-200 bg-amber-50 text-amber-950 shadow-sm"><TriangleAlert className="h-4 w-4 text-amber-600" /><AlertTitle className="font-bold">{tr("تنبيه: ورديات مفتوحة تحتاج مراجعة", "Alert: open shifts need review")}</AlertTitle><AlertDescription className="mt-1 text-amber-800">{tr(`هناك ${overdueShiftsQuery.data.length} وردية تجاوزت مدة التشغيل المسموحة. راجع المحطات وأغلق الوردية بعد مطابقة الرصيد الفعلي.`, `${overdueShiftsQuery.data.length} shift(s) exceeded the allowed duration. Review the terminals and close each shift after reconciling the actual cash.`)}</AlertDescription></Alert> : null}
+
+        <section className="mt-5 grid gap-5 2xl:grid-cols-[minmax(0,1.5fr)_minmax(330px,.75fr)]">
+          <Card className="overflow-hidden border-slate-200 shadow-sm">
+            <CardHeader className="flex flex-col gap-3 border-b border-slate-100 bg-gradient-to-l from-sky-50/80 to-white sm:flex-row sm:items-center sm:justify-between">
+              <div><CardTitle className="flex items-center gap-2 text-base text-slate-800"><MonitorSmartphone className="h-4 w-4 text-sky-600" />{tr("لوحة حالة محطات العمل", "Workstation status board")}</CardTitle><CardDescription>{tr("تتحدث كل 30 ثانية لإظهار الوردية الحالية والتنبيهات ومراجعات الإغلاق.", "Refreshes every 30 seconds with current shifts, alerts, and closeout reviews.")}</CardDescription></div>
+              <Button variant="outline" size="sm" className="border-sky-200 text-sky-700 hover:bg-sky-50" onClick={() => terminalStatusBoardQuery.refetch()} disabled={terminalStatusBoardQuery.isFetching}><RefreshCw className={`me-1.5 h-3.5 w-3.5 ${terminalStatusBoardQuery.isFetching ? "animate-spin" : ""}`} />{tr("تحديث", "Refresh")}</Button>
+            </CardHeader>
+            <CardContent className="p-4">
+              {terminalStatusBoardQuery.isLoading ? <div className="py-8 text-center text-sm text-slate-500">{tr("جارٍ تحميل حالة المحطات...", "Loading terminal status...")}</div> : terminalStatusBoardQuery.data?.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{terminalStatusBoardQuery.data.map((entry) => {
+                const tone = !entry.terminal.isActive ? "border-slate-200 bg-slate-50" : entry.isOverdue ? "border-rose-200 bg-rose-50/80" : entry.openShift ? "border-emerald-200 bg-emerald-50/70" : "border-sky-100 bg-sky-50/60";
+                const dot = !entry.terminal.isActive ? "bg-slate-400" : entry.isOverdue ? "bg-rose-500" : entry.openShift ? "bg-emerald-500" : "bg-sky-500";
+                const state = !entry.terminal.isActive ? tr("معطلة", "Inactive") : entry.isOverdue ? tr("وردية متأخرة", "Overdue shift") : entry.openShift ? tr("وردية مفتوحة", "Shift open") : tr("جاهزة", "Ready");
+                return <button type="button" key={entry.terminal.id} onClick={() => entry.terminal.isActive && setTerminalId(entry.terminal.id)} className={`rounded-2xl border p-4 text-start transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${tone}`}><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate font-bold text-slate-800">{isArabic ? entry.terminal.name : entry.terminal.nameEn || entry.terminal.name}</p><p className="mt-1 font-mono text-xs text-slate-500">{entry.terminal.code}</p></div><span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} /></div><div className="mt-4 flex items-center justify-between gap-2 text-xs text-slate-600"><span>{state}</span>{entry.openShift ? <span className="font-semibold" dir="ltr">{formatDuration(entry.elapsedMinutes)}</span> : <span>{tr("لا توجد وردية", "No active shift")}</span>}</div><div className="mt-3 flex items-center justify-between border-t border-slate-200/70 pt-3 text-xs"><span className={entry.pendingReviewCount ? "font-bold text-amber-700" : "text-slate-500"}>{entry.pendingReviewCount ? tr(`${entry.pendingReviewCount} تقرير بانتظار الاعتماد`, `${entry.pendingReviewCount} pending review`) : tr("لا توجد مراجعات معلقة", "No pending reviews")}</span>{entry.isOverdue ? <TriangleAlert className="h-4 w-4 text-rose-600" /> : entry.openShift ? <Clock3 className="h-4 w-4 text-emerald-600" /> : <CheckCircle2 className="h-4 w-4 text-sky-600" />}</div></button>;
+              })}</div> : <div className="py-8 text-center text-sm text-slate-500">{tr("لا توجد محطات عمل بعد.", "No workstations yet.")}</div>}
+            </CardContent>
+          </Card>
+
+          <Card className="overflow-hidden border-amber-200 shadow-sm">
+            <CardHeader className="border-b border-amber-100 bg-gradient-to-l from-amber-50 to-white"><CardTitle className="flex items-center gap-2 text-base text-slate-800"><ShieldCheck className="h-4 w-4 text-amber-600" />{tr("مركز اعتماد الإغلاقات", "Closeout approval center")}</CardTitle><CardDescription>{tr("تُثبت التقارير بعد مراجعة المدير وإضافة الملاحظة عند الرفض.", "Reports are finalized after manager review; a note is required when rejected.")}</CardDescription></CardHeader>
+            <CardContent className="space-y-3 p-4">{pendingReviewsQuery.isLoading ? <div className="py-6 text-center text-sm text-slate-500">{tr("جارٍ تحميل المراجعات...", "Loading reviews...")}</div> : pendingReviewsQuery.data?.length ? pendingReviewsQuery.data.map((report) => <div key={report.shift.id} className="rounded-xl border border-amber-100 bg-amber-50/60 p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-bold text-slate-800">{isArabic ? report.terminal.name : report.terminal.nameEn || report.terminal.name}</p><p className="mt-1 font-mono text-xs text-slate-500">{report.terminal.code} · #{report.shift.id}</p></div><Badge className="border-amber-200 bg-amber-100 text-amber-800 hover:bg-amber-100">{tr("بانتظار الاعتماد", "Pending")}</Badge></div><div className="mt-3 flex items-center justify-between text-xs text-slate-600"><span>{tr("الفرق", "Difference")}</span><b dir="ltr" className="font-mono text-slate-800">{report.difference} BHD</b></div><Button variant="outline" size="sm" className="mt-3 w-full border-amber-200 bg-white text-amber-800 hover:bg-amber-100" onClick={() => openReviewDialog(report)}><ShieldCheck className="me-1.5 h-3.5 w-3.5" />{tr("مراجعة التقرير", "Review report")}</Button></div>) : <div className="rounded-xl border border-dashed border-amber-200 bg-amber-50/50 p-6 text-center"><CheckCircle2 className="mx-auto h-6 w-6 text-emerald-500" /><p className="mt-2 text-sm font-semibold text-slate-700">{tr("لا توجد تقارير بانتظار الاعتماد", "No reports awaiting approval")}</p><p className="mt-1 text-xs text-slate-500">{tr("ستظهر هنا تقارير الورديات فور إغلاقها.", "Closed shift reports will appear here.")}</p></div>}</CardContent>
+          </Card>
+        </section>
 
         <Card className="mt-5 border-sky-100 bg-gradient-to-l from-white to-sky-50/70 shadow-sm">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between">
@@ -199,7 +318,28 @@ export default function AdminPOSTerminals() {
 
       <Dialog open={editorOpen} onOpenChange={setEditorOpen}><DialogContent dir={dir} className="sm:max-w-lg"><DialogHeader><DialogTitle>{terminalForm.terminalId === null ? tr("إضافة محطة عمل", "Add workstation") : tr("تعديل محطة العمل", "Edit workstation")}</DialogTitle><DialogDescription>{tr("رمز المحطة فريد ويُستخدم لفصل الإعدادات والورديات المالية.", "The terminal code is unique and separates settings and financial shifts.")}</DialogDescription></DialogHeader><div className="grid gap-4 py-2"><div className="grid gap-2"><Label htmlFor="terminal-code">{tr("رمز المحطة", "Terminal code")}</Label><Input id="terminal-code" dir="ltr" value={terminalForm.code} onChange={(event) => setTerminalForm((current) => ({ ...current, code: event.target.value.toUpperCase() }))} placeholder="POS-002" /></div><div className="grid gap-2"><Label htmlFor="terminal-name">{tr("اسم المحطة بالعربية", "Arabic terminal name")}</Label><Input id="terminal-name" value={terminalForm.name} onChange={(event) => setTerminalForm((current) => ({ ...current, name: event.target.value }))} /></div><div className="grid gap-2"><Label htmlFor="terminal-name-en">{tr("اسم المحطة بالإنجليزية", "English terminal name")}</Label><Input id="terminal-name-en" dir="ltr" value={terminalForm.nameEn} onChange={(event) => setTerminalForm((current) => ({ ...current, nameEn: event.target.value }))} /></div><div className="grid gap-2"><Label>{tr("الكاشير المصرح له", "Authorized cashier")}</Label><Select value={terminalForm.assignedCashierAdminId} onValueChange={(value) => setTerminalForm((current) => ({ ...current, assignedCashierAdminId: value }))}><SelectTrigger><SelectValue placeholder={tr("اختر كاشيراً", "Select a cashier")} /></SelectTrigger><SelectContent><SelectItem value="unassigned">{tr("بدون تعيين", "Unassigned")}</SelectItem>{cashiersQuery.data?.map((cashier) => <SelectItem key={cashier.id} value={cashier.id.toString()}>{cashier.name} · {cashier.username}</SelectItem>)}</SelectContent></Select><p className="text-xs text-slate-500">{tr("عند التعيين، لا يمكن فتح أو إغلاق السجل إلا بواسطة هذا الكاشير أو مدير مصرح له.", "When assigned, only this cashier or an authorized manager can open or close the register.")}</p></div><div className="grid gap-2"><Label htmlFor="terminal-alert-minutes">{tr("حد تنبيه الوردية المفتوحة (دقيقة)", "Open-shift alert limit (minutes)")}</Label><Input id="terminal-alert-minutes" type="number" min="30" max="1440" value={terminalForm.openShiftAlertMinutes} onChange={(event) => setTerminalForm((current) => ({ ...current, openShiftAlertMinutes: event.target.value }))} /><p className="text-xs text-slate-500">{tr("يتلقى المديرون تنبيهاً مرئياً عند تجاوز الوردية هذا الحد.", "Managers see a visual alert when a shift exceeds this limit.")}</p></div>{terminalForm.terminalId !== null ? <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3"><span><span className="block text-sm font-semibold text-slate-700">{tr("حالة المحطة", "Terminal status")}</span><span className="mt-0.5 block text-xs text-slate-500">{terminalForm.isActive ? tr("المحطة متاحة للبيع والوردية.", "Terminal is available for sales and shifts.") : tr("لن تظهر المحطة في التشغيل.", "Terminal will not be available for operations.")}</span></span><Button type="button" variant="outline" size="sm" onClick={() => setTerminalForm((current) => ({ ...current, isActive: !current.isActive }))}>{terminalForm.isActive ? tr("نشطة", "Active") : tr("معطلة", "Inactive")}</Button></label> : null}</div><DialogFooter><Button variant="outline" onClick={() => setEditorOpen(false)}>{tr("إلغاء", "Cancel")}</Button><Button onClick={saveTerminal} disabled={createTerminalMutation.isPending || updateTerminalMutation.isPending} className="bg-sky-600 text-white hover:bg-sky-700">{terminalForm.terminalId === null ? tr("إضافة المحطة", "Add terminal") : tr("حفظ التعديل", "Save changes")}</Button></DialogFooter></DialogContent></Dialog>
 
-      <Dialog open={reportOpen} onOpenChange={setReportOpen}><DialogContent dir={dir} className="sm:max-w-xl"><DialogHeader><DialogTitle className="flex items-center gap-2"><ReceiptText className="h-5 w-5 text-sky-600" />{tr("تقرير إغلاق الوردية", "Shift closeout report")}</DialogTitle><DialogDescription>{tr("ملخص مالي قابل للطباعة لوردية المحطة المحددة.", "A printable financial summary for the selected terminal shift.")}</DialogDescription></DialogHeader>{closeoutReportQuery.isLoading ? <div className="py-10 text-center text-sm text-slate-500">{tr("جارٍ إعداد التقرير...", "Preparing report...")}</div> : closeoutReportQuery.data ? <div className="space-y-5 py-2"><div className="rounded-2xl border border-sky-100 bg-sky-50/70 p-4"><div className="flex items-start justify-between gap-4"><div><p className="text-base font-bold text-slate-900">{isArabic ? closeoutReportQuery.data.terminal.name : closeoutReportQuery.data.terminal.nameEn || closeoutReportQuery.data.terminal.name}</p><p className="mt-1 font-mono text-sm text-sky-700">{closeoutReportQuery.data.terminal.code}</p></div><Badge className="border-emerald-100 bg-emerald-50 text-emerald-700 hover:bg-emerald-50">{tr("وردية مغلقة", "Closed shift")}</Badge></div></div><div className="grid grid-cols-2 gap-3 text-sm"><ReportMetric label={tr("الرصيد الافتتاحي", "Opening balance")} value={`${formatMoney(closeoutReportQuery.data.shift.openingBalance)} BHD`} /><ReportMetric label={tr("الرصيد عند الإغلاق", "Closing balance")} value={`${formatMoney(closeoutReportQuery.data.shift.closingBalance)} BHD`} /><ReportMetric label={tr("الفرق النقدي", "Cash difference")} value={`${closeoutReportQuery.data.difference} BHD`} /><ReportMetric label={tr("الكاشير المعيّن", "Assigned cashier")} value={closeoutReportQuery.data.assignedCashierName ?? "—"} /><ReportMetric label={tr("فتح بواسطة", "Opened by")} value={closeoutReportQuery.data.openedByName} /><ReportMetric label={tr("أغلق بواسطة", "Closed by")} value={closeoutReportQuery.data.closedByName} /></div>{closeoutReportQuery.data.shift.closingNote ? <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"><b>{tr("ملاحظة الإغلاق:", "Closing note:")}</b> {closeoutReportQuery.data.shift.closingNote}</div> : null}<div className="flex flex-wrap gap-2"><Button onClick={() => window.print()} className="bg-sky-600 text-white hover:bg-sky-700"><Printer className="me-1.5 h-4 w-4" />{tr("طباعة التقرير", "Print report")}</Button><Button variant="outline" onClick={() => setReportOpen(false)}>{tr("إغلاق", "Close")}</Button></div></div> : <div className="py-10 text-center text-sm text-rose-600">{tr("تعذر تحميل تقرير الإغلاق.", "Unable to load the closeout report.")}</div>}</DialogContent></Dialog>
+      <Dialog open={reportOpen} onOpenChange={setReportOpen}>
+        <DialogContent dir={dir} className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><ReceiptText className="h-5 w-5 text-sky-600" />{tr("تقرير إغلاق الوردية", "Shift closeout report")}</DialogTitle>
+            <DialogDescription>{tr("ملخص مالي قابل للتصدير والمشاركة لوردية المحطة المحددة.", "A financial summary ready to export and share for the selected terminal shift.")}</DialogDescription>
+          </DialogHeader>
+          {closeoutReportQuery.isLoading ? <div className="py-10 text-center text-sm text-slate-500">{tr("جارٍ إعداد التقرير...", "Preparing report...")}</div> : closeoutReportQuery.data ? <div className="space-y-5 py-2">
+            <div className="rounded-2xl border border-sky-100 bg-sky-50/70 p-4"><div className="flex items-start justify-between gap-4"><div><p className="text-base font-bold text-slate-900">{isArabic ? closeoutReportQuery.data.terminal.name : closeoutReportQuery.data.terminal.nameEn || closeoutReportQuery.data.terminal.name}</p><p className="mt-1 font-mono text-sm text-sky-700">{closeoutReportQuery.data.terminal.code} · #{closeoutReportQuery.data.shift.id}</p></div><Badge className={closeoutReportQuery.data.shift.approvalStatus === "approved" ? "border-emerald-100 bg-emerald-50 text-emerald-700 hover:bg-emerald-50" : closeoutReportQuery.data.shift.approvalStatus === "rejected" ? "border-rose-100 bg-rose-50 text-rose-700 hover:bg-rose-50" : "border-amber-100 bg-amber-50 text-amber-700 hover:bg-amber-50"}>{approvalStatusLabel(closeoutReportQuery.data.shift.approvalStatus, isArabic)}</Badge></div></div>
+            <div className="grid grid-cols-2 gap-3 text-sm"><ReportMetric label={tr("الرصيد الافتتاحي", "Opening balance")} value={`${formatMoney(closeoutReportQuery.data.shift.openingBalance)} BHD`} /><ReportMetric label={tr("الرصيد عند الإغلاق", "Closing balance")} value={`${formatMoney(closeoutReportQuery.data.shift.closingBalance)} BHD`} /><ReportMetric label={tr("الفرق النقدي", "Cash difference")} value={`${closeoutReportQuery.data.difference} BHD`} /><ReportMetric label={tr("الكاشير المعيّن", "Assigned cashier")} value={closeoutReportQuery.data.assignedCashierName ?? "—"} /><ReportMetric label={tr("فتح بواسطة", "Opened by")} value={closeoutReportQuery.data.openedByName} /><ReportMetric label={tr("أغلق بواسطة", "Closed by")} value={closeoutReportQuery.data.closedByName} /><ReportMetric label={tr("راجع بواسطة", "Reviewed by")} value={closeoutReportQuery.data.reviewedByName ?? "—"} /><ReportMetric label={tr("تاريخ المراجعة", "Reviewed at")} value={closeoutReportQuery.data.shift.reviewedAt ? formatDate(closeoutReportQuery.data.shift.reviewedAt, isArabic) : "—"} /></div>
+            {closeoutReportQuery.data.shift.closingNote ? <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"><b>{tr("ملاحظة الإغلاق:", "Closing note:")}</b> {closeoutReportQuery.data.shift.closingNote}</div> : null}
+            {closeoutReportQuery.data.shift.reviewNote ? <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><b>{tr("ملاحظة المراجعة:", "Review note:")}</b> {closeoutReportQuery.data.shift.reviewNote}</div> : null}
+            <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={exportCloseoutExcel} disabled={exportingExcel} className="border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"><FileSpreadsheet className="me-1.5 h-4 w-4" />{exportingExcel ? tr("جارٍ التصدير...", "Exporting...") : tr("تصدير Excel", "Export Excel")}</Button><Button variant="outline" onClick={exportCloseoutPdf} className="border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100"><FileText className="me-1.5 h-4 w-4" />{tr("تصدير PDF", "Export PDF")}</Button><Button variant="outline" onClick={() => window.print()} className="border-sky-200 text-sky-700 hover:bg-sky-50"><Printer className="me-1.5 h-4 w-4" />{tr("طباعة", "Print")}</Button><Button variant="outline" onClick={() => setReportOpen(false)}>{tr("إغلاق", "Close")}</Button></div>
+          </div> : <div className="py-10 text-center text-sm text-rose-600">{tr("تعذر تحميل تقرير الإغلاق.", "Unable to load the closeout report.")}</div>}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={Boolean(reviewTarget)} onOpenChange={(open) => { if (!open && !reviewShiftMutation.isPending) { setReviewTarget(null); setReviewNote(""); } }}>
+        <DialogContent dir={dir} className="sm:max-w-lg">
+          <DialogHeader><DialogTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-amber-600" />{tr("مراجعة تقرير إغلاق الوردية", "Review shift closeout report")}</DialogTitle><DialogDescription>{tr("اعتمد التقرير لتثبيته نهائياً، أو ارفضه مع توضيح الملاحظة للكاشير.", "Approve to finalize the report, or reject it with a clear note for the cashier.")}</DialogDescription></DialogHeader>
+          {reviewTarget ? <div className="space-y-4 py-2"><div className="rounded-2xl border border-amber-100 bg-amber-50/70 p-4"><div className="flex items-start justify-between"><div><p className="font-bold text-slate-900">{reviewTarget.terminalName}</p><p className="mt-1 font-mono text-xs text-amber-800">{reviewTarget.terminalCode} · #{reviewTarget.shiftId}</p></div><Badge className="border-amber-200 bg-amber-100 text-amber-800 hover:bg-amber-100">{tr("معلّق", "Pending")}</Badge></div><div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs"><div><p className="text-slate-500">{tr("افتتاح", "Opening")}</p><b dir="ltr" className="mt-1 block text-slate-800">{formatMoney(reviewTarget.openingBalance)}</b></div><div><p className="text-slate-500">{tr("إغلاق", "Closing")}</p><b dir="ltr" className="mt-1 block text-slate-800">{formatMoney(reviewTarget.closingBalance)}</b></div><div><p className="text-slate-500">{tr("الفرق", "Difference")}</p><b dir="ltr" className="mt-1 block text-slate-800">{reviewTarget.difference}</b></div></div></div><div><Label htmlFor="review-note">{tr("ملاحظة المراجعة", "Review note")}</Label><Textarea id="review-note" value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} maxLength={500} className="mt-2 min-h-24" placeholder={tr("اختيارية عند الاعتماد، ومطلوبة عند الرفض...", "Optional on approval; required when rejecting...")} /><p className="mt-1 text-xs text-slate-500">{tr(`${reviewNote.length}/500 حرف`, `${reviewNote.length}/500 characters`)}</p></div></div> : null}
+          <DialogFooter className="gap-2 sm:gap-0"><Button variant="outline" onClick={() => { setReviewTarget(null); setReviewNote(""); }} disabled={reviewShiftMutation.isPending}>{tr("إلغاء", "Cancel")}</Button><Button variant="outline" className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100" onClick={() => submitReview("rejected")} disabled={reviewShiftMutation.isPending}><XCircle className="me-1.5 h-4 w-4" />{tr("رفض التقرير", "Reject report")}</Button><Button className="bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => submitReview("approved")} disabled={reviewShiftMutation.isPending}><CheckCircle2 className="me-1.5 h-4 w-4" />{reviewShiftMutation.isPending ? tr("جارٍ الحفظ...", "Saving...") : tr("اعتماد التقرير", "Approve report")}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminLayout>
   );
 }
@@ -223,4 +363,11 @@ function formatMoney(value: string | number | null | undefined) {
 
 function formatDate(value: Date | string, isArabic: boolean) {
   return new Intl.DateTimeFormat(isArabic ? "ar-BH" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+
+function approvalStatusLabel(status: "not_required" | "pending" | "approved" | "rejected", isArabic: boolean) {
+  const labels = isArabic
+    ? { not_required: "لا يحتاج اعتماداً", pending: "بانتظار الاعتماد", approved: "معتمد", rejected: "مرفوض" }
+    : { not_required: "Not required", pending: "Pending approval", approved: "Approved", rejected: "Rejected" };
+  return labels[status];
 }

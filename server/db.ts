@@ -1691,6 +1691,10 @@ export async function closePosCashRegisterShift(input: {
       closingBalance: input.closingBalance,
       closingNote: input.closingNote ?? null,
       closedAt: new Date(),
+      approvalStatus: "pending",
+      reviewedByAdminId: null,
+      reviewedAt: null,
+      reviewNote: null,
     })
     .where(
       and(
@@ -1726,10 +1730,11 @@ export async function getPosCashRegisterShiftCloseout(terminalId: number, shiftI
   ]);
   const shift = shiftRows[0];
   if (!terminal || !shift) return undefined;
-  const [openedBy, closedBy, assignedCashier] = await Promise.all([
+  const [openedBy, closedBy, assignedCashier, reviewedBy] = await Promise.all([
     getAdminById(shift.openedByAdminId),
     shift.closedByAdminId ? getAdminById(shift.closedByAdminId) : Promise.resolve(undefined),
     terminal.assignedCashierAdminId ? getAdminById(terminal.assignedCashierAdminId) : Promise.resolve(undefined),
+    shift.reviewedByAdminId ? getAdminById(shift.reviewedByAdminId) : Promise.resolve(undefined),
   ]);
   const openingBalance = Number(shift.openingBalance ?? 0);
   const closingBalance = Number(shift.closingBalance ?? 0);
@@ -1739,8 +1744,87 @@ export async function getPosCashRegisterShiftCloseout(terminalId: number, shiftI
     openedByName: openedBy?.name ?? "—",
     closedByName: closedBy?.name ?? "—",
     assignedCashierName: assignedCashier?.name ?? null,
+    reviewedByName: reviewedBy?.name ?? null,
     difference: (closingBalance - openingBalance).toFixed(3),
   };
+}
+
+/** تقارير الإغلاق المغلقة التي تنتظر قراراً إدارياً نهائياً. */
+export async function listPendingPosCashRegisterShiftReviews(limit = 24) {
+  const db = await getDb();
+  if (!db) return [];
+  const shifts = await db
+    .select()
+    .from(posCashRegisterShifts)
+    .where(and(eq(posCashRegisterShifts.status, "closed"), eq(posCashRegisterShifts.approvalStatus, "pending")))
+    .orderBy(desc(posCashRegisterShifts.closedAt), desc(posCashRegisterShifts.id))
+    .limit(limit);
+  const reports = await Promise.all(shifts.map((shift) => getPosCashRegisterShiftCloseout(shift.terminalId, shift.id)));
+  return reports.filter((report): report is NonNullable<typeof report> => report !== undefined);
+}
+
+/** يثبت قرار المراجعة مرة واحدة، ولا يسمح باستبدال قرار صدر سابقاً. */
+export async function reviewPosCashRegisterShift(input: {
+  shiftId: number;
+  reviewedByAdminId: number;
+  decision: "approved" | "rejected";
+  reviewNote?: string | null;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const rows = await db.select().from(posCashRegisterShifts).where(eq(posCashRegisterShifts.id, input.shiftId)).limit(1);
+  const shift = rows[0];
+  if (!shift || shift.status !== "closed" || shift.approvalStatus !== "pending") return undefined;
+  await db
+    .update(posCashRegisterShifts)
+    .set({
+      approvalStatus: input.decision,
+      reviewedByAdminId: input.reviewedByAdminId,
+      reviewedAt: new Date(),
+      reviewNote: input.reviewNote?.trim() || null,
+    })
+    .where(and(eq(posCashRegisterShifts.id, input.shiftId), eq(posCashRegisterShifts.approvalStatus, "pending")));
+  return getPosCashRegisterShiftCloseout(shift.terminalId, shift.id);
+}
+
+/** لوحة مراقبة موحدة: تغطي المحطات النشطة والمعطلة مع الوردية والتنبيه وعدد تقارير المراجعة. */
+export async function getPosTerminalStatusBoard() {
+  const db = await getDb();
+  if (!db) return [];
+  const [terminals, openShifts, pendingReviews, closedShifts] = await Promise.all([
+    listAllPosTerminals(),
+    db.select().from(posCashRegisterShifts).where(eq(posCashRegisterShifts.status, "open")),
+    db
+      .select()
+      .from(posCashRegisterShifts)
+      .where(and(eq(posCashRegisterShifts.status, "closed"), eq(posCashRegisterShifts.approvalStatus, "pending"))),
+    db.select().from(posCashRegisterShifts).where(eq(posCashRegisterShifts.status, "closed")),
+  ]);
+  const now = Date.now();
+  const openByTerminal = new Map(openShifts.map((shift) => [shift.terminalId, shift]));
+  const pendingCountByTerminal = new Map<number, number>();
+  for (const shift of pendingReviews) {
+    pendingCountByTerminal.set(shift.terminalId, (pendingCountByTerminal.get(shift.terminalId) ?? 0) + 1);
+  }
+  const latestClosedByTerminal = new Map<number, (typeof closedShifts)[number]>();
+  for (const shift of closedShifts) {
+    const current = latestClosedByTerminal.get(shift.terminalId);
+    if (!current || (shift.closedAt?.getTime() ?? 0) > (current.closedAt?.getTime() ?? 0)) latestClosedByTerminal.set(shift.terminalId, shift);
+  }
+  return terminals.map((terminal) => {
+    const openShift = openByTerminal.get(terminal.id) ?? null;
+    const elapsedMinutes = openShift ? Math.max(0, Math.floor((now - new Date(openShift.openedAt).getTime()) / 60_000)) : 0;
+    const alertMinutes = terminal.openShiftAlertMinutes ?? 480;
+    return {
+      terminal,
+      openShift,
+      latestClosedShift: latestClosedByTerminal.get(terminal.id) ?? null,
+      pendingReviewCount: pendingCountByTerminal.get(terminal.id) ?? 0,
+      elapsedMinutes,
+      alertMinutes,
+      isOverdue: Boolean(openShift && elapsedMinutes >= alertMinutes),
+    };
+  });
 }
 
 export async function listOverduePosCashRegisterShifts() {

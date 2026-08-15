@@ -350,6 +350,13 @@ export const posCashRegisterShifts = mysqlTable("posCashRegisterShifts", {
   closingBalance: decimal("closingBalance", { precision: 12, scale: 3 }),
   closedAt: timestamp("closedAt"),
   closingNote: varchar("closingNote", { length: 500 }),
+  // يتحول التقرير إلى «قيد المراجعة» عند إغلاق الوردية، ثم يثبّته مدير عبر قرار موثق.
+  approvalStatus: mysqlEnum("approvalStatus", ["not_required", "pending", "approved", "rejected"])
+    .default("not_required")
+    .notNull(),
+  reviewedByAdminId: int("reviewedByAdminId"),
+  reviewedAt: timestamp("reviewedAt"),
+  reviewNote: varchar("reviewNote", { length: 500 }),
 });
 
 // سجل تدقيق الإعدادات: يحفظ التغييرات مع المدير والوقت السابق واللاحق للمراجعة.

@@ -286,6 +286,34 @@ describe("تنقل أقسام المخزون", () => {
     expect(terminalsSource).toContain("window.print()");
   });
 
+  it("يوفر اعتماداً إدارياً آمناً وتقارير قابلة للتصدير ولوحة حالة آنية لمحطات نقاط البيع", () => {
+    const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
+    const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const terminalsSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSTerminals.tsx"), "utf8");
+
+    expect(schemaSource).toContain('approvalStatus: mysqlEnum("approvalStatus", ["not_required", "pending", "approved", "rejected"])');
+    expect(schemaSource).toContain('reviewedByAdminId: int("reviewedByAdminId")');
+    expect(schemaSource).toContain('reviewedAt: timestamp("reviewedAt")');
+    expect(schemaSource).toContain('reviewNote: varchar("reviewNote", { length: 500 })');
+    expect(dbSource).toContain("export async function reviewPosCashRegisterShift(input:");
+    expect(dbSource).toContain("eq(posCashRegisterShifts.approvalStatus, \"pending\")");
+    expect(dbSource).toContain("export async function listPendingPosCashRegisterShiftReviews(");
+    expect(dbSource).toContain("export async function getPosTerminalStatusBoard()");
+    expect(routerSource).toContain("pendingShiftReviews: adminSessionProcedure");
+    expect(routerSource).toContain("reviewShiftCloseout: adminSessionProcedure");
+    expect(routerSource).toContain("terminalStatusBoard: adminSessionProcedure.query");
+    expect(routerSource).toContain("reviewedByAdminId: ctx.admin.id");
+    expect(terminalsSource).toContain("trpc.pos.pendingShiftReviews.useQuery");
+    expect(terminalsSource).toContain("trpc.pos.terminalStatusBoard.useQuery");
+    expect(terminalsSource).toContain("لوحة حالة محطات العمل");
+    expect(terminalsSource).toContain("مركز اعتماد الإغلاقات");
+    expect(terminalsSource).toContain("تصدير Excel");
+    expect(terminalsSource).toContain("تصدير PDF");
+    expect(terminalsSource).toContain("await import(\"xlsx\")");
+    expect(terminalsSource).toContain("approvalStatusLabel");
+  });
+
   it("يوحّد هوية رؤوس الأقسام ولوحاتها وعناصرها الفرعية مع نمط المخزون والمشتريات", () => {
     const layoutSource = readFileSync(
       resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
