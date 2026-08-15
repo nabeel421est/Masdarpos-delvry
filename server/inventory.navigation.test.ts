@@ -229,6 +229,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(terminalsSource).toContain("trpc.pos.openCashRegister.useMutation");
     expect(terminalsSource).toContain("trpc.pos.closeCashRegister.useMutation");
     expect(terminalsSource).toContain('navigate(`/point-of-sale/register?terminalId=${terminalId}`)');
+    expect(terminalsSource).toContain('if (entry.openShift) navigate(`/point-of-sale/register?terminalId=${entry.terminal.id}`)');
     expect(terminalsSource).toContain("إدارة محطات العمل");
     expect(terminalsSource).toContain("سجل ورديات المحطة");
     expect(settingsSource).toContain("الحقول المخصصة للاستلام");
