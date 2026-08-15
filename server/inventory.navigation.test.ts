@@ -243,7 +243,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(settingsSource).not.toContain('localStorage.setItem("masdar-pos-settings"');
     expect(registerSource).toContain('get("terminalId") ?? new URLSearchParams(window.location.search).get("terminal")');
     expect(registerSource).toContain("trpc.pos.cashRegister.useQuery");
-    expect(registerSource).toContain("grid-cols-[minmax(0,1fr)_84px_360px_176px]");
+    expect(registerSource).toContain("gridTemplateColumns: `minmax(0,1fr) 84px ${paymentPanelWidth}px 176px`");
     expect(registerSource).toContain("النقد السريع");
     expect(registerSource).toContain("إجمالي المستحق");
     expect(registerSource).toContain("دفع Shift");
@@ -253,6 +253,14 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("إضافة عميل جديد");
     expect(registerSource).toContain("product.barcode || product.productCode");
     expect(registerSource).toContain("product.stockQuantity ?? 0");
+    expect(registerSource).toContain("startPanelResize");
+    expect(registerSource).toContain("setSelectedCategoryId");
+    expect(registerSource).toContain("listActiveCategories.useQuery");
+    expect(registerSource).toContain("setDiscount");
+    expect(registerSource).toContain("holdCurrentInvoice");
+    expect(registerSource).toContain("restoreHeldInvoice");
+    expect(registerSource).toContain("مسودات الفواتير");
+    expect(registerSource).toContain("وقف التنفيذ F7");
   });
 
   it("يحفظ إعدادات نقاط البيع بصورة مستقلة لكل محطة عمل", () => {

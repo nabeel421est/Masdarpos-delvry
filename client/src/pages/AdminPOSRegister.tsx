@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   CirclePlus,
   CreditCard,
+  GripVertical,
   LockKeyhole,
   Minus,
   PackageSearch,
@@ -34,6 +35,8 @@ type StoreProduct = {
   unitLabel: string | null;
   imageUrl: string | null;
   stockQuantity: number | null;
+  category?: string | null;
+  categoryId?: number | null;
 };
 
 type CartItem = StoreProduct & { quantity: number };
@@ -44,6 +47,18 @@ type POSCustomer = {
   phone: string;
   city: string | null;
   area: string | null;
+};
+
+type HeldInvoice = {
+  id: number;
+  createdAt: number;
+  cart: CartItem[];
+  paymentMethod: string;
+  tendered: number;
+  saleNote: string;
+  customerId: string;
+  customerSearch: string;
+  discount: string;
 };
 
 const EMPTY_CUSTOMER_FORM = {
@@ -86,8 +101,12 @@ export default function AdminPOSRegister() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [tendered, setTendered] = useState(0);
-  const [heldCount, setHeldCount] = useState(1);
   const [saleNote, setSaleNote] = useState("");
+  const [discount, setDiscount] = useState("0");
+  const [paymentPanelWidth, setPaymentPanelWidth] = useState(360);
+  const [selectedCategoryId, setSelectedCategoryId] = useState("all");
+  const [heldInvoices, setHeldInvoices] = useState<HeldInvoice[]>([]);
+  const [draftsOpen, setDraftsOpen] = useState(false);
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [customerMenuOpen, setCustomerMenuOpen] = useState(false);
@@ -99,9 +118,11 @@ export default function AdminPOSRegister() {
     { enabled: isAuthenticated && Number.isFinite(terminalId) && terminalId > 0, refetchInterval: 30_000 },
   );
   const productsQuery = trpc.store.listAll.useQuery(undefined, { enabled: isAuthenticated });
+  const categoriesQuery = trpc.store.listActiveCategories.useQuery(undefined, { enabled: isAuthenticated });
   const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated });
   const utils = trpc.useUtils();
   const products = (productsQuery.data ?? []) as StoreProduct[];
+  const categories = categoriesQuery.data ?? [];
   const customers = (customersQuery.data ?? []) as POSCustomer[];
   const terminal = registerQuery.data?.terminal;
   const openShift = registerQuery.data?.openShift;
@@ -110,17 +131,24 @@ export default function AdminPOSRegister() {
     if (!loading && !isAuthenticated) navigate("/admin");
   }, [isAuthenticated, loading, navigate]);
 
-  const visibleProducts = useMemo(() => {
+  const categoryProducts = useMemo(() => {
+    if (selectedCategoryId === "all") return products;
+    const selectedCategory = categories.find((category) => String(category.id) === selectedCategoryId);
+    return products.filter((product) => String(product.categoryId ?? "") === selectedCategoryId || (selectedCategory?.name && product.category === selectedCategory.name));
+  }, [categories, products, selectedCategoryId]);
+
+  const filteredProducts = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    if (!needle) return products.slice(0, 8);
-    return products
+    if (!needle) return categoryProducts;
+    return categoryProducts
       .filter((product) =>
         [product.name, product.nameEn, product.productCode, product.barcode]
           .filter(Boolean)
           .some((value) => String(value).toLowerCase().includes(needle)),
-      )
-      .slice(0, 8);
-  }, [products, search]);
+      );
+  }, [categoryProducts, search]);
+
+  const visibleProducts = useMemo(() => filteredProducts.slice(0, 8), [filteredProducts]);
 
   const visibleCustomers = useMemo(() => {
     const needle = customerSearch.trim().toLowerCase();
@@ -133,7 +161,9 @@ export default function AdminPOSRegister() {
   const selectedCustomer = customers.find((customer) => String(customer.id) === selectedCustomerId) ?? null;
 
   const subtotal = cart.reduce((sum, item) => sum + Number(item.price || 0) * item.quantity, 0);
-  const change = Math.max(0, tendered - subtotal);
+  const appliedDiscount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
+  const totalDue = Math.max(0, subtotal - appliedDiscount);
+  const change = Math.max(0, tendered - totalDue);
   const invoiceRows = useMemo(() => Array.from({ length: Math.max(15, cart.length) }, (_, index) => cart[index] ?? null), [cart]);
 
   const addProduct = (product: StoreProduct) => {
@@ -184,7 +214,17 @@ export default function AdminPOSRegister() {
 
   const selectPaymentMethod = (methodId: string) => {
     setPaymentMethod(methodId);
-    if (methodId !== "cash") setTendered(subtotal);
+    if (methodId !== "cash") setTendered(totalDue);
+  };
+
+  const clearInvoice = () => {
+    setCart([]);
+    setTendered(0);
+    setSaleNote("");
+    setSelectedCustomerId("");
+    setCustomerSearch("");
+    setDiscount("0");
+    setPaymentMethod("cash");
   };
 
   const completeSale = () => {
@@ -192,7 +232,7 @@ export default function AdminPOSRegister() {
       toast.error(tr("أضف صنفاً واحداً على الأقل قبل تنفيذ البيع.", "Add at least one item before completing the sale."));
       return;
     }
-    if (tendered < subtotal) {
+    if (tendered < totalDue) {
       toast.error(tr("أدخل مبلغاً مدفوعاً يغطي إجمالي الفاتورة.", "Enter a tendered amount that covers the invoice total."));
       return;
     }
@@ -201,11 +241,60 @@ export default function AdminPOSRegister() {
         ? tr(`تم تجهيز بيع العميل ${selectedCustomer.name} للدفع في هذه الوردية.`, `${selectedCustomer.name}'s sale is prepared for payment in this shift.`)
         : tr("تم تجهيز البيع للدفع في هذه الوردية.", "Sale prepared for payment in this shift."),
     );
-    setCart([]);
-    setTendered(0);
-    setSaleNote("");
-    setSelectedCustomerId("");
-    setCustomerSearch("");
+    clearInvoice();
+  };
+
+  const holdCurrentInvoice = () => {
+    if (!cart.length) {
+      toast.error(tr("أضف صنفاً واحداً على الأقل قبل حفظ المسودة.", "Add at least one item before holding a draft."));
+      return;
+    }
+    const invoice: HeldInvoice = {
+      id: Date.now(),
+      createdAt: Date.now(),
+      cart,
+      paymentMethod,
+      tendered,
+      saleNote,
+      customerId: selectedCustomerId,
+      customerSearch,
+      discount,
+    };
+    setHeldInvoices((current) => [invoice, ...current]);
+    clearInvoice();
+    setDraftsOpen(true);
+    toast.success(tr("تم حفظ الفاتورة كمسودة قابلة للاستعادة.", "Invoice saved as a restorable draft."));
+  };
+
+  const restoreHeldInvoice = (invoice: HeldInvoice) => {
+    setCart(invoice.cart);
+    setPaymentMethod(invoice.paymentMethod);
+    setTendered(invoice.tendered);
+    setSaleNote(invoice.saleNote);
+    setSelectedCustomerId(invoice.customerId);
+    setCustomerSearch(invoice.customerSearch);
+    setDiscount(invoice.discount);
+    setHeldInvoices((current) => current.filter((entry) => entry.id !== invoice.id));
+    setDraftsOpen(false);
+    toast.success(tr("تمت استعادة المسودة إلى الفاتورة الحالية.", "Draft restored to the current invoice."));
+  };
+
+  const removeHeldInvoice = (id: number) => {
+    setHeldInvoices((current) => current.filter((invoice) => invoice.id !== id));
+    toast.success(tr("تم حذف المسودة.", "Draft deleted."));
+  };
+
+  const startPanelResize = (event: React.PointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = paymentPanelWidth;
+    const handleMove = (moveEvent: PointerEvent) => setPaymentPanelWidth(Math.max(290, Math.min(520, startWidth - (moveEvent.clientX - startX))));
+    const handleEnd = () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleEnd);
+    };
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleEnd);
   };
 
   if (loading || registerQuery.isLoading) return <div className="min-h-screen bg-[#e5e7e8]" />;
@@ -245,43 +334,26 @@ export default function AdminPOSRegister() {
             <span className="font-bold">{isArabic ? terminal.name : terminal.nameEn || terminal.name}</span>
             <span className="text-[#6c7d84]">{terminal.code} · {tr("وردية مفتوحة", "Open shift")}</span>
           </div>
-          <div dir={dir} className="relative me-2 flex h-7 w-[350px] items-stretch border border-[#9eafb7] bg-white shadow-inner">
-            <span className="flex shrink-0 items-center border-e border-[#c6d0d4] bg-[#e8e8e8] px-3 text-xs font-bold text-[#36434a]">{tr("اسم العميل", "Customer")}</span>
-            <div className="relative min-w-0 flex-1">
-              <Input
-                value={customerSearch}
-                onChange={(event) => {
-                  setCustomerSearch(event.target.value);
-                  setSelectedCustomerId("");
-                  setCustomerMenuOpen(true);
-                }}
-                onFocus={() => setCustomerMenuOpen(true)}
-                placeholder={tr("اختر أو ابحث عن عميل", "Select or search a customer")}
-                className="h-full rounded-none border-0 bg-white px-2 text-right text-xs shadow-none focus-visible:ring-0"
-                aria-label={tr("اختيار اسم العميل", "Select customer name")}
-              />
-              {customerMenuOpen && (
-                <div className="absolute inset-x-0 top-[calc(100%+2px)] z-50 max-h-64 overflow-y-auto border border-[#aabdc6] bg-white text-right shadow-lg">
-                  <div className="sticky top-0 border-b border-[#d7e1e5] bg-[#eff6f9] px-3 py-1.5 text-[10px] font-semibold text-[#57707c]">{tr("نتائج العملاء", "Customer results")}</div>
-                  {visibleCustomers.length ? visibleCustomers.map((customer) => (
-                    <button key={customer.id} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => selectCustomer(customer)} className="flex w-full items-center justify-between gap-3 border-b border-[#edf1f2] px-3 py-2 text-xs transition hover:bg-[#e6f3fa]">
-                      <span className="font-semibold text-[#34444c]">{customer.name}</span>
-                      <span dir="ltr" className="text-[10px] text-[#718188]">{customer.phone}</span>
-                    </button>
-                  )) : <p className="px-3 py-3 text-xs text-[#819097]">{tr("لا توجد نتائج مطابقة", "No matching customers")}</p>}
-                </div>
-              )}
-            </div>
-            <button type="button" onClick={() => { setCustomerMenuOpen(false); setNewCustomerOpen(true); }} className="flex w-8 shrink-0 items-center justify-center bg-[#2a8bc5] text-white transition hover:bg-[#1775ad]" aria-label={tr("إضافة عميل جديد", "Add new customer")}>
-              <UserPlus className="h-4 w-4" />
-            </button>
-          </div>
           <span className="px-3 font-bold text-[#233037]">CASH</span>
         </header>
 
-        <div dir="ltr" className="grid grid-cols-[minmax(0,1fr)_84px_360px_176px] gap-px bg-[#aebfc8] shadow-[0_1px_2px_rgba(0,0,0,0.18)]">
+        <div dir="ltr" className="grid gap-px bg-[#aebfc8] shadow-[0_1px_2px_rgba(0,0,0,0.18)]" style={{ gridTemplateColumns: `minmax(0,1fr) 84px ${paymentPanelWidth}px 176px` }}>
           <section dir={dir} className="flex min-h-[728px] min-w-0 flex-col bg-white">
-            <div className="flex h-12 items-center border-b border-[#b9cbd3] bg-white px-2">
+            <div className="border-b border-[#b9cbd3] bg-white">
+              <div dir={dir} className="relative ms-auto flex h-7 w-[360px] items-stretch border-b border-s border-[#c6d0d4] bg-white shadow-inner">
+                <span className="flex shrink-0 items-center border-e border-[#c6d0d4] bg-[#e8e8e8] px-3 text-xs font-bold text-[#36434a]">{tr("اسم العميل", "Customer")}</span>
+                <div className="relative min-w-0 flex-1">
+                  <Input value={customerSearch} onChange={(event) => { setCustomerSearch(event.target.value); setSelectedCustomerId(""); setCustomerMenuOpen(true); }} onFocus={() => setCustomerMenuOpen(true)} placeholder={tr("اختر أو ابحث عن عميل", "Select or search a customer")} className="h-full rounded-none border-0 bg-white px-2 text-right text-xs shadow-none focus-visible:ring-0" aria-label={tr("اختيار اسم العميل", "Select customer name")} />
+                  {customerMenuOpen && (
+                    <div className="absolute inset-x-0 top-[calc(100%+2px)] z-50 max-h-64 overflow-y-auto border border-[#aabdc6] bg-white text-right shadow-lg">
+                      <div className="sticky top-0 border-b border-[#d7e1e5] bg-[#eff6f9] px-3 py-1.5 text-[10px] font-semibold text-[#57707c]">{tr("نتائج العملاء", "Customer results")}</div>
+                      {visibleCustomers.length ? visibleCustomers.map((customer) => <button key={customer.id} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => selectCustomer(customer)} className="flex w-full items-center justify-between gap-3 border-b border-[#edf1f2] px-3 py-2 text-xs transition hover:bg-[#e6f3fa]"><span className="font-semibold text-[#34444c]">{customer.name}</span><span dir="ltr" className="text-[10px] text-[#718188]">{customer.phone}</span></button>) : <p className="px-3 py-3 text-xs text-[#819097]">{tr("لا توجد نتائج مطابقة", "No matching customers")}</p>}
+                    </div>
+                  )}
+                </div>
+                <button type="button" onClick={() => { setCustomerMenuOpen(false); setNewCustomerOpen(true); }} className="flex w-8 shrink-0 items-center justify-center bg-[#2a8bc5] text-white transition hover:bg-[#1775ad]" aria-label={tr("إضافة عميل جديد", "Add new customer")}><UserPlus className="h-4 w-4" /></button>
+              </div>
+              <div className="flex h-9 items-center px-2">
               <button
                 type="button"
                 onClick={() => setSearch("")}
@@ -312,6 +384,7 @@ export default function AdminPOSRegister() {
                     )) : <p className="px-3 py-3 text-center text-xs text-[#7c8d94]">{tr("لا توجد أصناف مطابقة", "No matching items")}</p>}
                   </div>
                 )}
+              </div>
               </div>
             </div>
 
@@ -356,18 +429,18 @@ export default function AdminPOSRegister() {
             <div dir="ltr" className="grid grid-cols-4 border-b border-[#b5c9d2] bg-white text-center text-[10px]">
               <div dir={dir} className="border-r border-[#dde4e7] py-2"><p>{tr("رسوم توصيل", "Delivery fee")}</p><b dir="ltr">0.000</b></div>
               <div dir={dir} className="border-r border-[#dde4e7] py-2"><p>{tr("النظام الضريبي", "Tax")}</p><b dir="ltr">0.000</b></div>
-              <div dir={dir} className="border-r border-[#dde4e7] py-2"><p>{tr("الخصم", "Discount")}</p><b dir="ltr">0.000</b></div>
+              <label dir={dir} className="border-r border-[#dde4e7] py-1"><p>{tr("الخصم", "Discount")}</p><Input value={discount} onChange={(event) => setDiscount(event.target.value)} inputMode="decimal" className="mx-auto h-5 w-20 rounded-none border-0 bg-transparent p-0 text-center text-[11px] font-bold shadow-none focus-visible:ring-0" aria-label={tr("خصم الفاتورة", "Invoice discount")} /></label>
               <div dir={dir} className="py-2"><p>{tr("كوبون", "Coupon")}</p><b dir="ltr">0.000</b></div>
             </div>
             <div dir={dir} className="flex h-11 items-center justify-center bg-white text-center">
               <div>
                 <p className="text-[11px] font-bold text-[#263941]">{tr("الإجمالي", "Total")}</p>
-                <p dir="ltr" className="text-[27px] font-bold leading-7 text-[#246e9d]">{money(subtotal)}</p>
+                <p dir="ltr" className="text-[27px] font-bold leading-7 text-[#246e9d]">{money(totalDue)}</p>
               </div>
             </div>
             <div dir="ltr" className="grid grid-cols-[1fr_1.7fr] gap-1 bg-[#dce7eb] p-1">
-              <button type="button" onClick={() => { setCart([]); setTendered(0); setSaleNote(""); }} className="h-7 bg-[#e15883] text-[11px] font-bold text-white transition hover:bg-[#c9436e]">{tr("إلغاء F4", "Cancel F4")}</button>
-              <button type="button" onClick={completeSale} className="h-7 bg-[#2d8dc8] text-[11px] font-bold text-white transition hover:bg-[#1d77b1]">{tr("وقف التنفيذ F7", "Complete F7")}</button>
+              <button type="button" onClick={clearInvoice} className="h-7 bg-[#e15883] text-[11px] font-bold text-white transition hover:bg-[#c9436e]">{tr("إلغاء F4", "Cancel F4")}</button>
+              <button type="button" onClick={holdCurrentInvoice} className="h-7 bg-[#2d8dc8] text-[11px] font-bold text-white transition hover:bg-[#1d77b1]">{tr("وقف التنفيذ F7", "Hold F7")}</button>
             </div>
           </section>
 
@@ -380,6 +453,7 @@ export default function AdminPOSRegister() {
           </aside>
 
           <section dir={dir} className="relative min-h-[728px] bg-white px-3 pt-4">
+            <button type="button" onPointerDown={startPanelResize} className="absolute inset-y-0 -start-1.5 z-20 flex w-3 cursor-col-resize items-center justify-center text-[#70a5c5] hover:bg-[#e5f3fa]" aria-label={tr("اسحب لتكبير أو تصغير لوحة الدفع", "Drag to resize payment panel")} title={tr("اسحب يميناً للتصغير ويساراً للتكبير", "Drag right to shrink and left to expand")}><GripVertical className="h-4 w-4" /></button>
             <div dir="ltr" className="grid h-11 grid-cols-[54px_1fr_54px] overflow-hidden border border-[#d2d7d8] text-center">
               <button type="button" onClick={() => setTendered(tendered + 1)} className="bg-[#e8e8e8] text-xl text-[#4e5960] transition hover:bg-[#d9eef8]">+</button>
               <div className="bg-white py-1 text-2xl font-bold text-[#4c5459]" dir="ltr">{money(tendered)}</div>
@@ -405,13 +479,14 @@ export default function AdminPOSRegister() {
             </div>
 
             <div className="mt-20 flex items-center justify-between text-[10px] text-[#7c8589]">
-              <button type="button" onClick={() => setHeldCount((value) => value + 1)} className="flex items-center gap-1 text-[#3a91c6] hover:text-[#1f73a8]"><CirclePlus className="h-4 w-4" />{tr("آجل", "Hold")}</button>
+              <button type="button" onClick={() => setDraftsOpen(true)} className="flex items-center gap-1 text-[#3a91c6] hover:text-[#1f73a8]"><CirclePlus className="h-4 w-4" />{tr(`مسودات (${heldInvoices.length})`, `Drafts (${heldInvoices.length})`)}</button>
               <label className="flex items-center gap-1"><input type="checkbox" className="h-3.5 w-3.5 accent-[#2f8fc6]" />{tr("آجل", "Credit")}</label>
             </div>
 
             <div className="mt-2 border border-[#cfd8dc] text-[11px]">
-              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("الأصناف", "Items")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{cart.length} ({money(subtotal)})</b></div>
-              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("إجمالي المستحق", "Amount due")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(subtotal)}</b></div>
+              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("الأصناف", "Items")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{cart.length} ({money(totalDue)})</b></div>
+              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("الخصم", "Discount")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(appliedDiscount)}</b></div>
+              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("إجمالي المستحق", "Amount due")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(totalDue)}</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("إجمالي الدفع", "Payment total")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(tendered)}</b></div>
               <div className="grid grid-cols-[1fr_132px]"><span className="bg-[#f8fbfc] p-2 text-sm font-bold text-[#546066]">{tr("الباقي", "Change")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center text-base">{money(change)}</b></div>
             </div>
@@ -423,10 +498,11 @@ export default function AdminPOSRegister() {
             </div>
           </section>
 
-          <aside dir={dir} className="flex min-h-[728px] flex-col bg-[#f9faf9]">
-            <div className="bg-[#2f89c2] px-2 py-2 text-center text-[11px] font-bold text-white">{tr(`الحقول المخصصة (${heldCount})`, `Custom fields (${heldCount})`)}</div>
-            <div className="space-y-2 p-2">
-              {visibleProducts.length ? visibleProducts.map((product) => (
+          <aside dir={dir} className="flex min-h-[728px] min-h-0 flex-col overflow-hidden bg-[#f9faf9]">
+            <div className="bg-[#2f89c2] px-2 py-2 text-center text-[11px] font-bold text-white">{tr(`الأصناف (${filteredProducts.length})`, `Items (${filteredProducts.length})`)}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+              <div className="space-y-2">
+              {filteredProducts.length ? filteredProducts.map((product) => (
                 <button key={product.id} type="button" onClick={() => addProduct(product)} className="block w-full overflow-hidden border border-[#bdcbd2] bg-white text-right shadow-sm transition hover:border-[#2f89c2] hover:shadow-md">
                   <div className="h-20 bg-[#eef1f1]">
                     {product.imageUrl ? <img src={product.imageUrl} alt="" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-[#aebabe]"><ShoppingBag className="h-8 w-8" /></div>}
@@ -435,10 +511,14 @@ export default function AdminPOSRegister() {
                   <p className="min-h-8 p-1 text-center text-[10px] leading-3 text-[#48555b]">{isArabic ? product.name : product.nameEn || product.name}</p>
                 </button>
               )) : <div className="p-4 text-center text-xs text-[#94a1a6]"><PackageSearch className="mx-auto mb-2 h-7 w-7" />{tr("لا توجد أصناف مطابقة", "No matching items")}</div>}
+              </div>
             </div>
-            <div className="mt-auto grid grid-cols-[24px_1fr] border-t border-[#bdcbd2] text-center text-[10px]">
-              <div className="border-e border-[#bdcbd2] bg-[#fffde8]" />
-              <div className="py-3"><ReceiptText className="mx-auto mb-1 h-4 w-4 text-[#2f89c2]" />{tr("الفئات الأساسية", "Main categories")}</div>
+            <div className="border-t border-[#bdcbd2] bg-white px-1 py-2">
+              <div className="mb-1 flex items-center justify-center gap-1 text-[10px] font-semibold text-[#3c6f8e]"><ReceiptText className="h-3.5 w-3.5" />{tr("فئات الأصناف", "Item categories")}</div>
+              <div className="flex gap-1 overflow-x-auto pb-1">
+                <button type="button" onClick={() => setSelectedCategoryId("all")} className={`shrink-0 border px-2 py-1 text-[10px] transition ${selectedCategoryId === "all" ? "border-[#2f89c2] bg-[#2f89c2] text-white" : "border-[#c5d2d8] bg-white text-[#53666f] hover:bg-[#e7f3f8]"}`}>{tr("الكل", "All")}</button>
+                {categories.map((category) => <button key={category.id} type="button" onClick={() => setSelectedCategoryId(String(category.id))} className={`shrink-0 border px-2 py-1 text-[10px] transition ${selectedCategoryId === String(category.id) ? "border-[#2f89c2] bg-[#2f89c2] text-white" : "border-[#c5d2d8] bg-white text-[#53666f] hover:bg-[#e7f3f8]"}`}>{category.name}</button>)}
+              </div>
             </div>
           </aside>
         </div>
@@ -475,6 +555,29 @@ export default function AdminPOSRegister() {
               <Button type="submit" disabled={createCustomerMutation.isPending} className="bg-[#2f89c2] hover:bg-[#1f73aa]">{createCustomerMutation.isPending ? tr("جارٍ الحفظ…", "Saving…") : tr("حفظ وإضافة للفاتورة", "Save and select")}</Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={draftsOpen} onOpenChange={setDraftsOpen}>
+        <DialogContent dir={dir} className="max-h-[80vh] max-w-xl overflow-y-auto border-[#9cb7c5] bg-[#fbfdfe] p-0">
+          <DialogHeader className="border-b border-[#c8d9e2] bg-[#2f89c2] px-6 py-4 text-white">
+            <DialogTitle className="flex items-center gap-2 text-base text-white"><ReceiptText className="h-5 w-5" />{tr("مسودات الفواتير", "Invoice drafts")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 p-5">
+            {heldInvoices.length ? heldInvoices.map((invoice) => (
+              <div key={invoice.id} className="flex items-center justify-between gap-3 border border-[#d4e0e5] bg-white p-3 shadow-sm">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#33474f]">{invoice.customerSearch || tr("عميل نقدي", "Cash customer")}</p>
+                  <p dir="ltr" className="mt-1 text-xs text-[#60747c]">{invoice.cart.length} {tr("صنف", "items")} · {money(Math.max(0, invoice.cart.reduce((sum, item) => sum + Number(item.price || 0) * item.quantity, 0) - (Number(invoice.discount) || 0)))}</p>
+                  <p className="mt-1 text-[10px] text-[#86949a]">{new Date(invoice.createdAt).toLocaleTimeString(isArabic ? "ar-BH" : "en-US", { hour: "2-digit", minute: "2-digit" })}</p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button type="button" size="sm" onClick={() => restoreHeldInvoice(invoice)} className="h-8 rounded-sm bg-[#2f89c2] text-xs hover:bg-[#1f73aa]">{tr("استعادة", "Restore")}</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => removeHeldInvoice(invoice.id)} className="h-8 rounded-sm border-[#e0a9b9] text-xs text-[#ca4b72] hover:bg-[#fff2f5]">{tr("حذف", "Delete")}</Button>
+                </div>
+              </div>
+            )) : <div className="py-10 text-center text-sm text-[#7c8d94]"><ReceiptText className="mx-auto mb-2 h-7 w-7 text-[#9eb5c2]" />{tr("لا توجد مسودات محفوظة حالياً.", "There are no saved drafts right now.")}</div>}
+          </div>
         </DialogContent>
       </Dialog>
     </main>
