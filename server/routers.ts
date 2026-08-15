@@ -9,7 +9,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, t } from "./_core/trpc";
 import * as db from "./db";
-import { generateOrderNumber } from "./orderNumber";
+import { generateOrderNumber, generatePosInvoiceNumber } from "./orderNumber";
 import * as push from "./push";
 import * as scheduled from "./scheduledBroadcasts";
 import { storagePut } from "./storage";
@@ -167,6 +167,53 @@ const posRouter = router({
       await assertAssignedCashierAccess(terminal, ctx.admin.id);
       return db.listPosDeliveryOrders(input.terminalId);
     }),
+  drafts: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      return db.getPosSaleDraftsForCashier(input.terminalId, ctx.admin.id);
+    }),
+  saveDraft: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive(), customerId: z.number().int().positive().optional(), draftJson: z.string().min(2).max(100_000) }))
+    .mutation(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      try { JSON.parse(input.draftJson); } catch { throw new TRPCError({ code: "BAD_REQUEST", message: "بيانات المسودة غير صالحة" }); }
+      const id = await db.createPosSaleDraft({ terminalId: input.terminalId, cashierAdminId: ctx.admin.id, customerId: input.customerId, draftJson: input.draftJson });
+      return { id };
+    }),
+  deleteDraft: adminSessionProcedure
+    .input(z.object({ id: z.number().int().positive(), terminalId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      await db.deletePosSaleDraft(input.id, input.terminalId, ctx.admin.id);
+      return { success: true };
+    }),
+  shiftSalesSummary: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      const shift = await db.getOpenPosCashRegisterShift(input.terminalId);
+      return shift ? { shift, summary: await db.getShiftSalesSummary(shift.id) } : null;
+    }),
+  customerAccountStatement: adminSessionProcedure
+    .input(z.object({ customerId: z.number().int().positive() }))
+    .query(async ({ input }) => db.getCustomerAccountStatement(input.customerId)),
+  collectDeferredPayment: adminSessionProcedure
+    .input(z.object({ customerId: z.number().int().positive(), amount: z.number().positive().max(1_000_000), note: z.string().trim().max(500).optional() }))
+    .mutation(async ({ ctx, input }) => db.collectDeferredAccountPayment({ customerId: input.customerId, amount: input.amount.toFixed(3), note: input.note, adminId: ctx.admin.id })),
+  adjustDeferredBalance: adminSessionProcedure
+    .input(z.object({ customerId: z.number().int().positive(), targetBalance: z.number().min(0).max(1_000_000), note: z.string().trim().max(500).optional() }))
+    .mutation(async ({ ctx, input }) =>
+      db.adjustDeferredAccountBalance({ customerId: input.customerId, targetBalance: input.targetBalance.toFixed(3), note: input.note, adminId: ctx.admin.id }),
+    ),
   completeSale: adminSessionProcedure
     .input(
       z.object({
@@ -228,6 +275,7 @@ const posRouter = router({
       const total = Number((subtotal - discount).toFixed(3));
       const isDeferred = input.paymentMethod === "deferred";
       let customer = input.customerId ? await db.getCustomerById(input.customerId) : undefined;
+      const invoiceNumber = await generatePosInvoiceNumber();
       if (isDeferred && (!customer || !customer.hasDeferredAccount)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "الدفع الآجل يتطلب عميلاً يملك حساباً آجلاً مفعّلاً" });
       }
@@ -312,6 +360,7 @@ const posRouter = router({
       const paidAmount = isDeferred ? 0 : input.paymentMethod === "cash" ? input.paidAmount : total;
       const changeAmount = input.paymentMethod === "cash" ? Math.max(0, input.paidAmount - total) : 0;
       const salePayload = {
+        invoiceNumber,
         terminalId: input.terminalId,
         shiftId: openShift.id,
         cashierAdminId: ctx.admin.id,
@@ -333,7 +382,31 @@ const posRouter = router({
         : await db.createPosSale(salePayload);
       await db.decrementStoreStock(verifiedItems.map((item) => ({ productId: item.productId, qty: item.quantity })));
       await db.incrementSaleSoldCount(verifiedItems.filter((item) => item.offerQuantity > 0).map((item) => ({ productId: item.productId, qty: item.offerQuantity })));
-      return { success: true, saleId, orderId: orderId ?? null, orderNumber: orderNumber ?? null, total, changeAmount, deferredAmount: isDeferred ? total : 0 };
+      const invoice = await generatePosSaleInvoice({
+        saleId,
+        invoiceNumber,
+        customerName: customer?.name ?? "عميل نقدي",
+        customerPhone: customer?.phone ?? null,
+        paymentMethod: input.paymentMethod,
+        fulfillmentType: input.fulfillmentType,
+        items: verifiedItems,
+        subtotal,
+        discount,
+        total,
+        notes: input.notes ?? null,
+      });
+      return {
+        success: true,
+        saleId,
+        invoiceNumber,
+        invoiceUrl: invoice.url,
+        invoiceSent: invoice.sent,
+        orderId: orderId ?? null,
+        orderNumber: orderNumber ?? null,
+        total,
+        changeAmount,
+        deferredAmount: isDeferred ? total : 0,
+      };
     }),
   manageTerminals: adminSessionProcedure.query(async () => db.listAllPosTerminals()),
   cashiers: adminSessionProcedure.query(async () => {
@@ -670,6 +743,61 @@ export async function generateAndSendInvoice(job: InvoiceJob): Promise<void> {
       .then((ok) => {
         if (!ok) console.warn("[Invoice] WhatsApp send failed for", job.orderNumber);
       });
+  }
+}
+
+/** تنشئ مستند فاتورة نقطة البيع فور الحفظ وترسله لواتساب عندما يكون هاتف العميل متاحاً. */
+async function generatePosSaleInvoice(input: {
+  saleId: number;
+  invoiceNumber: string;
+  customerName: string;
+  customerPhone?: string | null;
+  paymentMethod: string;
+  fulfillmentType: "instant" | "delivery";
+  items: Array<{ name: string; quantity: number; unitPrice: number; lineTotal: number }>;
+  subtotal: number;
+  discount: number;
+  total: number;
+  notes?: string | null;
+}) {
+  try {
+    const meta = await buildInvoiceStoreMeta();
+    const pdf = await generateInvoicePdf({
+      orderNumber: input.invoiceNumber,
+      createdAt: new Date(),
+      ...meta,
+      customerName: input.customerName,
+      customerPhone: input.customerPhone ?? "",
+      fulfillmentType: input.fulfillmentType === "delivery" ? "delivery" : "pickup",
+      paymentMethod: input.paymentMethod,
+      items: input.items.map((item) => ({
+        name: item.name,
+        qty: item.quantity,
+        unitPrice: item.unitPrice,
+        lineTotal: item.lineTotal,
+      })),
+      subtotal: input.subtotal,
+      deliveryFee: 0,
+      couponDiscount: input.discount,
+      grandTotal: input.total,
+      notes: input.notes ?? null,
+    });
+    const { url } = await uploadInvoicePdf(input.invoiceNumber, pdf);
+    let sent = false;
+    if (input.customerPhone && wa.isWhatsAppConfigured()) {
+      sent = await wa.trySendWhatsAppDocument(
+        input.customerPhone,
+        pdf.toString("base64"),
+        `فاتورة-${input.invoiceNumber}.pdf`,
+        `فاتورة نقطة البيع رقم ${input.invoiceNumber} — الإجمالي ${input.total.toFixed(3)} د.ب. شكراً لتسوقكم معنا`,
+        "invoice",
+      );
+    }
+    await db.setPosSaleInvoiceDocument({ saleId: input.saleId, invoicePdfUrl: url, sent });
+    return { url, sent };
+  } catch (error) {
+    console.warn("[POS Invoice] PDF generation or WhatsApp delivery failed:", error);
+    return { url: null, sent: false };
   }
 }
 
@@ -3212,6 +3340,14 @@ const customersRouter = router({
       }
       await db.adminUpdateCustomer(input.id, updates);
       return { success: true };
+    }),
+  configureDeferredAccount: adminSessionProcedure
+    .input(z.object({ customerId: z.number().int().positive(), enabled: z.boolean() }))
+    .mutation(async ({ input }) => {
+      const customer = await db.getCustomerById(input.customerId);
+      if (!customer) throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
+      await db.adminUpdateCustomer(input.customerId, { hasDeferredAccount: input.enabled });
+      return { success: true, enabled: input.enabled };
     }),
 
   // سجل طلبات عميل محدد بالتفصيل (للوحة الإدارة)

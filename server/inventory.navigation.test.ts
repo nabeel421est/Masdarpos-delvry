@@ -335,6 +335,28 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("Payment methods");
   });
 
+  it("يدعم متابعة التوصيل المتأخر والتنبيه وإغلاق الوردية من لوحة المفاتيح مع تقرير فوري", () => {
+    const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
+
+    expect(registerSource).toContain("const DELIVERY_LATE_THRESHOLD_MS = 30 * 60 * 1000");
+    expect(registerSource).toContain("const [showLateOnly, setShowLateOnly] = useState(false)");
+    expect(registerSource).toContain("showLateOnly ? deliveryOrders.filter");
+    expect(registerSource).toContain('href={`tel:${order.driverPhone}`}');
+    expect(registerSource).toContain("https://wa.me/${String(order.driverPhone).replace");
+    expect(registerSource).toContain("AudioContextConstructor");
+    expect(registerSource).toContain('event.shiftKey && event.key === "F8"');
+    expect(registerSource).toContain("requestShiftClose()");
+    expect(registerSource).toContain("printShiftClosingReport");
+    expect(registerSource).toContain("pendingShiftPrintRef.current = window.open");
+    expect(registerSource).toContain("salesCount");
+    expect(registerSource).toContain("cashTotal");
+    expect(registerSource).toContain("printThermalReceipt");
+    expect(registerSource).toContain('window.open("", "pos-thermal-receipt"');
+    expect(registerSource).toContain("pendingThermalReceiptRef");
+    expect(registerSource).toContain("مسودات الفواتير الخاصة بهذه المحطة");
+    expect(registerSource).toContain("allHeldInvoices.length > 0");
+  });
+
   it("يطبق أسعار عروض الأصناف في نقطة البيع ويعرض المسودات كزر أيقوني", () => {
     const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
     const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");

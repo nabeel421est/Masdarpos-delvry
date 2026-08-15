@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -11,8 +12,10 @@ import {
   Home,
   LockKeyhole,
   LogOut,
+  MessageCircle,
   Minus,
   PackageSearch,
+  Phone,
   Plus,
   ReceiptText,
   Search,
@@ -73,6 +76,16 @@ type HeldInvoice = {
   driverId: string;
 };
 
+type CompletedPosInvoice = {
+  invoiceNumber: string;
+  invoiceUrl: string | null;
+  invoiceSent: boolean;
+  total: number;
+  changeAmount: number;
+  customerName: string;
+  customerPhone: string | null;
+};
+
 const EMPTY_CUSTOMER_FORM = {
   name: "",
   phone: "",
@@ -87,6 +100,7 @@ const EMPTY_CUSTOMER_FORM = {
 };
 
 const QUICK_CASH = ["0", "5", "10", "50", "100", "200", "300", "400", "500", "1000"];
+const DELIVERY_LATE_THRESHOLD_MS = 30 * 60 * 1000;
 const PAYMENT_METHODS = [
   { id: "cash", ar: "نقد كاش", en: "Cash", icon: WalletCards },
   { id: "benefit", ar: "نفت Benefit", en: "Benefit", icon: CreditCard },
@@ -100,6 +114,10 @@ const PAYMENT_METHODS = [
 
 function money(value: number) {
   return value.toFixed(3);
+}
+
+function escapeReceiptText(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character] ?? character);
 }
 
 function getLinePricing(item: Pick<StoreProduct, "price" | "salePrice" | "saleEndsAt" | "saleQuantity" | "saleSoldCount"> & { quantity: number }) {
@@ -119,6 +137,7 @@ function getLinePricing(item: Pick<StoreProduct, "price" | "salePrice" | "saleEn
     baseUnitPrice,
     hasActiveOffer,
     offerDiscount: item.quantity * baseUnitPrice - total,
+    discountPercent: baseUnitPrice > 0 ? Math.round(((baseUnitPrice - saleUnitPrice) / baseUnitPrice) * 100) : 0,
     offerQuantity,
     total,
     unitPrice: item.quantity > 0 ? total / item.quantity : baseUnitPrice,
@@ -141,6 +160,7 @@ export default function AdminPOSRegister() {
   const [discount, setDiscount] = useState("0");
   const [paymentPanelWidth, setPaymentPanelWidth] = useState(360);
   const [selectedCategoryId, setSelectedCategoryId] = useState("all");
+  const [offerOnly, setOfferOnly] = useState(false);
   const [heldInvoices, setHeldInvoices] = useState<HeldInvoice[]>([]);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [customerSearch, setCustomerSearch] = useState("");
@@ -154,11 +174,19 @@ export default function AdminPOSRegister() {
   const [fulfillmentType, setFulfillmentType] = useState<"instant" | "delivery">("instant");
   const [selectedDriverId, setSelectedDriverId] = useState("");
   const [deliveryTrackerOpen, setDeliveryTrackerOpen] = useState(false);
+  const [showLateOnly, setShowLateOnly] = useState(false);
   const [endShiftDialogOpen, setEndShiftDialogOpen] = useState(false);
   const [closingBalance, setClosingBalance] = useState("");
   const [closingNote, setClosingNote] = useState("");
+  const [completedInvoice, setCompletedInvoice] = useState<CompletedPosInvoice | null>(null);
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
   const customerPickerRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
+  const productSearchInputRef = useRef<HTMLInputElement>(null);
+  const deliveryAlertStateRef = useRef<Map<number, string>>(new Map());
+  const deliveryAlertsInitializedRef = useRef(false);
+  const pendingShiftPrintRef = useRef<Window | null>(null);
+  const pendingThermalReceiptRef = useRef<{ popup: Window | null; items: CartItem[]; paymentMethod: string; tendered: number } | null>(null);
 
   const registerQuery = trpc.pos.cashRegister.useQuery(
     { terminalId: Number.isFinite(terminalId) && terminalId > 0 ? terminalId : 0 },
@@ -172,6 +200,14 @@ export default function AdminPOSRegister() {
     { terminalId: Number.isFinite(terminalId) && terminalId > 0 ? terminalId : 0 },
     { enabled: isAuthenticated && Number.isFinite(terminalId) && terminalId > 0, refetchInterval: 15_000 },
   );
+  const draftsQuery = trpc.pos.drafts.useQuery(
+    { terminalId: Number.isFinite(terminalId) && terminalId > 0 ? terminalId : 0 },
+    { enabled: isAuthenticated && Number.isFinite(terminalId) && terminalId > 0 },
+  );
+  const shiftSummaryQuery = trpc.pos.shiftSalesSummary.useQuery(
+    { terminalId: Number.isFinite(terminalId) && terminalId > 0 ? terminalId : 0 },
+    { enabled: isAuthenticated && Number.isFinite(terminalId) && terminalId > 0, refetchInterval: 30_000 },
+  );
   const utils = trpc.useUtils();
   const products = (productsQuery.data ?? []) as StoreProduct[];
   const categories = categoriesQuery.data ?? [];
@@ -179,8 +215,21 @@ export default function AdminPOSRegister() {
   const activeDrivers = (driversQuery.data ?? []).filter((driver) => driver.isActive);
   const deliveryOrders = deliveryOrdersQuery.data ?? [];
   const activeDeliveryCount = deliveryOrders.filter((order) => order.status === "accepted" || order.status === "in_delivery").length;
+  const lateDeliveryCount = deliveryOrders.filter((order) => {
+    const assignedAt = order.assignedAt ?? order.createdAt;
+    return order.status !== "delivered" && Date.now() - new Date(assignedAt).getTime() >= DELIVERY_LATE_THRESHOLD_MS;
+  }).length;
   const terminal = registerQuery.data?.terminal;
   const openShift = registerQuery.data?.openShift;
+  const persistentHeldInvoices = useMemo<HeldInvoice[]>(() => (draftsQuery.data ?? []).flatMap((draft) => {
+    try {
+      const payload = JSON.parse(draft.draftJson) as Omit<HeldInvoice, "id" | "createdAt">;
+      return [{ ...payload, id: draft.id, createdAt: new Date(draft.createdAt ?? draft.updatedAt).getTime() }];
+    } catch {
+      return [];
+    }
+  }), [draftsQuery.data]);
+  const allHeldInvoices = persistentHeldInvoices.length ? persistentHeldInvoices : heldInvoices;
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/admin");
@@ -196,11 +245,81 @@ export default function AdminPOSRegister() {
     return () => document.removeEventListener("mousedown", closeMenusOnExternalClick);
   }, []);
 
+  useEffect(() => {
+    const focusSearch = () => productSearchInputRef.current?.focus();
+    focusSearch();
+    window.addEventListener("focus", focusSearch);
+    return () => window.removeEventListener("focus", focusSearch);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentTime(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!deliveryOrdersQuery.data) return;
+
+    const nextStates = new Map<number, string>();
+    const alertKinds: Array<"delivered" | "late"> = [];
+    deliveryOrders.forEach((order) => {
+      const assignedAt = order.assignedAt ?? order.createdAt;
+      const isLate = order.status !== "delivered" && currentTime - new Date(assignedAt).getTime() >= DELIVERY_LATE_THRESHOLD_MS;
+      const alertState = order.status === "delivered" ? "delivered" : isLate ? "late" : order.status;
+      const previousState = deliveryAlertStateRef.current.get(order.saleId);
+      nextStates.set(order.saleId, alertState);
+      if (deliveryAlertsInitializedRef.current && previousState !== alertState && (alertState === "delivered" || alertState === "late")) {
+        alertKinds.push(alertState);
+      }
+    });
+    deliveryAlertStateRef.current = nextStates;
+
+    if (!deliveryAlertsInitializedRef.current) {
+      deliveryAlertsInitializedRef.current = true;
+      return;
+    }
+
+    alertKinds.forEach((alertKind) => {
+      try {
+        const AudioContextConstructor = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioContextConstructor) return;
+        const audioContext = new AudioContextConstructor();
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = alertKind === "delivered" ? "sine" : "square";
+        oscillator.frequency.value = alertKind === "delivered" ? 880 : 420;
+        gain.gain.setValueAtTime(0.05, audioContext.currentTime);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + (alertKind === "delivered" ? 0.18 : 0.28));
+        oscillator.addEventListener("ended", () => void audioContext.close());
+      } catch {
+        // قد يمنع المتصفح تشغيل الصوت قبل أي تفاعل من المستخدم، بينما تبقى الإشعارات المرئية فعالة.
+      }
+      toast(alertKind === "delivered"
+        ? tr("تنبيه نقطة البيع: تم تسليم أحد طلبات التوصيل.", "POS alert: a delivery order was completed.")
+        : tr("تنبيه نقطة البيع: يوجد طلب توصيل متأخر لأكثر من 30 دقيقة.", "POS alert: a delivery order has been delayed for over 30 minutes."));
+    });
+  }, [currentTime, deliveryOrders, deliveryOrdersQuery.data, tr]);
+
+  useEffect(() => {
+    const warnBeforeExit = (event: BeforeUnloadEvent) => {
+      if (!cart.length) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeExit);
+    return () => window.removeEventListener("beforeunload", warnBeforeExit);
+  }, [cart.length]);
+
   const categoryProducts = useMemo(() => {
-    if (selectedCategoryId === "all") return products;
     const selectedCategory = categories.find((category) => String(category.id) === selectedCategoryId);
-    return products.filter((product) => String(product.categoryId ?? "") === selectedCategoryId || (selectedCategory?.name && product.category === selectedCategory.name));
-  }, [categories, products, selectedCategoryId]);
+    const matchedCategory = selectedCategoryId === "all"
+      ? products
+      : products.filter((product) => String(product.categoryId ?? "") === selectedCategoryId || (selectedCategory?.name && product.category === selectedCategory.name));
+    return offerOnly ? matchedCategory.filter((product) => getLinePricing({ ...product, quantity: 1 }).hasActiveOffer) : matchedCategory;
+  }, [categories, products, selectedCategoryId, offerOnly]);
 
   const filteredProducts = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -231,6 +350,11 @@ export default function AdminPOSRegister() {
   const appliedDiscount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
   const totalDue = Math.max(0, subtotal - appliedDiscount);
   const change = Math.max(0, tendered - totalDue);
+  const totalSavings = offersDiscount + appliedDiscount;
+  const shiftElapsedMinutes = openShift ? Math.max(0, Math.floor((currentTime - new Date(openShift.openedAt).getTime()) / 60_000)) : 0;
+  const shiftDuration = shiftElapsedMinutes >= 60
+    ? `${Math.floor(shiftElapsedMinutes / 60)}:${String(shiftElapsedMinutes % 60).padStart(2, "0")}`
+    : `${shiftElapsedMinutes} ${tr("د", "m")}`;
   const invoiceRows = useMemo(() => Array.from({ length: Math.max(15, cart.length) }, (_, index) => cart[index] ?? null), [cart]);
 
   useEffect(() => {
@@ -246,6 +370,8 @@ export default function AdminPOSRegister() {
     });
     setSearch("");
     setProductMenuOpen(false);
+    toast.success(tr(`تمت إضافة ${product.name} إلى الفاتورة.`, `${product.nameEn || product.name} was added to the invoice.`));
+    window.setTimeout(() => productSearchInputRef.current?.focus(), 0);
   };
 
   const selectCustomer = (customer: POSCustomer) => {
@@ -330,12 +456,35 @@ export default function AdminPOSRegister() {
         utils.pos.pendingShiftReviews.invalidate(),
       ]);
       setEndShiftDialogOpen(false);
+      printShiftClosingReport();
       setClosingBalance("");
       setClosingNote("");
       toast.success(tr("تم إنهاء الوردية وتوثيق الرصيد الختامي.", "The shift was closed and its final balance recorded."));
       navigate("/point-of-sale/terminals");
     },
-    onError: (error) => toast.error(error.message || tr("تعذر إنهاء الوردية.", "Unable to close the shift.")),
+    onError: (error) => {
+      pendingShiftPrintRef.current?.close();
+      pendingShiftPrintRef.current = null;
+      toast.error(error.message || tr("تعذر إنهاء الوردية.", "Unable to close the shift."));
+    },
+  });
+
+  const saveDraftMutation = trpc.pos.saveDraft.useMutation({
+    onSuccess: () => {
+      void utils.pos.drafts.invalidate({ terminalId });
+      clearInvoice();
+      setDraftsOpen(true);
+      toast.success(tr("تم حفظ الفاتورة كمسودة دائمة خاصة بحسابك.", "Invoice saved as a persistent draft for your account."));
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const deleteDraftMutation = trpc.pos.deleteDraft.useMutation({
+    onSuccess: () => {
+      void utils.pos.drafts.invalidate({ terminalId });
+      toast.success(tr("تم حذف المسودة.", "Draft deleted."));
+    },
+    onError: (error) => toast.error(error.message),
   });
 
   const requestInvoiceCancellation = () => {
@@ -362,11 +511,51 @@ export default function AdminPOSRegister() {
     setEndShiftDialogOpen(true);
   };
 
+  const printThermalReceipt = (invoice: CompletedPosInvoice) => {
+    const pendingReceipt = pendingThermalReceiptRef.current;
+    pendingThermalReceiptRef.current = null;
+    if (!pendingReceipt?.popup) return;
+    const paymentLabel = PAYMENT_METHODS.find((method) => method.id === pendingReceipt.paymentMethod)?.[isArabic ? "ar" : "en"] ?? pendingReceipt.paymentMethod;
+    const itemRows = pendingReceipt.items.map((item) => {
+      const linePrice = getLinePricing(item);
+      return `<tr><td>${escapeReceiptText(item.name)}</td><td>${item.quantity} × ${money(linePrice.unitPrice)}</td><td>${money(linePrice.total)}</td></tr>`;
+    }).join("");
+    pendingReceipt.popup.document.open();
+    pendingReceipt.popup.document.write(`<!doctype html><html dir="${dir}" lang="${isArabic ? "ar" : "en"}"><head><title>${escapeReceiptText(invoice.invoiceNumber)}</title><style>@page{size:80mm auto;margin:3mm}body{font-family:Arial,sans-serif;color:#182a31;width:74mm;margin:0 auto;font-size:11px}.center{text-align:center}.brand{font-size:16px;font-weight:800;color:#186a9f}.muted{color:#64767d;font-size:10px}hr{border:0;border-top:1px dashed #829aa4;margin:8px 0}table{width:100%;border-collapse:collapse}td{padding:3px 0;vertical-align:top}td:nth-child(2),td:nth-child(3){text-align:left;direction:ltr;white-space:nowrap}.total{font-size:14px;font-weight:800;color:#b4375a}.note{font-size:10px;margin-top:6px}@media print{body{width:74mm}}</style></head><body><div class="center"><div class="brand">MASDAR</div><div>${tr("إيصال نقطة البيع", "Point of sale receipt")}</div><div class="muted">${escapeReceiptText(invoice.invoiceNumber)} · ${new Date().toLocaleString(isArabic ? "ar-BH" : "en-GB")}</div></div><hr><div>${tr("العميل", "Customer")}: ${escapeReceiptText(invoice.customerName)}</div><table><tbody>${itemRows}</tbody></table><hr><table><tbody><tr><td>${tr("الإجمالي", "Total")}</td><td></td><td class="total">${money(invoice.total)}</td></tr><tr><td>${tr("الدفع", "Payment")}</td><td></td><td>${escapeReceiptText(paymentLabel)}</td></tr>${invoice.changeAmount > 0 ? `<tr><td>${tr("الباقي", "Change")}</td><td></td><td>${money(invoice.changeAmount)}</td></tr>` : ""}</tbody></table><hr><div class="center muted">${tr("شكراً لتسوقكم معنا", "Thank you for shopping with us")}</div></body></html>`);
+    pendingReceipt.popup.document.close();
+    window.setTimeout(() => {
+      pendingReceipt.popup?.focus();
+      pendingReceipt.popup?.print();
+      pendingReceipt.popup?.close();
+    }, 250);
+  };
+
+  const printShiftClosingReport = () => {
+    const reportWindow = pendingShiftPrintRef.current ?? window.open("", "pos-shift-closing-report", "width=780,height=900");
+    pendingShiftPrintRef.current = null;
+    if (!reportWindow) {
+      toast.error(tr("تعذر فتح نافذة طباعة تقرير الوردية. تأكد من السماح بالنوافذ المنبثقة.", "Unable to open the shift report print window. Please allow pop-ups."));
+      return;
+    }
+    const summary = shiftSummaryQuery.data?.summary;
+    const reportDate = new Date().toLocaleString(isArabic ? "ar-BH" : "en-GB");
+    const shiftStartedAt = openShift?.openedAt ? new Date(openShift.openedAt).toLocaleString(isArabic ? "ar-BH" : "en-GB") : "—";
+    reportWindow.document.open();
+    reportWindow.document.write(`<!doctype html><html dir="${dir}" lang="${isArabic ? "ar" : "en"}"><head><title>${tr("تقرير إغلاق وردية", "Shift closing report")}</title><style>body{font-family:Arial,sans-serif;color:#24343b;padding:32px}h1{margin:0;color:#794354;font-size:22px}.meta{color:#66757b;font-size:13px;margin:8px 0 24px}.grid{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #e8ccd5}.cell{padding:16px;text-align:center;border-inline-start:1px solid #f0dce2}.cell:first-child{border-inline-start:0}.label{display:block;color:#8b6872;font-size:12px;margin-bottom:8px}.value{font-size:18px;font-weight:700;color:#794354}.total{color:#c5486b}.note{margin-top:22px;padding:14px;background:#fff7f9;border:1px solid #f1dbe2;font-size:13px}@media print{body{padding:18px}}</style></head><body><h1>${tr("تقرير إغلاق وردية نقطة البيع", "Point of sale shift closing report")}</h1><p class="meta">${tr("المحطة", "Terminal")}: ${terminal?.name ?? terminalId} · ${tr("تاريخ الإغلاق", "Closing time")}: ${reportDate}<br>${tr("بداية الوردية", "Shift opened")}: ${shiftStartedAt}</p><section class="grid"><div class="cell"><span class="label">${tr("عدد الفواتير", "Invoices")}</span><strong class="value">${summary?.salesCount ?? 0}</strong></div><div class="cell"><span class="label">${tr("المبيعات النقدية", "Cash sales")}</span><strong class="value">${money(Number(summary?.cashTotal ?? 0))} BHD</strong></div><div class="cell"><span class="label">${tr("إجمالي المبيعات", "Total sales")}</span><strong class="value total">${money(Number(summary?.total ?? 0))} BHD</strong></div></section><p class="note"><b>${tr("الرصيد الختامي الفعلي", "Actual closing balance")}:</b> ${money(Number(closingBalance || 0))} BHD${closingNote.trim() ? `<br><b>${tr("ملاحظة", "Note")}:</b> ${closingNote.trim()}` : ""}</p></body></html>`);
+    reportWindow.document.close();
+    window.setTimeout(() => {
+      reportWindow.focus();
+      reportWindow.print();
+      reportWindow.close();
+    }, 250);
+  };
+
   const confirmShiftClose = () => {
     if (!closingBalance.trim()) {
       toast.error(tr("أدخل الرصيد النقدي الفعلي عند الإغلاق.", "Enter the actual cash balance at closing."));
       return;
     }
+    pendingShiftPrintRef.current = window.open("", "pos-shift-closing-report", "width=780,height=900");
     closeCashRegisterMutation.mutate({ terminalId, closingBalance, closingNote: closingNote.trim() || undefined });
   };
 
@@ -381,9 +570,25 @@ export default function AdminPOSRegister() {
       void utils.customers.list.invalidate();
       void utils.pos.cashRegister.invalidate({ terminalId });
       void utils.pos.deliveryOrders.invalidate({ terminalId });
+      void utils.pos.shiftSalesSummary.invalidate({ terminalId });
+      const invoice = {
+        invoiceNumber: result.invoiceNumber,
+        invoiceUrl: result.invoiceUrl,
+        invoiceSent: result.invoiceSent,
+        total: result.total,
+        changeAmount: result.changeAmount,
+        customerName: selectedCustomer?.name ?? tr("عميل نقدي", "Cash customer"),
+        customerPhone: selectedCustomer?.phone ?? null,
+      };
+      setCompletedInvoice(invoice);
+      printThermalReceipt(invoice);
       clearInvoice();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => {
+      pendingThermalReceiptRef.current?.popup?.close();
+      pendingThermalReceiptRef.current = null;
+      toast.error(error.message);
+    },
   });
 
   const completeSale = () => {
@@ -412,6 +617,12 @@ export default function AdminPOSRegister() {
       toast.error(tr("أدخل مبلغاً مدفوعاً يغطي إجمالي الفاتورة.", "Enter a tendered amount that covers the invoice total."));
       return;
     }
+    pendingThermalReceiptRef.current = {
+      popup: window.open("", "pos-thermal-receipt", "width=420,height=720"),
+      items: cart.map((item) => ({ ...item })),
+      paymentMethod,
+      tendered,
+    };
     completeSaleMutation.mutate({
       terminalId,
       customerId: selectedCustomer ? Number(selectedCustomerId) : undefined,
@@ -443,10 +654,11 @@ export default function AdminPOSRegister() {
       fulfillmentType,
       driverId: selectedDriverId,
     };
-    setHeldInvoices((current) => [invoice, ...current]);
-    clearInvoice();
-    setDraftsOpen(true);
-    toast.success(tr("تم حفظ الفاتورة كمسودة قابلة للاستعادة.", "Invoice saved as a restorable draft."));
+    saveDraftMutation.mutate({
+      terminalId,
+      customerId: selectedCustomer ? Number(selectedCustomerId) : undefined,
+      draftJson: JSON.stringify({ ...invoice, id: undefined, createdAt: undefined }),
+    });
   };
 
   const restoreHeldInvoice = (invoice: HeldInvoice) => {
@@ -459,14 +671,22 @@ export default function AdminPOSRegister() {
     setDiscount(invoice.discount);
     setFulfillmentType(invoice.fulfillmentType ?? "instant");
     setSelectedDriverId(invoice.driverId ?? "");
-    setHeldInvoices((current) => current.filter((entry) => entry.id !== invoice.id));
+    if (persistentHeldInvoices.some((entry) => entry.id === invoice.id)) {
+      deleteDraftMutation.mutate({ id: invoice.id, terminalId });
+    } else {
+      setHeldInvoices((current) => current.filter((entry) => entry.id !== invoice.id));
+    }
     setDraftsOpen(false);
     toast.success(tr("تمت استعادة المسودة إلى الفاتورة الحالية.", "Draft restored to the current invoice."));
   };
 
   const removeHeldInvoice = (id: number) => {
-    setHeldInvoices((current) => current.filter((invoice) => invoice.id !== id));
-    toast.success(tr("تم حذف المسودة.", "Draft deleted."));
+    if (persistentHeldInvoices.some((invoice) => invoice.id === id)) {
+      deleteDraftMutation.mutate({ id, terminalId });
+    } else {
+      setHeldInvoices((current) => current.filter((invoice) => invoice.id !== id));
+      toast.success(tr("تم حذف المسودة.", "Draft deleted."));
+    }
   };
 
   const startPanelResize = (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -481,6 +701,17 @@ export default function AdminPOSRegister() {
     window.addEventListener("pointermove", handleMove);
     window.addEventListener("pointerup", handleEnd);
   };
+
+  useEffect(() => {
+    const handleKeyboardShortcut = (event: KeyboardEvent) => {
+      if (event.shiftKey && event.key === "F8" && !closeCashRegisterMutation.isPending) {
+        event.preventDefault();
+        requestShiftClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyboardShortcut);
+    return () => window.removeEventListener("keydown", handleKeyboardShortcut);
+  }, [closeCashRegisterMutation.isPending]);
 
   if (loading || registerQuery.isLoading) return <div className="min-h-screen bg-[#e5e7e8]" />;
 
@@ -518,7 +749,9 @@ export default function AdminPOSRegister() {
           </button>
           <div dir={dir} className="flex flex-1 items-center justify-center gap-3">
             <span className="font-bold">{isArabic ? terminal.name : terminal.nameEn || terminal.name}</span>
+            {allHeldInvoices.length > 0 && <span className="rounded-full bg-[#fff0d6] px-1.5 py-0.5 text-[9px] font-black text-[#9b6213]" title={tr("مسودات الفواتير الخاصة بهذه المحطة", "Invoice drafts for this terminal")}>{allHeldInvoices.length} {tr("مسودة", "drafts")}</span>}
             <span className="text-[#6c7d84]">{terminal.code} · {tr("وردية مفتوحة", "Open shift")}</span>
+            <span className="rounded-sm bg-[#e3f0f7] px-1.5 py-0.5 font-mono text-[#206c99]" title={tr("مدة الوردية الحالية", "Current shift duration")}>{tr("المدة", "Duration")}: {shiftDuration}</span>
           </div>
           <div dir={dir} className="flex h-full items-center gap-2 border-s border-[#aabcc5] px-2.5">
             <div className="flex items-center gap-1.5 text-[#34434a]" title={tr("المستخدم الحالي", "Current user")}>
@@ -568,6 +801,7 @@ export default function AdminPOSRegister() {
               <div ref={productSearchRef} className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6d9ebb]" />
                 <Input
+                  ref={productSearchInputRef}
                   value={search}
                   onChange={(event) => { setSearch(event.target.value); setProductMenuOpen(true); }}
                   onFocus={() => setProductMenuOpen(true)}
@@ -623,7 +857,7 @@ export default function AdminPOSRegister() {
                       <div dir={dir} className="flex min-w-0 items-center gap-2 px-3 text-right">
                         <button type="button" onClick={() => removeItem(item.id)} className="text-[#df5d87] hover:text-[#bf3d68]" aria-label={tr("حذف الصنف", "Remove item")}><Trash2 className="h-3.5 w-3.5" /></button>
                         <span className="truncate font-semibold">{isArabic ? item.name : item.nameEn || item.name}</span>
-                        {getLinePricing(item).hasActiveOffer && <span className="shrink-0 rounded-sm bg-[#fce4eb] px-1 py-0.5 text-[8px] font-bold text-[#c5486b]">{tr("عرض", "Offer")}</span>}
+                        {getLinePricing(item).hasActiveOffer && <span className="shrink-0 rounded-sm bg-[#fce4eb] px-1 py-0.5 text-[8px] font-bold text-[#c5486b]">{tr(`خصم ${getLinePricing(item).discountPercent}%`, `${getLinePricing(item).discountPercent}% off`)}</span>}
                       </div>
                     </>
                   ) : (
@@ -713,9 +947,9 @@ export default function AdminPOSRegister() {
             </div>
 
             <div className="mt-10 flex items-center justify-between text-[10px] text-[#7c8589]">
-              <button type="button" onClick={() => setDraftsOpen(true)} className="relative grid h-7 w-7 place-items-center rounded-sm border border-[#b8d2e1] bg-[#edf7fc] text-[#2f8fc6] transition hover:bg-[#dceff9]" title={tr(`مسودات الفواتير (${heldInvoices.length})`, `Invoice drafts (${heldInvoices.length})`)} aria-label={tr(`مسودات الفواتير (${heldInvoices.length})`, `Invoice drafts (${heldInvoices.length})`)}>
+              <button type="button" onClick={() => setDraftsOpen(true)} className="relative grid h-7 w-7 place-items-center rounded-sm border border-[#b8d2e1] bg-[#edf7fc] text-[#2f8fc6] transition hover:bg-[#dceff9]" title={tr(`مسودات الفواتير (${allHeldInvoices.length})`, `Invoice drafts (${allHeldInvoices.length})`)} aria-label={tr(`مسودات الفواتير (${allHeldInvoices.length})`, `Invoice drafts (${allHeldInvoices.length})`)}>
                 <ReceiptText className="h-4 w-4" />
-                {heldInvoices.length > 0 && <span className="absolute -end-1.5 -top-1.5 grid min-h-4 min-w-4 place-items-center rounded-full bg-[#d95c81] px-1 text-[8px] font-black text-white">{heldInvoices.length}</span>}
+                {allHeldInvoices.length > 0 && <span className="absolute -end-1.5 -top-1.5 grid min-h-4 min-w-4 place-items-center rounded-full bg-[#d95c81] px-1 text-[8px] font-black text-white">{allHeldInvoices.length}</span>}
               </button>
               <label className="flex items-center gap-1"><input type="checkbox" checked={paymentMethod === "deferred"} onChange={(event) => selectPaymentMethod(event.target.checked ? "deferred" : "cash")} className="h-3.5 w-3.5 accent-[#2f8fc6]" />{tr("آجل", "Credit")}</label>
             </div>
@@ -724,6 +958,7 @@ export default function AdminPOSRegister() {
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("الأصناف", "Items")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{cart.length} ({money(totalDue)})</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("خصم العروض", "Offer discount")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium text-[#c5486b]">{money(offersDiscount)}</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("خصم الفاتورة", "Invoice discount")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(appliedDiscount)}</b></div>
+              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#fff7e8] p-2 font-semibold text-[#9a6519]">{tr("إجمالي المبلغ الموفر", "Total savings")}</span><b dir="ltr" className="border-s border-[#d7dfe2] bg-[#fffaf0] p-2 text-center font-bold text-[#b37215]">{money(totalSavings)}</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("إجمالي المستحق", "Amount due")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(totalDue)}</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{paymentMethod === "deferred" ? tr("المبلغ المضاف للآجل", "Added to deferred") : tr("إجمالي الدفع", "Payment total")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(paymentMethod === "deferred" ? totalDue : tendered)}</b></div>
               <div className="grid grid-cols-[1fr_132px]"><span className="bg-[#f8fbfc] p-2 text-sm font-bold text-[#546066]">{paymentMethod === "cash" ? tr("الباقي للعميل", "Customer change") : tr("الباقي", "Change")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center text-base">{money(paymentMethod === "cash" ? change : 0)}</b></div>
@@ -747,7 +982,7 @@ export default function AdminPOSRegister() {
                   </div>
                   <div dir="ltr" className="flex items-center justify-between bg-[#2f89c2] px-1 py-0.5 text-[11px] font-bold text-white">
                     <span>{money(getLinePricing({ ...product, quantity: 1 }).unitPrice)}</span>
-                    {getLinePricing({ ...product, quantity: 1 }).hasActiveOffer && <span className="rounded-sm bg-white/20 px-1 text-[8px]">{tr("عرض", "Offer")}</span>}
+                    {getLinePricing({ ...product, quantity: 1 }).hasActiveOffer && <span className="rounded-sm bg-white/20 px-1 text-[8px]">{tr(`خصم ${getLinePricing({ ...product, quantity: 1 }).discountPercent}%`, `${getLinePricing({ ...product, quantity: 1 }).discountPercent}% off`)}</span>}
                   </div>
                   {getLinePricing({ ...product, quantity: 1 }).hasActiveOffer && <div dir="ltr" className="bg-[#fdf0f4] px-1 py-0.5 text-left text-[9px] font-semibold text-[#c5486b] line-through">{money(getLinePricing({ ...product, quantity: 1 }).baseUnitPrice)}</div>}
                   <p className="min-h-8 p-1 text-center text-[10px] leading-3 text-[#48555b]">{isArabic ? product.name : product.nameEn || product.name}</p>
@@ -759,6 +994,7 @@ export default function AdminPOSRegister() {
               <div className="mb-1 flex items-center justify-center gap-1 text-[10px] font-semibold text-[#3c6f8e]"><ReceiptText className="h-3.5 w-3.5" />{tr("فئات الأصناف", "Item categories")}</div>
               <div className="flex gap-1 overflow-x-auto pb-1">
                 <button type="button" onClick={() => setSelectedCategoryId("all")} className={`shrink-0 border px-2 py-1 text-[10px] transition ${selectedCategoryId === "all" ? "border-[#2f89c2] bg-[#2f89c2] text-white" : "border-[#c5d2d8] bg-white text-[#53666f] hover:bg-[#e7f3f8]"}`}>{tr("الكل", "All")}</button>
+                <button type="button" onClick={() => setOfferOnly((value) => !value)} className={`shrink-0 border px-2 py-1 text-[10px] transition ${offerOnly ? "border-[#c5486b] bg-[#fce4eb] text-[#ae3658]" : "border-[#c5d2d8] bg-white text-[#53666f] hover:bg-[#fff1f5]"}`}>{tr("العروض فقط", "Offers only")}</button>
                 {categories.map((category) => <button key={category.id} type="button" onClick={() => setSelectedCategoryId(String(category.id))} className={`shrink-0 border px-2 py-1 text-[10px] transition ${selectedCategoryId === String(category.id) ? "border-[#2f89c2] bg-[#2f89c2] text-white" : "border-[#c5d2d8] bg-white text-[#53666f] hover:bg-[#e7f3f8]"}`}>{category.name}</button>)}
               </div>
             </div>
@@ -769,15 +1005,28 @@ export default function AdminPOSRegister() {
       <Dialog open={deliveryTrackerOpen} onOpenChange={setDeliveryTrackerOpen}>
         <DialogContent dir={dir} className="max-w-2xl border-[#b9cdda] bg-[#f8fbfc] p-0">
           <DialogHeader className="border-b border-[#cfe0e7] bg-[#e3f1f7] px-5 py-4">
-            <DialogTitle className="flex items-center gap-2 text-[#2c6787]"><Truck className="h-5 w-5" />{tr("متابعة طلبات التوصيل", "Delivery order tracking")}</DialogTitle>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <DialogTitle className="flex items-center gap-2 text-[#2c6787]"><Truck className="h-5 w-5" />{tr("متابعة طلبات التوصيل", "Delivery order tracking")}</DialogTitle>
+              <button type="button" onClick={() => setShowLateOnly((value) => !value)} className={`inline-flex items-center gap-1.5 border px-2.5 py-1 text-[11px] font-bold transition ${showLateOnly ? "border-[#c5486b] bg-[#fff0f4] text-[#ad3659]" : "border-[#a9c5d3] bg-white text-[#36718f] hover:bg-[#f0f8fb]"}`}>
+                <Clock3 className="h-3.5 w-3.5" />
+                {showLateOnly ? tr(`المتأخرة فقط (${lateDeliveryCount})`, `Late only (${lateDeliveryCount})`) : tr("إظهار المتأخرة فقط", "Show late only")}
+              </button>
+            </div>
           </DialogHeader>
           <div className="max-h-[60vh] overflow-y-auto p-4">
-            {deliveryOrders.length ? (
+            {(showLateOnly ? deliveryOrders.filter((order) => {
+              const assignedAt = order.assignedAt ?? order.createdAt;
+              return order.status !== "delivered" && Date.now() - new Date(assignedAt).getTime() >= DELIVERY_LATE_THRESHOLD_MS;
+            }) : deliveryOrders).length ? (
               <div className="space-y-2">
-                {deliveryOrders.map((order) => {
+                {(showLateOnly ? deliveryOrders.filter((order) => {
+                  const assignedAt = order.assignedAt ?? order.createdAt;
+                  return order.status !== "delivered" && Date.now() - new Date(assignedAt).getTime() >= DELIVERY_LATE_THRESHOLD_MS;
+                }) : deliveryOrders).map((order) => {
                   const isDelivered = order.status === "delivered";
                   const assignedAt = order.assignedAt ?? order.createdAt;
                   const elapsedMinutes = Math.max(0, Math.floor((Date.now() - new Date(assignedAt).getTime()) / 60_000));
+                  const isLate = !isDelivered && elapsedMinutes >= 30;
                   const elapsed = elapsedMinutes >= 60 ? `${Math.floor(elapsedMinutes / 60)} ${tr("ساعة", "h")} ${elapsedMinutes % 60} ${tr("د", "m")}` : `${elapsedMinutes} ${tr("دقيقة", "min")}`;
                   return (
                     <div key={order.saleId} className="grid gap-3 border border-[#cbdbe2] bg-white p-3 text-xs shadow-sm sm:grid-cols-[auto_1fr_auto] sm:items-center">
@@ -785,16 +1034,17 @@ export default function AdminPOSRegister() {
                       <div className="min-w-0">
                         <p className="truncate font-bold text-[#374f5b]">{order.customerName || tr("عميل غير محدد", "Unnamed customer")}</p>
                         <p className="mt-0.5 text-[#74848c]">{tr("المندوب:", "Driver:")} <b className="text-[#4b6470]">{order.driverName || tr("غير مسند", "Unassigned")}</b> · {tr("الإجمالي:", "Total:")} <b dir="ltr">{money(Number(order.total || 0))}</b></p>
+                        {order.driverPhone && <div className="mt-2 flex flex-wrap gap-1.5"><a href={`tel:${order.driverPhone}`} className="inline-flex items-center gap-1 border border-[#a6c8d8] bg-[#f0f8fb] px-2 py-1 text-[10px] font-bold text-[#276e90] hover:bg-[#dceff6]"><Phone className="h-3 w-3" />{tr("اتصال", "Call")}</a><a href={`https://wa.me/${String(order.driverPhone).replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 border border-[#a6d5bd] bg-[#eefaf3] px-2 py-1 text-[10px] font-bold text-[#257345] hover:bg-[#ddf4e7]"><MessageCircle className="h-3 w-3" />{tr("واتساب", "WhatsApp")}</a></div>}
                       </div>
-                      <div className={`flex items-center justify-center gap-1 rounded-sm px-2 py-1.5 font-bold ${isDelivered ? "bg-[#dff3e8] text-[#24764b]" : "bg-[#fff0d6] text-[#a46613]"}`}>
+                      <div className={`flex items-center justify-center gap-1 rounded-sm px-2 py-1.5 font-bold ${isDelivered ? "bg-[#dff3e8] text-[#24764b]" : isLate ? "bg-[#fff0f4] text-[#b4375a]" : "bg-[#fff0d6] text-[#a46613]"}`}>
                         {isDelivered ? <ReceiptText className="h-3.5 w-3.5" /> : <Clock3 className="h-3.5 w-3.5" />}
-                        {isDelivered ? tr("تم التسليم", "Delivered") : `${tr("منذ", "For")} ${elapsed}`}
+                        {isDelivered ? tr("تم التسليم", "Delivered") : isLate ? `${tr("متأخر", "Late")} · ${elapsed}` : `${tr("منذ", "For")} ${elapsed}`}
                       </div>
                     </div>
                   );
                 })}
               </div>
-            ) : <div className="py-12 text-center text-sm text-[#7a8a91]"><Truck className="mx-auto mb-2 h-8 w-8 text-[#9bb8c8]" />{tr("لا توجد طلبات توصيل مسجلة لهذه المحطة حالياً.", "No delivery orders are recorded for this terminal yet.")}</div>}
+            ) : <div className="py-12 text-center text-sm text-[#7a8a91]"><Truck className="mx-auto mb-2 h-8 w-8 text-[#9bb8c8]" />{showLateOnly ? tr("لا توجد طلبات متأخرة لهذه المحطة حالياً.", "There are no delayed delivery orders for this terminal.") : tr("لا توجد طلبات توصيل مسجلة لهذه المحطة حالياً.", "No delivery orders are recorded for this terminal yet.")}</div>}
           </div>
         </DialogContent>
       </Dialog>
@@ -840,6 +1090,11 @@ export default function AdminPOSRegister() {
           </DialogHeader>
           <form onSubmit={(event) => { event.preventDefault(); confirmShiftClose(); }} className="space-y-4 p-6">
             <p className="text-sm leading-6 text-[#5e4a50]">{tr("سيُغلق السجل النقدي لهذه المحطة وتُرسل بيانات الوردية للمراجعة. أدخل الرصيد النقدي الفعلي قبل التأكيد.", "This terminal register will be closed and the shift submitted for review. Enter the actual cash balance before confirming.")}</p>
+            <div className="grid grid-cols-3 overflow-hidden border border-[#e8ccd5] bg-white text-center text-[11px] shadow-sm">
+              <div className="border-s border-[#f0dce2] p-2"><span className="block text-[#8b6872]">{tr("الفواتير", "Invoices")}</span><b dir="ltr" className="mt-1 block text-sm text-[#794354]">{shiftSummaryQuery.data?.summary.salesCount ?? 0}</b></div>
+              <div className="border-s border-[#f0dce2] p-2"><span className="block text-[#8b6872]">{tr("نقدي", "Cash")}</span><b dir="ltr" className="mt-1 block text-sm text-[#794354]">{money(Number(shiftSummaryQuery.data?.summary.cashTotal ?? 0))}</b></div>
+              <div className="p-2"><span className="block text-[#8b6872]">{tr("إجمالي المبيعات", "Sales total")}</span><b dir="ltr" className="mt-1 block text-sm text-[#c5486b]">{money(Number(shiftSummaryQuery.data?.summary.total ?? 0))}</b></div>
+            </div>
             <label className="block space-y-1.5 text-xs font-bold text-[#564149]" htmlFor="pos-closing-balance">
               <span>{tr("الرصيد الختامي الفعلي", "Actual closing balance")}</span>
               <Input id="pos-closing-balance" autoFocus value={closingBalance} onChange={(event) => setClosingBalance(event.target.value)} inputMode="decimal" placeholder="0.000" className="h-10 border-[#d7b2bf] bg-white text-sm focus-visible:ring-[#d9587f]" />
@@ -897,6 +1152,26 @@ export default function AdminPOSRegister() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <PdfPreviewDialog
+        open={Boolean(completedInvoice)}
+        url={completedInvoice?.invoiceUrl ?? null}
+        title={tr("فاتورة العميل", "Customer invoice")}
+        description={completedInvoice ? tr(`فاتورة ${completedInvoice.invoiceNumber} جاهزة للطباعة أو التنزيل أو المشاركة مع العميل.`, `Invoice ${completedInvoice.invoiceNumber} is ready to print, download, or share with the customer.`) : tr("سيظهر الإيصال هنا بعد إتمام الدفع.", "The receipt will appear here after payment.")}
+        loadingLabel={tr("جارٍ تجهيز فاتورة العميل…", "Preparing customer invoice…")}
+        displayLoadingLabel={tr("جارٍ عرض الفاتورة…", "Displaying invoice…")}
+        printLabel={tr("طباعة الإيصال", "Print receipt")}
+        downloadLabel={tr("تنزيل PDF", "Download PDF")}
+        shareLabel={tr("مشاركة عبر واتساب", "Share on WhatsApp")}
+        sharingLabel={tr("جارٍ المشاركة…", "Sharing…")}
+        shareMessage={completedInvoice ? tr(`فاتورة نقطة البيع ${completedInvoice.invoiceNumber}`, `POS invoice ${completedInvoice.invoiceNumber}`) : ""}
+        whatsappPhone={completedInvoice?.customerPhone ?? null}
+        fileName={`${completedInvoice?.invoiceNumber ?? "pos-invoice"}.pdf`}
+        closeLabel={tr("إغلاق", "Close")}
+        unavailableLabel={tr("تعذّر تحميل ملف الفاتورة. يمكنك إغلاق النافذة والمحاولة لاحقاً.", "The invoice PDF could not be loaded. Close the dialog and try again later.")}
+        dir={dir}
+        onClose={() => setCompletedInvoice(null)}
+      />
     </main>
   );
 }

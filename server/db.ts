@@ -48,11 +48,14 @@ import {
   couponUsageLog,
   deliveryZones,
   posCashRegisterShifts,
+  posSaleDrafts,
   posSales,
   posTerminals,
   posTerminalSettings,
   posTerminalSettingsAudit,
+  customerAccountEntries,
   type InsertPosSale,
+  type InsertPosSaleDraft,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -693,6 +696,79 @@ export async function createPosSale(data: InsertPosSale) {
   return Number(result[0].insertId);
 }
 
+/** تحفظ المسودة للكاشير نفسه كي تبقى بعد تحديث الصفحة ولا تظهر لمستخدم آخر. */
+export async function createPosSaleDraft(data: InsertPosSaleDraft) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(posSaleDrafts).values(data);
+  return Number(result[0].insertId);
+}
+
+export async function getPosSaleDraftsForCashier(terminalId: number, cashierAdminId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(posSaleDrafts)
+    .where(and(eq(posSaleDrafts.terminalId, terminalId), eq(posSaleDrafts.cashierAdminId, cashierAdminId)))
+    .orderBy(desc(posSaleDrafts.updatedAt));
+}
+
+export async function deletePosSaleDraft(id: number, terminalId: number, cashierAdminId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .delete(posSaleDrafts)
+    .where(
+      and(
+        eq(posSaleDrafts.id, id),
+        eq(posSaleDrafts.terminalId, terminalId),
+        eq(posSaleDrafts.cashierAdminId, cashierAdminId),
+      ),
+    );
+}
+
+export async function getPosDraftCountsByTerminal() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({ terminalId: posSaleDrafts.terminalId, count: sql<number>`count(*)` })
+    .from(posSaleDrafts)
+    .groupBy(posSaleDrafts.terminalId);
+}
+
+export async function getShiftSalesSummary(shiftId: number) {
+  const db = await getDb();
+  if (!db) return { salesCount: 0, total: "0.000", cashTotal: "0.000", deferredTotal: "0.000" };
+  const rows = await db
+    .select({
+      salesCount: sql<number>`count(*)`,
+      total: sql<string>`coalesce(sum(${posSales.total}), 0)`,
+      cashTotal: sql<string>`coalesce(sum(case when ${posSales.paymentMethod} = 'cash' then ${posSales.total} else 0 end), 0)`,
+      deferredTotal: sql<string>`coalesce(sum(${posSales.deferredAmount}), 0)`,
+    })
+    .from(posSales)
+    .where(eq(posSales.shiftId, shiftId));
+  return rows[0] ?? { salesCount: 0, total: "0.000", cashTotal: "0.000", deferredTotal: "0.000" };
+}
+
+export async function setPosSaleInvoiceDocument(input: {
+  saleId: number;
+  invoicePdfUrl?: string | null;
+  sent?: boolean;
+  thermalPrinted?: boolean;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const updates: Partial<typeof posSales.$inferInsert> = {};
+  if (input.invoicePdfUrl !== undefined) updates.invoicePdfUrl = input.invoicePdfUrl;
+  if (input.sent) updates.invoiceSentAt = new Date();
+  if (input.thermalPrinted) updates.thermalPrintedAt = new Date();
+  if (Object.keys(updates).length) {
+    await db.update(posSales).set(updates).where(eq(posSales.id, input.saleId));
+  }
+}
+
 /** يسجل فاتورة آجل ويرفع رصيد العميل في المعاملة نفسها حتى لا تُفقد المديونية. */
 export async function createDeferredPosSale(data: InsertPosSale & { customerId: number; deferredAmount: string }) {
   const db = await getDb();
@@ -704,12 +780,103 @@ export async function createDeferredPosSale(data: InsertPosSale & { customerId: 
       throw new Error("لا يملك العميل المحدد حساب آجل مفعّل");
     }
     const result = await tx.insert(posSales).values(data);
+    const balanceAfter = Number(customer.deferredBalance ?? 0) + Number(data.deferredAmount);
     await tx
       .update(customers)
       .set({ deferredBalance: sql`${customers.deferredBalance} + ${data.deferredAmount}` })
       .where(eq(customers.id, data.customerId));
-    return Number(result[0].insertId);
+    const saleId = Number(result[0].insertId);
+    await tx.insert(customerAccountEntries).values({
+      customerId: data.customerId,
+      posSaleId: saleId,
+      entryType: "deferred_sale",
+      debitAmount: data.deferredAmount,
+      creditAmount: "0.000",
+      balanceAfter: balanceAfter.toFixed(3),
+      note: `فاتورة نقطة البيع ${data.invoiceNumber}`,
+      createdByAdminId: data.cashierAdminId,
+    });
+    return saleId;
   });
+}
+
+/** يسجل تحصيلاً جزئياً أو كاملاً ويخفض رصيد العميل الآجل ضمن معاملة واحدة. */
+export async function collectDeferredAccountPayment(input: {
+  customerId: number;
+  amount: string;
+  note?: string;
+  adminId: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(customers).where(eq(customers.id, input.customerId)).limit(1);
+    const customer = rows[0];
+    if (!customer || !customer.hasDeferredAccount) throw new Error("الحساب الآجل غير مفعّل لهذا العميل");
+    const current = Number(customer.deferredBalance ?? 0);
+    const requested = Number(input.amount);
+    if (!Number.isFinite(requested) || requested <= 0) throw new Error("مبلغ التحصيل غير صالح");
+    const collected = Math.min(current, requested);
+    if (collected <= 0) throw new Error("لا يوجد رصيد مستحق لتحصيله");
+    const balanceAfter = current - collected;
+    await tx
+      .update(customers)
+      .set({ deferredBalance: balanceAfter.toFixed(3) })
+      .where(eq(customers.id, input.customerId));
+    await tx.insert(customerAccountEntries).values({
+      customerId: input.customerId,
+      entryType: "payment",
+      debitAmount: "0.000",
+      creditAmount: collected.toFixed(3),
+      balanceAfter: balanceAfter.toFixed(3),
+      note: input.note?.trim() || "تحصيل رصيد آجل",
+      createdByAdminId: input.adminId,
+    });
+    return { collected: collected.toFixed(3), balanceAfter: balanceAfter.toFixed(3) };
+  });
+}
+
+/** يضبط رصيد الحساب الآجل ويُسجل الفرق كتسوية صريحة قابلة للمراجعة. */
+export async function adjustDeferredAccountBalance(input: {
+  customerId: number;
+  targetBalance: string;
+  note?: string;
+  adminId: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(customers).where(eq(customers.id, input.customerId)).limit(1);
+    const customer = rows[0];
+    if (!customer || !customer.hasDeferredAccount) throw new Error("الحساب الآجل غير مفعّل لهذا العميل");
+    const current = Number(customer.deferredBalance ?? 0);
+    const target = Number(input.targetBalance);
+    if (!Number.isFinite(target) || target < 0) throw new Error("الرصيد الجديد غير صالح");
+    const difference = target - current;
+    await tx.update(customers).set({ deferredBalance: target.toFixed(3) }).where(eq(customers.id, input.customerId));
+    if (difference !== 0) {
+      await tx.insert(customerAccountEntries).values({
+        customerId: input.customerId,
+        entryType: "adjustment",
+        debitAmount: difference > 0 ? difference.toFixed(3) : "0.000",
+        creditAmount: difference < 0 ? Math.abs(difference).toFixed(3) : "0.000",
+        balanceAfter: target.toFixed(3),
+        note: input.note?.trim() || "تسوية رصيد الحساب الآجل",
+        createdByAdminId: input.adminId,
+      });
+    }
+    return { balanceAfter: target.toFixed(3), difference: difference.toFixed(3) };
+  });
+}
+
+export async function getCustomerAccountStatement(customerId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(customerAccountEntries)
+    .where(eq(customerAccountEntries.customerId, customerId))
+    .orderBy(desc(customerAccountEntries.createdAt), desc(customerAccountEntries.id));
 }
 
 // ==================== ORDERS ====================
@@ -2500,6 +2667,7 @@ export async function listPosDeliveryOrders(terminalId: number) {
       status: orders.status,
       customerName: customers.name,
       driverName: drivers.name,
+      driverPhone: drivers.phone,
       assignedAt: orders.acceptedAt,
       pickedUpAt: orders.pickedUpAt,
       deliveredAt: orders.deliveredAt,

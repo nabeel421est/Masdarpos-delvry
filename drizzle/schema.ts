@@ -373,6 +373,8 @@ export const posCashRegisterShifts = mysqlTable("posCashRegisterShifts", {
 // فواتير نقاط البيع: تفصل البيع النقدي عن البيع الآجل، وتربط تسليم الطلب بأمر المندوب عند الحاجة.
 export const posSales = mysqlTable("posSales", {
   id: int("id").autoincrement().primaryKey(),
+  /** رقم فاتورة مستقل بنمط POS-000000000001. */
+  invoiceNumber: varchar("invoiceNumber", { length: 32 }).notNull().unique(),
   terminalId: int("terminalId").notNull(),
   shiftId: int("shiftId").notNull(),
   cashierAdminId: int("cashierAdminId").notNull(),
@@ -388,6 +390,34 @@ export const posSales = mysqlTable("posSales", {
   deferredAmount: decimal("deferredAmount", { precision: 12, scale: 3 }).default("0.000").notNull(),
   itemsJson: text("itemsJson").notNull(),
   notes: varchar("notes", { length: 500 }),
+  invoicePdfUrl: varchar("invoicePdfUrl", { length: 1024 }),
+  invoiceSentAt: timestamp("invoiceSentAt"),
+  thermalPrintedAt: timestamp("thermalPrintedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+// مسودات نقطة البيع: تبقى محفوظة بعد تحديث الصفحة ولا تظهر إلا للكاشير صاحبها.
+export const posSaleDrafts = mysqlTable("posSaleDrafts", {
+  id: int("id").autoincrement().primaryKey(),
+  terminalId: int("terminalId").notNull(),
+  cashierAdminId: int("cashierAdminId").notNull(),
+  customerId: int("customerId"),
+  draftJson: text("draftJson").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+// كشف حساب العميل الآجل: كل عملية بيع أو تحصيل أو تسوية تُسجل كسطر قابل للمراجعة.
+export const customerAccountEntries = mysqlTable("customerAccountEntries", {
+  id: int("id").autoincrement().primaryKey(),
+  customerId: int("customerId").notNull(),
+  posSaleId: int("posSaleId"),
+  entryType: mysqlEnum("entryType", ["deferred_sale", "payment", "adjustment"]).notNull(),
+  debitAmount: decimal("debitAmount", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  creditAmount: decimal("creditAmount", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  balanceAfter: decimal("balanceAfter", { precision: 12, scale: 3 }).notNull(),
+  note: varchar("note", { length: 500 }),
+  createdByAdminId: int("createdByAdminId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
@@ -743,6 +773,10 @@ export type PosTerminalSettings = typeof posTerminalSettings.$inferSelect;
 export type InsertPosTerminalSettings = typeof posTerminalSettings.$inferInsert;
 export type PosSale = typeof posSales.$inferSelect;
 export type InsertPosSale = typeof posSales.$inferInsert;
+export type PosSaleDraft = typeof posSaleDrafts.$inferSelect;
+export type InsertPosSaleDraft = typeof posSaleDrafts.$inferInsert;
+export type CustomerAccountEntry = typeof customerAccountEntries.$inferSelect;
+export type InsertCustomerAccountEntry = typeof customerAccountEntries.$inferInsert;
 export type OrderReassignment = typeof orderReassignments.$inferSelect;
 export type InsertOrderReassignment = typeof orderReassignments.$inferInsert;
 export type Branch = typeof branches.$inferSelect;

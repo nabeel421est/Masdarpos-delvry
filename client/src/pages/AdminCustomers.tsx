@@ -68,6 +68,7 @@ import {
   Trash2,
   Truck,
   Users,
+  WalletCards,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -89,6 +90,8 @@ type CustomerRow = {
   locationLng: string | null;
   createdAt: Date | null;
   ordersCount: number;
+  hasDeferredAccount?: boolean;
+  deferredBalance?: string | number | null;
 };
 
 // تحويل قيمة الدولة المخزنة (كود أو اسم عربي/إنجليزي قديم) إلى كود
@@ -116,6 +119,8 @@ export default function AdminCustomers() {
   const [editing, setEditing] = useState<CustomerRow | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyCustomer, setHistoryCustomer] = useState<CustomerRow | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountCustomer, setAccountCustomer] = useState<CustomerRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CustomerRow | null>(null);
 
   useEffect(() => {
@@ -427,6 +432,18 @@ export default function AdminCustomers() {
                           <Button
                             variant="outline"
                             size="sm"
+                            className={c.hasDeferredAccount ? "border-violet-200 text-violet-700 hover:bg-violet-50" : "text-muted-foreground"}
+                            onClick={() => {
+                              setAccountCustomer(c);
+                              setAccountOpen(true);
+                            }}
+                          >
+                            <WalletCards className="h-3.5 w-3.5 me-1" />
+                            {language === "ar" ? "الحساب الآجل" : "Credit account"}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
                             className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
                             onClick={() => setDeleteTarget(c)}
                           >
@@ -502,6 +519,28 @@ export default function AdminCustomers() {
               </DialogDescription>
             </DialogHeader>
             {historyCustomer && <CustomerOrdersHistory customerId={historyCustomer.id} />}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog
+          open={accountOpen}
+          onOpenChange={(open) => {
+            setAccountOpen(open);
+            if (!open) setAccountCustomer(null);
+          }}
+        >
+          <DialogContent dir={dir} className="max-w-3xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader className={dir === "rtl" ? "text-right sm:text-right" : "text-left sm:text-left"}>
+              <DialogTitle className="flex items-center gap-2">
+                <WalletCards className="h-4 w-4 text-violet-600" />
+                {language === "ar" ? "الحساب الآجل وكشف الحساب" : "Credit Account & Statement"}
+                {accountCustomer && <span className="text-muted-foreground font-normal">— {accountCustomer.name}</span>}
+              </DialogTitle>
+              <DialogDescription>
+                {language === "ar" ? "فعّل الحساب، راجع الفواتير الآجلة وسجّل التحصيل أو تسوية الرصيد." : "Enable credit, review deferred invoices, and record collections or balance adjustments."}
+              </DialogDescription>
+            </DialogHeader>
+            {accountCustomer && <DeferredAccountPanel customer={accountCustomer} language={language} />}
           </DialogContent>
         </Dialog>
 
@@ -863,5 +902,132 @@ function EditCustomerForm({
         )}
       </Button>
     </form>
+  );
+}
+
+function DeferredAccountPanel({ customer, language }: { customer: CustomerRow; language: string }) {
+  const utils = trpc.useUtils();
+  const [collectionAmount, setCollectionAmount] = useState("");
+  const [targetBalance, setTargetBalance] = useState(String(customer.deferredBalance ?? "0"));
+  const [note, setNote] = useState("");
+  const { data: statement, isLoading } = trpc.pos.customerAccountStatement.useQuery({ customerId: customer.id });
+  const configureMutation = trpc.customers.configureDeferredAccount.useMutation({
+    onSuccess: async () => {
+      await utils.customers.list.invalidate();
+      toast.success(language === "ar" ? "تم تحديث حالة الحساب الآجل" : "Credit account status updated");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const collectMutation = trpc.pos.collectDeferredPayment.useMutation({
+    onSuccess: async () => {
+      setCollectionAmount("");
+      setNote("");
+      await Promise.all([utils.pos.customerAccountStatement.invalidate({ customerId: customer.id }), utils.customers.list.invalidate()]);
+      toast.success(language === "ar" ? "تم تسجيل التحصيل وتحديث الرصيد" : "Collection recorded and balance updated");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const adjustMutation = trpc.pos.adjustDeferredBalance.useMutation({
+    onSuccess: async () => {
+      setNote("");
+      await Promise.all([utils.pos.customerAccountStatement.invalidate({ customerId: customer.id }), utils.customers.list.invalidate()]);
+      toast.success(language === "ar" ? "تمت تسوية الرصيد وتوثيق العملية في كشف الحساب" : "Balance adjusted and documented in the statement");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const balance = Number(customer.deferredBalance ?? 0);
+  const accountEnabled = Boolean(customer.hasDeferredAccount);
+  const entryLabels: Record<string, string> = language === "ar"
+    ? { deferred_sale: "بيع آجل", payment: "تحصيل", adjustment: "تسوية رصيد" }
+    : { deferred_sale: "Deferred sale", payment: "Collection", adjustment: "Balance adjustment" };
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-violet-100 bg-gradient-to-l from-violet-50 via-white to-indigo-50 p-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm text-muted-foreground">{language === "ar" ? "الرصيد المستحق الحالي" : "Current outstanding balance"}</p>
+            <p className="mt-1 text-3xl font-black tracking-tight text-violet-700">{balance.toFixed(3)} <span className="text-base">BD</span></p>
+          </div>
+          <Button
+            variant={accountEnabled ? "outline" : "default"}
+            className={accountEnabled ? "border-violet-200 text-violet-700" : "bg-violet-600 hover:bg-violet-700"}
+            disabled={configureMutation.isPending}
+            onClick={() => configureMutation.mutate({ customerId: customer.id, enabled: !accountEnabled })}
+          >
+            <WalletCards className="h-4 w-4 me-2" />
+            {accountEnabled
+              ? (language === "ar" ? "الحساب الآجل مفعّل — تعطيل" : "Credit enabled — disable")
+              : (language === "ar" ? "تفعيل الحساب الآجل" : "Enable credit account")}
+          </Button>
+        </div>
+      </div>
+
+      {!accountEnabled ? (
+        <div className="rounded-xl border border-dashed p-5 text-center text-sm text-muted-foreground">
+          {language === "ar" ? "فعّل الحساب الآجل أولاً لتسجيل المبيعات الآجلة والتحصيل وكشف الحساب." : "Enable the credit account first to record deferred sales, collections, and account statements."}
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-xl border bg-card p-4 space-y-3">
+              <div className="font-semibold text-sm">{language === "ar" ? "تحصيل دفعة" : "Record collection"}</div>
+              <Input inputMode="decimal" placeholder={language === "ar" ? "قيمة الدفعة بالدينار" : "Amount in BD"} value={collectionAmount} onChange={(event) => setCollectionAmount(event.target.value)} />
+              <Input placeholder={language === "ar" ? "ملاحظة اختيارية" : "Optional note"} value={note} onChange={(event) => setNote(event.target.value)} />
+              <Button
+                className="w-full bg-emerald-600 hover:bg-emerald-700"
+                disabled={collectMutation.isPending || !Number(collectionAmount) || Number(collectionAmount) <= 0}
+                onClick={() => collectMutation.mutate({ customerId: customer.id, amount: Number(collectionAmount), note: note.trim() || undefined })}
+              >
+                {collectMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : (language === "ar" ? "تسجيل التحصيل" : "Save collection")}
+              </Button>
+            </div>
+            <div className="rounded-xl border bg-card p-4 space-y-3">
+              <div className="font-semibold text-sm">{language === "ar" ? "تسوية الرصيد" : "Adjust balance"}</div>
+              <Input inputMode="decimal" placeholder={language === "ar" ? "الرصيد المستهدف بالدينار" : "Target balance in BD"} value={targetBalance} onChange={(event) => setTargetBalance(event.target.value)} />
+              <Input placeholder={language === "ar" ? "سبب التسوية (اختياري)" : "Adjustment reason (optional)"} value={note} onChange={(event) => setNote(event.target.value)} />
+              <Button
+                variant="outline"
+                className="w-full border-violet-200 text-violet-700 hover:bg-violet-50"
+                disabled={adjustMutation.isPending || Number.isNaN(Number(targetBalance)) || Number(targetBalance) < 0}
+                onClick={() => adjustMutation.mutate({ customerId: customer.id, targetBalance: Number(targetBalance), note: note.trim() || undefined })}
+              >
+                {adjustMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : (language === "ar" ? "حفظ التسوية" : "Save adjustment")}
+              </Button>
+            </div>
+          </div>
+
+          <div className="rounded-xl border overflow-hidden">
+            <div className="border-b bg-muted/30 px-4 py-3 flex items-center justify-between">
+              <span className="font-semibold text-sm">{language === "ar" ? "كشف الحساب" : "Account statement"}</span>
+              <Badge variant="secondary">{statement?.length ?? 0}</Badge>
+            </div>
+            {isLoading ? (
+              <div className="p-4 space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
+            ) : statement?.length ? (
+              <div className="divide-y">
+                {statement.map((entry) => (
+                  <div key={entry.id} className="grid grid-cols-[1fr_auto] gap-3 px-4 py-3 text-sm">
+                    <div className="min-w-0">
+                      <div className="font-medium">{entryLabels[entry.entryType] ?? entry.entryType}</div>
+                      <div className="text-xs text-muted-foreground truncate">{entry.note || new Date(entry.createdAt).toLocaleString(language === "ar" ? "ar-BH" : "en-US")}</div>
+                    </div>
+                    <div className="text-end">
+                      <div className={Number(entry.debitAmount) > 0 ? "font-bold text-rose-600" : "font-bold text-emerald-600"}>
+                        {Number(entry.debitAmount) > 0 ? "+" : "−"}{Number(entry.debitAmount) > 0 ? Number(entry.debitAmount).toFixed(3) : Number(entry.creditAmount).toFixed(3)} BD
+                      </div>
+                      <div className="text-xs text-muted-foreground">{language === "ar" ? "الرصيد" : "Balance"}: {Number(entry.balanceAfter).toFixed(3)} BD</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-7 text-center text-sm text-muted-foreground">{language === "ar" ? "لا توجد حركات في كشف الحساب بعد." : "No account transactions yet."}</div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
   );
 }

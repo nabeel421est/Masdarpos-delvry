@@ -1,6 +1,6 @@
 import { desc, like } from "drizzle-orm";
 import { getDb } from "./db";
-import { orders } from "../drizzle/schema";
+import { orders, posSales } from "../drizzle/schema";
 
 /**
  * نظام ترقيم الطلبات:
@@ -21,6 +21,8 @@ export const TEST_STORE_ORDER_PREFIX = "STT-";
 const REAL_PAD = 9;
 const TEST_PAD = 8;
 const STORE_PAD = 8;
+export const POS_INVOICE_PREFIX = "POS-";
+const POS_INVOICE_PAD = 12;
 
 /** كل البادئات التي تُعتبر بيانات تجريبية قابلة للتنظيف */
 export const TEST_PREFIXES = [TEST_ORDER_PREFIX, TEST_STORE_ORDER_PREFIX] as const;
@@ -124,4 +126,30 @@ export async function generateOrderNumber(
   const { prefix } = prefixPadFor(kind);
   const seq = (await nextSequence(prefix)) + attempt;
   return formatOrderNumber(seq, kind);
+}
+
+/** تنسيق رقم فاتورة نقطة البيع بتسلسل مستقل عن أرقام الطلبات. */
+export function formatPosInvoiceNumber(sequence: number): string {
+  return `${POS_INVOICE_PREFIX}${String(sequence).padStart(POS_INVOICE_PAD, "0")}`;
+}
+
+/**
+ * يولّد رقم فاتورة POS التالي. يعتمد قيداً فريداً في قاعدة البيانات؛ يعيد
+ * المستدعي المحاولة عند حدوث سباق متزامن باستخدام attempt.
+ */
+export async function generatePosInvoiceNumber(attempt = 0): Promise<string> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const rows = await db
+    .select({ invoiceNumber: posSales.invoiceNumber })
+    .from(posSales)
+    .where(like(posSales.invoiceNumber, `${POS_INVOICE_PREFIX}%`))
+    .orderBy(desc(posSales.id))
+    .limit(500);
+  let max = 0;
+  for (const row of rows) {
+    const seq = extractSeq(row.invoiceNumber, POS_INVOICE_PREFIX);
+    if (seq > max) max = seq;
+  }
+  return formatPosInvoiceNumber(max + 1 + attempt);
 }
