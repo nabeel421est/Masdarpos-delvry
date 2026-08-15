@@ -211,12 +211,14 @@ describe("تنقل أقسام المخزون", () => {
     const appSource = readFileSync(resolve(process.cwd(), "client/src/App.tsx"), "utf8");
     const salesSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSSales.tsx"), "utf8");
     const terminalsSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSTerminals.tsx"), "utf8");
+    const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
     const settingsSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSSettings.tsx"), "utf8");
     expect(layoutSource).toContain('adminPointOfSaleSales: "/point-of-sale/sales"');
     expect(layoutSource).toContain('adminPointOfSaleTerminals: "/point-of-sale/terminals"');
     expect(layoutSource).toContain('adminPointOfSaleSettings: "/point-of-sale/settings"');
     expect(appSource).toContain('path="/point-of-sale/sales"');
     expect(appSource).toContain('path="/point-of-sale/terminals"');
+    expect(appSource).toContain('path="/point-of-sale/register"');
     expect(appSource).toContain('path="/point-of-sale/settings"');
     expect(salesSource).toContain("مبيعات نقاط البيع");
     expect(terminalsSource).toContain("فتح السجل النقدي");
@@ -226,6 +228,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(terminalsSource).toContain("trpc.pos.manageTerminals.useQuery");
     expect(terminalsSource).toContain("trpc.pos.openCashRegister.useMutation");
     expect(terminalsSource).toContain("trpc.pos.closeCashRegister.useMutation");
+    expect(terminalsSource).toContain('navigate(`/point-of-sale/register?terminalId=${terminalId}`)');
     expect(terminalsSource).toContain("إدارة محطات العمل");
     expect(terminalsSource).toContain("سجل ورديات المحطة");
     expect(settingsSource).toContain("الحقول المخصصة للاستلام");
@@ -238,6 +241,12 @@ describe("تنقل أقسام المخزون", () => {
     expect(settingsSource).toContain("سجل تدقيق إعدادات المحطة");
     expect(settingsSource).toContain("حفظ إعدادات المحطة");
     expect(settingsSource).not.toContain('localStorage.setItem("masdar-pos-settings"');
+    expect(registerSource).toContain('get("terminalId") ?? new URLSearchParams(window.location.search).get("terminal")');
+    expect(registerSource).toContain("trpc.pos.cashRegister.useQuery");
+    expect(registerSource).toContain("grid-cols-[minmax(0,1fr)_84px_360px_176px]");
+    expect(registerSource).toContain("النقد السريع");
+    expect(registerSource).toContain("إجمالي المستحق");
+    expect(registerSource).toContain("دفع Shift");
   });
 
   it("يحفظ إعدادات نقاط البيع بصورة مستقلة لكل محطة عمل", () => {
