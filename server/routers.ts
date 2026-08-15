@@ -157,6 +157,162 @@ const posRouter = router({
       }
       return { success: true };
     }),
+  completeSale: adminSessionProcedure
+    .input(
+      z.object({
+        terminalId: z.number().int().positive(),
+        customerId: z.number().int().positive().optional(),
+        fulfillmentType: z.enum(["instant", "delivery"]).default("instant"),
+        driverId: z.number().int().positive().optional(),
+        paymentMethod: z.enum(["cash", "benefit", "atm", "visa", "mastercard", "transfer", "gift", "deferred"]),
+        paidAmount: z.number().min(0).max(1_000_000),
+        discount: z.number().min(0).max(1_000_000).default(0),
+        notes: z.string().trim().max(500).optional(),
+        items: z
+          .array(z.object({ productId: z.number().int().positive(), quantity: z.number().int().min(1).max(999) }))
+          .min(1)
+          .max(100),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      }
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      const openShift = await db.getOpenPosCashRegisterShift(input.terminalId);
+      if (!openShift) throw new TRPCError({ code: "BAD_REQUEST", message: "يجب فتح السجل النقدي قبل إتمام البيع" });
+      if (input.fulfillmentType === "delivery" && !input.driverId) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار مندوب توصيل للطلب" });
+      }
+      if (input.fulfillmentType === "delivery" && !input.customerId) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار عميل قبل إنشاء طلب توصيل" });
+      }
+
+      const verifiedItems = await Promise.all(
+        input.items.map(async (item) => {
+          const product = await db.getStoreProductById(item.productId);
+          if (!product || !product.isActive) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "أحد أصناف الفاتورة غير متاح حالياً" });
+          }
+          if (product.stockQuantity != null && item.quantity > product.stockQuantity) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `المخزون غير كافٍ للصنف: ${product.name}` });
+          }
+          const unitPrice = Number(product.salePrice ?? product.price);
+          return { productId: product.id, name: product.name, quantity: item.quantity, unitPrice, lineTotal: unitPrice * item.quantity };
+        }),
+      );
+      const subtotal = verifiedItems.reduce((sum, item) => sum + item.lineTotal, 0);
+      const discount = Math.min(input.discount, subtotal);
+      const total = Number((subtotal - discount).toFixed(3));
+      const isDeferred = input.paymentMethod === "deferred";
+      let customer = input.customerId ? await db.getCustomerById(input.customerId) : undefined;
+      if (isDeferred && (!customer || !customer.hasDeferredAccount)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "الدفع الآجل يتطلب عميلاً يملك حساباً آجلاً مفعّلاً" });
+      }
+      if (!isDeferred && input.paymentMethod === "cash" && input.paidAmount < total) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "المبلغ النقدي المدخل أقل من إجمالي الفاتورة" });
+      }
+
+      let orderId: number | undefined;
+      let orderNumber: string | undefined;
+      if (input.fulfillmentType === "delivery") {
+        const driver = await db.getDriverById(input.driverId!);
+        if (!driver || !driver.isActive) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "المندوب المحدد غير موجود أو غير مفعّل" });
+        }
+        const deliveryParts = [
+          customer?.flat ? `شقة ${customer.flat}` : null,
+          customer?.building ? `مبنى ${customer.building}` : null,
+          customer?.road ? `طريق ${customer.road}` : null,
+          customer?.block ? `مجمع ${customer.block}` : null,
+          customer?.area || null,
+          customer?.city || null,
+        ].filter(Boolean);
+        if (deliveryParts.length === 0 || !customer?.locationLat || !customer.locationLng) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "عنوان العميل غير مكتمل — يرجى إكمال عنوانه وموقعه أولاً" });
+        }
+        let pickupAddress = "المحل";
+        let pickupLat: string | undefined;
+        let pickupLng: string | undefined;
+        const storeRaw = await db.getAppSetting("store_info");
+        if (storeRaw) {
+          try {
+            const store = JSON.parse(storeRaw) as { address?: string; lat?: number; lng?: number };
+            pickupAddress = store.address || pickupAddress;
+            if (store.lat != null && store.lng != null) {
+              pickupLat = String(store.lat);
+              pickupLng = String(store.lng);
+            }
+          } catch {
+            // إعداد عنوان المتجر غير صالح؛ يستمر العنوان الافتراضي.
+          }
+        }
+        orderNumber = await generateOrderNumber();
+        const orderPaymentMethod = isDeferred ? "deferred" : input.paymentMethod === "benefit" ? "benefit" : input.paymentMethod === "cash" ? "cash" : "card";
+        orderId = Number(
+          await db.createOrder({
+            orderNumber,
+            customerId: customer!.id,
+            products: JSON.stringify(verifiedItems.map(({ name, quantity }) => `${name} × ${quantity}`)),
+            storeItems: JSON.stringify(verifiedItems),
+            deliveryAddress: deliveryParts.join("، "),
+            pickupAddress,
+            deliveryLat: String(customer!.locationLat),
+            deliveryLng: String(customer!.locationLng),
+            pickupLat,
+            pickupLng,
+            paymentMethod: orderPaymentMethod,
+            fulfillmentType: "delivery",
+            subtotal: subtotal.toFixed(3),
+            deliveryFee: "0.000",
+            couponDiscount: discount.toFixed(3),
+            grandTotal: total.toFixed(3),
+            notes: input.notes || "طلب مُنشأ من نقطة البيع",
+          }),
+        );
+        await db.assignDriverToOrder(orderId, input.driverId!);
+        await db.createNotification({
+          targetType: "driver",
+          targetId: input.driverId!,
+          orderId,
+          title: "تم إسناد طلب من نقطة البيع",
+          body: `طلب #${orderNumber} - ${deliveryParts.join("، ")}`,
+        });
+        push.sendPushToUser("driver", input.driverId!, {
+          title: "تم إسناد طلب من نقطة البيع",
+          body: `طلب #${orderNumber} - ${deliveryParts.join("، ")}`,
+          url: "/driver",
+          tag: `order-${orderId}`,
+          kind: "order",
+        }).catch(() => {});
+      }
+
+      const paidAmount = isDeferred ? 0 : input.paymentMethod === "cash" ? input.paidAmount : total;
+      const changeAmount = input.paymentMethod === "cash" ? Math.max(0, input.paidAmount - total) : 0;
+      const salePayload = {
+        terminalId: input.terminalId,
+        shiftId: openShift.id,
+        cashierAdminId: ctx.admin.id,
+        customerId: customer?.id ?? null,
+        orderId: orderId ?? null,
+        fulfillmentType: input.fulfillmentType,
+        paymentMethod: input.paymentMethod,
+        subtotal: subtotal.toFixed(3),
+        discount: discount.toFixed(3),
+        total: total.toFixed(3),
+        paidAmount: paidAmount.toFixed(3),
+        changeAmount: changeAmount.toFixed(3),
+        deferredAmount: (isDeferred ? total : 0).toFixed(3),
+        itemsJson: JSON.stringify(verifiedItems),
+        notes: input.notes || null,
+      };
+      const saleId = isDeferred
+        ? await db.createDeferredPosSale({ ...salePayload, customerId: customer!.id })
+        : await db.createPosSale(salePayload);
+      await db.decrementStoreStock(verifiedItems.map((item) => ({ productId: item.productId, qty: item.quantity })));
+      return { success: true, saleId, orderId: orderId ?? null, orderNumber: orderNumber ?? null, total, changeAmount, deferredAmount: isDeferred ? total : 0 };
+    }),
   manageTerminals: adminSessionProcedure.query(async () => db.listAllPosTerminals()),
   cashiers: adminSessionProcedure.query(async () => {
     const admins = await db.listAdmins();

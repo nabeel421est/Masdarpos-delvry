@@ -48,9 +48,11 @@ import {
   couponUsageLog,
   deliveryZones,
   posCashRegisterShifts,
+  posSales,
   posTerminals,
   posTerminalSettings,
   posTerminalSettingsAudit,
+  type InsertPosSale,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -681,6 +683,33 @@ export async function adminUpdateCustomer(
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db.update(customers).set(data).where(eq(customers.id, id));
+}
+
+// ==================== POS SALES ====================
+export async function createPosSale(data: InsertPosSale) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(posSales).values(data);
+  return Number(result[0].insertId);
+}
+
+/** يسجل فاتورة آجل ويرفع رصيد العميل في المعاملة نفسها حتى لا تُفقد المديونية. */
+export async function createDeferredPosSale(data: InsertPosSale & { customerId: number; deferredAmount: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(customers).where(eq(customers.id, data.customerId)).limit(1);
+    const customer = rows[0];
+    if (!customer || !customer.hasDeferredAccount) {
+      throw new Error("لا يملك العميل المحدد حساب آجل مفعّل");
+    }
+    const result = await tx.insert(posSales).values(data);
+    await tx
+      .update(customers)
+      .set({ deferredBalance: sql`${customers.deferredBalance} + ${data.deferredAmount}` })
+      .where(eq(customers.id, data.customerId));
+    return Number(result[0].insertId);
+  });
 }
 
 // ==================== ORDERS ====================

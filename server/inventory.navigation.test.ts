@@ -289,6 +289,32 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("requestInvoiceCancellation");
   });
 
+  it("يسجل البيع الآجل في حساب العميل ويدعم تنفيذ الفاتورة فورياً أو عبر مندوب", () => {
+    const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
+    const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
+
+    expect(schemaSource).toContain('export const posSales = mysqlTable("posSales"');
+    expect(schemaSource).toContain('paymentMethod: varchar("paymentMethod", { length: 32 }).notNull()');
+    expect(schemaSource).toContain('fulfillmentType: mysqlEnum("fulfillmentType", ["instant", "delivery"])');
+    expect(dbSource).toContain("export async function createDeferredPosSale");
+    expect(dbSource).toContain("db.transaction(async (tx) =>");
+    expect(dbSource).toContain("deferredBalance: sql`${customers.deferredBalance} + ${data.deferredAmount}`");
+    expect(routerSource).toContain("completeSale: adminSessionProcedure");
+    expect(routerSource).toContain('fulfillmentType: z.enum(["instant", "delivery"])');
+    expect(routerSource).toContain("await db.createDeferredPosSale");
+    expect(routerSource).toContain("await db.createOrder");
+    expect(registerSource).toContain("trpc.pos.completeSale.useMutation");
+    expect(registerSource).toContain("trpc.drivers.list.useQuery");
+    expect(registerSource).toContain("تنفيذ الطلب");
+    expect(registerSource).toContain("توصيل طلبات");
+    expect(registerSource).toContain("مندوب التوصيل");
+    expect(registerSource).toContain("طرق الدفع");
+    expect(registerSource).toContain("الباقي للعميل");
+    expect(registerSource).toContain("إضافة إلى الحساب الآجل");
+  });
+
   it("يحفظ إعدادات نقاط البيع بصورة مستقلة لكل محطة عمل", () => {
     const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
     const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");

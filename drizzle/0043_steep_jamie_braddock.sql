@@ -1,0 +1,20 @@
+CREATE TABLE `posSales` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`terminalId` int NOT NULL,
+	`shiftId` int NOT NULL,
+	`cashierAdminId` int NOT NULL,
+	`customerId` int,
+	`orderId` int,
+	`fulfillmentType` enum('instant','delivery') NOT NULL DEFAULT 'instant',
+	`paymentMethod` varchar(32) NOT NULL,
+	`subtotal` decimal(12,3) NOT NULL,
+	`discount` decimal(12,3) NOT NULL DEFAULT '0.000',
+	`total` decimal(12,3) NOT NULL,
+	`paidAmount` decimal(12,3) NOT NULL DEFAULT '0.000',
+	`changeAmount` decimal(12,3) NOT NULL DEFAULT '0.000',
+	`deferredAmount` decimal(12,3) NOT NULL DEFAULT '0.000',
+	`itemsJson` text NOT NULL,
+	`notes` varchar(500),
+	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	CONSTRAINT `posSales_id` PRIMARY KEY(`id`)
+);

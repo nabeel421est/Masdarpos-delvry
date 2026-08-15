@@ -17,9 +17,11 @@ import {
   Search,
   ShoppingBag,
   Trash2,
+  Truck,
   UserPlus,
   UsersRound,
   WalletCards,
+  Zap,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -61,6 +63,8 @@ type HeldInvoice = {
   customerId: string;
   customerSearch: string;
   discount: string;
+  fulfillmentType: "instant" | "delivery";
+  driverId: string;
 };
 
 const EMPTY_CUSTOMER_FORM = {
@@ -118,6 +122,8 @@ export default function AdminPOSRegister() {
   const [newCustomer, setNewCustomer] = useState(EMPTY_CUSTOMER_FORM);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [managerPin, setManagerPin] = useState("");
+  const [fulfillmentType, setFulfillmentType] = useState<"instant" | "delivery">("instant");
+  const [selectedDriverId, setSelectedDriverId] = useState("");
   const customerPickerRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
 
@@ -128,10 +134,12 @@ export default function AdminPOSRegister() {
   const productsQuery = trpc.store.listAll.useQuery(undefined, { enabled: isAuthenticated });
   const categoriesQuery = trpc.store.listActiveCategories.useQuery(undefined, { enabled: isAuthenticated });
   const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated });
+  const driversQuery = trpc.drivers.list.useQuery(undefined, { enabled: isAuthenticated });
   const utils = trpc.useUtils();
   const products = (productsQuery.data ?? []) as StoreProduct[];
   const categories = categoriesQuery.data ?? [];
   const customers = (customersQuery.data ?? []) as POSCustomer[];
+  const activeDrivers = (driversQuery.data ?? []).filter((driver) => driver.isActive);
   const terminal = registerQuery.data?.terminal;
   const openShift = registerQuery.data?.openShift;
 
@@ -183,6 +191,10 @@ export default function AdminPOSRegister() {
   const totalDue = Math.max(0, subtotal - appliedDiscount);
   const change = Math.max(0, tendered - totalDue);
   const invoiceRows = useMemo(() => Array.from({ length: Math.max(15, cart.length) }, (_, index) => cart[index] ?? null), [cart]);
+
+  useEffect(() => {
+    setTendered(paymentMethod === "deferred" ? 0 : totalDue);
+  }, [paymentMethod, totalDue]);
 
   const addProduct = (product: StoreProduct) => {
     setCart((current) => {
@@ -242,7 +254,7 @@ export default function AdminPOSRegister() {
       return;
     }
     setPaymentMethod(methodId);
-    if (methodId !== "cash") setTendered(totalDue);
+    setTendered(methodId === "deferred" ? 0 : totalDue);
   };
 
   const clearInvoice = () => {
@@ -253,6 +265,8 @@ export default function AdminPOSRegister() {
     setCustomerSearch("");
     setDiscount("0");
     setPaymentMethod("cash");
+    setFulfillmentType("instant");
+    setSelectedDriverId("");
   };
 
   const verifyCancellationMutation = trpc.pos.verifyAdminPin.useMutation({
@@ -283,6 +297,21 @@ export default function AdminPOSRegister() {
     verifyCancellationMutation.mutate({ pin: managerPin });
   };
 
+  const completeSaleMutation = trpc.pos.completeSale.useMutation({
+    onSuccess: (result) => {
+      const completionText = result.deferredAmount > 0
+        ? tr(`تمت إضافة ${money(result.deferredAmount)} د.ب إلى حساب العميل الآجل.`, `${money(result.deferredAmount)} BHD was added to the customer's deferred account.`)
+        : result.orderNumber
+          ? tr(`تم إتمام البيع وإسناد طلب التوصيل رقم ${result.orderNumber} للمندوب.`, `Sale completed and delivery order ${result.orderNumber} was assigned.`)
+          : tr("تم إتمام البيع بنجاح.", "Sale completed successfully.");
+      toast.success(completionText);
+      void utils.customers.list.invalidate();
+      void utils.pos.cashRegister.invalidate({ terminalId });
+      clearInvoice();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
   const completeSale = () => {
     if (!cart.length) {
       toast.error(tr("أضف صنفاً واحداً على الأقل قبل تنفيذ البيع.", "Add at least one item before completing the sale."));
@@ -297,16 +326,29 @@ export default function AdminPOSRegister() {
       );
       return;
     }
+    if (fulfillmentType === "delivery" && !selectedCustomer) {
+      toast.error(tr("اختر العميل أولاً قبل إنشاء طلب التوصيل.", "Select the customer before creating a delivery order."));
+      return;
+    }
+    if (fulfillmentType === "delivery" && !selectedDriverId) {
+      toast.error(tr("اختر مندوب توصيل للطلب.", "Select a delivery driver for the order."));
+      return;
+    }
     if (paymentMethod !== "deferred" && tendered < totalDue) {
       toast.error(tr("أدخل مبلغاً مدفوعاً يغطي إجمالي الفاتورة.", "Enter a tendered amount that covers the invoice total."));
       return;
     }
-    toast.success(
-      selectedCustomer
-        ? tr(`تم تجهيز بيع العميل ${selectedCustomer.name} للدفع في هذه الوردية.`, `${selectedCustomer.name}'s sale is prepared for payment in this shift.`)
-        : tr("تم تجهيز البيع للدفع في هذه الوردية.", "Sale prepared for payment in this shift."),
-    );
-    clearInvoice();
+    completeSaleMutation.mutate({
+      terminalId,
+      customerId: selectedCustomer ? Number(selectedCustomerId) : undefined,
+      fulfillmentType,
+      driverId: fulfillmentType === "delivery" ? Number(selectedDriverId) : undefined,
+      paymentMethod: paymentMethod as "cash" | "benefit" | "atm" | "visa" | "mastercard" | "transfer" | "gift" | "deferred",
+      paidAmount: paymentMethod === "deferred" ? 0 : paymentMethod === "cash" ? tendered : totalDue,
+      discount: appliedDiscount,
+      notes: saleNote || undefined,
+      items: cart.map((item) => ({ productId: item.id, quantity: item.quantity })),
+    });
   };
 
   const holdCurrentInvoice = () => {
@@ -324,6 +366,8 @@ export default function AdminPOSRegister() {
       customerId: selectedCustomerId,
       customerSearch,
       discount,
+      fulfillmentType,
+      driverId: selectedDriverId,
     };
     setHeldInvoices((current) => [invoice, ...current]);
     clearInvoice();
@@ -339,6 +383,8 @@ export default function AdminPOSRegister() {
     setSelectedCustomerId(invoice.customerId);
     setCustomerSearch(invoice.customerSearch);
     setDiscount(invoice.discount);
+    setFulfillmentType(invoice.fulfillmentType ?? "instant");
+    setSelectedDriverId(invoice.driverId ?? "");
     setHeldInvoices((current) => current.filter((entry) => entry.id !== invoice.id));
     setDraftsOpen(false);
     toast.success(tr("تمت استعادة المسودة إلى الفاتورة الحالية.", "Draft restored to the current invoice."));
@@ -529,9 +575,31 @@ export default function AdminPOSRegister() {
 
           <section dir={dir} className="relative min-h-[728px] bg-white px-3 pt-4">
             <button type="button" onPointerDown={startPanelResize} className="absolute inset-y-0 -start-1.5 z-20 flex w-3 cursor-col-resize items-center justify-center text-[#70a5c5] hover:bg-[#e5f3fa]" aria-label={tr("اسحب لتكبير أو تصغير لوحة الدفع", "Drag to resize payment panel")} title={tr("اسحب يميناً للتصغير ويساراً للتكبير", "Drag right to shrink and left to expand")}><GripVertical className="h-4 w-4" /></button>
+            <div className="mb-3 overflow-hidden border border-[#b9cdda] bg-[#f6fbfe]">
+              <div className="flex items-center justify-between border-b border-[#d3e1e7] bg-[#e3f1f7] px-2 py-1.5 text-[10px] font-bold text-[#35667f]">
+                <span>{tr("تنفيذ الطلب", "Order fulfillment")}</span>
+                <span className="text-[#6b8490]">{fulfillmentType === "instant" ? tr("فورية", "Instant") : tr("توصيل طلبات", "Delivery")}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1 p-1.5">
+                <button type="button" onClick={() => { setFulfillmentType("instant"); setSelectedDriverId(""); }} className={`flex h-9 items-center justify-center gap-1 rounded-sm text-[10px] font-bold transition ${fulfillmentType === "instant" ? "bg-[#2f8fc6] text-white shadow-sm" : "bg-white text-[#51626a] hover:bg-[#e7f3f8]"}`}><Zap className="h-3.5 w-3.5" />{tr("فورية", "Instant")}</button>
+                <button type="button" onClick={() => setFulfillmentType("delivery")} className={`flex h-9 items-center justify-center gap-1 rounded-sm text-[10px] font-bold transition ${fulfillmentType === "delivery" ? "bg-[#2f8fc6] text-white shadow-sm" : "bg-white text-[#51626a] hover:bg-[#e7f3f8]"}`}><Truck className="h-3.5 w-3.5" />{tr("توصيل طلبات", "Delivery")}</button>
+              </div>
+              {fulfillmentType === "delivery" && (
+                <div className="border-t border-[#d3e1e7] p-1.5">
+                  <label htmlFor="pos-delivery-driver" className="mb-1 block text-[10px] font-semibold text-[#5c727d]">{tr("مندوب التوصيل", "Delivery driver")}</label>
+                  <select id="pos-delivery-driver" value={selectedDriverId} onChange={(event) => setSelectedDriverId(event.target.value)} className="h-8 w-full border border-[#bfd0d8] bg-white px-2 text-xs text-[#3e515a] outline-none focus:border-[#2f8fc6]">
+                    <option value="">{tr("اختر مندوباً", "Select a driver")}</option>
+                    {activeDrivers.map((driver) => <option key={driver.id} value={String(driver.id)}>{driver.name} · {driver.phone}</option>)}
+                  </select>
+                  {!activeDrivers.length && <p className="mt-1 text-[10px] text-[#bd5268]">{tr("لا يوجد مندوبون مفعّلون حالياً.", "No active drivers are available.")}</p>}
+                </div>
+              )}
+            </div>
+
+            <div className="mb-1 flex items-center gap-1 px-1 text-[10px] font-bold text-[#4f6b78]"><WalletCards className="h-3.5 w-3.5 text-[#2f8fc6]" />{tr("طرق الدفع", "Payment methods")}</div>
             <div dir="ltr" className="grid h-11 grid-cols-[54px_1fr_54px] overflow-hidden border border-[#d2d7d8] text-center">
               <button type="button" onClick={() => setTendered(tendered + 1)} className="bg-[#e8e8e8] text-xl text-[#4e5960] transition hover:bg-[#d9eef8]">+</button>
-              <div className="bg-white py-1 text-2xl font-bold text-[#4c5459]" dir="ltr">{money(tendered)}</div>
+              <div className="bg-white py-1 text-2xl font-bold text-[#4c5459]" dir="ltr">{money(paymentMethod === "deferred" ? 0 : tendered)}</div>
               <button type="button" onClick={() => setTendered(Math.max(0, tendered - 1))} className="bg-[#e8e8e8] text-xl text-[#4e5960] transition hover:bg-[#d9eef8]">−</button>
             </div>
 
@@ -553,23 +621,23 @@ export default function AdminPOSRegister() {
               })}
             </div>
 
-            <div className="mt-20 flex items-center justify-between text-[10px] text-[#7c8589]">
+            <div className="mt-10 flex items-center justify-between text-[10px] text-[#7c8589]">
               <button type="button" onClick={() => setDraftsOpen(true)} className="flex items-center gap-1 text-[#3a91c6] hover:text-[#1f73a8]"><CirclePlus className="h-4 w-4" />{tr(`مسودات (${heldInvoices.length})`, `Drafts (${heldInvoices.length})`)}</button>
-              <label className="flex items-center gap-1"><input type="checkbox" className="h-3.5 w-3.5 accent-[#2f8fc6]" />{tr("آجل", "Credit")}</label>
+              <label className="flex items-center gap-1"><input type="checkbox" checked={paymentMethod === "deferred"} onChange={(event) => selectPaymentMethod(event.target.checked ? "deferred" : "cash")} className="h-3.5 w-3.5 accent-[#2f8fc6]" />{tr("آجل", "Credit")}</label>
             </div>
 
             <div className="mt-2 border border-[#cfd8dc] text-[11px]">
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("الأصناف", "Items")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{cart.length} ({money(totalDue)})</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("الخصم", "Discount")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(appliedDiscount)}</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("إجمالي المستحق", "Amount due")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(totalDue)}</b></div>
-              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("إجمالي الدفع", "Payment total")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(tendered)}</b></div>
-              <div className="grid grid-cols-[1fr_132px]"><span className="bg-[#f8fbfc] p-2 text-sm font-bold text-[#546066]">{tr("الباقي", "Change")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center text-base">{money(change)}</b></div>
+              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{paymentMethod === "deferred" ? tr("المبلغ المضاف للآجل", "Added to deferred") : tr("إجمالي الدفع", "Payment total")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(paymentMethod === "deferred" ? totalDue : tendered)}</b></div>
+              <div className="grid grid-cols-[1fr_132px]"><span className="bg-[#f8fbfc] p-2 text-sm font-bold text-[#546066]">{paymentMethod === "cash" ? tr("الباقي للعميل", "Customer change") : tr("الباقي", "Change")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center text-base">{money(paymentMethod === "cash" ? change : 0)}</b></div>
             </div>
 
             <label className="mt-4 block text-[10px] text-[#818c90]" htmlFor="pos-sale-note">{tr("ملاحظة البيع", "Sale note")}</label>
             <textarea id="pos-sale-note" value={saleNote} onChange={(event) => setSaleNote(event.target.value)} className="mt-1 h-[74px] w-full resize-none border border-[#e0e4e5] bg-[#fafafa] p-2 text-xs outline-none focus:border-[#2f8fc6]" />
             <div className="absolute inset-x-3 bottom-2">
-              <button type="button" onClick={completeSale} className="h-14 w-full bg-[#72a8cd] text-sm font-semibold text-white transition hover:bg-[#4d92c2]">{tr("دفع Shift", "Pay Shift")}</button>
+              <button type="button" disabled={completeSaleMutation.isPending} onClick={completeSale} className="h-14 w-full bg-[#72a8cd] text-sm font-semibold text-white transition hover:bg-[#4d92c2] disabled:cursor-wait disabled:opacity-70">{completeSaleMutation.isPending ? tr("جارٍ إتمام البيع…", "Completing sale…") : paymentMethod === "deferred" ? tr("إضافة إلى الحساب الآجل", "Add to deferred account") : tr("دفع Shift", "Pay Shift")}</button>
             </div>
           </section>
 

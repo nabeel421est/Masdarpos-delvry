@@ -370,6 +370,27 @@ export const posCashRegisterShifts = mysqlTable("posCashRegisterShifts", {
   archivedByAdminId: int("archivedByAdminId"),
 });
 
+// فواتير نقاط البيع: تفصل البيع النقدي عن البيع الآجل، وتربط تسليم الطلب بأمر المندوب عند الحاجة.
+export const posSales = mysqlTable("posSales", {
+  id: int("id").autoincrement().primaryKey(),
+  terminalId: int("terminalId").notNull(),
+  shiftId: int("shiftId").notNull(),
+  cashierAdminId: int("cashierAdminId").notNull(),
+  customerId: int("customerId"),
+  orderId: int("orderId"),
+  fulfillmentType: mysqlEnum("fulfillmentType", ["instant", "delivery"]).default("instant").notNull(),
+  paymentMethod: varchar("paymentMethod", { length: 32 }).notNull(),
+  subtotal: decimal("subtotal", { precision: 12, scale: 3 }).notNull(),
+  discount: decimal("discount", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  total: decimal("total", { precision: 12, scale: 3 }).notNull(),
+  paidAmount: decimal("paidAmount", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  changeAmount: decimal("changeAmount", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  deferredAmount: decimal("deferredAmount", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  itemsJson: text("itemsJson").notNull(),
+  notes: varchar("notes", { length: 500 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
 // سجل تدقيق الإعدادات: يحفظ التغييرات مع المدير والوقت السابق واللاحق للمراجعة.
 export const posTerminalSettingsAudit = mysqlTable("posTerminalSettingsAudit", {
   id: int("id").autoincrement().primaryKey(),
@@ -720,6 +741,8 @@ export type PosTerminal = typeof posTerminals.$inferSelect;
 export type InsertPosTerminal = typeof posTerminals.$inferInsert;
 export type PosTerminalSettings = typeof posTerminalSettings.$inferSelect;
 export type InsertPosTerminalSettings = typeof posTerminalSettings.$inferInsert;
+export type PosSale = typeof posSales.$inferSelect;
+export type InsertPosSale = typeof posSales.$inferInsert;
 export type OrderReassignment = typeof orderReassignments.$inferSelect;
 export type InsertOrderReassignment = typeof orderReassignments.$inferInsert;
 export type Branch = typeof branches.$inferSelect;
