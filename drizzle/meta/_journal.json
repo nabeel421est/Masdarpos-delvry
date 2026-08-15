@@ -267,6 +267,13 @@
       "when": 1786658741801,
       "tag": "0037_tough_fallen_one",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "5",
+      "when": 1786789582327,
+      "tag": "0038_nappy_goliath",
+      "breakpoints": true
     }
   ]
 }

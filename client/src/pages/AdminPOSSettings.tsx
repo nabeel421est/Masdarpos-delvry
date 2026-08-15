@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { trpc } from "@/lib/trpc";
-import { Banknote, Check, ChevronLeft, CircleHelp, Keyboard, Monitor, ReceiptText, Save, Settings2, SlidersHorizontal, Sparkles, Tag, UserRound, WalletCards } from "lucide-react";
+import { Banknote, Check, ChevronLeft, CircleHelp, History, Keyboard, Monitor, ReceiptText, Save, Settings2, SlidersHorizontal, Sparkles, Tag, UserRound, WalletCards } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -151,9 +151,16 @@ export default function AdminPOSSettings() {
     { terminalId: terminalId ?? 0 },
     { enabled: isAuthenticated && terminalId !== null }
   );
+  const settingsAuditQuery = trpc.pos.settingsAudit.useQuery(
+    { terminalId: terminalId ?? 0 },
+    { enabled: isAuthenticated && terminalId !== null }
+  );
   const saveSettingsMutation = trpc.pos.saveSettings.useMutation({
     onSuccess: async (_, input) => {
-      await utils.pos.settings.invalidate({ terminalId: input.terminalId });
+      await Promise.all([
+        utils.pos.settings.invalidate({ terminalId: input.terminalId }),
+        utils.pos.settingsAudit.invalidate({ terminalId: input.terminalId }),
+      ]);
       toast.success(tr("تم حفظ إعدادات المحطة في قاعدة البيانات.", "Terminal settings were saved to the database."));
     },
     onError: (error) => toast.error(error.message || tr("تعذر حفظ إعدادات المحطة.", "Unable to save terminal settings.")),
@@ -233,6 +240,26 @@ export default function AdminPOSSettings() {
                   {terminalsQuery.data?.map((terminal) => <SelectItem key={terminal.id} value={terminal.id.toString()}>{isArabic ? terminal.name : terminal.nameEn || terminal.name} · {terminal.code}</SelectItem>)}
                 </SelectContent>
               </Select>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="mt-5 overflow-hidden border-slate-200 shadow-sm">
+          <CardHeader className="border-b border-slate-100 bg-gradient-to-l from-slate-50 to-white">
+            <CardTitle className="flex items-center gap-2 text-base text-slate-800"><span className="grid h-8 w-8 place-items-center rounded-lg bg-sky-100 text-sky-700"><History className="h-4 w-4" /></span>{tr("سجل تدقيق إعدادات المحطة", "Terminal settings audit log")}</CardTitle>
+            <CardDescription>{tr("يوضح من غيّر الإعدادات ومتى، مع الحقول التي تم تعديلها للمحطة المحددة.", "Shows who changed this terminal’s settings, when, and which fields changed.")}</CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-right text-sm">
+                <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-4 py-3">{tr("المدير", "Administrator")}</th><th className="px-4 py-3">{tr("وقت التعديل", "Changed at")}</th><th className="px-4 py-3">{tr("الحقول المعدلة", "Changed fields")}</th></tr></thead>
+                <tbody>
+                  {settingsAuditQuery.data?.length ? settingsAuditQuery.data.map((entry) => {
+                    const fields = parseChangedFields(entry.changedFieldsJson);
+                    return <tr key={entry.id} className="border-t border-slate-100 text-slate-700"><td className="px-4 py-3 font-semibold">{entry.adminName}</td><td className="px-4 py-3">{new Intl.DateTimeFormat(isArabic ? "ar-BH" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.changedAt))}</td><td className="px-4 py-3"><div className="flex flex-wrap gap-1.5">{fields.slice(0, 5).map((field) => <Badge key={field} variant="outline" className="border-sky-100 bg-sky-50 text-sky-700">{field.replace(/^(values|toggles)\./, "")}</Badge>)}{fields.length > 5 ? <Badge variant="outline" className="border-slate-200 text-slate-500">+{fields.length - 5}</Badge> : null}</div></td></tr>;
+                  }) : <tr><td colSpan={3} className="px-4 py-8 text-center text-slate-500">{tr("لا توجد تعديلات مسجلة لهذه المحطة حتى الآن.", "No changes have been recorded for this terminal yet.")}</td></tr>}
+                </tbody>
+              </table>
             </div>
           </CardContent>
         </Card>
@@ -399,4 +426,13 @@ function ToggleField({ label, checked, onChange }: { label: string; checked: boo
 
 function DisplayNav({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return <button type="button" onClick={onClick} className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${active ? "bg-sky-600 text-white shadow-sm" : "text-slate-600 hover:bg-white hover:text-sky-700"}`}>{label}{active && <ChevronLeft className="h-4 w-4" />}</button>;
+}
+
+function parseChangedFields(value: string) {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((field): field is string => typeof field === "string") : [];
+  } catch {
+    return [];
+  }
 }

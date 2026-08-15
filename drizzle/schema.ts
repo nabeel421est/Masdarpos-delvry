@@ -334,6 +334,32 @@ export const posTerminalSettings = mysqlTable("posTerminalSettings", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
+// ورديات الصندوق النقدي: لا يمكن أن تكون هناك إلا وردية مفتوحة واحدة لكل محطة في الوقت نفسه.
+export const posCashRegisterShifts = mysqlTable("posCashRegisterShifts", {
+  id: int("id").autoincrement().primaryKey(),
+  terminalId: int("terminalId").notNull(),
+  openedByAdminId: int("openedByAdminId").notNull(),
+  openingBalance: decimal("openingBalance", { precision: 12, scale: 3 }).notNull(),
+  openedAt: timestamp("openedAt").defaultNow().notNull(),
+  status: mysqlEnum("status", ["open", "closed"]).default("open").notNull(),
+  closedByAdminId: int("closedByAdminId"),
+  closingBalance: decimal("closingBalance", { precision: 12, scale: 3 }),
+  closedAt: timestamp("closedAt"),
+  closingNote: varchar("closingNote", { length: 500 }),
+});
+
+// سجل تدقيق الإعدادات: يحفظ التغييرات مع المدير والوقت السابق واللاحق للمراجعة.
+export const posTerminalSettingsAudit = mysqlTable("posTerminalSettingsAudit", {
+  id: int("id").autoincrement().primaryKey(),
+  terminalId: int("terminalId").notNull(),
+  adminId: int("adminId").notNull(),
+  adminName: varchar("adminName", { length: 255 }).notNull(),
+  previousSettingsJson: text("previousSettingsJson"),
+  nextSettingsJson: text("nextSettingsJson").notNull(),
+  changedFieldsJson: text("changedFieldsJson").notNull(),
+  changedAt: timestamp("changedAt").defaultNow().notNull(),
+});
+
 // جدول سجل تحويلات الطلبات بين المناديب
 export const orderReassignments = mysqlTable("orderReassignments", {
   id: int("id").autoincrement().primaryKey(),

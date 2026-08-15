@@ -2,41 +2,135 @@ import AdminLayout from "@/components/AdminLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
-import { Banknote, CalendarDays, CheckCircle2, CircleDollarSign, Clock3, Minus, MonitorSmartphone, Plus, ReceiptText, ShieldCheck, Store, UserRound, WalletCards } from "lucide-react";
+import { trpc } from "@/lib/trpc";
+import { Banknote, CalendarDays, CheckCircle2, CircleDollarSign, Clock3, History, Minus, MonitorSmartphone, Pencil, Plus, Power, ReceiptText, Settings2, Store, UserRound, WalletCards } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useLocation } from "wouter";
 import { toast } from "sonner";
+import { useLocation } from "wouter";
 
 const BALANCE_STEP = 1;
+
+type TerminalForm = {
+  terminalId: number | null;
+  code: string;
+  name: string;
+  nameEn: string;
+  isActive: boolean;
+};
+
+const emptyForm = (): TerminalForm => ({ terminalId: null, code: "", name: "", nameEn: "", isActive: true });
 
 export default function AdminPOSTerminals() {
   const { isAuthenticated, loading } = useAdminAuth();
   const { language, dir } = useLanguage();
   const [, navigate] = useLocation();
   const isArabic = language === "ar";
-  const [openingBalance, setOpeningBalance] = useState("0.000");
-  const [registerOpen, setRegisterOpen] = useState(false);
   const tr = (ar: string, en: string) => (isArabic ? ar : en);
+  const utils = trpc.useUtils();
+  const [terminalId, setTerminalId] = useState<number | null>(null);
+  const [openingBalance, setOpeningBalance] = useState("0.000");
+  const [closingBalance, setClosingBalance] = useState("");
+  const [closingNote, setClosingNote] = useState("");
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [terminalForm, setTerminalForm] = useState<TerminalForm>(emptyForm);
+
+  const activeTerminalsQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
+  const managedTerminalsQuery = trpc.pos.manageTerminals.useQuery(undefined, { enabled: isAuthenticated });
+  const registerQuery = trpc.pos.cashRegister.useQuery(
+    { terminalId: terminalId ?? 0 },
+    { enabled: isAuthenticated && terminalId !== null },
+  );
+  const openRegisterMutation = trpc.pos.openCashRegister.useMutation({
+    onSuccess: async () => {
+      await utils.pos.cashRegister.invalidate({ terminalId: terminalId ?? 0 });
+      toast.success(tr("تم فتح سجل المحطة وبدء ورديتها بنجاح.", "The terminal register was opened and its shift started."));
+    },
+    onError: (error) => toast.error(error.message || tr("تعذر فتح السجل النقدي.", "Unable to open the cash register.")),
+  });
+  const closeRegisterMutation = trpc.pos.closeCashRegister.useMutation({
+    onSuccess: async () => {
+      await utils.pos.cashRegister.invalidate({ terminalId: terminalId ?? 0 });
+      setClosingBalance("");
+      setClosingNote("");
+      toast.success(tr("تم إغلاق سجل المحطة وتوثيق الرصيد الفعلي.", "The terminal register was closed and the actual balance was recorded."));
+    },
+    onError: (error) => toast.error(error.message || tr("تعذر إغلاق السجل النقدي.", "Unable to close the cash register.")),
+  });
+  const createTerminalMutation = trpc.pos.createTerminal.useMutation({
+    onSuccess: async () => {
+      await Promise.all([utils.pos.terminals.invalidate(), utils.pos.manageTerminals.invalidate()]);
+      setEditorOpen(false);
+      toast.success(tr("تمت إضافة محطة العمل.", "Workstation added."));
+    },
+    onError: (error) => toast.error(error.message || tr("تعذر إضافة المحطة.", "Unable to add the terminal.")),
+  });
+  const updateTerminalMutation = trpc.pos.updateTerminal.useMutation({
+    onSuccess: async () => {
+      await Promise.all([utils.pos.terminals.invalidate(), utils.pos.manageTerminals.invalidate(), utils.pos.cashRegister.invalidate()]);
+      setEditorOpen(false);
+      toast.success(tr("تم تحديث محطة العمل.", "Workstation updated."));
+    },
+    onError: (error) => toast.error(error.message || tr("تعذر تحديث المحطة.", "Unable to update the terminal.")),
+  });
+
+  const selectedTerminal = registerQuery.data?.terminal ?? activeTerminalsQuery.data?.find((terminal) => terminal.id === terminalId) ?? null;
+  const openShift = registerQuery.data?.openShift ?? null;
+  const balanceNumber = Number.parseFloat(openingBalance) || 0;
+  const shiftDate = useMemo(() => new Intl.DateTimeFormat(isArabic ? "ar-BH" : "en-GB", { dateStyle: "full", timeStyle: "short" }).format(new Date()), [isArabic]);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/admin");
   }, [isAuthenticated, loading, navigate]);
 
-  const shiftDate = useMemo(() => new Intl.DateTimeFormat(isArabic ? "ar-BH" : "en-GB", { dateStyle: "full", timeStyle: "short" }).format(new Date()), [isArabic]);
-  const balanceNumber = Number.parseFloat(openingBalance) || 0;
+  useEffect(() => {
+    const terminals = activeTerminalsQuery.data;
+    if (!terminals?.length) {
+      setTerminalId(null);
+      return;
+    }
+    setTerminalId((current) => (current && terminals.some((terminal) => terminal.id === current) ? current : terminals[0].id));
+  }, [activeTerminalsQuery.data]);
+
+  useEffect(() => {
+    if (openShift) setOpeningBalance(formatMoney(openShift.openingBalance));
+  }, [openShift]);
+
   const updateBalance = (nextValue: number) => setOpeningBalance(Math.max(0, nextValue).toFixed(3));
   const openRegister = () => {
-    setRegisterOpen(true);
-    toast.success(tr("تم فتح السجل النقدي وبدء الوردية بنجاح.", "Cash register opened and shift started successfully."));
+    if (terminalId === null) return toast.error(tr("اختر محطة عمل أولاً.", "Choose a workstation first."));
+    openRegisterMutation.mutate({ terminalId, openingBalance: openingBalance || "0" });
+  };
+  const closeRegister = () => {
+    if (terminalId === null) return;
+    if (closingBalance.trim() === "") return toast.error(tr("أدخل الرصيد الفعلي عند الإغلاق.", "Enter the actual closing balance."));
+    closeRegisterMutation.mutate({ terminalId, closingBalance, closingNote: closingNote || undefined });
+  };
+  const startNewTerminal = () => {
+    setTerminalForm(emptyForm());
+    setEditorOpen(true);
+  };
+  const editTerminal = (terminal: { id: number; code: string; name: string; nameEn: string | null; isActive: boolean }) => {
+    setTerminalForm({ terminalId: terminal.id, code: terminal.code, name: terminal.name, nameEn: terminal.nameEn ?? "", isActive: terminal.isActive });
+    setEditorOpen(true);
+  };
+  const saveTerminal = () => {
+    if (!terminalForm.code.trim() || !terminalForm.name.trim()) {
+      toast.error(tr("أدخل رمز المحطة واسمها.", "Enter the terminal code and name."));
+      return;
+    }
+    const payload = { code: terminalForm.code.trim(), name: terminalForm.name.trim(), nameEn: terminalForm.nameEn.trim() || null };
+    if (terminalForm.terminalId === null) createTerminalMutation.mutate(payload);
+    else updateTerminalMutation.mutate({ ...payload, terminalId: terminalForm.terminalId, isActive: terminalForm.isActive });
   };
 
-  if (loading) {
-    return <AdminLayout><div className="p-6 text-center text-muted-foreground">{tr("جارٍ تحميل نقطة البيع...", "Loading point of sale...")}</div></AdminLayout>;
-  }
+  if (loading) return <AdminLayout><div className="p-6 text-center text-muted-foreground">{tr("جارٍ تحميل نقطة البيع...", "Loading point of sale...")}</div></AdminLayout>;
   if (!isAuthenticated) return null;
 
   return (
@@ -46,61 +140,43 @@ export default function AdminPOSTerminals() {
           <div className="absolute -top-12 -start-10 h-40 w-40 rounded-full bg-white/10 blur-3xl" />
           <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <div className="mb-2 flex items-center gap-2 text-sky-100">
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/15 ring-1 ring-white/20"><MonitorSmartphone className="h-4 w-4" /></span>
-                <span className="text-xs font-semibold tracking-wide">{tr("نقاط البيع", "Point of sale")}</span>
-              </div>
-              <h1 className="text-xl font-bold text-white sm:text-2xl">{tr("فتح السجل النقدي", "Open cash register")}</h1>
-              <p className="mt-1 text-sm text-sky-100">{tr("حدد الرصيد الافتتاحي قبل بدء وردية البيع على المحطة.", "Set the opening cash balance before starting the sales shift.")}</p>
+              <div className="mb-2 flex items-center gap-2 text-sky-100"><span className="grid h-8 w-8 place-items-center rounded-lg bg-white/15 ring-1 ring-white/20"><MonitorSmartphone className="h-4 w-4" /></span><span className="text-xs font-semibold tracking-wide">{tr("نقاط البيع", "Point of sale")}</span></div>
+              <h1 className="text-xl font-bold text-white sm:text-2xl">{tr("السجل النقدي ومحطات العمل", "Cash registers & workstations")}</h1>
+              <p className="mt-1 text-sm text-sky-100">{tr("كل وردية ورصيد مالي مرتبطان بالمحطة المختارة فقط.", "Every shift and cash balance belongs only to the selected workstation.")}</p>
             </div>
-            <Badge className={`w-fit border px-3 py-1.5 ${registerOpen ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-50" : "border-white/25 bg-white/10 text-white hover:bg-white/10"}`}><span className={`me-2 h-2 w-2 rounded-full ${registerOpen ? "bg-emerald-500" : "bg-amber-300"}`} />{registerOpen ? tr("السجل مفتوح", "Register is open") : tr("بانتظار بدء الوردية", "Waiting to start shift")}</Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge className={`border px-3 py-1.5 ${openShift ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-50" : "border-white/25 bg-white/10 text-white hover:bg-white/10"}`}><span className={`me-2 h-2 w-2 rounded-full ${openShift ? "bg-emerald-500" : "bg-amber-300"}`} />{openShift ? tr("وردية مفتوحة", "Shift open") : tr("لا توجد وردية مفتوحة", "No open shift")}</Badge>
+              <Button onClick={startNewTerminal} className="bg-white text-sky-800 hover:bg-sky-50"><Plus className="me-1.5 h-4 w-4" />{tr("محطة جديدة", "New terminal")}</Button>
+            </div>
           </div>
         </section>
+
+        <Card className="mt-5 border-sky-100 bg-gradient-to-l from-white to-sky-50/70 shadow-sm">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between">
+            <div><p className="text-sm font-semibold text-slate-800">{tr("المحطة المحددة", "Selected workstation")}</p><p className="mt-1 text-xs text-slate-500">{tr("تُعرض هنا وردية الصندوق وحركات هذه المحطة فقط.", "Only this terminal’s cash shift and history are shown here.")}</p></div>
+            <div className="w-full sm:w-80"><Select value={terminalId?.toString() ?? ""} onValueChange={(value) => setTerminalId(Number(value))} disabled={activeTerminalsQuery.isLoading || !activeTerminalsQuery.data?.length}><SelectTrigger className="h-11 border-sky-200 bg-white text-start"><SelectValue placeholder={tr("اختر محطة العمل", "Select workstation")} /></SelectTrigger><SelectContent>{activeTerminalsQuery.data?.map((terminal) => <SelectItem key={terminal.id} value={terminal.id.toString()}>{isArabic ? terminal.name : terminal.nameEn || terminal.name} · {terminal.code}</SelectItem>)}</SelectContent></Select></div>
+          </CardContent>
+        </Card>
 
         <section className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <Card className="overflow-hidden border-slate-200 shadow-sm">
-            <CardHeader className="border-b border-slate-100 bg-gradient-to-l from-sky-50/80 to-white">
-              <CardTitle className="flex items-center gap-2 text-base text-slate-800"><span className="grid h-8 w-8 place-items-center rounded-lg bg-sky-100 text-sky-700"><WalletCards className="h-4 w-4" /></span>{tr("الرصيد الافتتاحي", "Opening balance")}</CardTitle>
-              <CardDescription>{tr("سيُسجل هذا المبلغ كبداية نقدية للوردية الحالية.", "This amount is recorded as the opening cash for the current shift.")}</CardDescription>
-            </CardHeader>
+            <CardHeader className="border-b border-slate-100 bg-gradient-to-l from-sky-50/80 to-white"><CardTitle className="flex items-center gap-2 text-base text-slate-800"><span className="grid h-8 w-8 place-items-center rounded-lg bg-sky-100 text-sky-700"><WalletCards className="h-4 w-4" /></span>{openShift ? tr("إغلاق السجل النقدي", "Close cash register") : tr("فتح السجل النقدي", "Open cash register")}</CardTitle><CardDescription>{openShift ? tr("سجّل الرصيد الفعلي لإقفال وردية هذه المحطة فقط.", "Record the actual balance to close this terminal’s shift only.") : tr("سيُسجل المبلغ كرأس مال افتتاحي لوردية المحطة المحددة.", "This amount will be recorded as the opening cash for the selected terminal.")}</CardDescription></CardHeader>
             <CardContent className="p-5 sm:p-6">
-              <div className="mx-auto max-w-xl">
-                <Label htmlFor="opening-balance" className="mb-2 block text-sm font-bold text-slate-700">{tr("الرصيد الافتتاحي للصندوق", "Opening cash balance")}</Label>
-                <div className="flex items-stretch overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-sm ring-4 ring-sky-50/80">
-                  <Button type="button" variant="ghost" className="h-16 w-16 shrink-0 rounded-none border-e border-sky-100 text-sky-700 hover:bg-sky-50" onClick={() => updateBalance(balanceNumber - BALANCE_STEP)} disabled={registerOpen || balanceNumber <= 0} aria-label={tr("إنقاص الرصيد", "Decrease balance")}><Minus className="h-5 w-5" /></Button>
-                  <div className="relative flex min-w-0 flex-1 items-center">
-                    <Input id="opening-balance" dir="ltr" type="number" min="0" step="0.001" disabled={registerOpen} value={openingBalance} onChange={(event) => setOpeningBalance(event.target.value)} className="h-16 border-0 bg-transparent pe-16 text-center font-mono text-2xl font-bold text-slate-800 shadow-none focus-visible:ring-0" aria-describedby="opening-balance-help" />
-                    <span className="absolute end-4 text-sm font-bold text-slate-500">BHD</span>
-                  </div>
-                  <Button type="button" variant="ghost" className="h-16 w-16 shrink-0 rounded-none border-s border-sky-100 text-sky-700 hover:bg-sky-50" onClick={() => updateBalance(balanceNumber + BALANCE_STEP)} disabled={registerOpen} aria-label={tr("زيادة الرصيد", "Increase balance")}><Plus className="h-5 w-5" /></Button>
-                </div>
-                <p id="opening-balance-help" className="mt-3 text-center text-xs leading-5 text-slate-500">{tr("استخدم زري + و− لضبط الرصيد، أو أدخل المبلغ مباشرةً بالدينار البحريني.", "Use the + and − buttons to adjust the balance, or enter the amount directly in Bahraini dinar.")}</p>
-
-                {!registerOpen ? <Button onClick={openRegister} className="mt-6 h-12 w-full bg-sky-600 text-base font-bold text-white shadow-sm hover:bg-sky-700"><Banknote className="me-2 h-5 w-5" />{tr("فتح السجل / بدء الوردية", "Open register / start shift")}</Button> : <div className="mt-6 flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-emerald-800"><CheckCircle2 className="h-6 w-6 shrink-0" /><div><p className="font-bold">{tr("تم بدء الوردية", "Shift started")}</p><p className="mt-0.5 text-sm text-emerald-700">{tr("الرصيد الافتتاحي المعتمد", "Approved opening balance")}: <b dir="ltr">{openingBalance} BHD</b></p></div></div>}
-              </div>
+              {!openShift ? <div className="mx-auto max-w-xl"><Label htmlFor="opening-balance" className="mb-2 block text-sm font-bold text-slate-700">{tr("الرصيد الافتتاحي للصندوق", "Opening cash balance")}</Label><div className="flex items-stretch overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-sm ring-4 ring-sky-50/80"><Button type="button" variant="ghost" className="h-16 w-16 shrink-0 rounded-none border-e border-sky-100 text-sky-700 hover:bg-sky-50" onClick={() => updateBalance(balanceNumber - BALANCE_STEP)} disabled={openRegisterMutation.isPending || balanceNumber <= 0}><Minus className="h-5 w-5" /></Button><div className="relative flex min-w-0 flex-1 items-center"><Input id="opening-balance" dir="ltr" type="number" min="0" step="0.001" value={openingBalance} onChange={(event) => setOpeningBalance(event.target.value)} className="h-16 border-0 bg-transparent pe-16 text-center font-mono text-2xl font-bold text-slate-800 shadow-none focus-visible:ring-0" /><span className="absolute end-4 text-sm font-bold text-slate-500">BHD</span></div><Button type="button" variant="ghost" className="h-16 w-16 shrink-0 rounded-none border-s border-sky-100 text-sky-700 hover:bg-sky-50" onClick={() => updateBalance(balanceNumber + BALANCE_STEP)} disabled={openRegisterMutation.isPending}><Plus className="h-5 w-5" /></Button></div><Button onClick={openRegister} disabled={!selectedTerminal || openRegisterMutation.isPending} className="mt-6 h-12 w-full bg-sky-600 text-base font-bold text-white shadow-sm hover:bg-sky-700"><Banknote className="me-2 h-5 w-5" />{openRegisterMutation.isPending ? tr("جارٍ فتح السجل...", "Opening register...") : tr("فتح السجل / بدء الوردية", "Open register / start shift")}</Button></div> : <div className="mx-auto max-w-xl space-y-4"><div className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-emerald-800"><CheckCircle2 className="h-6 w-6 shrink-0" /><div><p className="font-bold">{tr("الوردية مفتوحة", "Shift is open")}</p><p className="mt-0.5 text-sm text-emerald-700">{tr("الرصيد الافتتاحي", "Opening balance")}: <b dir="ltr">{formatMoney(openShift.openingBalance)} BHD</b></p></div></div><div><Label htmlFor="closing-balance">{tr("الرصيد الفعلي عند الإغلاق", "Actual closing balance")}</Label><Input id="closing-balance" dir="ltr" type="number" min="0" step="0.001" value={closingBalance} onChange={(event) => setClosingBalance(event.target.value)} placeholder="0.000" className="mt-2 h-12 font-mono" /></div><div><Label htmlFor="closing-note">{tr("ملاحظة الإغلاق (اختياري)", "Closing note (optional)")}</Label><Textarea id="closing-note" value={closingNote} onChange={(event) => setClosingNote(event.target.value)} placeholder={tr("ملاحظة للمراجعة المالية...", "Note for financial review...")} className="mt-2 min-h-20" /></div><Button onClick={closeRegister} disabled={closeRegisterMutation.isPending} className="h-12 w-full bg-rose-600 text-base font-bold text-white hover:bg-rose-700"><Power className="me-2 h-5 w-5" />{closeRegisterMutation.isPending ? tr("جارٍ الإغلاق...", "Closing...") : tr("إغلاق السجل وتوثيق الرصيد", "Close register & record balance")}</Button></div>}
             </CardContent>
           </Card>
 
-          <div className="space-y-5">
-            <Card className="border-slate-200 shadow-sm">
-              <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base text-slate-800"><ReceiptText className="h-4 w-4 text-sky-600" />{tr("بيانات الوردية", "Shift information")}</CardTitle><CardDescription>{tr("تُراجع هذه البيانات عند فتح أو إغلاق السجل.", "Review these details when opening or closing the register.")}</CardDescription></CardHeader>
-              <CardContent className="space-y-3">
-                <InfoRow icon={Store} label={tr("اسم المحطة", "Terminal name")} value={tr("محطة البيع الرئيسية", "Main sales terminal")} />
-                <InfoRow icon={UserRound} label={tr("الكاشير", "Cashier")} value="MASDAR" />
-                <InfoRow icon={CalendarDays} label={tr("التاريخ", "Date")} value={shiftDate} />
-              </CardContent>
-            </Card>
-
-            <Card className="border-sky-100 bg-gradient-to-br from-sky-50 to-white shadow-sm"><CardContent className="p-4"><div className="flex gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-100 text-sky-700"><ShieldCheck className="h-4 w-4" /></span><div><p className="font-semibold text-sky-950">{tr("إجراء محمي", "Protected action")}</p><p className="mt-1 text-sm leading-6 text-sky-800">{tr("يتطلب إغلاق السجل لاحقاً تسجيل الرصيد الفعلي ومراجعته في تقرير الوردية.", "Closing the register later requires recording the actual balance and reviewing the shift report.")}</p></div></div></CardContent></Card>
-          </div>
+          <div className="space-y-5"><Card className="border-slate-200 shadow-sm"><CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base text-slate-800"><ReceiptText className="h-4 w-4 text-sky-600" />{tr("بيانات المحطة", "Terminal details")}</CardTitle></CardHeader><CardContent className="space-y-3"><InfoRow icon={Store} label={tr("اسم المحطة", "Terminal name")} value={selectedTerminal ? (isArabic ? selectedTerminal.name : selectedTerminal.nameEn || selectedTerminal.name) : "—"} /><InfoRow icon={MonitorSmartphone} label={tr("رمز المحطة", "Terminal code")} value={selectedTerminal?.code ?? "—"} /><InfoRow icon={CalendarDays} label={tr("الوقت", "Time")} value={shiftDate} /><InfoRow icon={Clock3} label={tr("حالة الوردية", "Shift status")} value={openShift ? tr("مفتوحة", "Open") : tr("غير مفتوحة", "Not open")} /></CardContent></Card><Card className="border-sky-100 bg-gradient-to-br from-sky-50 to-white shadow-sm"><CardContent className="p-4"><div className="flex gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-100 text-sky-700"><Settings2 className="h-4 w-4" /></span><div><p className="font-semibold text-sky-950">{tr("عزل مالي بحسب المحطة", "Financial isolation by terminal")}</p><p className="mt-1 text-sm leading-6 text-sky-800">{tr("لا يمكن فتح ورديتين للمحطة نفسها، وسجل الإغلاق يبقى مرتبطاً برمزها للعملية والتدقيق.", "A terminal cannot have two open shifts; its closeout history stays attached to its code for operations and audit.")}</p></div></div></CardContent></Card></div>
         </section>
 
-        <section className="mt-5 grid gap-4 sm:grid-cols-3">
-          <StatusTile icon={Clock3} label={tr("حالة الوردية", "Shift status")} value={registerOpen ? tr("مفتوحة", "Open") : tr("لم تبدأ", "Not started")} tone={registerOpen ? "emerald" : "amber"} />
-          <StatusTile icon={CircleDollarSign} label={tr("الرصيد الافتتاحي", "Opening balance")} value={`${openingBalance} BHD`} tone="sky" />
-          <StatusTile icon={MonitorSmartphone} label={tr("محطة البيع", "Sales terminal")} value={tr("المحطة الرئيسية", "Main terminal")} tone="violet" />
-        </section>
+        <section className="mt-5 grid gap-4 sm:grid-cols-3"><StatusTile icon={Clock3} label={tr("حالة الوردية", "Shift status")} value={openShift ? tr("مفتوحة", "Open") : tr("لم تبدأ", "Not started")} tone={openShift ? "emerald" : "amber"} /><StatusTile icon={CircleDollarSign} label={tr("الرصيد الافتتاحي", "Opening balance")} value={`${openShift ? formatMoney(openShift.openingBalance) : openingBalance} BHD`} tone="sky" /><StatusTile icon={MonitorSmartphone} label={tr("محطة البيع", "Sales terminal")} value={selectedTerminal?.code ?? "—"} tone="violet" /></section>
+
+        <Card className="mt-5 border-slate-200 shadow-sm"><CardHeader className="flex flex-row items-center justify-between gap-4 border-b border-slate-100"><div><CardTitle className="flex items-center gap-2 text-base text-slate-800"><History className="h-4 w-4 text-sky-600" />{tr("سجل ورديات المحطة", "Terminal shift history")}</CardTitle><CardDescription>{tr("آخر الإغلاقات والورديات للمحطة المحددة.", "Most recent closures and shifts for the selected workstation.")}</CardDescription></div></CardHeader><CardContent className="p-0"><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-right text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-4 py-3">{tr("الحالة", "Status")}</th><th className="px-4 py-3">{tr("الافتتاح", "Opened")}</th><th className="px-4 py-3">{tr("رصيد الافتتاح", "Opening")}</th><th className="px-4 py-3">{tr("الإغلاق", "Closed")}</th><th className="px-4 py-3">{tr("رصيد الإغلاق", "Closing")}</th></tr></thead><tbody>{registerQuery.data?.shifts?.length ? registerQuery.data.shifts.map((shift) => <tr key={shift.id} className="border-t border-slate-100 text-slate-700"><td className="px-4 py-3"><Badge className={shift.status === "open" ? "border-emerald-100 bg-emerald-50 text-emerald-700 hover:bg-emerald-50" : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-50"}>{shift.status === "open" ? tr("مفتوحة", "Open") : tr("مغلقة", "Closed")}</Badge></td><td className="px-4 py-3">{formatDate(shift.openedAt, isArabic)}</td><td className="px-4 py-3 font-mono" dir="ltr">{formatMoney(shift.openingBalance)} BHD</td><td className="px-4 py-3">{shift.closedAt ? formatDate(shift.closedAt, isArabic) : "—"}</td><td className="px-4 py-3 font-mono" dir="ltr">{shift.closingBalance ? `${formatMoney(shift.closingBalance)} BHD` : "—"}</td></tr>) : <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">{tr("لا توجد ورديات مسجلة لهذه المحطة بعد.", "No shifts have been recorded for this terminal yet.")}</td></tr>}</tbody></table></div></CardContent></Card>
+
+        <Card className="mt-5 border-slate-200 shadow-sm"><CardHeader className="flex flex-col gap-3 border-b border-slate-100 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle className="flex items-center gap-2 text-base text-slate-800"><MonitorSmartphone className="h-4 w-4 text-sky-600" />{tr("إدارة محطات العمل", "Manage workstations")}</CardTitle><CardDescription>{tr("أضف المحطات وعدّل تسمياتها وحالة تفعيلها من مكان واحد.", "Add terminals and edit their names and activation status in one place.")}</CardDescription></div><Button onClick={startNewTerminal} className="bg-sky-600 text-white hover:bg-sky-700"><Plus className="me-1.5 h-4 w-4" />{tr("إضافة محطة", "Add terminal")}</Button></CardHeader><CardContent className="p-0"><div className="overflow-x-auto"><table className="w-full min-w-[620px] text-right text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-4 py-3">{tr("الرمز", "Code")}</th><th className="px-4 py-3">{tr("اسم المحطة", "Terminal")}</th><th className="px-4 py-3">{tr("الحالة", "Status")}</th><th className="px-4 py-3 text-end">{tr("إجراء", "Action")}</th></tr></thead><tbody>{managedTerminalsQuery.data?.map((terminal) => <tr key={terminal.id} className="border-t border-slate-100 text-slate-700"><td className="px-4 py-3 font-mono text-sky-700">{terminal.code}</td><td className="px-4 py-3"><p className="font-semibold">{isArabic ? terminal.name : terminal.nameEn || terminal.name}</p><p className="mt-0.5 text-xs text-slate-400">{isArabic ? terminal.nameEn || "" : terminal.name}</p></td><td className="px-4 py-3"><Badge className={terminal.isActive ? "border-emerald-100 bg-emerald-50 text-emerald-700 hover:bg-emerald-50" : "border-rose-100 bg-rose-50 text-rose-700 hover:bg-rose-50"}>{terminal.isActive ? tr("نشطة", "Active") : tr("معطلة", "Inactive")}</Badge></td><td className="px-4 py-3 text-end"><Button variant="outline" size="sm" className="border-slate-200" onClick={() => editTerminal(terminal)}><Pencil className="me-1.5 h-3.5 w-3.5" />{tr("تعديل", "Edit")}</Button></td></tr>)}</tbody></table></div></CardContent></Card>
       </main>
+
+      <Dialog open={editorOpen} onOpenChange={setEditorOpen}><DialogContent dir={dir} className="sm:max-w-lg"><DialogHeader><DialogTitle>{terminalForm.terminalId === null ? tr("إضافة محطة عمل", "Add workstation") : tr("تعديل محطة العمل", "Edit workstation")}</DialogTitle><DialogDescription>{tr("رمز المحطة فريد ويُستخدم لفصل الإعدادات والورديات المالية.", "The terminal code is unique and separates settings and financial shifts.")}</DialogDescription></DialogHeader><div className="grid gap-4 py-2"><div className="grid gap-2"><Label htmlFor="terminal-code">{tr("رمز المحطة", "Terminal code")}</Label><Input id="terminal-code" dir="ltr" value={terminalForm.code} onChange={(event) => setTerminalForm((current) => ({ ...current, code: event.target.value.toUpperCase() }))} placeholder="POS-002" /></div><div className="grid gap-2"><Label htmlFor="terminal-name">{tr("اسم المحطة بالعربية", "Arabic terminal name")}</Label><Input id="terminal-name" value={terminalForm.name} onChange={(event) => setTerminalForm((current) => ({ ...current, name: event.target.value }))} /></div><div className="grid gap-2"><Label htmlFor="terminal-name-en">{tr("اسم المحطة بالإنجليزية", "English terminal name")}</Label><Input id="terminal-name-en" dir="ltr" value={terminalForm.nameEn} onChange={(event) => setTerminalForm((current) => ({ ...current, nameEn: event.target.value }))} /></div>{terminalForm.terminalId !== null ? <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3"><span><span className="block text-sm font-semibold text-slate-700">{tr("حالة المحطة", "Terminal status")}</span><span className="mt-0.5 block text-xs text-slate-500">{terminalForm.isActive ? tr("المحطة متاحة للبيع والوردية.", "Terminal is available for sales and shifts.") : tr("لن تظهر المحطة في التشغيل.", "Terminal will not be available for operations.")}</span></span><Button type="button" variant="outline" size="sm" onClick={() => setTerminalForm((current) => ({ ...current, isActive: !current.isActive }))}>{terminalForm.isActive ? tr("نشطة", "Active") : tr("معطلة", "Inactive")}</Button></label> : null}</div><DialogFooter><Button variant="outline" onClick={() => setEditorOpen(false)}>{tr("إلغاء", "Cancel")}</Button><Button onClick={saveTerminal} disabled={createTerminalMutation.isPending || updateTerminalMutation.isPending} className="bg-sky-600 text-white hover:bg-sky-700">{terminalForm.terminalId === null ? tr("إضافة المحطة", "Add terminal") : tr("حفظ التعديل", "Save changes")}</Button></DialogFooter></DialogContent></Dialog>
     </AdminLayout>
   );
 }
@@ -112,4 +188,12 @@ function InfoRow({ icon: Icon, label, value }: { icon: typeof Store; label: stri
 function StatusTile({ icon: Icon, label, value, tone }: { icon: typeof Clock3; label: string; value: string; tone: "sky" | "emerald" | "amber" | "violet" }) {
   const tones = { sky: "bg-sky-50 text-sky-600", emerald: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", violet: "bg-violet-50 text-violet-600" };
   return <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-center justify-between"><span className={`grid h-10 w-10 place-items-center rounded-xl ${tones[tone]}`}><Icon className="h-5 w-5" /></span><Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-500">{label}</Badge></div><p className="mt-4 font-mono text-lg font-bold text-slate-800" dir="ltr">{value}</p></div>;
+}
+
+function formatMoney(value: string | number | null | undefined) {
+  return Number(value ?? 0).toFixed(3);
+}
+
+function formatDate(value: Date | string, isArabic: boolean) {
+  return new Intl.DateTimeFormat(isArabic ? "ar-BH" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }

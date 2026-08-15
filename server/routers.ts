@@ -52,8 +52,59 @@ function parsePosTerminalSettings(settingsJson: string | null | undefined) {
   }
 }
 
+function getChangedPosSettingFields(previousJson: string | null | undefined, nextJson: string) {
+  const previous = parsePosTerminalSettings(previousJson);
+  const next = parsePosTerminalSettings(nextJson);
+  const changed: string[] = [];
+  const valueKeys = [...Object.keys(previous.values), ...Object.keys(next.values)].filter(
+    (key, index, keys) => keys.indexOf(key) === index,
+  );
+  for (const key of valueKeys) {
+    if (previous.values[key] !== next.values[key]) changed.push(`values.${key}`);
+  }
+  const toggleKeys = [...Object.keys(previous.toggles), ...Object.keys(next.toggles)].filter(
+    (key, index, keys) => keys.indexOf(key) === index,
+  );
+  for (const key of toggleKeys) {
+    if (previous.toggles[key] !== next.toggles[key]) changed.push(`toggles.${key}`);
+  }
+  return changed.sort();
+}
+
+const posTerminalInputSchema = z.object({
+  code: z.string().trim().min(2).max(40).regex(/^[A-Za-z0-9-]+$/, "رمز المحطة يسمح بالحروف والأرقام والشرطة فقط"),
+  name: z.string().trim().min(2).max(150),
+  nameEn: z.string().trim().max(150).nullable().optional(),
+  branchId: z.number().int().positive().nullable().optional(),
+});
+
+const cashBalanceSchema = z.coerce.number().min(0).max(999999999.999).transform((value) => value.toFixed(3));
+
 const posRouter = router({
   terminals: adminSessionProcedure.query(async () => db.listPosTerminals()),
+  manageTerminals: adminSessionProcedure.query(async () => db.listAllPosTerminals()),
+  createTerminal: adminSessionProcedure.input(posTerminalInputSchema).mutation(async ({ input }) => {
+    const terminal = await db.createPosTerminal({
+      ...input,
+      code: input.code.toUpperCase(),
+      nameEn: input.nameEn || null,
+      branchId: input.branchId ?? null,
+    });
+    return { success: true, terminal };
+  }),
+  updateTerminal: adminSessionProcedure
+    .input(posTerminalInputSchema.extend({ terminalId: z.number().int().positive(), isActive: z.boolean() }))
+    .mutation(async ({ input }) => {
+      const current = await db.getPosTerminalById(input.terminalId);
+      if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة" });
+      const terminal = await db.updatePosTerminal({
+        ...input,
+        code: input.code.toUpperCase(),
+        nameEn: input.nameEn || null,
+        branchId: input.branchId ?? null,
+      });
+      return { success: true, terminal };
+    }),
   settings: adminSessionProcedure
     .input(z.object({ terminalId: z.number().int().positive() }))
     .query(async ({ input }) => {
@@ -76,12 +127,78 @@ const posRouter = router({
       if (!terminal || !terminal.isActive) {
         throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
       }
+      const previous = await db.getPosTerminalSettings(input.terminalId);
+      const settingsJson = JSON.stringify({ values: input.values, toggles: input.toggles });
+      const changedFields = getChangedPosSettingFields(previous?.settingsJson, settingsJson);
       await db.savePosTerminalSettings({
         terminalId: input.terminalId,
-        settingsJson: JSON.stringify({ values: input.values, toggles: input.toggles }),
+        settingsJson,
         updatedByAdminId: ctx.admin.id,
+        audit: changedFields.length
+          ? {
+              adminName: ctx.admin.name,
+              previousSettingsJson: previous?.settingsJson ?? null,
+              changedFieldsJson: JSON.stringify(changedFields),
+            }
+          : undefined,
       });
-      return { success: true, terminalId: input.terminalId };
+      return { success: true, terminalId: input.terminalId, changedFields };
+    }),
+  settingsAudit: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة" });
+      return db.listPosTerminalSettingsAudit(input.terminalId);
+    }),
+  cashRegister: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      }
+      const [openShift, shifts] = await Promise.all([
+        db.getOpenPosCashRegisterShift(input.terminalId),
+        db.listPosCashRegisterShifts(input.terminalId),
+      ]);
+      return { terminal, openShift: openShift ?? null, shifts };
+    }),
+  openCashRegister: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive(), openingBalance: cashBalanceSchema }))
+    .mutation(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      }
+      const openShift = await db.getOpenPosCashRegisterShift(input.terminalId);
+      if (openShift) throw new TRPCError({ code: "CONFLICT", message: "يوجد سجل نقدي مفتوح لهذه المحطة بالفعل" });
+      const shift = await db.openPosCashRegisterShift({
+        terminalId: input.terminalId,
+        openedByAdminId: ctx.admin.id,
+        openingBalance: input.openingBalance,
+      });
+      return { success: true, shift };
+    }),
+  closeCashRegister: adminSessionProcedure
+    .input(
+      z.object({
+        terminalId: z.number().int().positive(),
+        closingBalance: cashBalanceSchema,
+        closingNote: z.string().trim().max(500).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const openShift = await db.getOpenPosCashRegisterShift(input.terminalId);
+      if (!openShift) throw new TRPCError({ code: "NOT_FOUND", message: "لا يوجد سجل نقدي مفتوح لهذه المحطة" });
+      await db.closePosCashRegisterShift({
+        shiftId: openShift.id,
+        terminalId: input.terminalId,
+        closedByAdminId: ctx.admin.id,
+        closingBalance: input.closingBalance,
+        closingNote: input.closingNote,
+      });
+      return { success: true, terminalId: input.terminalId, shiftId: openShift.id };
     }),
 });
 

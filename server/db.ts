@@ -47,8 +47,10 @@ import {
   coupons,
   couponUsageLog,
   deliveryZones,
+  posCashRegisterShifts,
   posTerminals,
   posTerminalSettings,
+  posTerminalSettingsAudit,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -1526,6 +1528,49 @@ export async function listPosTerminals() {
     .orderBy(posTerminals.name, posTerminals.id);
 }
 
+export async function listAllPosTerminals() {
+  const db = await getDb();
+  if (!db) return [];
+  await ensureDefaultPosTerminal();
+  return db.select().from(posTerminals).orderBy(posTerminals.name, posTerminals.id);
+}
+
+export async function createPosTerminal(input: {
+  code: string;
+  name: string;
+  nameEn?: string | null;
+  branchId?: number | null;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.insert(posTerminals).values(input);
+  const rows = await db.select().from(posTerminals).where(eq(posTerminals.code, input.code)).limit(1);
+  return rows[0];
+}
+
+export async function updatePosTerminal(input: {
+  terminalId: number;
+  code: string;
+  name: string;
+  nameEn?: string | null;
+  branchId?: number | null;
+  isActive: boolean;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .update(posTerminals)
+    .set({
+      code: input.code,
+      name: input.name,
+      nameEn: input.nameEn ?? null,
+      branchId: input.branchId ?? null,
+      isActive: input.isActive,
+    })
+    .where(eq(posTerminals.id, input.terminalId));
+  return getPosTerminalById(input.terminalId);
+}
+
 export async function getPosTerminalById(terminalId: number) {
   const db = await getDb();
   if (!db) return undefined;
@@ -1548,18 +1593,118 @@ export async function savePosTerminalSettings(input: {
   terminalId: number;
   settingsJson: string;
   updatedByAdminId: number;
+  audit?: {
+    adminName: string;
+    previousSettingsJson: string | null;
+    changedFieldsJson: string;
+  };
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(posTerminalSettings)
+      .values({
+        terminalId: input.terminalId,
+        settingsJson: input.settingsJson,
+        updatedByAdminId: input.updatedByAdminId,
+      })
+      .onDuplicateKeyUpdate({
+        set: {
+          settingsJson: input.settingsJson,
+          updatedByAdminId: input.updatedByAdminId,
+        },
+      });
+    if (input.audit) {
+      await tx.insert(posTerminalSettingsAudit).values({
+        terminalId: input.terminalId,
+        adminId: input.updatedByAdminId,
+        adminName: input.audit.adminName,
+        previousSettingsJson: input.audit.previousSettingsJson,
+        nextSettingsJson: input.settingsJson,
+        changedFieldsJson: input.audit.changedFieldsJson,
+      });
+    }
+  });
+}
+
+export async function listPosTerminalSettingsAudit(terminalId: number, limit = 12) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(posTerminalSettingsAudit)
+    .where(eq(posTerminalSettingsAudit.terminalId, terminalId))
+    .orderBy(desc(posTerminalSettingsAudit.changedAt), desc(posTerminalSettingsAudit.id))
+    .limit(limit);
+}
+
+export async function getOpenPosCashRegisterShift(terminalId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(posCashRegisterShifts)
+    .where(and(eq(posCashRegisterShifts.terminalId, terminalId), eq(posCashRegisterShifts.status, "open")))
+    .orderBy(desc(posCashRegisterShifts.openedAt), desc(posCashRegisterShifts.id))
+    .limit(1);
+  return rows[0];
+}
+
+export async function openPosCashRegisterShift(input: {
+  terminalId: number;
+  openedByAdminId: number;
+  openingBalance: string;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.insert(posCashRegisterShifts).values(input);
+  const rows = await db
+    .select()
+    .from(posCashRegisterShifts)
+    .where(and(eq(posCashRegisterShifts.terminalId, input.terminalId), eq(posCashRegisterShifts.status, "open")))
+    .orderBy(desc(posCashRegisterShifts.id))
+    .limit(1);
+  return rows[0];
+}
+
+export async function closePosCashRegisterShift(input: {
+  shiftId: number;
+  terminalId: number;
+  closedByAdminId: number;
+  closingBalance: string;
+  closingNote?: string | null;
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db
-    .insert(posTerminalSettings)
-    .values(input)
-    .onDuplicateKeyUpdate({
-      set: {
-        settingsJson: input.settingsJson,
-        updatedByAdminId: input.updatedByAdminId,
-      },
-    });
+    .update(posCashRegisterShifts)
+    .set({
+      status: "closed",
+      closedByAdminId: input.closedByAdminId,
+      closingBalance: input.closingBalance,
+      closingNote: input.closingNote ?? null,
+      closedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(posCashRegisterShifts.id, input.shiftId),
+        eq(posCashRegisterShifts.terminalId, input.terminalId),
+        eq(posCashRegisterShifts.status, "open"),
+      ),
+    );
+  return getOpenPosCashRegisterShift(input.terminalId);
+}
+
+export async function listPosCashRegisterShifts(terminalId: number, limit = 12) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(posCashRegisterShifts)
+    .where(eq(posCashRegisterShifts.terminalId, terminalId))
+    .orderBy(desc(posCashRegisterShifts.openedAt), desc(posCashRegisterShifts.id))
+    .limit(limit);
 }
 
 // ==================== شرائح البنر الإعلاني ====================
