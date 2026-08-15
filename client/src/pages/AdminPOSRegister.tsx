@@ -5,7 +5,6 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { trpc } from "@/lib/trpc";
 import {
-  CirclePlus,
   Clock3,
   CreditCard,
   GripVertical,
@@ -37,6 +36,10 @@ type StoreProduct = {
   productCode: string | null;
   barcode: string | null;
   price: string;
+  salePrice: string | null;
+  saleEndsAt: Date | string | null;
+  saleQuantity: number | null;
+  saleSoldCount: number | null;
   unitLabel: string | null;
   imageUrl: string | null;
   stockQuantity: number | null;
@@ -97,6 +100,29 @@ const PAYMENT_METHODS = [
 
 function money(value: number) {
   return value.toFixed(3);
+}
+
+function getLinePricing(item: Pick<StoreProduct, "price" | "salePrice" | "saleEndsAt" | "saleQuantity" | "saleSoldCount"> & { quantity: number }) {
+  const baseUnitPrice = Number(item.price || 0);
+  const saleUnitPrice = Number(item.salePrice ?? baseUnitPrice);
+  const remainingSaleQuantity = item.saleQuantity == null ? null : Math.max(0, item.saleQuantity - Number(item.saleSoldCount ?? 0));
+  const hasActiveOffer = Boolean(
+    item.salePrice != null
+      && saleUnitPrice < baseUnitPrice
+      && (!item.saleEndsAt || new Date(item.saleEndsAt).getTime() > Date.now())
+      && (remainingSaleQuantity == null || remainingSaleQuantity > 0),
+  );
+  const offerQuantity = hasActiveOffer ? (remainingSaleQuantity == null ? item.quantity : Math.min(item.quantity, remainingSaleQuantity)) : 0;
+  const total = offerQuantity * saleUnitPrice + (item.quantity - offerQuantity) * baseUnitPrice;
+
+  return {
+    baseUnitPrice,
+    hasActiveOffer,
+    offerDiscount: item.quantity * baseUnitPrice - total,
+    offerQuantity,
+    total,
+    unitPrice: item.quantity > 0 ? total / item.quantity : baseUnitPrice,
+  };
 }
 
 export default function AdminPOSRegister() {
@@ -199,7 +225,9 @@ export default function AdminPOSRegister() {
 
   const selectedCustomer = customers.find((customer) => String(customer.id) === selectedCustomerId) ?? null;
 
-  const subtotal = cart.reduce((sum, item) => sum + Number(item.price || 0) * item.quantity, 0);
+  const baseSubtotal = cart.reduce((sum, item) => sum + Number(item.price || 0) * item.quantity, 0);
+  const subtotal = cart.reduce((sum, item) => sum + getLinePricing(item).total, 0);
+  const offersDiscount = Math.max(0, baseSubtotal - subtotal);
   const appliedDiscount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
   const totalDue = Math.max(0, subtotal - appliedDiscount);
   const change = Math.max(0, tendered - totalDue);
@@ -502,7 +530,6 @@ export default function AdminPOSRegister() {
               <span>{tr("إنهاء الوردية", "End shift")}</span>
             </button>
           </div>
-          <span className="px-3 font-bold text-[#233037]">CASH</span>
         </header>
 
         <div dir="ltr" className="grid gap-px bg-[#aebfc8] shadow-[0_1px_2px_rgba(0,0,0,0.18)]" style={{ gridTemplateColumns: `minmax(0,1fr) 84px ${paymentPanelWidth}px 176px` }}>
@@ -582,9 +609,12 @@ export default function AdminPOSRegister() {
                 >
                   {item ? (
                     <>
-                      <span className="border-r border-[#d8dddf] text-center font-semibold" dir="ltr">{money(Number(item.price || 0) * item.quantity)}</span>
+                      <span className="border-r border-[#d8dddf] text-center font-semibold" dir="ltr">{money(getLinePricing(item).total)}</span>
                       <span className="border-r border-[#d8dddf] text-center" dir={dir}>{item.unitLabel || tr("قطعة", "Piece")}</span>
-                      <span className="border-r border-[#d8dddf] text-center" dir="ltr">{money(Number(item.price || 0))}</span>
+                      <span className="border-r border-[#d8dddf] text-center" dir="ltr">
+                        {getLinePricing(item).hasActiveOffer && <span className="me-1 text-[9px] font-bold text-[#d65a79] line-through">{money(getLinePricing(item).baseUnitPrice)}</span>}
+                        <span className={getLinePricing(item).hasActiveOffer ? "font-bold text-[#d65a79]" : ""}>{money(getLinePricing(item).unitPrice)}</span>
+                      </span>
                       <div className="flex h-full items-center justify-center gap-1 border-r border-[#d8dddf]" dir="ltr">
                         <button type="button" onClick={() => setQuantity(item.id, -1)} className="grid h-5 w-5 place-items-center text-[#2e89c2] hover:bg-[#d8edf9]" aria-label={tr("إنقاص الكمية", "Decrease quantity")}><Minus className="h-3 w-3" /></button>
                         <span className="w-5 text-center">{item.quantity}</span>
@@ -593,6 +623,7 @@ export default function AdminPOSRegister() {
                       <div dir={dir} className="flex min-w-0 items-center gap-2 px-3 text-right">
                         <button type="button" onClick={() => removeItem(item.id)} className="text-[#df5d87] hover:text-[#bf3d68]" aria-label={tr("حذف الصنف", "Remove item")}><Trash2 className="h-3.5 w-3.5" /></button>
                         <span className="truncate font-semibold">{isArabic ? item.name : item.nameEn || item.name}</span>
+                        {getLinePricing(item).hasActiveOffer && <span className="shrink-0 rounded-sm bg-[#fce4eb] px-1 py-0.5 text-[8px] font-bold text-[#c5486b]">{tr("عرض", "Offer")}</span>}
                       </div>
                     </>
                   ) : (
@@ -608,7 +639,7 @@ export default function AdminPOSRegister() {
               <div dir={dir} className="border-r border-[#dde4e7] py-2"><p>{tr("رسوم توصيل", "Delivery fee")}</p><b dir="ltr">0.000</b></div>
               <div dir={dir} className="border-r border-[#dde4e7] py-2"><p>{tr("النظام الضريبي", "Tax")}</p><b dir="ltr">0.000</b></div>
               <label dir={dir} className="border-r border-[#dde4e7] py-1"><p>{tr("الخصم", "Discount")}</p><Input value={discount} onChange={(event) => setDiscount(event.target.value)} inputMode="decimal" className="mx-auto h-5 w-20 rounded-none border-0 bg-transparent p-0 text-center text-[11px] font-bold shadow-none focus-visible:ring-0" aria-label={tr("خصم الفاتورة", "Invoice discount")} /></label>
-              <div dir={dir} className="py-2"><p>{tr("كوبون", "Coupon")}</p><b dir="ltr">0.000</b></div>
+              <div dir={dir} className="py-2"><p>{tr("خصم العروض", "Offer discount")}</p><b dir="ltr" className={offersDiscount > 0 ? "text-[#c5486b]" : ""}>{money(offersDiscount)}</b></div>
             </div>
             <div dir={dir} className="flex h-11 items-center justify-center bg-white text-center">
               <div>
@@ -682,13 +713,17 @@ export default function AdminPOSRegister() {
             </div>
 
             <div className="mt-10 flex items-center justify-between text-[10px] text-[#7c8589]">
-              <button type="button" onClick={() => setDraftsOpen(true)} className="flex items-center gap-1 text-[#3a91c6] hover:text-[#1f73a8]"><CirclePlus className="h-4 w-4" />{tr(`مسودات (${heldInvoices.length})`, `Drafts (${heldInvoices.length})`)}</button>
+              <button type="button" onClick={() => setDraftsOpen(true)} className="relative grid h-7 w-7 place-items-center rounded-sm border border-[#b8d2e1] bg-[#edf7fc] text-[#2f8fc6] transition hover:bg-[#dceff9]" title={tr(`مسودات الفواتير (${heldInvoices.length})`, `Invoice drafts (${heldInvoices.length})`)} aria-label={tr(`مسودات الفواتير (${heldInvoices.length})`, `Invoice drafts (${heldInvoices.length})`)}>
+                <ReceiptText className="h-4 w-4" />
+                {heldInvoices.length > 0 && <span className="absolute -end-1.5 -top-1.5 grid min-h-4 min-w-4 place-items-center rounded-full bg-[#d95c81] px-1 text-[8px] font-black text-white">{heldInvoices.length}</span>}
+              </button>
               <label className="flex items-center gap-1"><input type="checkbox" checked={paymentMethod === "deferred"} onChange={(event) => selectPaymentMethod(event.target.checked ? "deferred" : "cash")} className="h-3.5 w-3.5 accent-[#2f8fc6]" />{tr("آجل", "Credit")}</label>
             </div>
 
             <div className="mt-2 border border-[#cfd8dc] text-[11px]">
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("الأصناف", "Items")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{cart.length} ({money(totalDue)})</b></div>
-              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("الخصم", "Discount")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(appliedDiscount)}</b></div>
+              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("خصم العروض", "Offer discount")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium text-[#c5486b]">{money(offersDiscount)}</b></div>
+              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("خصم الفاتورة", "Invoice discount")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(appliedDiscount)}</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("إجمالي المستحق", "Amount due")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(totalDue)}</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{paymentMethod === "deferred" ? tr("المبلغ المضاف للآجل", "Added to deferred") : tr("إجمالي الدفع", "Payment total")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(paymentMethod === "deferred" ? totalDue : tendered)}</b></div>
               <div className="grid grid-cols-[1fr_132px]"><span className="bg-[#f8fbfc] p-2 text-sm font-bold text-[#546066]">{paymentMethod === "cash" ? tr("الباقي للعميل", "Customer change") : tr("الباقي", "Change")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center text-base">{money(paymentMethod === "cash" ? change : 0)}</b></div>
@@ -710,7 +745,11 @@ export default function AdminPOSRegister() {
                   <div className="h-20 bg-[#eef1f1]">
                     {product.imageUrl ? <img src={product.imageUrl} alt="" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-[#aebabe]"><ShoppingBag className="h-8 w-8" /></div>}
                   </div>
-                  <div dir="ltr" className="bg-[#2f89c2] px-1 py-0.5 text-left text-[11px] font-bold text-white">{money(Number(product.price || 0))}</div>
+                  <div dir="ltr" className="flex items-center justify-between bg-[#2f89c2] px-1 py-0.5 text-[11px] font-bold text-white">
+                    <span>{money(getLinePricing({ ...product, quantity: 1 }).unitPrice)}</span>
+                    {getLinePricing({ ...product, quantity: 1 }).hasActiveOffer && <span className="rounded-sm bg-white/20 px-1 text-[8px]">{tr("عرض", "Offer")}</span>}
+                  </div>
+                  {getLinePricing({ ...product, quantity: 1 }).hasActiveOffer && <div dir="ltr" className="bg-[#fdf0f4] px-1 py-0.5 text-left text-[9px] font-semibold text-[#c5486b] line-through">{money(getLinePricing({ ...product, quantity: 1 }).baseUnitPrice)}</div>}
                   <p className="min-h-8 p-1 text-center text-[10px] leading-3 text-[#48555b]">{isArabic ? product.name : product.nameEn || product.name}</p>
                 </button>
               )) : <div className="p-4 text-center text-xs text-[#94a1a6]"><PackageSearch className="mx-auto mb-2 h-7 w-7" />{tr("لا توجد أصناف مطابقة", "No matching items")}</div>}

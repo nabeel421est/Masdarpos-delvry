@@ -208,8 +208,19 @@ const posRouter = router({
           if (product.stockQuantity != null && item.quantity > product.stockQuantity) {
             throw new TRPCError({ code: "BAD_REQUEST", message: `المخزون غير كافٍ للصنف: ${product.name}` });
           }
-          const unitPrice = Number(product.salePrice ?? product.price);
-          return { productId: product.id, name: product.name, quantity: item.quantity, unitPrice, lineTotal: unitPrice * item.quantity };
+          const baseUnitPrice = Number(product.price);
+          const saleUnitPrice = Number(product.salePrice ?? baseUnitPrice);
+          const remainingSaleQuantity = product.saleQuantity == null ? null : Math.max(0, product.saleQuantity - Number(product.saleSoldCount ?? 0));
+          const offerActive = Boolean(
+            product.salePrice != null
+              && saleUnitPrice < baseUnitPrice
+              && (!product.saleEndsAt || new Date(product.saleEndsAt).getTime() > Date.now())
+              && (remainingSaleQuantity == null || remainingSaleQuantity > 0),
+          );
+          const offerQuantity = offerActive ? (remainingSaleQuantity == null ? item.quantity : Math.min(item.quantity, remainingSaleQuantity)) : 0;
+          const lineTotal = offerQuantity * saleUnitPrice + (item.quantity - offerQuantity) * baseUnitPrice;
+          const unitPrice = Number((lineTotal / item.quantity).toFixed(3));
+          return { productId: product.id, name: product.name, quantity: item.quantity, unitPrice, lineTotal, offerQuantity };
         }),
       );
       const subtotal = verifiedItems.reduce((sum, item) => sum + item.lineTotal, 0);
@@ -321,6 +332,7 @@ const posRouter = router({
         ? await db.createDeferredPosSale({ ...salePayload, customerId: customer!.id })
         : await db.createPosSale(salePayload);
       await db.decrementStoreStock(verifiedItems.map((item) => ({ productId: item.productId, qty: item.quantity })));
+      await db.incrementSaleSoldCount(verifiedItems.filter((item) => item.offerQuantity > 0).map((item) => ({ productId: item.productId, qty: item.offerQuantity })));
       return { success: true, saleId, orderId: orderId ?? null, orderNumber: orderNumber ?? null, total, changeAmount, deferredAmount: isDeferred ? total : 0 };
     }),
   manageTerminals: adminSessionProcedure.query(async () => db.listAllPosTerminals()),

@@ -335,6 +335,22 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("Payment methods");
   });
 
+  it("يطبق أسعار عروض الأصناف في نقطة البيع ويعرض المسودات كزر أيقوني", () => {
+    const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
+
+    expect(registerSource).toContain("function getLinePricing");
+    expect(registerSource).toContain("خصم العروض");
+    expect(registerSource).toContain("Invoice drafts");
+    expect(registerSource).toContain("ReceiptText className=\"h-4 w-4\"");
+    expect(registerSource).not.toContain('>CASH<');
+    expect(routerSource).toContain("const offerActive = Boolean(");
+    expect(routerSource).toContain("const offerQuantity = offerActive");
+    expect(routerSource).toContain("await db.incrementSaleSoldCount");
+    expect(dbSource).toContain("export async function incrementSaleSoldCount");
+  });
+
   it("يحفظ إعدادات نقاط البيع بصورة مستقلة لكل محطة عمل", () => {
     const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
     const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
