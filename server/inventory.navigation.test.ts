@@ -568,6 +568,7 @@ describe("تنقل أقسام المخزون", () => {
     const appSource = readFileSync(resolve(process.cwd(), "client/src/App.tsx"), "utf8");
     const routersSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
     const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+    const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
 
     expect(appSource).toContain('path="/delivery-monitor"');
     expect(layoutSource).toContain('{ path: "/delivery-monitor", icon: Gauge, labelKey: "responseMonitoring" }');
@@ -579,13 +580,24 @@ describe("تنقل أقسام المخزون", () => {
     expect(monitorSource).toContain("filterOptions.branches");
     expect(monitorSource).toContain("filterOptions.areas");
     expect(monitorSource).toContain("trpc.orders.notifyDelayedDriver.useMutation");
+    expect(monitorSource).toContain("trpc.orders.notifyDelayedDriversBulk.useMutation");
+    expect(monitorSource).toContain("trpc.orders.delayAlertHistory.useQuery");
+    expect(monitorSource).toContain("DEFAULT_DELAY_ALERT_TEMPLATE");
+    expect(monitorSource).toContain("تنبيه واتساب جماعي");
+    expect(monitorSource).toContain("سجل تتبع تنبيهات واتساب");
     expect(monitorSource).toContain("تنبيه واتساب");
     expect(monitorSource).toContain("Driver performance");
     expect(monitorSource).toContain("Response & Delay Monitor");
     expect(routersSource).toContain("responseMonitoring: adminSessionProcedure\n    .input");
     expect(routersSource).toContain("notifyDelayedDriver: adminSessionProcedure");
+    expect(routersSource).toContain("notifyDelayedDriversBulk: adminSessionProcedure");
+    expect(routersSource).toContain("delayAlertHistory: adminSessionProcedure");
     expect(routersSource).toContain("driver_delay_alert");
     expect(dbSource).toContain("getDeliveryResponseMonitoring");
+    expect(dbSource).toContain("createDriverDelayWhatsAppAlert");
+    expect(dbSource).toContain("listDriverDelayWhatsAppAlerts");
+    expect(schemaSource).toContain('mysqlTable("driver_delay_whatsapp_alerts"');
+    expect(schemaSource).toContain('isBulk: boolean("isBulk")');
     expect(dbSource).toContain("filters?: { branchId?: number; area?: string }");
   });
 });

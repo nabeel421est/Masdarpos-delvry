@@ -277,6 +277,24 @@ export const notifications = mysqlTable("notifications", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+// سجل قابل للتدقيق لتنبيهات واتساب الموجّهة للمناديب من لوحة المراقبة.
+export const driverDelayWhatsAppAlerts = mysqlTable("driver_delay_whatsapp_alerts", {
+  id: int("id").autoincrement().primaryKey(),
+  orderId: int("orderId").notNull(),
+  orderNumber: varchar("orderNumber", { length: 20 }).notNull(),
+  driverId: int("driverId").notNull(),
+  driverName: varchar("driverName", { length: 255 }).notNull(),
+  recipientPhone: varchar("recipientPhone", { length: 30 }).notNull(),
+  message: text("message").notNull(),
+  deliveryStatus: mysqlEnum("deliveryStatus", ["sent", "failed", "skipped"]).notNull(),
+  failureReason: varchar("failureReason", { length: 120 }),
+  sentByAdminId: int("sentByAdminId"),
+  batchId: varchar("batchId", { length: 64 }),
+  isBulk: boolean("isBulk").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export type DriverDelayWhatsAppAlert = typeof driverDelayWhatsAppAlerts.$inferSelect;
+
 // جدول رسائل المحادثة بين الإدارة/المشرف والمندوب
 export const conversationMessages = mysqlTable("conversation_messages", {
   id: int("id").autoincrement().primaryKey(),

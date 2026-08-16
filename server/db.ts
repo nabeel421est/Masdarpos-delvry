@@ -54,6 +54,7 @@ import {
   posTerminalSettings,
   posTerminalSettingsAudit,
   customerAccountEntries,
+  driverDelayWhatsAppAlerts,
   type InsertPosSale,
   type InsertPosSaleDraft,
 } from "../drizzle/schema";
@@ -2733,6 +2734,40 @@ export async function getDeliveryResponseMonitoringReport(
       areas: areaRows.map((row) => row.area).filter((area): area is string => Boolean(area)),
     },
   };
+}
+
+export async function createDriverDelayWhatsAppAlert(data: {
+  orderId: number;
+  orderNumber: string;
+  driverId: number;
+  driverName: string;
+  recipientPhone: string;
+  message: string;
+  deliveryStatus: "sent" | "failed" | "skipped";
+  failureReason?: string | null;
+  sentByAdminId?: number | null;
+  batchId?: string | null;
+  isBulk?: boolean;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(driverDelayWhatsAppAlerts).values({
+    ...data,
+    failureReason: data.failureReason ?? null,
+    sentByAdminId: data.sentByAdminId ?? null,
+    batchId: data.batchId ?? null,
+    isBulk: data.isBulk ?? false,
+  });
+}
+
+export async function listDriverDelayWhatsAppAlerts(limit = 60) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(driverDelayWhatsAppAlerts)
+    .orderBy(desc(driverDelayWhatsAppAlerts.createdAt))
+    .limit(Math.max(1, Math.min(limit, 200)));
 }
 
 /** توصيلات أُنشئت من نقطة البيع لمحطة محددة، بما فيها الطلبات التي تم تسليمها حديثاً. */

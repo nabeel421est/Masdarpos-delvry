@@ -1726,6 +1726,33 @@ const supervisorRouter = router({
 });
 
 // ==================== ORDERS ROUTER ====================
+async function prepareDelayedDriverWhatsAppAlert(orderId: number, customMessage?: string) {
+  const order = await db.getOrderById(orderId);
+  if (!order?.driverId) return { ok: false as const, reason: "no_assigned_driver" as const };
+  if (order.status !== "accepted" && order.status !== "in_delivery") {
+    return { ok: false as const, reason: "not_active" as const };
+  }
+  const rawThreshold = await db.getAppSetting("delay_threshold_minutes");
+  const parsedThreshold = rawThreshold ? parseInt(rawThreshold, 10) : NaN;
+  const thresholdMinutes =
+    Number.isFinite(parsedThreshold) && parsedThreshold >= 1 && parsedThreshold <= 180 ? parsedThreshold : 15;
+  const now = Date.now();
+  const stageStartedAt = order.status === "in_delivery" ? order.pickedUpAt : order.acceptedAt;
+  if (!stageStartedAt) return { ok: false as const, reason: "missing_stage_time" as const };
+  const elapsedMinutes = Math.max(0, Math.floor((now - stageStartedAt.getTime()) / 60000));
+  const allowedMinutes = order.status === "in_delivery" ? order.estimatedMinutes ?? thresholdMinutes : thresholdMinutes;
+  if (elapsedMinutes < allowedMinutes) return { ok: false as const, reason: "not_delayed" as const };
+  const driver = await db.getDriverById(order.driverId);
+  if (!driver?.phone) return { ok: false as const, reason: "no_driver_phone" as const };
+  const stageLabel = order.status === "accepted" ? "استلام الطلب" : "إتمام التوصيل";
+  const defaultMessage = `تنبيه متابعة عاجل\nالطلب: ${order.orderNumber}\nالحالة المطلوبة: ${stageLabel}\nمضى على المرحلة الحالية: ${elapsedMinutes} دقيقة\nيرجى تحديث حالة الطلب فوراً أو التواصل مع الإدارة.`;
+  const tokens = { orderNumber: order.orderNumber, stage: stageLabel, elapsedMinutes: String(elapsedMinutes) };
+  const message = customMessage?.trim()
+    ? customMessage.trim().replace(/\{\{\s*(orderNumber|stage|elapsedMinutes)\s*\}\}/g, (_match, key: keyof typeof tokens) => tokens[key])
+    : defaultMessage;
+  return { ok: true as const, order, driver, message, elapsedMinutes, stageLabel };
+}
+
 const ordersRouter = router({
   // للإدارة
   listAll: adminSessionProcedure.query(async () => {
@@ -2195,34 +2222,65 @@ const ordersRouter = router({
 
   // إرسال تذكير فوري ومحدّد للمندوب المعيّن في طلب متأخر فقط.
   notifyDelayedDriver: adminSessionProcedure
-    .input(z.object({ orderId: z.number().int().positive() }))
-    .mutation(async ({ input }) => {
-      const order = await db.getOrderById(input.orderId);
-      if (!order?.driverId) return { sent: false, reason: "no_assigned_driver" as const };
-      if (order.status !== "accepted" && order.status !== "in_delivery") {
-        return { sent: false, reason: "not_active" as const };
-      }
-
-      const rawThreshold = await db.getAppSetting("delay_threshold_minutes");
-      const parsedThreshold = rawThreshold ? parseInt(rawThreshold, 10) : NaN;
-      const thresholdMinutes =
-        Number.isFinite(parsedThreshold) && parsedThreshold >= 1 && parsedThreshold <= 180
-          ? parsedThreshold
-          : 15;
-      const now = Date.now();
-      const stageStartedAt = order.status === "in_delivery" ? order.pickedUpAt : order.acceptedAt;
-      if (!stageStartedAt) return { sent: false, reason: "missing_stage_time" as const };
-      const elapsedMinutes = Math.max(0, Math.floor((now - stageStartedAt.getTime()) / 60000));
-      const allowedMinutes = order.status === "in_delivery" ? order.estimatedMinutes ?? thresholdMinutes : thresholdMinutes;
-      if (elapsedMinutes < allowedMinutes) return { sent: false, reason: "not_delayed" as const };
-
-      const driver = await db.getDriverById(order.driverId);
-      if (!driver?.phone) return { sent: false, reason: "no_driver_phone" as const };
-      const stageLabel = order.status === "accepted" ? "استلام الطلب" : "إتمام التوصيل";
-      const message = `تنبيه متابعة عاجل\nالطلب: ${order.orderNumber}\nالحالة المطلوبة: ${stageLabel}\nمضى على المرحلة الحالية: ${elapsedMinutes} دقيقة\nيرجى تحديث حالة الطلب فوراً أو التواصل مع الإدارة.`;
-      const sent = await wa.trySendWhatsAppMessage(driver.phone, message, "driver_delay_alert");
-      return { sent, reason: sent ? null : ("send_failed" as const), orderNumber: order.orderNumber };
+    .input(z.object({ orderId: z.number().int().positive(), message: z.string().trim().max(1500).optional() }))
+    .mutation(async ({ input, ctx }) => {
+      const alert = await prepareDelayedDriverWhatsAppAlert(input.orderId, input.message);
+      if (!alert.ok) return { sent: false, reason: alert.reason };
+      const sent = await wa.trySendWhatsAppMessage(alert.driver.phone, alert.message, "driver_delay_alert");
+      await db.createDriverDelayWhatsAppAlert({
+        orderId: alert.order.id,
+        orderNumber: alert.order.orderNumber,
+        driverId: alert.driver.id,
+        driverName: alert.driver.name,
+        recipientPhone: alert.driver.phone,
+        message: alert.message,
+        deliveryStatus: sent ? "sent" : "failed",
+        failureReason: sent ? null : "send_failed",
+        sentByAdminId: ctx.admin.id,
+      });
+      return { sent, reason: sent ? null : ("send_failed" as const), orderNumber: alert.order.orderNumber };
     }),
+
+  // إرسال تنبيه موحّد للطلبات المتأخرة الظاهرة في الفلتر الحالي بعد إعادة التحقق خادمياً لكل طلب.
+  notifyDelayedDriversBulk: adminSessionProcedure
+    .input(z.object({ orderIds: z.array(z.number().int().positive()).min(1).max(100), message: z.string().trim().max(1500).optional() }))
+    .mutation(async ({ input, ctx }) => {
+      const batchId = `delay-${Date.now()}-${ctx.admin.id}`;
+      const outcomes: Array<{ orderId: number; orderNumber?: string; sent: boolean; reason: string | null }> = [];
+      for (const orderId of Array.from(new Set(input.orderIds))) {
+        const alert = await prepareDelayedDriverWhatsAppAlert(orderId, input.message);
+        if (!alert.ok) {
+          outcomes.push({ orderId, sent: false, reason: alert.reason });
+          continue;
+        }
+        const sent = await wa.trySendWhatsAppMessage(alert.driver.phone, alert.message, "driver_delay_alert");
+        await db.createDriverDelayWhatsAppAlert({
+          orderId: alert.order.id,
+          orderNumber: alert.order.orderNumber,
+          driverId: alert.driver.id,
+          driverName: alert.driver.name,
+          recipientPhone: alert.driver.phone,
+          message: alert.message,
+          deliveryStatus: sent ? "sent" : "failed",
+          failureReason: sent ? null : "send_failed",
+          sentByAdminId: ctx.admin.id,
+          batchId,
+          isBulk: true,
+        });
+        outcomes.push({ orderId, orderNumber: alert.order.orderNumber, sent, reason: sent ? null : "send_failed" });
+      }
+      return {
+        batchId,
+        total: outcomes.length,
+        sent: outcomes.filter((outcome) => outcome.sent).length,
+        failed: outcomes.filter((outcome) => !outcome.sent).length,
+        outcomes,
+      };
+    }),
+
+  delayAlertHistory: adminSessionProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(200).optional() }).optional())
+    .query(async ({ input }) => db.listDriverDelayWhatsAppAlerts(input?.limit ?? 60)),
 
   // للمندوب: الطلبات المتاحة
   available: publicProcedure

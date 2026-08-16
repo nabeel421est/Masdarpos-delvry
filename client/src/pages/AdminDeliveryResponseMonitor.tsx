@@ -3,7 +3,9 @@ import AdminLayout from "@/components/AdminLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
@@ -12,12 +14,15 @@ import {
   BellRing,
   CheckCircle2,
   Clock3,
+  FileText,
   Gauge,
   MapPin,
   Package,
   Route,
+  Send,
   TimerReset,
   Truck,
+  UsersRound,
   Wifi,
   WifiOff,
   Zap,
@@ -27,6 +32,7 @@ import { useLocation } from "wouter";
 import { toast } from "sonner";
 
 const WINDOWS = [6, 24, 168] as const;
+const DEFAULT_DELAY_ALERT_TEMPLATE = "تنبيه متابعة عاجل\nالطلب: {{orderNumber}}\nالحالة المطلوبة: {{stage}}\nمضى على المرحلة الحالية: {{elapsedMinutes}} دقيقة\nيرجى تحديث حالة الطلب فوراً أو التواصل مع الإدارة.";
 
 function averageLabel(value: number | null | undefined, language: string) {
   if (value === null || value === undefined) return "—";
@@ -73,6 +79,8 @@ export default function AdminDeliveryResponseMonitor() {
   const [branchId, setBranchId] = useState<string>("");
   const [area, setArea] = useState<string>("");
   const [notifyingOrderId, setNotifyingOrderId] = useState<number | null>(null);
+  const [messageDraft, setMessageDraft] = useState(DEFAULT_DELAY_ALERT_TEMPLATE);
+  const [messageDialog, setMessageDialog] = useState<{ scope: "single"; orderId: number; orderNumber: string } | { scope: "bulk" } | null>(null);
   const previousDelayedRef = useRef<Set<number>>(new Set());
   const initialLoadRef = useRef(true);
   const queryInput = useMemo(
@@ -88,9 +96,16 @@ export default function AdminDeliveryResponseMonitor() {
     refetchInterval: 5000,
     refetchIntervalInBackground: true,
   });
+  const alertHistoryQuery = trpc.orders.delayAlertHistory.useQuery(undefined, {
+    enabled: isAuthenticated,
+    refetchInterval: 10000,
+    refetchIntervalInBackground: true,
+  });
   const notifyDriverMutation = trpc.orders.notifyDelayedDriver.useMutation({
     onSuccess: (result) => {
       setNotifyingOrderId(null);
+      setMessageDialog(null);
+      alertHistoryQuery.refetch();
       if (result.sent) {
         toast.success(language === "ar" ? `تم إرسال تنبيه واتساب للمندوب بخصوص ${result.orderNumber}` : `WhatsApp alert sent for ${result.orderNumber}`);
         refetch();
@@ -110,6 +125,19 @@ export default function AdminDeliveryResponseMonitor() {
       setNotifyingOrderId(null);
       toast.error(language === "ar" ? "تعذّر إرسال تنبيه واتساب للمندوب." : "Unable to send the driver's WhatsApp alert.");
     },
+  });
+  const notifyDriversBulkMutation = trpc.orders.notifyDelayedDriversBulk.useMutation({
+    onSuccess: (result) => {
+      setMessageDialog(null);
+      alertHistoryQuery.refetch();
+      refetch();
+      if (result.sent) {
+        toast.success(language === "ar" ? `تم إرسال ${result.sent} تنبيه من أصل ${result.total}.` : `${result.sent} of ${result.total} alerts were sent.`);
+      } else {
+        toast.error(language === "ar" ? "لم يُرسل أي تنبيه؛ ربما لم تعد الطلبات متأخرة أو لا توجد أرقام للمندوبين." : "No alert was sent; orders may no longer be delayed or drivers have no phone numbers.");
+      }
+    },
+    onError: () => toast.error(language === "ar" ? "تعذّر تنفيذ الإرسال الجماعي عبر واتساب." : "Bulk WhatsApp delivery could not be completed."),
   });
 
   useEffect(() => {
@@ -147,6 +175,25 @@ export default function AdminDeliveryResponseMonitor() {
 
   const periodLabel = (hours: number) =>
     hours === 168 ? (language === "ar" ? "7 أيام" : "7 days") : language === "ar" ? `${hours} ساعات` : `${hours} hours`;
+  const openMessageComposer = (scope: "single" | "bulk", order?: { id: number; orderNumber: string }) => {
+    setMessageDraft(DEFAULT_DELAY_ALERT_TEMPLATE);
+    setMessageDialog(scope === "single" && order ? { scope, orderId: order.id, orderNumber: order.orderNumber } : { scope: "bulk" });
+  };
+  const sendComposedAlert = () => {
+    if (!messageDialog) return;
+    const message = messageDraft.trim() || undefined;
+    if (messageDialog.scope === "single") {
+      setNotifyingOrderId(messageDialog.orderId);
+      notifyDriverMutation.mutate({ orderId: messageDialog.orderId, message });
+      return;
+    }
+    const orderIds = data?.delayedOrders.map((order) => order.id) ?? [];
+    if (!orderIds.length) {
+      toast.error(language === "ar" ? "لا توجد طلبات متأخرة مطابقة للفلاتر الحالية." : "There are no delayed orders matching the current filters.");
+      return;
+    }
+    notifyDriversBulkMutation.mutate({ orderIds, message });
+  };
 
   return (
     <AdminLayout>
@@ -203,10 +250,10 @@ export default function AdminDeliveryResponseMonitor() {
           <Card className="border-0 shadow-sm">
             <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div><CardTitle className="flex items-center gap-2 text-base"><AlertTriangle className="h-5 w-5 text-rose-600" />{language === "ar" ? "أولوية التدخل: الطلبات المتأخرة" : "Intervention priority: delayed orders"}</CardTitle><p className="mt-1 text-xs text-slate-500">{language === "ar" ? "يُحسب التأخر وفق مرحلة الطلب ووقت التقدير المعيّن له." : "Delay is evaluated by the current order stage and its assigned timing target."}</p></div>
-              <Badge className="border-0 bg-rose-100 text-rose-700">{data?.delayedOrders.length ?? 0}</Badge>
+              <div className="flex items-center gap-2"><Badge className="border-0 bg-rose-100 text-rose-700">{data?.delayedOrders.length ?? 0}</Badge><Button size="sm" disabled={!data?.delayedOrders.length || notifyDriversBulkMutation.isPending} onClick={() => openMessageComposer("bulk")} className="h-9 gap-1.5 bg-slate-900 text-xs text-white hover:bg-slate-800"><UsersRound className="h-3.5 w-3.5" />{language === "ar" ? "تنبيه الكل" : "Alert all"}</Button></div>
             </CardHeader>
             <CardContent className="p-0">
-              {isLoading ? <div className="space-y-3 p-5"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div> : !data?.delayedOrders.length ? <div className="flex min-h-48 flex-col items-center justify-center p-7 text-center"><CheckCircle2 className="mb-3 h-10 w-10 text-emerald-500" /><p className="font-semibold text-slate-800">{language === "ar" ? "لا توجد طلبات متأخرة حالياً" : "No delayed orders right now"}</p><p className="mt-1 text-xs text-slate-500">{language === "ar" ? "ستظهر الحالات التي تحتاج تدخلاً هنا فوراً." : "Orders needing attention will appear here immediately."}</p></div> : <div className="divide-y divide-slate-100">{data.delayedOrders.map((order) => <article key={order.id} className="flex flex-wrap items-center justify-between gap-4 p-4 transition hover:bg-rose-50/30"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-bold text-slate-900">{order.orderNumber}</span><Badge className="border-0 bg-rose-100 text-rose-700">{order.stage === "awaiting_pickup" ? (language === "ar" ? "بانتظار الاستلام" : "Awaiting pickup") : language === "ar" ? "في الطريق" : "On route"}</Badge></div><p className="mt-1 text-sm text-slate-700">{order.driverName ?? (language === "ar" ? "لم يُعيّن مندوب" : "No driver assigned")} <span className="text-slate-400">·</span> {order.customerName ?? "—"}</p>{order.customerArea && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><MapPin className="h-3 w-3" />{order.customerArea}</p>}{order.driverBranchName && <p className="mt-1 text-xs text-slate-500">{language === "ar" ? `الفرع: ${order.driverBranchName}` : `Branch: ${order.driverBranchName}`}</p>}</div><div className="flex items-center gap-3"><div className="text-end"><p className="font-mono text-lg font-bold tabular-nums text-rose-700">{elapsedLabel(order.stage === "awaiting_pickup" ? order.acceptedElapsedMinutes : order.deliveryElapsedMinutes ?? 0, language)}</p><p className="text-xs text-slate-500">{language === "ar" ? "منذ المرحلة الحالية" : "in current stage"}</p></div><Button size="sm" disabled={!order.driverId || notifyDriverMutation.isPending} onClick={() => { setNotifyingOrderId(order.id); notifyDriverMutation.mutate({ orderId: order.id }); }} className="h-9 gap-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-700"><BellRing className="h-3.5 w-3.5" />{notifyingOrderId === order.id && notifyDriverMutation.isPending ? (language === "ar" ? "جارٍ الإرسال" : "Sending") : language === "ar" ? "تنبيه واتساب" : "WhatsApp alert"}</Button></div></article>)}</div>}
+              {isLoading ? <div className="space-y-3 p-5"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div> : !data?.delayedOrders.length ? <div className="flex min-h-48 flex-col items-center justify-center p-7 text-center"><CheckCircle2 className="mb-3 h-10 w-10 text-emerald-500" /><p className="font-semibold text-slate-800">{language === "ar" ? "لا توجد طلبات متأخرة حالياً" : "No delayed orders right now"}</p><p className="mt-1 text-xs text-slate-500">{language === "ar" ? "ستظهر الحالات التي تحتاج تدخلاً هنا فوراً." : "Orders needing attention will appear here immediately."}</p></div> : <div className="divide-y divide-slate-100">{data.delayedOrders.map((order) => <article key={order.id} className="flex flex-wrap items-center justify-between gap-4 p-4 transition hover:bg-rose-50/30"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-bold text-slate-900">{order.orderNumber}</span><Badge className="border-0 bg-rose-100 text-rose-700">{order.stage === "awaiting_pickup" ? (language === "ar" ? "بانتظار الاستلام" : "Awaiting pickup") : language === "ar" ? "في الطريق" : "On route"}</Badge></div><p className="mt-1 text-sm text-slate-700">{order.driverName ?? (language === "ar" ? "لم يُعيّن مندوب" : "No driver assigned")} <span className="text-slate-400">·</span> {order.customerName ?? "—"}</p>{order.customerArea && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><MapPin className="h-3 w-3" />{order.customerArea}</p>}{order.driverBranchName && <p className="mt-1 text-xs text-slate-500">{language === "ar" ? `الفرع: ${order.driverBranchName}` : `Branch: ${order.driverBranchName}`}</p>}</div><div className="flex items-center gap-3"><div className="text-end"><p className="font-mono text-lg font-bold tabular-nums text-rose-700">{elapsedLabel(order.stage === "awaiting_pickup" ? order.acceptedElapsedMinutes : order.deliveryElapsedMinutes ?? 0, language)}</p><p className="text-xs text-slate-500">{language === "ar" ? "منذ المرحلة الحالية" : "in current stage"}</p></div><Button size="sm" disabled={!order.driverId || notifyDriverMutation.isPending} onClick={() => openMessageComposer("single", order)} className="h-9 gap-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-700"><BellRing className="h-3.5 w-3.5" />{notifyingOrderId === order.id && notifyDriverMutation.isPending ? (language === "ar" ? "جارٍ الإرسال" : "Sending") : language === "ar" ? "تخصيص وتنبيه" : "Customize & alert"}</Button></div></article>)}</div>}
             </CardContent>
           </Card>
 
@@ -226,6 +273,21 @@ export default function AdminDeliveryResponseMonitor() {
             {isLoading ? <div className="space-y-3 p-5"><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div> : drivers.length === 0 ? <div className="p-10 text-center text-sm text-slate-500">{language === "ar" ? "لا يوجد مناديب نشطون للعرض." : "No active drivers to display."}</div> : <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-5 py-3 text-start font-semibold">{language === "ar" ? "المندوب" : "Driver"}</th><th className="px-4 py-3 text-center font-semibold">{language === "ar" ? "الحالة" : "Status"}</th><th className="px-4 py-3 text-center font-semibold">{language === "ar" ? "متوسط القبول" : "Avg. acceptance"}</th><th className="px-4 py-3 text-center font-semibold">{language === "ar" ? "متوسط الاستلام" : "Avg. pickup"}</th><th className="px-4 py-3 text-center font-semibold">{language === "ar" ? "قيد التنفيذ" : "Active"}</th><th className="px-4 py-3 text-center font-semibold">{language === "ar" ? "متأخر" : "Delayed"}</th></tr></thead><tbody className="divide-y divide-slate-100">{drivers.map((driver) => <tr key={driver.id} className="transition hover:bg-slate-50"><td className="px-5 py-3.5"><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-full bg-orange-100 font-bold text-orange-700">{driver.name.charAt(0)}</span><div><p className="font-semibold text-slate-800">{driver.name}</p><p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">{driver.isOnline ? <Wifi className="h-3 w-3 text-emerald-500" /> : <WifiOff className="h-3 w-3 text-slate-400" />}{driver.isOnline ? (language === "ar" ? "متصل" : "Online") : language === "ar" ? "غير متصل" : "Offline"}</p></div></div></td><td className="px-4 py-3.5 text-center"><Badge className={`border-0 ${attentionStyle(driver.attention)}`}>{attentionLabel(driver.attention, language)}</Badge></td><td className="px-4 py-3.5 text-center font-mono font-semibold tabular-nums text-slate-700">{averageLabel(driver.avgResponseMinutes, language)}</td><td className="px-4 py-3.5 text-center font-mono font-semibold tabular-nums text-slate-700">{averageLabel(driver.avgPickupMinutes, language)}</td><td className="px-4 py-3.5 text-center"><span className="rounded-lg bg-cyan-50 px-2.5 py-1 font-bold tabular-nums text-cyan-700">{driver.activeOrders}</span></td><td className="px-4 py-3.5 text-center"><span className={`rounded-lg px-2.5 py-1 font-bold tabular-nums ${driver.delayedOrders ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-500"}`}>{driver.delayedOrders}</span></td></tr>)}</tbody></table></div>}
           </CardContent>
         </Card>
+
+        <Card className="border-0 shadow-sm">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4"><div><CardTitle className="flex items-center gap-2 text-base"><FileText className="h-5 w-5 text-violet-600" />{language === "ar" ? "سجل تتبع تنبيهات واتساب" : "WhatsApp alert delivery log"}</CardTitle><p className="mt-1 text-xs text-slate-500">{language === "ar" ? "يوثق الطلب والمندوب ونص الرسالة ونتيجة الإرسال لكل تنبيه فردي أو جماعي." : "Documents each alert's order, driver, message, and delivery result."}</p></div><Button variant="outline" size="sm" onClick={() => alertHistoryQuery.refetch()} disabled={alertHistoryQuery.isFetching} className="h-8 text-xs">{language === "ar" ? "تحديث السجل" : "Refresh log"}</Button></CardHeader>
+          <CardContent className="p-0">
+            {alertHistoryQuery.isLoading ? <div className="space-y-3 p-5"><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div> : !alertHistoryQuery.data?.length ? <div className="p-10 text-center text-sm text-slate-500">{language === "ar" ? "لا توجد تنبيهات مرسلة بعد." : "No alerts have been sent yet."}</div> : <div className="divide-y divide-slate-100">{alertHistoryQuery.data.map((entry) => <article key={entry.id} className="flex flex-wrap items-start justify-between gap-3 p-4"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="font-bold text-slate-900">{entry.orderNumber}</span><span className="text-sm font-medium text-slate-700">{entry.driverName}</span><Badge className={`border-0 ${entry.deliveryStatus === "sent" ? "bg-emerald-100 text-emerald-700" : entry.deliveryStatus === "failed" ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-700"}`}>{entry.deliveryStatus === "sent" ? (language === "ar" ? "تم الإرسال" : "Sent") : entry.deliveryStatus === "failed" ? (language === "ar" ? "فشل الإرسال" : "Failed") : language === "ar" ? "تم التخطي" : "Skipped"}</Badge>{entry.isBulk && <Badge variant="secondary">{language === "ar" ? "جماعي" : "Bulk"}</Badge>}</div><p className="mt-1 line-clamp-2 whitespace-pre-line text-xs leading-5 text-slate-500">{entry.message}</p>{entry.failureReason && <p className="mt-1 text-xs text-rose-600">{entry.failureReason}</p>}</div><time className="shrink-0 text-xs text-slate-400">{new Intl.DateTimeFormat(language === "ar" ? "ar-BH" : "en-GB", { dateStyle: "short", timeStyle: "short" }).format(new Date(entry.createdAt))}</time></article>)}</div>}
+          </CardContent>
+        </Card>
+
+        <Dialog open={Boolean(messageDialog)} onOpenChange={(open) => { if (!open && !notifyDriverMutation.isPending && !notifyDriversBulkMutation.isPending) setMessageDialog(null); }}>
+          <DialogContent className="max-w-xl" dir={dir}>
+            <DialogHeader><DialogTitle className="flex items-center gap-2"><BellRing className="h-5 w-5 text-emerald-600" />{messageDialog?.scope === "bulk" ? (language === "ar" ? "تنبيه واتساب جماعي" : "Bulk WhatsApp alert") : language === "ar" ? `تنبيه الطلب ${messageDialog?.orderNumber ?? ""}` : `Alert order ${messageDialog?.orderNumber ?? ""}`}</DialogTitle><DialogDescription>{messageDialog?.scope === "bulk" ? (language === "ar" ? `سيُعاد التحقق من جميع الطلبات المتأخرة الظاهرة في الفلاتر الحالية قبل الإرسال (${data?.delayedOrders.length ?? 0} طلب).` : `All delayed orders shown by the current filters will be re-validated before delivery (${data?.delayedOrders.length ?? 0} orders).`) : language === "ar" ? "يمكنك تعديل النص قبل إرساله للمندوب المعين، وتُستبدل المتغيرات تلقائياً." : "Edit the message before it is sent to the assigned driver; placeholders are replaced automatically."}</DialogDescription></DialogHeader>
+            <div className="space-y-2"><label className="text-sm font-semibold text-slate-700">{language === "ar" ? "نص الرسالة" : "Message"}</label><Textarea value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} maxLength={1500} rows={8} className="resize-y leading-6" /><p className="text-xs text-slate-500">{language === "ar" ? "المتغيرات المتاحة: {{orderNumber}}، {{stage}}، {{elapsedMinutes}}." : "Available placeholders: {{orderNumber}}, {{stage}}, {{elapsedMinutes}}."}</p></div>
+            <DialogFooter><Button variant="outline" onClick={() => setMessageDialog(null)} disabled={notifyDriverMutation.isPending || notifyDriversBulkMutation.isPending}>{language === "ar" ? "إلغاء" : "Cancel"}</Button><Button onClick={sendComposedAlert} disabled={notifyDriverMutation.isPending || notifyDriversBulkMutation.isPending} className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700"><Send className="h-4 w-4" />{notifyDriverMutation.isPending || notifyDriversBulkMutation.isPending ? (language === "ar" ? "جارٍ الإرسال" : "Sending") : messageDialog?.scope === "bulk" ? (language === "ar" ? "تأكيد إرسال الكل" : "Send all") : language === "ar" ? "إرسال التنبيه" : "Send alert"}</Button></DialogFooter>
+          </DialogContent>
+        </Dialog>
       </main>
     </AdminLayout>
   );
