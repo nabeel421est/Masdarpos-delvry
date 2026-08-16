@@ -269,6 +269,21 @@ const posRouter = router({
       }
       return { url, reportNumber, sent };
     }),
+  validateCoupon: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive(), customerId: z.number().int().positive(), couponCode: z.string().trim().min(1).max(50), subtotal: z.number().positive().max(1_000_000) }))
+    .mutation(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      const coupon = await db.getCouponByCode(input.couponCode.toUpperCase());
+      const validation = await validateCouponForCustomer(coupon, input.customerId, input.subtotal);
+      if (!validation.ok) throw new TRPCError({ code: "BAD_REQUEST", message: validation.reason });
+      return {
+        code: validation.coupon.code,
+        description: validation.coupon.description,
+        discount: validation.discount,
+      };
+    }),
   customerAccountStatement: adminSessionProcedure
     .input(z.object({ customerId: z.number().int().positive() }))
     .query(async ({ input }) => db.getCustomerAccountStatement(input.customerId)),
@@ -290,6 +305,7 @@ const posRouter = router({
         paymentMethod: z.enum(["cash", "benefit", "atm", "visa", "mastercard", "transfer", "gift", "deferred"]),
         paidAmount: z.number().min(0).max(1_000_000),
         discount: z.number().min(0).max(1_000_000).default(0),
+        couponCode: z.string().trim().min(1).max(50).optional(),
         notes: z.string().trim().max(500).optional(),
         items: z
           .array(z.object({ productId: z.number().int().positive(), quantity: z.number().int().min(1).max(999) }))
@@ -337,10 +353,20 @@ const posRouter = router({
         }),
       );
       const subtotal = verifiedItems.reduce((sum, item) => sum + item.lineTotal, 0);
-      const discount = Math.min(input.discount, subtotal);
+      const manualDiscount = Math.min(input.discount, subtotal);
+      const customer = input.customerId ? await db.getCustomerById(input.customerId) : undefined;
+      let appliedCoupon: CouponRow | null = null;
+      let couponDiscount = 0;
+      if (input.couponCode) {
+        if (!customer) throw new TRPCError({ code: "BAD_REQUEST", message: "يتطلب استخدام كوبون الخصم اختيار عميل للفاتورة" });
+        const couponValidation = await validateCouponForCustomer(await db.getCouponByCode(input.couponCode.toUpperCase()), customer.id, subtotal);
+        if (!couponValidation.ok) throw new TRPCError({ code: "BAD_REQUEST", message: couponValidation.reason });
+        appliedCoupon = couponValidation.coupon;
+        couponDiscount = Math.min(couponValidation.discount, Math.max(0, subtotal - manualDiscount));
+      }
+      const discount = Number((manualDiscount + couponDiscount).toFixed(3));
       const total = Number((subtotal - discount).toFixed(3));
       const isDeferred = input.paymentMethod === "deferred";
-      let customer = input.customerId ? await db.getCustomerById(input.customerId) : undefined;
       const invoiceNumber = await generatePosInvoiceNumber();
       if (isDeferred && (!customer || !customer.hasDeferredAccount)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "الدفع الآجل يتطلب عميلاً يملك حساباً آجلاً مفعّلاً" });
@@ -446,6 +472,16 @@ const posRouter = router({
       const saleId = isDeferred
         ? await db.createDeferredPosSale({ ...salePayload, customerId: customer!.id })
         : await db.createPosSale(salePayload);
+      if (appliedCoupon && customer) {
+        await db.logCouponUsage({
+          couponId: appliedCoupon.id,
+          couponCode: appliedCoupon.code,
+          customerId: customer.id,
+          orderId: orderId ?? saleId,
+          orderNumber: orderNumber ?? invoiceNumber,
+          discountAmount: couponDiscount.toFixed(3),
+        });
+      }
       await db.decrementStoreStock(verifiedItems.map((item) => ({ productId: item.productId, qty: item.quantity })));
       await db.incrementSaleSoldCount(verifiedItems.filter((item) => item.offerQuantity > 0).map((item) => ({ productId: item.productId, qty: item.offerQuantity })));
       const invoice = await generatePosSaleInvoice({

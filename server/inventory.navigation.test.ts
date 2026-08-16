@@ -373,6 +373,21 @@ describe("تنقل أقسام المخزون", () => {
     expect(dbSource).toContain("export async function incrementSaleSoldCount");
   });
 
+  it("يفتح نموذج كوبون الخصم في نقطة البيع ويتحقق منه قبل تمرير الكود إلى البيع", () => {
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
+
+    expect(routerSource).toContain("validateCoupon: adminSessionProcedure");
+    expect(registerSource).toContain("trpc.pos.validateCoupon.useMutation");
+    expect(registerSource).toContain("const [couponDialogOpen, setCouponDialogOpen] = useState(false)");
+    expect(registerSource).toContain("const [appliedCouponCode, setAppliedCouponCode] = useState");
+    expect(registerSource).toContain("validateCouponMutation.mutate({ terminalId, customerId: selectedCustomer.id, couponCode: couponInput.trim(), subtotal })");
+    expect(registerSource).toContain("couponCode: appliedCouponCode || undefined");
+    expect(registerSource).toContain('tr("ادخل كوبون الخصم", "Enter discount coupon")');
+    expect(registerSource).toContain('tr("إلغاء الكوبون", "Remove coupon")');
+    expect(registerSource).toContain('tr("التحقق من الكوبون Enter", "Verify coupon Enter")');
+  });
+
   it("يحفظ إعدادات نقاط البيع بصورة مستقلة لكل محطة عمل", () => {
     const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
     const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");

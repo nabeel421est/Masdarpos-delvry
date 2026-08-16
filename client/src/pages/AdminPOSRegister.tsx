@@ -75,6 +75,8 @@ type HeldInvoice = {
   customerId: string;
   customerSearch: string;
   discount: string;
+  couponCode?: string;
+  couponDiscount?: string;
   fulfillmentType: "instant" | "delivery";
   driverId: string;
 };
@@ -161,6 +163,10 @@ export default function AdminPOSRegister() {
   const [tendered, setTendered] = useState(0);
   const [saleNote, setSaleNote] = useState("");
   const [discount, setDiscount] = useState("0");
+  const [couponDialogOpen, setCouponDialogOpen] = useState(false);
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCouponCode, setAppliedCouponCode] = useState("");
+  const [couponDiscount, setCouponDiscount] = useState("0");
   const [paymentPanelWidth, setPaymentPanelWidth] = useState(360);
   const [selectedCategoryId, setSelectedCategoryId] = useState("all");
   const [offerOnly, setOfferOnly] = useState(false);
@@ -358,9 +364,10 @@ export default function AdminPOSRegister() {
   const subtotal = cart.reduce((sum, item) => sum + getLinePricing(item).total, 0);
   const offersDiscount = Math.max(0, baseSubtotal - subtotal);
   const appliedDiscount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
-  const totalDue = Math.max(0, subtotal - appliedDiscount);
+  const appliedCouponDiscount = Math.min(Math.max(0, subtotal - appliedDiscount), Math.max(0, Number(couponDiscount) || 0));
+  const totalDue = Math.max(0, subtotal - appliedDiscount - appliedCouponDiscount);
   const change = Math.max(0, tendered - totalDue);
-  const totalSavings = offersDiscount + appliedDiscount;
+  const totalSavings = offersDiscount + appliedDiscount + appliedCouponDiscount;
   const shiftElapsedMinutes = openShift ? Math.max(0, Math.floor((currentTime - new Date(openShift.openedAt).getTime()) / 60_000)) : 0;
   const shiftDuration = shiftElapsedMinutes >= 60
     ? `${Math.floor(shiftElapsedMinutes / 60)}:${String(shiftElapsedMinutes % 60).padStart(2, "0")}`
@@ -441,9 +448,47 @@ export default function AdminPOSRegister() {
     setSelectedCustomerId("");
     setCustomerSearch("");
     setDiscount("0");
+    setCouponInput("");
+    setAppliedCouponCode("");
+    setCouponDiscount("0");
     setPaymentMethod("cash");
     setFulfillmentType("instant");
     setSelectedDriverId("");
+  };
+
+  const validateCouponMutation = trpc.pos.validateCoupon.useMutation({
+    onSuccess: (result) => {
+      setAppliedCouponCode(result.code);
+      setCouponDiscount(result.discount.toFixed(3));
+      setCouponInput("");
+      setCouponDialogOpen(false);
+      toast.success(tr(`تم تطبيق كوبون ${result.code} بخصم ${money(result.discount)} د.ب.`, `Coupon ${result.code} was applied for ${money(result.discount)} BHD off.`));
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const applyCoupon = () => {
+    if (!cart.length) {
+      toast.error(tr("أضف أصنافاً إلى الفاتورة قبل إدخال الكوبون.", "Add items to the invoice before entering a coupon."));
+      return;
+    }
+    if (!selectedCustomer) {
+      toast.error(tr("اختر العميل أولاً للتحقق من صلاحية الكوبون.", "Select a customer first to validate the coupon."));
+      return;
+    }
+    if (!couponInput.trim()) {
+      toast.error(tr("أدخل رمز كوبون الخصم.", "Enter a discount coupon code."));
+      return;
+    }
+    validateCouponMutation.mutate({ terminalId, customerId: selectedCustomer.id, couponCode: couponInput.trim(), subtotal });
+  };
+
+  const removeCoupon = () => {
+    setCouponInput("");
+    setAppliedCouponCode("");
+    setCouponDiscount("0");
+    setCouponDialogOpen(false);
+    toast.success(tr("تمت إزالة كوبون الخصم من الفاتورة.", "The discount coupon was removed from the invoice."));
   };
 
   const verifyCancellationMutation = trpc.pos.verifyAdminPin.useMutation({
@@ -506,7 +551,7 @@ export default function AdminPOSRegister() {
   });
 
   const requestInvoiceCancellation = () => {
-    const hasInvoiceData = cart.length > 0 || Boolean(selectedCustomerId || saleNote || Number(discount));
+    const hasInvoiceData = cart.length > 0 || Boolean(selectedCustomerId || saleNote || Number(discount) || appliedCouponCode);
     if (!hasInvoiceData) {
       clearInvoice();
       return;
@@ -676,6 +721,7 @@ export default function AdminPOSRegister() {
       paymentMethod: paymentMethod as "cash" | "benefit" | "atm" | "visa" | "mastercard" | "transfer" | "gift" | "deferred",
       paidAmount: paymentMethod === "deferred" ? 0 : paymentMethod === "cash" ? tendered : totalDue,
       discount: appliedDiscount,
+      couponCode: appliedCouponCode || undefined,
       notes: saleNote || undefined,
       items: cart.map((item) => ({ productId: item.id, quantity: item.quantity })),
     });
@@ -696,6 +742,8 @@ export default function AdminPOSRegister() {
       customerId: selectedCustomerId,
       customerSearch,
       discount,
+      couponCode: appliedCouponCode,
+      couponDiscount,
       fulfillmentType,
       driverId: selectedDriverId,
     };
@@ -714,6 +762,9 @@ export default function AdminPOSRegister() {
     setSelectedCustomerId(invoice.customerId);
     setCustomerSearch(invoice.customerSearch);
     setDiscount(invoice.discount);
+    setCouponInput("");
+    setAppliedCouponCode(invoice.couponCode ?? "");
+    setCouponDiscount(invoice.couponDiscount ?? "0");
     setFulfillmentType(invoice.fulfillmentType ?? "instant");
     setSelectedDriverId(invoice.driverId ?? "");
     if (persistentHeldInvoices.some((entry) => entry.id === invoice.id)) {
@@ -918,7 +969,7 @@ export default function AdminPOSRegister() {
               <div dir={dir} className="border-r border-[#dde4e7] py-2"><p>{tr("رسوم توصيل", "Delivery fee")}</p><b dir="ltr">0.000</b></div>
               <div dir={dir} className="border-r border-[#dde4e7] py-2"><p>{tr("النظام الضريبي", "Tax")}</p><b dir="ltr">0.000</b></div>
               <label dir={dir} className="border-r border-[#dde4e7] py-1"><p>{tr("الخصم", "Discount")}</p><Input value={discount} onChange={(event) => setDiscount(event.target.value)} inputMode="decimal" className="mx-auto h-5 w-20 rounded-none border-0 bg-transparent p-0 text-center text-[11px] font-bold shadow-none focus-visible:ring-0" aria-label={tr("خصم الفاتورة", "Invoice discount")} /></label>
-              <div dir={dir} className="py-2"><p>{tr("كوبون", "Coupon")}</p><b dir="ltr" className={offersDiscount > 0 ? "text-[#c5486b]" : ""}>{money(offersDiscount)}</b></div>
+              <button type="button" dir={dir} onClick={() => { setCouponInput(appliedCouponCode); setCouponDialogOpen(true); }} className="py-2 transition hover:bg-[#eef7fb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#2f89c2]" aria-label={tr("إدخال كوبون الخصم", "Enter discount coupon")}><p>{tr("كوبون", "Coupon")}</p><b dir="ltr" className={appliedCouponDiscount > 0 ? "text-[#c5486b]" : ""}>{appliedCouponDiscount > 0 ? `−${money(appliedCouponDiscount)}` : money(0)}</b></button>
             </div>
             <div dir={dir} className="flex h-11 items-center justify-center bg-white text-center">
               <div>
@@ -1191,6 +1242,33 @@ export default function AdminPOSRegister() {
               </div>
             </div>
             {dailyReportUrl ? <p className="text-center text-xs font-semibold text-[#188b5a]">{tr(`تم تجهيز ملف ${dailyReportNumber} للمعاينة والطباعة.`, `${dailyReportNumber} is ready for preview and printing.`)}</p> : null}
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={couponDialogOpen} onOpenChange={setCouponDialogOpen}>
+        <DialogContent dir={dir} className="max-w-[400px] overflow-hidden border-0 bg-white p-0 shadow-2xl [&>button]:hidden">
+          <button type="button" onClick={() => setCouponDialogOpen(false)} className="absolute left-0 top-0 z-10 grid h-6 w-9 place-items-center bg-[#ef2a78] text-sm font-black text-white transition hover:bg-[#d71561]" aria-label={tr("إغلاق", "Close")}>×</button>
+          <DialogHeader className="border-b-2 border-[#2f89c2] px-10 pb-2 pt-3">
+            <DialogTitle className="text-center text-lg font-bold text-[#28363d]">{tr("ادخل كوبون الخصم", "Enter discount coupon")}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={(event) => { event.preventDefault(); applyCoupon(); }} className="pt-7">
+            <div className="flex min-h-28 items-center px-10">
+              <Input
+                autoFocus
+                dir="ltr"
+                value={couponInput}
+                onChange={(event) => setCouponInput(event.target.value.toUpperCase())}
+                placeholder={tr("رمز الكوبون", "Coupon code")}
+                className="h-12 rounded-none border-0 border-b-2 border-[#2f89c2] bg-white text-center text-xl font-bold tracking-[0.16em] text-[#33464f] shadow-none placeholder:tracking-normal placeholder:text-[#aec0ca] focus-visible:ring-0"
+                aria-label={tr("رمز كوبون الخصم", "Discount coupon code")}
+              />
+            </div>
+            {appliedCouponCode ? <p className="px-8 pb-3 text-center text-[11px] font-semibold text-[#188b5a]">{tr(`الكوبون المطبق حالياً: ${appliedCouponCode} — خصم ${money(appliedCouponDiscount)} د.ب`, `Current coupon: ${appliedCouponCode} — ${money(appliedCouponDiscount)} BHD off`)}</p> : null}
+            <div dir="ltr" className="grid grid-cols-2 gap-2 border-t border-[#e3e7e9] bg-[#f7f8f8] p-2">
+              <Button type="button" onClick={removeCoupon} disabled={!appliedCouponCode && !couponInput} className="h-11 rounded-sm bg-[#ef1e71] text-xs font-bold text-white hover:bg-[#d61660] disabled:bg-[#f6a5c4]">{tr("إلغاء الكوبون", "Remove coupon")}</Button>
+              <Button type="submit" disabled={validateCouponMutation.isPending} className="h-11 rounded-sm bg-[#87b7d6] text-xs font-bold text-white hover:bg-[#5a9cc7] disabled:bg-[#bad3e4]">{validateCouponMutation.isPending ? tr("جارٍ التحقق…", "Verifying…") : tr("التحقق من الكوبون Enter", "Verify coupon Enter")}</Button>
+            </div>
           </form>
         </DialogContent>
       </Dialog>
