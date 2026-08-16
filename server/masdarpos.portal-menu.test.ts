@@ -96,4 +96,20 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(registerSource).toContain('tr("دفع Shift", "Pay Shift")');
     expect(registerSource).toContain('bg-[#1f9a64]');
   });
+
+  it("يبرز الفرع والمحطة الحاليين في رأس البيع مع معالجة الفرع غير المعيّن", () => {
+    const registerSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"),
+      "utf8"
+    );
+
+    expect(registerSource).toContain("trpc.branches.list.useQuery");
+    expect(registerSource).toContain('tr("الفرع الحالي", "Current branch")');
+    expect(registerSource).toContain('tr("المحطة الحالية", "Current terminal")');
+    expect(registerSource).toContain('tr("غير معيّن", "Unassigned")');
+    expect(registerSource).toContain("const currentBranchName");
+    expect(registerSource).toContain("const currentTerminalName");
+    expect(registerSource).toContain("Building2");
+    expect(registerSource).toContain("MonitorSmartphone");
+  });
 });

@@ -19,6 +19,7 @@ import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { trpc } from "@/lib/trpc";
 import { parseTiers, resolveQuantityTierPricing, round3 } from "@shared/storePricing";
 import {
+  Building2,
   Camera,
   Clock3,
   CreditCard,
@@ -29,6 +30,7 @@ import {
   LogOut,
   MessageCircle,
   Minus,
+  MonitorSmartphone,
   PackageSearch,
   Phone,
   Plus,
@@ -263,6 +265,7 @@ export default function AdminPOSRegister() {
   );
   const mposPrintBrandingQuery = trpc.settings.mposPrintBranding.useQuery(undefined, { enabled: isAuthenticated });
   const productsQuery = trpc.store.listAll.useQuery(undefined, { enabled: isAuthenticated });
+  const branchesQuery = trpc.branches.list.useQuery(undefined, { enabled: isAuthenticated });
   const categoriesQuery = trpc.store.listActiveCategories.useQuery(undefined, { enabled: isAuthenticated });
   const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated });
   const driversQuery = trpc.drivers.list.useQuery(undefined, { enabled: isAuthenticated });
@@ -291,6 +294,9 @@ export default function AdminPOSRegister() {
   }).length;
   const terminal = registerQuery.data?.terminal;
   const openShift = registerQuery.data?.openShift;
+  const currentBranch = (branchesQuery.data ?? []).find((branch) => branch.id === terminal?.branchId);
+  const currentBranchName = currentBranch?.name ?? tr("غير معيّن", "Unassigned");
+  const currentTerminalName = isArabic ? terminal?.name : terminal?.nameEn || terminal?.name;
   const configuredReportManagerPhone = terminalSettingsQuery.data?.values?.reportManagerPhone?.trim() ?? "";
   const mposPrintBranding = mposPrintBrandingQuery.data ?? { size: 44, position: "left" as const };
   const persistentHeldInvoices = useMemo<HeldInvoice[]>(() => (draftsQuery.data ?? []).flatMap((draft) => {
@@ -1020,12 +1026,35 @@ export default function AdminPOSRegister() {
             {isMasdarPosRoute ? <img src={MPOS_LOGO_URL} alt="MPos" className="h-9 w-9 rounded-lg object-cover shadow-sm" /> : <Home className="h-3.5 w-3.5" />}
             <span>{isMasdarPosRoute ? "MPos" : tr("الرئيسية", "Home")}</span>
           </button>
-          <div dir={dir} className="flex flex-1 items-center justify-center gap-3">
-            <span className="font-bold">{isArabic ? terminal.name : terminal.nameEn || terminal.name}</span>
-            {allHeldInvoices.length > 0 && <span className="rounded-full bg-[#fff0d6] px-1.5 py-0.5 text-[9px] font-black text-[#9b6213]" title={tr("مسودات الفواتير الخاصة بهذه المحطة", "Invoice drafts for this terminal")}>{allHeldInvoices.length} {tr("مسودة", "drafts")}</span>}
-            <span className={isMasdarPosRoute ? "text-sky-100" : "text-[#6c7d84]"}>{terminal.code} · {tr("وردية مفتوحة", "Open shift")}</span>
-            <span className={`rounded-sm px-1.5 py-0.5 font-mono ${isMasdarPosRoute ? "bg-white/15 text-white" : "bg-[#e3f0f7] text-[#206c99]"}`} title={tr("مدة الوردية الحالية", "Current shift duration")}>{tr("المدة", "Duration")}: {shiftDuration}</span>
-          </div>
+          {isMasdarPosRoute ? (
+            <div dir={dir} className="flex min-w-0 flex-1 items-center justify-center gap-2 px-3 sm:gap-3">
+              <div className="flex min-w-0 items-center gap-2 rounded-xl border border-sky-200/25 bg-white/10 px-2.5 py-1.5 shadow-[0_6px_18px_rgba(3,18,35,0.18)]" title={tr("الفرع الحالي", "Current branch")}>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-300/15 text-cyan-100"><Building2 className="h-4 w-4" /></span>
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-[8px] font-bold uppercase tracking-[0.12em] text-sky-200">{tr("الفرع الحالي", "Current branch")}</span>
+                  <span className="block max-w-40 truncate text-[11px] font-black text-white">{branchesQuery.isLoading ? tr("جارٍ التحميل…", "Loading…") : currentBranchName}</span>
+                </span>
+              </div>
+              <div className="flex min-w-0 items-center gap-2 rounded-xl border border-emerald-200/25 bg-emerald-300/10 px-2.5 py-1.5 shadow-[0_6px_18px_rgba(3,18,35,0.18)]" title={tr("المحطة الحالية", "Current terminal")}>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-300/15 text-emerald-100"><MonitorSmartphone className="h-4 w-4" /></span>
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-[8px] font-bold uppercase tracking-[0.12em] text-emerald-100">{tr("المحطة الحالية", "Current terminal")}</span>
+                  <span className="block max-w-44 truncate text-[11px] font-black text-white">{currentTerminalName}</span>
+                </span>
+                <span dir="ltr" className="rounded-md border border-white/15 bg-[#071d33]/35 px-1.5 py-1 font-mono text-[9px] font-bold text-sky-50">{terminal.code}</span>
+              </div>
+              {allHeldInvoices.length > 0 && <span className="rounded-full bg-[#fff0d6] px-1.5 py-0.5 text-[9px] font-black text-[#9b6213]" title={tr("مسودات الفواتير الخاصة بهذه المحطة", "Invoice drafts for this terminal")}>{allHeldInvoices.length} {tr("مسودة", "drafts")}</span>}
+              <span className="hidden text-[10px] font-bold text-sky-100 xl:inline">{tr("وردية مفتوحة", "Open shift")}</span>
+              <span className="rounded-md bg-white/15 px-1.5 py-1 font-mono text-[9px] text-white" title={tr("مدة الوردية الحالية", "Current shift duration")}>{tr("المدة", "Duration")}: {shiftDuration}</span>
+            </div>
+          ) : (
+            <div dir={dir} className="flex flex-1 items-center justify-center gap-3">
+              <span className="font-bold">{currentTerminalName}</span>
+              {allHeldInvoices.length > 0 && <span className="rounded-full bg-[#fff0d6] px-1.5 py-0.5 text-[9px] font-black text-[#9b6213]" title={tr("مسودات الفواتير الخاصة بهذه المحطة", "Invoice drafts for this terminal")}>{allHeldInvoices.length} {tr("مسودة", "drafts")}</span>}
+              <span className="text-[#6c7d84]">{terminal.code} · {tr("وردية مفتوحة", "Open shift")}</span>
+              <span className="rounded-sm bg-[#e3f0f7] px-1.5 py-0.5 font-mono text-[#206c99]" title={tr("مدة الوردية الحالية", "Current shift duration")}>{tr("المدة", "Duration")}: {shiftDuration}</span>
+            </div>
+          )}
           <div dir={dir} className={`flex h-full items-center gap-2 px-2.5 ${isMasdarPosRoute ? "border-s border-white/15" : "border-s border-[#aabcc5]"}`}>
             <NotificationBell />
             <div className={`flex items-center gap-1.5 ${isMasdarPosRoute ? "text-white" : "text-[#34434a]"}`} title={tr("المستخدم الحالي", "Current user")}>
