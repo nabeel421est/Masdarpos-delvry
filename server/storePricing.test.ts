@@ -9,26 +9,40 @@ const TIERS = [
   { minQty: 7, maxQty: null, price: 1.55 },
 ];
 
-describe("progressiveTotal — سعر الشريحة الفعلي", () => {
+describe("progressiveTotal — احتساب الشرائح التراكمي", () => {
   it("qty within first tier", () => {
     expect(progressiveTotal(TIERS, 1, 2)).toBe(1.29);
     expect(progressiveTotal(TIERS, 3, 2)).toBe(round3(3 * 1.29));
   });
 
-  it("qty 4 يطبق سعر شريحة 4–6 على كامل الكمية", () => {
-    expect(progressiveTotal(TIERS, 4, 2)).toBe(5.56);
+  it("qty 4 يحتفظ بسعر أول 3 وحدات ثم يطبق سعر شريحة 4–6 على الوحدة الرابعة", () => {
+    expect(progressiveTotal(TIERS, 4, 2)).toBe(5.26);
   });
 
-  it("qty 6 = 6×1.390", () => {
-    expect(progressiveTotal(TIERS, 6, 2)).toBe(8.34);
+  it("qty 6 = (3×1.290) + (3×1.390)", () => {
+    expect(progressiveTotal(TIERS, 6, 2)).toBe(8.04);
   });
 
-  it("qty 7 = 7×1.550 (شريحة مفتوحة)", () => {
-    expect(progressiveTotal(TIERS, 7, 2)).toBe(10.85);
+  it("qty 7 يحتفظ بخصم الشرائح السابقة ثم يسعر الوحدة السابعة بسعر الشريحة المفتوحة", () => {
+    expect(progressiveTotal(TIERS, 7, 2)).toBe(9.59);
   });
 
-  it("qty 10 يمتد في الشريحة المفتوحة", () => {
-    expect(progressiveTotal(TIERS, 10, 2)).toBe(15.5);
+  it("qty 10 يطبق السعر المفتوح على الوحدات من 7 فصاعداً فقط", () => {
+    expect(progressiveTotal(TIERS, 10, 2)).toBe(14.24);
+  });
+
+  it("يطابق مثال بطاقة الصنف: 3 = 4.170 و6 = 8.640، ثم تعود الوحدة 7 للسعر العادي مع حفظ الخصم السابق", () => {
+    const customerCardTiers = [
+      { minQty: 1, maxQty: 3, price: 1.39 },
+      { minQty: 4, maxQty: 6, price: 1.49 },
+    ];
+    expect(progressiveTotal(customerCardTiers, 3, 1.55)).toBe(4.17);
+    expect(progressiveTotal(customerCardTiers, 6, 1.55)).toBe(8.64);
+    expect(progressiveTotal(customerCardTiers, 7, 1.55)).toBe(10.19);
+    const seventhUnit = resolveQuantityTierPricing(customerCardTiers, 7, 1.55);
+    expect(seventhUnit.tier).toBeNull();
+    expect(seventhUnit.unitPrice).toBe(1.55);
+    expect(seventhUnit.savings).toBe(0.66);
   });
 
   it("بدون شرائح يعتمد سعر الأساس", () => {
@@ -39,7 +53,7 @@ describe("progressiveTotal — سعر الشريحة الفعلي", () => {
  it("شرائح تبدأ من كمية أعلى: ما قبلها بسعر الأساس", () => {
    const t = [{ minQty: 5, maxQty: null, price: 1 }];
    expect(progressiveTotal(t, 4, 2)).toBe(8);
-   expect(progressiveTotal(t, 6, 2)).toBe(6);
+   expect(progressiveTotal(t, 6, 2)).toBe(10);
  });
 
   it("عرض ساري مع شرائح تبدأ من 4: السعر البديل خارج الشريحة وسعر الشريحة داخلها", () => {
@@ -47,8 +61,8 @@ describe("progressiveTotal — سعر الشريحة الفعلي", () => {
     const t = [{ minQty: 4, maxQty: 6, price: 2.09 }];
     expect(progressiveTotal(t, 1, 1.99)).toBe(1.99);
     expect(progressiveTotal(t, 3, 1.99)).toBe(round3(3 * 1.99));
-    expect(progressiveTotal(t, 5, 1.99)).toBe(round3(5 * 2.09));
-    expect(progressiveTotal(t, 8, 1.99)).toBe(round3(8 * 1.99));
+    expect(progressiveTotal(t, 5, 1.99)).toBe(round3(3 * 1.99 + 2 * 2.09));
+    expect(progressiveTotal(t, 8, 1.99)).toBe(round3(3 * 1.99 + 3 * 2.09 + 2 * 1.99));
   });
 
   it("qty 0 أو أقل = 0", () => {
@@ -59,8 +73,12 @@ describe("progressiveTotal — سعر الشريحة الفعلي", () => {
     const pricing = resolveQuantityTierPricing(TIERS, 6, 2);
     expect(pricing.tier).toEqual(TIERS[1]);
     expect(pricing.unitPrice).toBe(1.39);
-    expect(pricing.total).toBe(8.34);
-    expect(pricing.savings).toBe(3.66);
+    expect(pricing.total).toBe(8.04);
+    expect(pricing.savings).toBe(3.96);
+    expect(pricing.segments).toEqual([
+      { fromQty: 1, toQty: 3, unitPrice: 1.29, quantity: 3, total: 3.87 },
+      { fromQty: 4, toQty: 6, unitPrice: 1.39, quantity: 3, total: 4.17 },
+    ]);
   });
 });
 

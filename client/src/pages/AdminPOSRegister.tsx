@@ -177,7 +177,9 @@ function getLinePricing(item: Pick<StoreProduct, "price" | "salePrice" | "saleEn
     discountPercent: baseUnitPrice > 0 ? Math.round(((baseUnitPrice - saleUnitPrice) / baseUnitPrice) * 100) : 0,
     offerQuantity,
     total,
-    unitPrice: tierPricing.tier ? tierPricing.unitPrice : item.quantity > 0 ? round3(total / item.quantity) : baseUnitPrice,
+    // يعرض سعر الوحدة الجارية (سعر الشريحة أو السعر العادي بعد آخر شريحة)،
+    // وليس متوسط السطر التراكمي؛ لأن الإجمالي نفسه يحفظ خصم الوحدات السابقة.
+    unitPrice: tierPricing.unitPrice,
     appliedTierLabel,
   };
 }
