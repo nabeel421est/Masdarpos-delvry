@@ -24,6 +24,7 @@ import {
 export function portalFromRequestPath(reqPath: string): string | null {
   if (reqPath === "/customer" || reqPath.startsWith("/customer/")) return "customer";
   if (reqPath === "/driver" || reqPath.startsWith("/driver/")) return "driver";
+  if (reqPath === "/masdar-pos" || reqPath.startsWith("/masdar-pos/")) return "masdarpos";
   const adminPrefixes = [
     "/admin",
     "/dashboard",

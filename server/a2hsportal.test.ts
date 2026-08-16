@@ -13,6 +13,8 @@ describe("a2hs per-portal identity", () => {
     expect(portalKeyFromPath("/customer")).toBe("customer");
     expect(portalKeyFromPath("/customer/orders")).toBe("customer");
     expect(portalKeyFromPath("/driver")).toBe("driver");
+    expect(portalKeyFromPath("/masdar-pos")).toBe("masdarpos");
+    expect(portalKeyFromPath("/masdar-pos/register")).toBe("masdarpos");
     expect(portalKeyFromPath("/admin")).toBe("admin");
     expect(portalKeyFromPath("/orders")).toBe("admin");
     expect(portalKeyFromPath("/")).toBe("landing");
@@ -27,10 +29,11 @@ describe("a2hs per-portal identity", () => {
     expect(PORTAL_APP_NAMES.customer).toBe(PORTALS.customer.name);
     expect(PORTAL_APP_NAMES.driver).toBe(PORTALS.driver.name);
     expect(PORTAL_APP_NAMES.admin).toBe(PORTALS.admin.name);
+    expect(PORTAL_APP_NAMES.masdarpos).toBe(PORTALS.masdarpos.name);
   });
 
   it("declares a distinct app name per portal", () => {
-    const names = ["customer", "driver", "admin"].map((k) => PORTAL_APP_NAMES[k]);
-    expect(new Set(names).size).toBe(3);
+    const names = ["customer", "driver", "admin", "masdarpos"].map((k) => PORTAL_APP_NAMES[k]);
+    expect(new Set(names).size).toBe(4);
   });
 });

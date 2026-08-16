@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Truck, ShoppingBag, Bike, ShieldCheck } from "lucide-react";
+import { Truck, ShoppingBag, Bike, ShieldCheck, Calculator } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { PORTAL_ICON_URLS } from "@/components/ManifestPortalSync";
@@ -11,11 +11,12 @@ import { PORTAL_ICON_URLS } from "@/components/ManifestPortalSync";
  * ثم تتلاشى بانسيابية بعد اكتمال التحميل.
  */
 
-type PortalKey = "customer" | "driver" | "admin" | "landing";
+type PortalKey = "customer" | "driver" | "admin" | "masdarpos" | "landing";
 
 function portalFromPath(path: string): PortalKey {
   if (path.startsWith("/customer")) return "customer";
   if (path.startsWith("/driver")) return "driver";
+  if (path.startsWith("/masdar-pos")) return "masdarpos";
   if (
     path.startsWith("/admin") ||
     path.startsWith("/dashboard") ||
@@ -49,6 +50,7 @@ const PORTAL_META: Record<
       | "splashCustomerPortal"
       | "splashDriverPortal"
       | "splashAdminPortal"
+      | "splashMasdarPosPortal"
       | "splashAppName";
     gradient: string;
   }
@@ -73,6 +75,13 @@ const PORTAL_META: Record<
     iconTint: "text-sky-600",
     nameKey: "splashAdminPortal",
     gradient: "from-blue-800 via-sky-600 to-cyan-400",
+  },
+  masdarpos: {
+    icon: Calculator,
+    iconUrl: PORTAL_ICON_URLS.masdarpos,
+    iconTint: "text-[#216596]",
+    nameKey: "splashMasdarPosPortal",
+    gradient: "from-[#154c73] via-[#216596] to-[#4ba4c7]",
   },
   landing: {
     icon: Truck,
@@ -118,7 +127,7 @@ export default function PortalSplashScreen() {
     staleTime: 60_000,
   });
   // بوابة شاشة البداية القابلة للتخصيص من الإعدادات (صفحة الهبوط غير مشمولة)
-  const [splashPortal] = useState<"customer" | "driver" | "admin" | null>(() => {
+  const [splashPortal] = useState<"customer" | "driver" | "admin" | "masdarpos" | null>(() => {
     const p = portalFromPath(typeof window !== "undefined" ? window.location.pathname : "/");
     return p === "landing" ? null : p;
   });

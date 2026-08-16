@@ -45,6 +45,7 @@ export const PORTAL_ICONS = {
   customer: "/manus-storage/portal-icon-customer-v2_49646f91.png",
   driver: "/manus-storage/portal-icon-driver-v2_f6fc08dc.png",
   admin: "/manus-storage/portal-icon-admin-v2_1222e28f.png",
+  masdarpos: "/manus-storage/portal-icon-admin-v2_1222e28f.png",
 } as const;
 
 export const PORTALS: Record<string, PortalConfig> = {
@@ -101,6 +102,31 @@ export const PORTALS: Record<string, PortalConfig> = {
     backgroundColor: "#f0f9ff",
     icon: PORTAL_ICONS.admin,
   },
+  masdarpos: {
+    key: "masdarpos",
+    startUrl: "/masdar-pos",
+    scope: "/masdar-pos",
+    name: "masdarPos",
+    shortName: "masdarPos",
+    description: "masdarPos — بوابة جوال لتشغيل نقطة البيع وإدارة المبيعات",
+    themeColor: "#216596",
+    backgroundColor: "#f4f7f9",
+    icon: PORTAL_ICONS.masdarpos,
+    shortcuts: [
+      {
+        name: "تشغيل نقطة البيع",
+        shortName: "نقطة البيع",
+        description: "افتح شاشة تشغيل نقطة البيع",
+        url: "/masdar-pos/register",
+      },
+      {
+        name: "مبيعات نقطة البيع",
+        shortName: "المبيعات",
+        description: "راجع تقارير مبيعات نقطة البيع",
+        url: "/masdar-pos/sales",
+      },
+    ],
+  },
 };
 
 // مسار ملف manifest المستقل لكل بوابة
@@ -123,7 +149,7 @@ export function registerPwaRoutes(app: Express) {
   const serveManifest = async (req: Request, res: Response) => {
     const logoUrl = await getLogoUrl();
     // مصدر البوابة: مسار الملف المستقل أولاً، مع دعم query القديم للتوافق الخلفي
-    const fromPath = /^\/manifest-([a-z]+)\.webmanifest$/.exec(req.path)?.[1] ?? "";
+    const fromPath = /^\/manifest-([a-z0-9-]+)\.webmanifest$/.exec(req.path)?.[1] ?? "";
     const fromQuery = typeof req.query.portal === "string" ? req.query.portal : "";
     const portal = PORTALS[fromPath] ?? PORTALS[fromQuery] ?? null;
     // إعدادات شاشة البداية المخصّصة من لوحة الإدارة (لون + شعار) — إن وُجدت

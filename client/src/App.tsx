@@ -30,6 +30,7 @@ import AdminSupervision from "./pages/AdminSupervision";
 import AdminDeliveryResponseMonitor from "./pages/AdminDeliveryResponseMonitor";
 import CustomerPortal from "./pages/CustomerPortal";
 import DriverPortal from "./pages/DriverPortal";
+import MasdarPosPortal from "./pages/MasdarPosPortal";
 import Home from "./pages/Home";
 import Landing from "./pages/Landing";
 import AddToHomeScreenBanner from "./components/AddToHomeScreenBanner";
@@ -43,6 +44,9 @@ function Router() {
       <Route path="/admin" component={Home} />
       <Route path="/driver" component={DriverPortal} />
       <Route path="/customer" component={CustomerPortal} />
+      <Route path="/masdar-pos/register" component={AdminPOSRegister} />
+      <Route path="/masdar-pos/sales" component={AdminPOSSales} />
+      <Route path="/masdar-pos" component={MasdarPosPortal} />
       <Route path="/dashboard" component={AdminDashboard} />
       <Route path="/orders" component={AdminOrders} />
       <Route path="/drivers" component={AdminDrivers} />

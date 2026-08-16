@@ -23,9 +23,10 @@ type BeforeInstallPromptEvent = Event & {
 const INSTALLED_KEY_BASE = "a2hs_installed";
 const SESSION_DISMISS_KEY_BASE = "a2hs_dismissed_session";
 
-export function portalKeyFromPath(pathname: string): "customer" | "driver" | "admin" | "landing" {
+export function portalKeyFromPath(pathname: string): "customer" | "driver" | "admin" | "masdarpos" | "landing" {
   if (pathname === "/customer" || pathname.startsWith("/customer/")) return "customer";
   if (pathname === "/driver" || pathname.startsWith("/driver/")) return "driver";
+  if (pathname === "/masdar-pos" || pathname.startsWith("/masdar-pos/")) return "masdarpos";
   if (pathname === "/") return "landing";
   return "admin";
 }
@@ -34,6 +35,7 @@ export const PORTAL_APP_NAMES: Record<string, string> = {
   customer: "مصدر سوبرماركت",
   driver: "مصدر مناديب",
   admin: "مصدر الادارة",
+  masdarpos: "masdarPos",
   landing: "مصدر",
 };
 

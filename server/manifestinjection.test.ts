@@ -11,6 +11,7 @@ describe("server-side manifest injection (root fix for installed app start_url)"
     expect(portalFromRequestPath("/customer")).toBe("customer");
     expect(portalFromRequestPath("/customer/orders")).toBe("customer");
     expect(portalFromRequestPath("/driver")).toBe("driver");
+    expect(portalFromRequestPath("/masdar-pos")).toBe("masdarpos");
     expect(portalFromRequestPath("/admin")).toBe("admin");
     expect(portalFromRequestPath("/dashboard")).toBe("admin");
     expect(portalFromRequestPath("/orders")).toBe("admin");
@@ -32,6 +33,8 @@ describe("server-side manifest injection (root fix for installed app start_url)"
     expect(driver).toContain('href="/manifest-driver.webmanifest"');
     const admin = injectPortalManifest(SAMPLE_HTML, "/dashboard");
     expect(admin).toContain('href="/manifest-admin.webmanifest"');
+    const pos = injectPortalManifest(SAMPLE_HTML, "/masdar-pos");
+    expect(pos).toContain('href="/manifest-masdarpos.webmanifest"');
   });
 
   it("injects iOS home-screen title and theme color per portal", () => {
@@ -47,11 +50,15 @@ describe("server-side manifest injection (root fix for installed app start_url)"
     expect(admin).toContain(
       '<meta name="apple-mobile-web-app-title" content="مصدر الادارة" />',
     );
+    const pos = injectPortalManifest(SAMPLE_HTML, "/masdar-pos");
+    expect(pos).toContain(
+      '<meta name="apple-mobile-web-app-title" content="masdarPos" />',
+    );
     // لكل بوابة لون شريط حالة مختلف
-    const colors = [customer, driver, admin].map(
+    const colors = [customer, driver, admin, pos].map(
       (h) => /<meta name="theme-color" content="([^"]+)" \/>/.exec(h)?.[1],
     );
-    expect(new Set(colors).size).toBe(3);
+    expect(new Set(colors).size).toBe(4);
   });
 
   it("keeps default manifest link for landing page", () => {

@@ -1,0 +1,151 @@
+import { useState } from "react";
+import { useLocation } from "wouter";
+import {
+  Calculator,
+  ChevronLeft,
+  ClipboardList,
+  Home,
+  Menu,
+  ShoppingBasket,
+  UserRound,
+  X,
+} from "lucide-react";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { usePageMeta } from "@/hooks/usePageMeta";
+
+/**
+ * بوابة masdarPos: نقطة دخول مهيأة للجوال لعمليات نقطة البيع.
+ * صُممت كبوابة مستقلة حتى يكون لها مسار وmanifest وشاشة بداية خاصة عند تثبيتها.
+ */
+export default function MasdarPosPortal() {
+  const { t, dir } = useLanguage();
+  const [, navigate] = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  usePageMeta("masdarPosPortal", "metaDescMasdarPos");
+
+  const goToRegister = () => navigate("/masdar-pos/register");
+  const menuItems = [
+    { label: t("posPortalHome"), icon: Home, action: () => setMenuOpen(false) },
+    { label: t("posPortalRegister"), icon: Calculator, action: goToRegister },
+    { label: t("posPortalSales"), icon: ClipboardList, action: () => navigate("/masdar-pos/sales") },
+    { label: t("posPortalAccount"), icon: UserRound, action: () => navigate("/admin") },
+  ];
+
+  return (
+    <div className="min-h-[100dvh] bg-white text-slate-800" dir={dir}>
+      <div className="mx-auto flex min-h-[100dvh] w-full max-w-[520px] flex-col overflow-hidden bg-white shadow-[0_0_38px_rgba(15,23,42,0.08)]">
+        <header className="flex h-[76px] shrink-0 flex-row-reverse items-center justify-between border-b border-sky-800/20 bg-[#216596] px-4 shadow-[0_3px_0_rgba(11,77,120,0.12)]">
+          <div className="flex items-center gap-2.5 text-white">
+            <div className="flex h-12 w-12 items-center justify-center rounded-md bg-white/10 shadow-inner ring-1 ring-white/10">
+              <Calculator className="h-8 w-8 text-[#b9e3a3]" strokeWidth={1.8} aria-hidden="true" />
+            </div>
+            <span className="text-sm font-bold tracking-tight">masdarPos</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            className="inline-flex h-12 w-12 items-center justify-center rounded-lg text-white transition-transform duration-150 hover:bg-white/10 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            aria-label={t("posPortalOpenMenu")}
+            aria-expanded={menuOpen}
+          >
+            <Menu className="h-9 w-9" strokeWidth={2.7} />
+          </button>
+        </header>
+
+        <main className="flex flex-1 flex-col">
+          <section className="min-h-[43vh] flex-1 bg-white" aria-label={t("posPortalWorkspace")} />
+
+          <button
+            type="button"
+            onClick={goToRegister}
+            className="group relative block w-full overflow-hidden border-y border-slate-100 bg-[#f3f4f4] text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#216596]"
+            aria-label={t("posPortalOpenRegister")}
+          >
+            <div className="absolute inset-0 opacity-70 [background-image:radial-gradient(rgba(15,23,42,0.12)_0.75px,transparent_0.75px)] [background-size:13px_13px]" />
+            <div className="relative flex min-h-[234px] flex-row-reverse items-center gap-2 px-7 py-7 sm:min-h-[264px] sm:px-11">
+              <div className="relative flex h-36 w-36 shrink-0 items-center justify-center sm:h-40 sm:w-40">
+                <span className="absolute inset-2 rounded-full bg-[#efa92b] shadow-[inset_0_0_0_2px_rgba(255,255,255,0.72)]" />
+                <span className="absolute inset-0 rounded-full border-[2px] border-white/70" />
+                <div className="relative -rotate-[11deg] rounded-xl border-b-8 border-[#2d83aa] bg-[#e7e8e6] p-2 shadow-[0_8px_0_#24759c,0_16px_17px_rgba(15,23,42,0.2)]">
+                  <div className="mb-2 flex h-3 items-center gap-1 rounded-t-md bg-[#2b87ad] px-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#56cc60]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#f1b330]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#df613c]" />
+                  </div>
+                  <div className="flex h-20 w-28 flex-col items-center justify-center rounded bg-slate-200 shadow-inner sm:h-24 sm:w-32">
+                    <Calculator className="h-11 w-11 text-[#d86737]" strokeWidth={1.8} />
+                    <span className="mt-1 h-2.5 w-16 rounded-sm bg-[#5bc55f] shadow-[inset_0_-1px_0_rgba(0,0,0,0.18)]" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="min-w-0 flex-1 pt-4">
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="h-px flex-1 bg-[#2b93be]" />
+                  <span className="rounded-full border border-[#2b93be] bg-white/70 px-2.5 py-0.5 text-sm font-extrabold text-[#268bb5] sm:text-lg">
+                    {t("posPortalUpdates")}
+                  </span>
+                </div>
+                <p className="whitespace-nowrap text-3xl font-light tracking-[0.08em] text-slate-400 sm:text-4xl">SMART LIFE</p>
+                <div className="mt-6 flex items-center gap-1.5 ps-2" aria-label={t("posPortalSlides")}>
+                  {[0, 1, 2, 3, 4].map((dot) => (
+                    <span
+                      key={dot}
+                      className={`h-2.5 w-2.5 rounded-full ${dot === 0 ? "bg-[#238fb8]" : dot === 4 ? "bg-[#e5a526]" : "bg-[#65bdd4]"}`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          </button>
+
+          <section className="min-h-[28vh] flex-1 bg-white" aria-hidden="true" />
+        </main>
+      </div>
+
+      {menuOpen ? (
+        <div className="fixed inset-0 z-50 mx-auto flex w-full max-w-[520px]" role="dialog" aria-modal="true" aria-label={t("posPortalMenu")}> 
+          <button
+            type="button"
+            aria-label={t("close")}
+            onClick={() => setMenuOpen(false)}
+            className="absolute inset-0 bg-slate-950/35"
+          />
+          <aside className="relative ms-auto flex h-full w-[82%] max-w-sm flex-col bg-white shadow-2xl" role="document">
+            <div className="flex items-center justify-between bg-[#216596] px-5 py-5 text-white">
+              <div className="flex items-center gap-2.5 font-bold">
+                <Calculator className="h-6 w-6 text-[#b9e3a3]" />
+                <span>masdarPos</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                className="rounded-md p-1.5 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                aria-label={t("close")}
+              >
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+            <nav className="space-y-1 p-3" aria-label={t("posPortalMenu")}>
+              {menuItems.map(({ label, icon: Icon, action }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={action}
+                  className="flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-start text-sm font-semibold text-slate-700 transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#216596]"
+                >
+                  <Icon className="h-5 w-5 text-[#216596]" />
+                  <span className="flex-1">{label}</span>
+                  <ChevronLeft className={`h-4 w-4 text-slate-400 ${dir === "ltr" ? "rotate-180" : ""}`} />
+                </button>
+              ))}
+            </nav>
+            <div className="mt-auto border-t border-slate-100 p-5 text-xs leading-6 text-slate-500">
+              {t("posPortalMobileHint")}
+            </div>
+          </aside>
+        </div>
+      ) : null}
+    </div>
+  );
+}

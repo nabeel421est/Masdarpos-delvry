@@ -26,7 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { Archive, Bell, ImagePlus, KeyRound, Loader2, MapPin, Palette, Pencil, Phone, Plus, Share2, ShieldAlert, ShieldCheck, Smartphone, Store, Timer, Trash2, Truck, UserCog } from "lucide-react";
+import { Archive, Bell, Calculator, ImagePlus, KeyRound, Loader2, MapPin, Palette, Pencil, Phone, Plus, Share2, ShieldAlert, ShieldCheck, Smartphone, Store, Timer, Trash2, Truck, UserCog } from "lucide-react";
 import {
   ACTIVE_SIDEBAR_COLOR_STORAGE_KEY,
   ACTIVE_SIDEBAR_WARNING_BADGE_COLOR_STORAGE_KEY,
@@ -763,7 +763,7 @@ function AppLogoSettingsCard() {
 }
 
 // ==================== شاشة البداية لكل بوابة (لون + شعار) ====================
-const SPLASH_PORTALS = ["customer", "driver", "admin"] as const;
+const SPLASH_PORTALS = ["customer", "driver", "admin", "masdarpos"] as const;
 type SplashPortal = (typeof SPLASH_PORTALS)[number];
 
 /** يفتّح لوناً hex بنسبة معيّنة — نسخة واجهة مطابقة لمنطق الخادم */
@@ -1076,14 +1076,18 @@ function PortalSplashRow({ portal }: { portal: SplashPortal }) {
       ? t("splashPortalCustomer")
       : portal === "driver"
         ? t("splashPortalDriver")
-        : t("splashPortalAdmin");
+        : portal === "masdarpos"
+          ? t("splashPortalMasdarPos")
+          : t("splashPortalAdmin");
   const portalTitle =
     portal === "customer"
       ? t("splashCustomerPortal")
       : portal === "driver"
         ? t("splashDriverPortal")
-        : t("splashAdminPortal");
-  const PortalIcon = portal === "customer" ? Store : portal === "driver" ? Truck : ShieldCheck;
+        : portal === "masdarpos"
+          ? t("splashMasdarPosPortal")
+          : t("splashAdminPortal");
+  const PortalIcon = portal === "customer" ? Store : portal === "driver" ? Truck : portal === "masdarpos" ? Calculator : ShieldCheck;
 
   return (
     <div className="rounded-xl border p-4">

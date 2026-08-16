@@ -12,11 +12,12 @@ import { PORTALS, PORTAL_ICONS } from "./pwaManifest";
  *    وميض أبيض عند الإقلاع بدل شاشة بداية شبيهة بالتطبيقات الأصلية.
  */
 
-export type PortalSplashKey = "customer" | "driver" | "admin";
+export type PortalSplashKey = "customer" | "driver" | "admin" | "masdarpos";
 export const PORTAL_SPLASH_KEYS: readonly PortalSplashKey[] = [
   "customer",
   "driver",
   "admin",
+  "masdarpos",
 ] as const;
 
 export type PortalSplashSettings = {
@@ -236,6 +237,7 @@ const PORTAL_TITLES: Record<PortalSplashKey, string> = {
   customer: "مصدر سوبرماركت",
   driver: "مصدر مناديب",
   admin: "مصدر الادارة",
+  masdarpos: "masdarPos",
 };
 
 /**

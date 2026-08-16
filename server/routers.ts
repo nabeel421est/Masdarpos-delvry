@@ -3992,7 +3992,7 @@ const settingsRouter = router({
     }),
   // عام: إعدادات شاشة البداية لبوابة معينة (لون + لون خلفية + شعار)
   portalSplash: publicProcedure
-    .input(z.object({ portal: z.enum(["customer", "driver", "admin"]) }))
+    .input(z.object({ portal: z.enum(["customer", "driver", "admin", "masdarpos"]) }))
     .query(async ({ input }) => {
       return getPortalSplash(input.portal as PortalSplashKey);
     }),
@@ -4000,7 +4000,7 @@ const settingsRouter = router({
   setPortalSplash: adminSessionProcedure
     .input(
       z.object({
-        portal: z.enum(["customer", "driver", "admin"]),
+        portal: z.enum(["customer", "driver", "admin", "masdarpos"]),
         color: z.string().trim().min(4).max(9),
         backgroundColor: z.string().trim().min(4).max(9).optional(),
         // شعار مخصص (base64) اختياري — إن لم يُرسل يُحتفظ بالشعار الحالي
@@ -4048,7 +4048,7 @@ const settingsRouter = router({
     }),
   // إداري: إعادة شاشة بداية البوابة إلى الإعداد الافتراضي
   resetPortalSplash: adminSessionProcedure
-    .input(z.object({ portal: z.enum(["customer", "driver", "admin"]) }))
+    .input(z.object({ portal: z.enum(["customer", "driver", "admin", "masdarpos"]) }))
     .mutation(async ({ input }) => {
       const portal = input.portal as PortalSplashKey;
       await clearPortalSplash(portal);

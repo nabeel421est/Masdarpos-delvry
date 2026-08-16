@@ -43,6 +43,15 @@ export default function Landing() {
       shadow: "shadow-sky-200",
       hover: "hover:border-sky-300",
     },
+    {
+      href: "/masdar-pos",
+      iconUrl: PORTAL_ICON_URLS.masdarpos,
+      title: t("masdarPosPortal"),
+      desc: t("landingMasdarPosDesc"),
+      color: "bg-[#216596]",
+      shadow: "shadow-sky-200",
+      hover: "hover:border-sky-300",
+    },
   ];
 
   return (
@@ -67,8 +76,8 @@ export default function Landing() {
           <p className="text-sky-600 mt-2">{t("landingSubtitle")}</p>
         </div>
 
-        {/* بطاقات البوابات الثلاث */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {/* بطاقات البوابات */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {portals.map((p) => (
             <Link key={p.href} href={p.href}>
               <Card
