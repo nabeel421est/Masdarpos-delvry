@@ -638,6 +638,24 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain('tr("كوبون", "Coupon")');
   });
 
+  it("يوحد مسودات الفواتير الدائمة والمحلية ويستعيد كل بيانات الفاتورة من المسودة الدائمة", () => {
+    const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
+
+    expect(registerSource).toContain("trpc.pos.drafts.useQuery");
+    expect(registerSource).toContain("const persistentHeldInvoices = useMemo<HeldInvoice[]>");
+    expect(registerSource).toContain("const allHeldInvoices = useMemo<HeldInvoice[]>(() => {");
+    expect(registerSource).toContain("const persistentIds = new Set(persistentHeldInvoices.map((invoice) => invoice.id));");
+    expect(registerSource).toContain("[...persistentHeldInvoices, ...heldInvoices.filter((invoice) => !persistentIds.has(invoice.id))]");
+    expect(registerSource).toContain("setCart(invoice.cart);");
+    expect(registerSource).toContain("setPaymentMethod(invoice.paymentMethod);");
+    expect(registerSource).toContain("setSelectedCustomerId(invoice.customerId);");
+    expect(registerSource).toContain("setAppliedCouponCode(invoice.couponCode ?? \"\");");
+    expect(registerSource).toContain("setAppliedCouponDetails(invoice.couponDetails ?? null);");
+    expect(registerSource).toContain("setFulfillmentType(invoice.fulfillmentType ?? \"instant\");");
+    expect(registerSource).toContain("if (persistentHeldInvoices.some((entry) => entry.id === invoice.id)) {");
+    expect(registerSource).toContain("deleteDraftMutation.mutate({ id: invoice.id, terminalId });");
+  });
+
   it("يربط لوحة مراقبة الاستجابة بعقد إداري حي ومؤشرات المناديب والطلبات المتأخرة", () => {
     const monitorSource = readFileSync(
       resolve(process.cwd(), "client/src/pages/AdminDeliveryResponseMonitor.tsx"),

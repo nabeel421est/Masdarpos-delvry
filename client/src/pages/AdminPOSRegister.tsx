@@ -82,6 +82,7 @@ type HeldInvoice = {
   discount: string;
   couponCode?: string;
   couponDiscount?: string;
+  couponDetails?: { discountType: "percent" | "fixed"; discountValue: number; maxDiscount: number | null };
   fulfillmentType: "instant" | "delivery";
   driverId: string;
 };
@@ -285,7 +286,11 @@ export default function AdminPOSRegister() {
       return [];
     }
   }), [draftsQuery.data]);
-  const allHeldInvoices = persistentHeldInvoices.length ? persistentHeldInvoices : heldInvoices;
+  const allHeldInvoices = useMemo<HeldInvoice[]>(() => {
+    const persistentIds = new Set(persistentHeldInvoices.map((invoice) => invoice.id));
+    return [...persistentHeldInvoices, ...heldInvoices.filter((invoice) => !persistentIds.has(invoice.id))]
+      .sort((first, second) => second.createdAt - first.createdAt);
+  }, [heldInvoices, persistentHeldInvoices]);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/admin");
@@ -889,6 +894,7 @@ export default function AdminPOSRegister() {
       discount,
       couponCode: appliedCouponCode,
       couponDiscount,
+      couponDetails: appliedCouponDetails ?? undefined,
       fulfillmentType,
       driverId: selectedDriverId,
     };
@@ -910,6 +916,8 @@ export default function AdminPOSRegister() {
     setCouponInput("");
     setAppliedCouponCode(invoice.couponCode ?? "");
     setCouponDiscount(invoice.couponDiscount ?? "0");
+    setAppliedCouponDetails(invoice.couponDetails ?? null);
+    setCouponRejectionReason("");
     setFulfillmentType(invoice.fulfillmentType ?? "instant");
     setSelectedDriverId(invoice.driverId ?? "");
     if (persistentHeldInvoices.some((entry) => entry.id === invoice.id)) {
@@ -1512,7 +1520,7 @@ export default function AdminPOSRegister() {
             <DialogTitle className="flex items-center gap-2 text-base text-white"><ReceiptText className="h-5 w-5" />{tr("مسودات الفواتير", "Invoice drafts")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-2 p-5">
-            {heldInvoices.length ? heldInvoices.map((invoice) => (
+            {allHeldInvoices.length ? allHeldInvoices.map((invoice) => (
               <div key={invoice.id} className="flex items-center justify-between gap-3 border border-[#d4e0e5] bg-white p-3 shadow-sm">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-[#33474f]">{invoice.customerSearch || tr("عميل نقدي", "Cash customer")}</p>
