@@ -7,7 +7,6 @@ import {
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { usePageMeta } from "@/hooks/usePageMeta";
-import { trpc } from "@/lib/trpc";
 
 /**
  * بوابة masdarPos: نقطة دخول مهيأة للجوال لعمليات نقطة البيع.
@@ -16,22 +15,30 @@ import { trpc } from "@/lib/trpc";
 export default function MasdarPosPortal() {
   const { t, dir } = useLanguage();
   const { isAuthenticated, loading, admin, logout } = useAdminAuth();
-  const { data: branches = [] } = trpc.branches.list.useQuery(undefined, { enabled: isAuthenticated });
   const [, navigate] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [activeSlide, setActiveSlide] = useState(0);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/masdar-pos/login");
   }, [isAuthenticated, loading, navigate]);
 
+  useEffect(() => {
+    const slideTimer = window.setInterval(() => setActiveSlide((current) => (current + 1) % 3), 4200);
+    return () => window.clearInterval(slideTimer);
+  }, []);
+
   if (loading || !isAuthenticated) {
     return <div className="min-h-[100dvh] bg-[#f4f8fb]" dir={dir} />;
   }
 
   const goToRegister = () => navigate("/masdar-pos/register");
-  const cashierBranchId = (admin as { posCashierBranchId?: number | null } | null)?.posCashierBranchId;
-  const cashierBranchName = cashierBranchId ? branches.find((branch) => branch.id === cashierBranchId)?.name : null;
+  const slides = [
+    { badge: t("posPortalUpdates"), title: "SMART LIFE", tone: "from-[#267dac] via-[#3195ca] to-[#61bdd6]" },
+    { badge: "MPos", title: dir === "rtl" ? "تشغيل أسرع" : "FASTER FLOW", tone: "from-[#15598d] via-[#267dac] to-[#399ec5]" },
+    { badge: t("posPortalSlides"), title: dir === "rtl" ? "كل شيء جاهز" : "READY TO SELL", tone: "from-[#247ba8] via-[#2e9abb] to-[#e6a52d]" },
+  ];
   const handleLogout = async () => {
     await logout();
     setMenuOpen(false);
@@ -69,7 +76,12 @@ export default function MasdarPosPortal() {
     <div className="min-h-[100dvh] bg-white text-slate-800" dir={dir}>
       <div className="mx-auto flex min-h-[100dvh] w-full max-w-[520px] flex-col overflow-hidden bg-white shadow-[0_0_38px_rgba(15,23,42,0.08)]">
         <header className="flex h-[76px] shrink-0 flex-row-reverse items-center justify-between border-b border-sky-800/20 bg-[#216596] px-4 shadow-[0_3px_0_rgba(11,77,120,0.12)]">
-          <div className="flex items-center gap-2.5 text-white">
+          <button
+            type="button"
+            onClick={() => navigate("/masdar-pos/cash-drawer")}
+            className="flex items-center gap-2.5 rounded-lg text-white transition-transform duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            aria-label={t("posCashDrawerOpen")}
+          >
             <img
               src="/manus-storage/mpos-logo_95975785.png"
               alt="MPos"
@@ -79,7 +91,7 @@ export default function MasdarPosPortal() {
               <span className="block text-sm font-extrabold tracking-tight">MPos</span>
               <span className="block text-[10px] font-semibold tracking-wide text-white/70">POINT OF SALE</span>
             </div>
-          </div>
+          </button>
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
@@ -92,9 +104,22 @@ export default function MasdarPosPortal() {
         </header>
 
         <main className="flex flex-1 flex-col">
-          <section className="flex min-h-[43vh] flex-1 flex-col justify-end bg-white px-6 pb-5" aria-label={t("posPortalWorkspace")}>
-            <p className="text-xs font-medium text-slate-500">{cashierBranchName ? `${dir === "rtl" ? "نطاق تشغيلك: " : "Your operating scope: "}${cashierBranchName}` : (dir === "rtl" ? "نطاق تشغيلك: محطة مبيعات معيّنة" : "Your operating scope: assigned terminal")}</p>
+          <section className="relative min-h-[150px] overflow-hidden bg-[#f3f4f4]" aria-label={t("posPortalSlides")}>
+            <div className="flex h-full transition-transform duration-500 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)]" style={{ transform: `translateX(${dir === "rtl" ? activeSlide * 100 : activeSlide * -100}%)` }}>
+              {slides.map((slide) => (
+                <div key={slide.title} className={`relative flex min-w-full flex-col justify-center overflow-hidden bg-gradient-to-br ${slide.tone} px-7 py-7 text-white`}>
+                  <span className="absolute -end-9 -top-11 h-40 w-40 rounded-full border-[18px] border-white/10" />
+                  <span className="relative mb-1 text-xs font-bold tracking-[0.16em] text-white/75">{slide.badge}</span>
+                  <p className="relative text-2xl font-light tracking-[0.08em]">{slide.title}</p>
+                </div>
+              ))}
+            </div>
+            <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
+              {slides.map((slide, index) => <button key={slide.title} type="button" onClick={() => setActiveSlide(index)} className={`h-2.5 rounded-full transition-all ${activeSlide === index ? "w-6 bg-white" : "w-2.5 bg-white/55"}`} aria-label={`${t("posPortalSlides")} ${index + 1}`} />)}
+            </div>
           </section>
+
+          <section className="min-h-[30vh] flex-1 bg-white" aria-label={t("posPortalWorkspace")} />
 
           <button
             type="button"
@@ -140,7 +165,7 @@ export default function MasdarPosPortal() {
             </div>
           </button>
 
-          <section className="min-h-[28vh] flex-1 bg-white" aria-hidden="true" />
+          <section className="min-h-[12vh] flex-1 bg-white" aria-hidden="true" />
         </main>
       </div>
 

@@ -36,12 +36,12 @@ describe("masdarPos cashier login contract", () => {
     expect(manifest).toContain('startUrl: "/masdar-pos/login"');
   });
 
-  it("enforces the cashier branch or directly assigned terminal on the server and surfaces the allowed scope", () => {
+  it("enforces the cashier branch or directly assigned terminal on the server without exposing its scope in the portal", () => {
     expect(router).toContain("posCashierBranchId");
     expect(router).toContain("async function assertAssignedCashierAccess");
     expect(router).toContain("هذه المحطة خارج فرع نقطة البيع المعيّن لحساب الكاشير");
     expect(router).toContain("لا تملك محطة مبيعات أو فرعاً معيّناً لتشغيل نقطة البيع");
-    expect(portalPage).toContain("cashierBranchId");
-    expect(portalPage).toContain("نطاق تشغيلك:");
+    expect(portalPage).not.toContain("cashierBranchId");
+    expect(portalPage).not.toContain("نطاق تشغيلك:");
   });
 });

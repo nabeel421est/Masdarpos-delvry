@@ -55,4 +55,20 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(portalSource).toContain("await logout()");
     expect(portalSource).toContain('navigate("/masdar-pos/login")');
   });
+
+  it("يربط شعار MPos بشاشة نقد الصندوق ويعرض بنر شرائح متحركاً دون نص نطاق التشغيل", () => {
+    const cashDrawerSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosCashDrawer.tsx"),
+      "utf8"
+    );
+    const appSource = readFileSync(resolve(process.cwd(), "client/src/App.tsx"), "utf8");
+
+    expect(portalSource).toContain('navigate("/masdar-pos/cash-drawer")');
+    expect(portalSource).toContain("setActiveSlide");
+    expect(portalSource).not.toContain("نطاق تشغيلك:");
+    expect(appSource).toContain('path="/masdar-pos/cash-drawer"');
+    expect(cashDrawerSource).toContain("trpc.pos.openCashRegister.useMutation");
+    expect(cashDrawerSource).toContain('navigate(`/masdar-pos/register?terminalId=${terminalId}`)');
+    expect(cashDrawerSource).toContain('inputMode="decimal"');
+  });
 });
