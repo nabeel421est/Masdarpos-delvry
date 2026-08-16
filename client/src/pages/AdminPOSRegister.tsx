@@ -107,6 +107,17 @@ const EMPTY_CUSTOMER_FORM = {
   block: "",
 };
 
+const EMPTY_POS_PRODUCT_FORM = {
+  name: "",
+  nameEn: "",
+  productCode: "",
+  barcode: "",
+  price: "",
+  categoryId: "",
+  unitLabel: "",
+  stockQuantity: "",
+};
+
 const QUICK_CASH = ["0", "5", "10", "50", "100", "200", "300", "400", "500", "1000"];
 const DELIVERY_LATE_THRESHOLD_MS = 30 * 60 * 1000;
 const PAYMENT_METHODS = [
@@ -184,6 +195,8 @@ export default function AdminPOSRegister() {
   const [productMenuOpen, setProductMenuOpen] = useState(false);
   const [newCustomerOpen, setNewCustomerOpen] = useState(false);
   const [newCustomer, setNewCustomer] = useState(EMPTY_CUSTOMER_FORM);
+  const [addProductDialogOpen, setAddProductDialogOpen] = useState(false);
+  const [newProductForm, setNewProductForm] = useState(EMPTY_POS_PRODUCT_FORM);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [managerPin, setManagerPin] = useState("");
   const [fulfillmentType, setFulfillmentType] = useState<"instant" | "delivery">("instant");
@@ -395,6 +408,92 @@ export default function AdminPOSRegister() {
     setProductMenuOpen(false);
     toast.success(tr(`تمت إضافة ${product.name} إلى الفاتورة.`, `${product.nameEn || product.name} was added to the invoice.`));
     window.setTimeout(() => productSearchInputRef.current?.focus(), 0);
+  };
+
+  const openAddProductDialog = () => {
+    setProductMenuOpen(false);
+    setNewProductForm({ ...EMPTY_POS_PRODUCT_FORM });
+    setAddProductDialogOpen(true);
+  };
+
+  const createProductMutation = trpc.store.create.useMutation({
+    onSuccess: ({ id }, variables) => {
+      const newProduct: StoreProduct = {
+        id,
+        name: variables.name,
+        nameEn: variables.nameEn ?? null,
+        productCode: variables.productCode ?? null,
+        barcode: variables.barcode ?? null,
+        price: String(variables.price),
+        salePrice: null,
+        saleEndsAt: null,
+        saleQuantity: null,
+        saleSoldCount: 0,
+        unitLabel: variables.unitLabel ?? null,
+        imageUrl: null,
+        stockQuantity: variables.stockQuantity ?? null,
+        category: variables.category ?? null,
+        categoryId: variables.categoryId ?? null,
+      };
+      void utils.store.listAll.invalidate();
+      setAddProductDialogOpen(false);
+      setNewProductForm({ ...EMPTY_POS_PRODUCT_FORM });
+      toast.success(tr(`تم حفظ ${variables.name} وإضافته إلى الفاتورة.`, `${variables.name} was saved and added to the invoice.`));
+      addProduct(newProduct);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const submitNewProduct = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const name = newProductForm.name.trim();
+    const price = Number(newProductForm.price);
+    const stockValue = newProductForm.stockQuantity.trim();
+    const stockQuantity = stockValue ? Number(stockValue) : null;
+
+    if (!name) {
+      toast.error(tr("أدخل اسم الصنف.", "Enter the item name."));
+      return;
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      toast.error(tr("أدخل سعراً صحيحاً للصنف.", "Enter a valid item price."));
+      return;
+    }
+    if (stockQuantity != null && (!Number.isInteger(stockQuantity) || stockQuantity < 0)) {
+      toast.error(tr("أدخل كمية مخزون صحيحة أو اترك الحقل فارغاً.", "Enter a valid whole stock quantity or leave it empty."));
+      return;
+    }
+
+    const selectedCategory = categories.find((category) => String(category.id) === newProductForm.categoryId);
+    createProductMutation.mutate({
+      name,
+      nameEn: newProductForm.nameEn.trim() || null,
+      productCode: newProductForm.productCode.trim() || null,
+      productType: "standard",
+      rawMaterialWarehouse: null,
+      description: null,
+      price,
+      salePrice: null,
+      saleEndsAt: null,
+      saleQuantity: null,
+      saleOncePerDay: false,
+      maxPerOrder: null,
+      stockQuantity,
+      reorderPoint: null,
+      stockAlertEnabled: false,
+      outOfStockBehavior: "badge",
+      costPrice: null,
+      unitLabel: newProductForm.unitLabel.trim() || null,
+      barcode: newProductForm.barcode.trim() || null,
+      tierPrices: [],
+      imageUrl: null,
+      category: selectedCategory?.name ?? null,
+      categoryId: selectedCategory?.id ?? null,
+      sortOrder: 0,
+      isActive: true,
+      suppliers: [],
+      compositeItems: [],
+    });
   };
 
   const selectCustomer = (customer: POSCustomer) => {
@@ -905,7 +1004,7 @@ export default function AdminPOSRegister() {
               <div className="flex h-9 items-center px-2">
               <button
                 type="button"
-                onClick={() => navigate("/store?create=1")}
+                onClick={openAddProductDialog}
                 className="flex h-7 w-7 shrink-0 items-center justify-center bg-[#2a8bc5] text-white transition hover:bg-[#1775ad]"
                 aria-label={tr("إضافة صنف جديد", "Add a new item")}
                 title={tr("إضافة صنف جديد", "Add a new item")}
@@ -1115,6 +1214,58 @@ export default function AdminPOSRegister() {
           </aside>
         </div>
       </div>
+
+      <Dialog open={addProductDialogOpen} onOpenChange={(open) => { if (!createProductMutation.isPending) setAddProductDialogOpen(open); }}>
+        <DialogContent dir={dir} className="max-h-[88vh] max-w-2xl overflow-y-auto border-[#9cb7c5] bg-[#fbfdfe] p-0">
+          <DialogHeader className="border-b border-[#c8d9e2] bg-[#2f89c2] px-6 py-4 text-white">
+            <DialogTitle className="flex items-center gap-2 text-base text-white"><ShoppingBag className="h-5 w-5" />{tr("إضافة صنف جديد", "Add a new item")}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={submitNewProduct} className="space-y-4 p-5 sm:p-6">
+            <p className="text-xs leading-5 text-[#65777f]">{tr("أدخل بيانات الصنف الأساسية. سيُحفظ الصنف ويُضاف مباشرة إلى الفاتورة الحالية.", "Enter the essential item details. The item will be saved and added directly to the current invoice.")}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1 text-xs font-medium text-[#43545d] sm:col-span-2">
+                <span>{tr("اسم الصنف بالعربية", "Item name")}</span>
+                <Input required autoFocus value={newProductForm.name} onChange={(event) => setNewProductForm((current) => ({ ...current, name: event.target.value }))} placeholder={tr("مثال: مياه معدنية", "Example: Mineral water")} className="h-10 border-[#c9d9e0] bg-white text-sm focus-visible:ring-[#2f89c2]" />
+              </label>
+              <label className="space-y-1 text-xs font-medium text-[#43545d]">
+                <span>{tr("الاسم بالإنجليزية", "English name")}</span>
+                <Input value={newProductForm.nameEn} onChange={(event) => setNewProductForm((current) => ({ ...current, nameEn: event.target.value }))} placeholder={tr("اختياري", "Optional")} className="h-10 border-[#c9d9e0] bg-white text-sm focus-visible:ring-[#2f89c2]" />
+              </label>
+              <label className="space-y-1 text-xs font-medium text-[#43545d]">
+                <span>{tr("السعر", "Price")}</span>
+                <Input required value={newProductForm.price} onChange={(event) => setNewProductForm((current) => ({ ...current, price: event.target.value }))} inputMode="decimal" placeholder="0.000" dir="ltr" className="h-10 border-[#c9d9e0] bg-white text-sm focus-visible:ring-[#2f89c2]" />
+              </label>
+              <label className="space-y-1 text-xs font-medium text-[#43545d]">
+                <span>{tr("التصنيف", "Category")}</span>
+                <select value={newProductForm.categoryId} onChange={(event) => setNewProductForm((current) => ({ ...current, categoryId: event.target.value }))} className="h-10 w-full rounded-md border border-[#c9d9e0] bg-white px-3 text-sm text-[#43545d] outline-none transition focus:border-[#2f89c2] focus:ring-2 focus:ring-[#2f89c2]/20">
+                  <option value="">{tr("بدون تصنيف", "No category")}</option>
+                  {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                </select>
+              </label>
+              <label className="space-y-1 text-xs font-medium text-[#43545d]">
+                <span>{tr("رقم المنتج", "Product code")}</span>
+                <Input value={newProductForm.productCode} onChange={(event) => setNewProductForm((current) => ({ ...current, productCode: event.target.value }))} placeholder={tr("اختياري وفريد", "Optional and unique")} dir="ltr" className="h-10 border-[#c9d9e0] bg-white text-sm focus-visible:ring-[#2f89c2]" />
+              </label>
+              <label className="space-y-1 text-xs font-medium text-[#43545d]">
+                <span>{tr("الباركود", "Barcode")}</span>
+                <Input value={newProductForm.barcode} onChange={(event) => setNewProductForm((current) => ({ ...current, barcode: event.target.value }))} placeholder={tr("اختياري وفريد", "Optional and unique")} dir="ltr" className="h-10 border-[#c9d9e0] bg-white text-sm focus-visible:ring-[#2f89c2]" />
+              </label>
+              <label className="space-y-1 text-xs font-medium text-[#43545d]">
+                <span>{tr("وحدة القياس", "Unit")}</span>
+                <Input value={newProductForm.unitLabel} onChange={(event) => setNewProductForm((current) => ({ ...current, unitLabel: event.target.value }))} placeholder={tr("مثال: قطعة", "Example: Piece")} className="h-10 border-[#c9d9e0] bg-white text-sm focus-visible:ring-[#2f89c2]" />
+              </label>
+              <label className="space-y-1 text-xs font-medium text-[#43545d]">
+                <span>{tr("الرصيد الافتتاحي", "Opening stock")}</span>
+                <Input value={newProductForm.stockQuantity} onChange={(event) => setNewProductForm((current) => ({ ...current, stockQuantity: event.target.value }))} inputMode="numeric" placeholder={tr("اختياري", "Optional")} dir="ltr" className="h-10 border-[#c9d9e0] bg-white text-sm focus-visible:ring-[#2f89c2]" />
+              </label>
+            </div>
+            <div className="flex flex-col-reverse justify-end gap-2 border-t border-[#e0e9ed] pt-4 sm:flex-row">
+              <button type="button" disabled={createProductMutation.isPending} onClick={() => setAddProductDialogOpen(false)} className="h-10 border border-[#b5c7d0] bg-white px-4 text-sm font-bold text-[#536872] transition hover:bg-[#f3f7f9] disabled:cursor-not-allowed disabled:opacity-60">{tr("إلغاء", "Cancel")}</button>
+              <button type="submit" disabled={createProductMutation.isPending} className="h-10 bg-[#2f89c2] px-5 text-sm font-bold text-white transition hover:bg-[#1f73aa] disabled:cursor-not-allowed disabled:opacity-70">{createProductMutation.isPending ? tr("جارٍ الحفظ…", "Saving…") : tr("حفظ وإضافة للفاتورة", "Save and add to invoice")}</button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={deliveryTrackerOpen} onOpenChange={setDeliveryTrackerOpen}>
         <DialogContent dir={dir} className="max-w-2xl border-[#b9cdda] bg-[#f8fbfc] p-0">

@@ -407,7 +407,13 @@ describe("تنقل أقسام المخزون", () => {
 
     expect(registerSource).toContain('import { NotificationBell } from "@/components/NotificationBell"');
     expect(registerSource).toContain("<NotificationBell />");
-    expect(registerSource).toContain('navigate("/store?create=1")');
+    expect(registerSource).toContain("const [addProductDialogOpen, setAddProductDialogOpen] = useState(false)");
+    expect(registerSource).toContain("const createProductMutation = trpc.store.create.useMutation");
+    expect(registerSource).toContain("const submitNewProduct = (event: React.FormEvent<HTMLFormElement>)");
+    expect(registerSource).toContain("onClick={openAddProductDialog}");
+    expect(registerSource).toContain("<Dialog open={addProductDialogOpen}");
+    expect(registerSource).toContain("void utils.store.listAll.invalidate()");
+    expect(registerSource).toContain('tr("حفظ وإضافة للفاتورة", "Save and add to invoice")');
     expect(registerSource).toContain('tr("إضافة صنف جديد", "Add a new item")');
     expect(registerSource).toContain("max-h-[calc(100vh-36px)] overflow-y-auto");
   });
