@@ -8,6 +8,7 @@ import { trpc } from "@/lib/trpc";
 import {
   Clock3,
   CreditCard,
+  FileDown,
   GripVertical,
   Home,
   LockKeyhole,
@@ -18,7 +19,9 @@ import {
   Phone,
   Plus,
   ReceiptText,
+  Printer,
   Search,
+  Send,
   ShoppingBag,
   Trash2,
   Truck,
@@ -179,13 +182,15 @@ export default function AdminPOSRegister() {
   const [closingBalance, setClosingBalance] = useState("");
   const [closingNote, setClosingNote] = useState("");
   const [completedInvoice, setCompletedInvoice] = useState<CompletedPosInvoice | null>(null);
+  const [dailyReportUrl, setDailyReportUrl] = useState<string | null>(null);
+  const [dailyReportNumber, setDailyReportNumber] = useState("");
+  const [reportRecipientPhone, setReportRecipientPhone] = useState("");
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   const customerPickerRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
   const productSearchInputRef = useRef<HTMLInputElement>(null);
   const deliveryAlertStateRef = useRef<Map<number, string>>(new Map());
   const deliveryAlertsInitializedRef = useRef(false);
-  const pendingShiftPrintRef = useRef<Window | null>(null);
   const pendingThermalReceiptRef = useRef<{ popup: Window | null; items: CartItem[]; paymentMethod: string; tendered: number } | null>(null);
 
   const registerQuery = trpc.pos.cashRegister.useQuery(
@@ -456,17 +461,25 @@ export default function AdminPOSRegister() {
         utils.pos.pendingShiftReviews.invalidate(),
       ]);
       setEndShiftDialogOpen(false);
-      printShiftClosingReport();
       setClosingBalance("");
       setClosingNote("");
       toast.success(tr("تم إنهاء الوردية وتوثيق الرصيد الختامي.", "The shift was closed and its final balance recorded."));
       navigate("/point-of-sale/terminals");
     },
     onError: (error) => {
-      pendingShiftPrintRef.current?.close();
-      pendingShiftPrintRef.current = null;
       toast.error(error.message || tr("تعذر إنهاء الوردية.", "Unable to close the shift."));
     },
+  });
+
+  const shiftDailyReportMutation = trpc.pos.shiftDailyReportPdf.useMutation({
+    onSuccess: (result) => {
+      setDailyReportUrl(result.url);
+      setDailyReportNumber(result.reportNumber);
+      toast.success(result.sent
+        ? tr("تم إرسال ملف سجل اليومية إلى واتساب مدير النظام.", "The daily report PDF was sent to the system manager on WhatsApp.")
+        : tr("تم إنشاء ملف PDF لسجل اليومية بنجاح.", "The daily report PDF was generated."));
+    },
+    onError: (error) => toast.error(error.message || tr("تعذر إنشاء سجل اليومية.", "Unable to generate the daily report.")),
   });
 
   const saveDraftMutation = trpc.pos.saveDraft.useMutation({
@@ -508,6 +521,8 @@ export default function AdminPOSRegister() {
   const requestShiftClose = () => {
     setClosingBalance("");
     setClosingNote("");
+    setDailyReportUrl(null);
+    setDailyReportNumber("");
     setEndShiftDialogOpen(true);
   };
 
@@ -530,24 +545,35 @@ export default function AdminPOSRegister() {
     }, 250);
   };
 
-  const printShiftClosingReport = () => {
-    const reportWindow = pendingShiftPrintRef.current ?? window.open("", "pos-shift-closing-report", "width=780,height=900");
-    pendingShiftPrintRef.current = null;
-    if (!reportWindow) {
-      toast.error(tr("تعذر فتح نافذة طباعة تقرير الوردية. تأكد من السماح بالنوافذ المنبثقة.", "Unable to open the shift report print window. Please allow pop-ups."));
+  const printShiftDailyReport = () => {
+    if (!closingBalance.trim()) {
+      toast.error(tr("أدخل الرصيد النقدي الفعلي أولاً لمطابقة سجل اليومية.", "Enter the actual cash balance first to reconcile the daily report."));
       return;
     }
-    const summary = shiftSummaryQuery.data?.summary;
-    const reportDate = new Date().toLocaleString(isArabic ? "ar-BH" : "en-GB");
-    const shiftStartedAt = openShift?.openedAt ? new Date(openShift.openedAt).toLocaleString(isArabic ? "ar-BH" : "en-GB") : "—";
-    reportWindow.document.open();
-    reportWindow.document.write(`<!doctype html><html dir="${dir}" lang="${isArabic ? "ar" : "en"}"><head><title>${tr("تقرير إغلاق وردية", "Shift closing report")}</title><style>body{font-family:Arial,sans-serif;color:#24343b;padding:32px}h1{margin:0;color:#794354;font-size:22px}.meta{color:#66757b;font-size:13px;margin:8px 0 24px}.grid{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #e8ccd5}.cell{padding:16px;text-align:center;border-inline-start:1px solid #f0dce2}.cell:first-child{border-inline-start:0}.label{display:block;color:#8b6872;font-size:12px;margin-bottom:8px}.value{font-size:18px;font-weight:700;color:#794354}.total{color:#c5486b}.note{margin-top:22px;padding:14px;background:#fff7f9;border:1px solid #f1dbe2;font-size:13px}@media print{body{padding:18px}}</style></head><body><h1>${tr("تقرير إغلاق وردية نقطة البيع", "Point of sale shift closing report")}</h1><p class="meta">${tr("المحطة", "Terminal")}: ${terminal?.name ?? terminalId} · ${tr("تاريخ الإغلاق", "Closing time")}: ${reportDate}<br>${tr("بداية الوردية", "Shift opened")}: ${shiftStartedAt}</p><section class="grid"><div class="cell"><span class="label">${tr("عدد الفواتير", "Invoices")}</span><strong class="value">${summary?.salesCount ?? 0}</strong></div><div class="cell"><span class="label">${tr("المبيعات النقدية", "Cash sales")}</span><strong class="value">${money(Number(summary?.cashTotal ?? 0))} BHD</strong></div><div class="cell"><span class="label">${tr("إجمالي المبيعات", "Total sales")}</span><strong class="value total">${money(Number(summary?.total ?? 0))} BHD</strong></div></section><p class="note"><b>${tr("الرصيد الختامي الفعلي", "Actual closing balance")}:</b> ${money(Number(closingBalance || 0))} BHD${closingNote.trim() ? `<br><b>${tr("ملاحظة", "Note")}:</b> ${closingNote.trim()}` : ""}</p></body></html>`);
-    reportWindow.document.close();
-    window.setTimeout(() => {
-      reportWindow.focus();
-      reportWindow.print();
-      reportWindow.close();
-    }, 250);
+    if (!dailyReportUrl) {
+      generateShiftDailyReport();
+      toast.info(tr("تم إنشاء ملف سجل اليومية للمراجعة. اختر «طباعة السجل» من نافذة PDF بعد ظهوره.", "The daily register PDF is being created for review. Choose Print register from the PDF preview once it appears."));
+      return;
+    }
+    const reportWindow = window.open(dailyReportUrl, "pos-shift-daily-report-pdf", "width=880,height=960");
+    if (!reportWindow) {
+      toast.error(tr("تعذر فتح ملف سجل اليومية للطباعة. تأكد من السماح بالنوافذ المنبثقة.", "Unable to open the daily register PDF for printing. Please allow pop-ups."));
+      return;
+    }
+    reportWindow.focus();
+  };
+
+  const generateShiftDailyReport = (recipientPhone?: string) => {
+    if (!closingBalance.trim()) {
+      toast.error(tr("أدخل الرصيد النقدي الفعلي أولاً لمطابقة سجل اليومية.", "Enter the actual cash balance first to reconcile the daily report."));
+      return;
+    }
+    shiftDailyReportMutation.mutate({
+      terminalId,
+      closingBalance,
+      closingNote: closingNote.trim() || undefined,
+      recipientPhone: recipientPhone?.trim() || undefined,
+    });
   };
 
   const confirmShiftClose = () => {
@@ -555,7 +581,6 @@ export default function AdminPOSRegister() {
       toast.error(tr("أدخل الرصيد النقدي الفعلي عند الإغلاق.", "Enter the actual cash balance at closing."));
       return;
     }
-    pendingShiftPrintRef.current = window.open("", "pos-shift-closing-report", "width=780,height=900");
     closeCashRegisterMutation.mutate({ terminalId, closingBalance, closingNote: closingNote.trim() || undefined });
   };
 
@@ -1083,30 +1108,69 @@ export default function AdminPOSRegister() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={endShiftDialogOpen} onOpenChange={(open) => { if (!closeCashRegisterMutation.isPending) setEndShiftDialogOpen(open); }}>
-        <DialogContent dir={dir} className="max-w-md overflow-hidden border-[#b98799] bg-[#fffafb] p-0">
-          <DialogHeader className="border-b border-[#edd5dc] bg-[#d95c81] px-6 py-4 text-white">
-            <DialogTitle className="flex items-center gap-2 text-base text-white"><LogOut className="h-5 w-5" />{tr("إنهاء الوردية", "End shift")}</DialogTitle>
+      <Dialog open={endShiftDialogOpen} onOpenChange={(open) => { if (!closeCashRegisterMutation.isPending && !shiftDailyReportMutation.isPending) setEndShiftDialogOpen(open); }}>
+        <DialogContent dir={dir} className="max-h-[92vh] max-w-4xl overflow-y-auto border-[#adc7d6] bg-[#fbfcfd] p-0">
+          <DialogHeader className="border-b border-[#b7d3e1] bg-[#2f89c2] px-6 py-4 text-white">
+            <DialogTitle className="flex items-center gap-2 text-base text-white"><ReceiptText className="h-5 w-5" />{tr("تقرير السجل اليومي", "Daily register report")}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={(event) => { event.preventDefault(); confirmShiftClose(); }} className="space-y-4 p-6">
-            <p className="text-sm leading-6 text-[#5e4a50]">{tr("سيُغلق السجل النقدي لهذه المحطة وتُرسل بيانات الوردية للمراجعة. أدخل الرصيد النقدي الفعلي قبل التأكيد.", "This terminal register will be closed and the shift submitted for review. Enter the actual cash balance before confirming.")}</p>
-            <div className="grid grid-cols-3 overflow-hidden border border-[#e8ccd5] bg-white text-center text-[11px] shadow-sm">
-              <div className="border-s border-[#f0dce2] p-2"><span className="block text-[#8b6872]">{tr("الفواتير", "Invoices")}</span><b dir="ltr" className="mt-1 block text-sm text-[#794354]">{shiftSummaryQuery.data?.summary.salesCount ?? 0}</b></div>
-              <div className="border-s border-[#f0dce2] p-2"><span className="block text-[#8b6872]">{tr("نقدي", "Cash")}</span><b dir="ltr" className="mt-1 block text-sm text-[#794354]">{money(Number(shiftSummaryQuery.data?.summary.cashTotal ?? 0))}</b></div>
-              <div className="p-2"><span className="block text-[#8b6872]">{tr("إجمالي المبيعات", "Sales total")}</span><b dir="ltr" className="mt-1 block text-sm text-[#c5486b]">{money(Number(shiftSummaryQuery.data?.summary.total ?? 0))}</b></div>
+          <form onSubmit={(event) => { event.preventDefault(); confirmShiftClose(); }} className="space-y-4 p-5 sm:p-6">
+            <div className="flex flex-col items-center border-b-2 border-[#2f89c2] pb-3 text-center">
+              <b className="text-lg tracking-wide text-[#1b2f3a]">MASDAR</b>
+              <span className="text-xs text-[#607581]">{tr("شركة مصدر للتجارة العامة — تقرير سجل يومية نقطة البيع", "Masdar General Trading — Point of Sale Daily Ledger")}</span>
+              <span className="mt-1 text-sm font-bold text-[#1e6c9c]">{tr(`رقم السجل: SHIFT-${String(openShift?.id ?? 0).padStart(8, "0")}`, `Report: SHIFT-${String(openShift?.id ?? 0).padStart(8, "0")}`)}</span>
             </div>
-            <label className="block space-y-1.5 text-xs font-bold text-[#564149]" htmlFor="pos-closing-balance">
-              <span>{tr("الرصيد الختامي الفعلي", "Actual closing balance")}</span>
-              <Input id="pos-closing-balance" autoFocus value={closingBalance} onChange={(event) => setClosingBalance(event.target.value)} inputMode="decimal" placeholder="0.000" className="h-10 border-[#d7b2bf] bg-white text-sm focus-visible:ring-[#d9587f]" />
-            </label>
-            <label className="block space-y-1.5 text-xs font-bold text-[#564149]" htmlFor="pos-closing-note">
-              <span>{tr("ملاحظة الإغلاق (اختيارية)", "Closing note (optional)")}</span>
-              <textarea id="pos-closing-note" value={closingNote} onChange={(event) => setClosingNote(event.target.value)} maxLength={500} className="h-20 w-full resize-none border border-[#d7b2bf] bg-white p-2 text-sm outline-none focus:border-[#d9587f]" />
-            </label>
-            <div className="flex justify-end gap-2 border-t border-[#f1dbe2] pt-4">
-              <Button type="button" variant="outline" disabled={closeCashRegisterMutation.isPending} onClick={() => setEndShiftDialogOpen(false)} className="border-[#caaebb] text-[#69515a]">{tr("تراجع", "Back")}</Button>
-              <Button type="submit" disabled={closeCashRegisterMutation.isPending} className="bg-[#d84d76] hover:bg-[#bd365f]">{closeCashRegisterMutation.isPending ? tr("جارٍ الإنهاء…", "Closing…") : tr("تأكيد إنهاء الوردية", "Confirm end shift")}</Button>
+
+            <div className="overflow-hidden border border-[#d6dee3] bg-white text-xs">
+              {[
+                [tr("المستودع / المحطة", "Store / terminal"), terminal?.name ?? String(terminalId)],
+                [tr("اسم المستخدم", "User"), admin?.name ?? admin?.username ?? "—"],
+                [tr("وقت الافتتاح", "Opening time"), openShift?.openedAt ? new Date(openShift.openedAt).toLocaleString(isArabic ? "ar-BH" : "en-GB") : "—"],
+                [tr("وقت إنشاء السجل", "Report time"), new Date().toLocaleString(isArabic ? "ar-BH" : "en-GB")],
+              ].map(([label, value]) => <div key={String(label)} className="grid grid-cols-[1fr_160px] border-b border-[#dfe7eb] last:border-b-0"><span className="px-3 py-2 text-[#425964]">{value}</span><b className="border-s border-[#dfe7eb] bg-[#f8fafc] px-3 py-2 text-[#314651]">{label}</b></div>)}
             </div>
+
+            <div className="overflow-hidden border border-[#d6dee3] bg-white text-xs">
+              <div className="grid grid-cols-[1fr_150px] bg-[#fefce8] font-bold text-[#3d4650]"><span className="px-3 py-2">{tr("نقدي الصندوق", "Cash drawer")}</span><span dir="ltr" className="border-s border-[#d6dee3] px-3 py-2 text-center">{money(Number(closingBalance || 0))}</span></div>
+              {[
+                [tr("النقد الافتتاحي", "Opening cash"), Number(openShift?.openingBalance ?? 0), "bg-[#fefce8]"],
+                [tr("المبيعات النقدية", "Cash sales"), Number(shiftSummaryQuery.data?.summary.cashTotal ?? 0), "bg-[#fefce8]"],
+                [tr("النقد المتوقع", "Expected cash"), Number(openShift?.openingBalance ?? 0) + Number(shiftSummaryQuery.data?.summary.cashTotal ?? 0), "bg-[#fefce8]"],
+                [tr("فرق المطابقة", "Reconciliation difference"), Number(closingBalance || 0) - (Number(openShift?.openingBalance ?? 0) + Number(shiftSummaryQuery.data?.summary.cashTotal ?? 0)), "bg-[#fefce8]"],
+              ].map(([label, value, tone]) => <div key={String(label)} className={`grid grid-cols-[1fr_150px] border-t border-[#dfe7eb] ${tone}`}><span className="px-3 py-2">{label}</span><b dir="ltr" className="border-s border-[#dfe7eb] px-3 py-2 text-center">{money(Number(value))}</b></div>)}
+              <div className="grid grid-cols-[1fr_150px] border-t border-[#d6dee3] bg-[#f5f7f9] font-bold"><span className="px-3 py-2">{tr(`المبيعات (${shiftSummaryQuery.data?.summary.salesCount ?? 0})`, `Sales (${shiftSummaryQuery.data?.summary.salesCount ?? 0})`)}</span><span dir="ltr" className="border-s border-[#d6dee3] px-3 py-2 text-center">{money(Number(shiftSummaryQuery.data?.summary.total ?? 0))}</span></div>
+              {[
+                [tr("صافي المبيعات قبل الخصم", "Sales before discount"), Number(shiftSummaryQuery.data?.summary.subtotal ?? 0), "bg-[#f5f7f9]"],
+                [tr("الخصومات", "Discounts"), Number(shiftSummaryQuery.data?.summary.discountTotal ?? 0), "bg-[#f5f7f9]"],
+                [tr("إجمالي المبيعات", "Total sales"), Number(shiftSummaryQuery.data?.summary.total ?? 0), "bg-[#f5f7f9]"],
+              ].map(([label, value, tone]) => <div key={String(label)} className={`grid grid-cols-[1fr_150px] border-t border-[#dfe7eb] ${tone}`}><span className="px-3 py-2">{label}</span><b dir="ltr" className="border-s border-[#dfe7eb] px-3 py-2 text-center">{money(Number(value))}</b></div>)}
+              <div className="grid grid-cols-[1fr_150px] border-t border-[#d6dee3] bg-[#fee2e2] font-bold"><span className="px-3 py-2">{tr("المرتجعات المسجلة (0)", "Recorded returns (0)")}</span><span dir="ltr" className="border-s border-[#d6dee3] px-3 py-2 text-center">0.000</span></div>
+              <div className="grid grid-cols-[1fr_150px] border-t border-[#d6dee3] bg-[#fefce8] font-bold"><span className="px-3 py-2">{tr("المدفوعات", "Payments")}</span><span dir="ltr" className="border-s border-[#d6dee3] px-3 py-2 text-center">{money(Number(shiftSummaryQuery.data?.summary.paidTotal ?? 0))}</span></div>
+              {[
+                [tr("مجموع النقد", "Cash total"), Number(shiftSummaryQuery.data?.summary.cashTotal ?? 0)],
+                [tr("بنفت وبطاقات إلكترونية", "Benefit and digital cards"), Number(shiftSummaryQuery.data?.summary.benefitTotal ?? 0) + Number(shiftSummaryQuery.data?.summary.cardTotal ?? 0)],
+                [tr("مبيعات آجلة", "Deferred sales"), Number(shiftSummaryQuery.data?.summary.deferredTotal ?? 0)],
+                [tr("الباقي المعاد للعملاء", "Change returned"), Number(shiftSummaryQuery.data?.summary.changeTotal ?? 0)],
+              ].map(([label, value]) => <div key={String(label)} className="grid grid-cols-[1fr_150px] border-t border-[#dfe7eb] bg-[#fefce8]"><span className="px-3 py-2">{label}</span><b dir="ltr" className="border-s border-[#dfe7eb] px-3 py-2 text-center">{money(Number(value))}</b></div>)}
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="block space-y-1.5 text-xs font-bold text-[#405764]" htmlFor="pos-closing-balance"><span>{tr("نقدي الصندوق عند الإغلاق", "Closing drawer cash")}</span><Input id="pos-closing-balance" autoFocus value={closingBalance} onChange={(event) => setClosingBalance(event.target.value)} inputMode="decimal" placeholder="0.000" className="h-10 border-[#b9ced9] bg-white text-sm focus-visible:ring-[#2f89c2]" /></label>
+              <label className="block space-y-1.5 text-xs font-bold text-[#405764]" htmlFor="pos-report-phone"><span>{tr("واتساب مدير النظام لإرسال PDF", "System manager WhatsApp for PDF")}</span><Input id="pos-report-phone" value={reportRecipientPhone} onChange={(event) => setReportRecipientPhone(event.target.value)} inputMode="tel" placeholder="973XXXXXXXX" className="h-10 border-[#b9ced9] bg-white text-sm focus-visible:ring-[#2f89c2]" /></label>
+            </div>
+            <label className="block space-y-1.5 text-xs font-bold text-[#405764]" htmlFor="pos-closing-note"><span>{tr("ملاحظات", "Notes")}</span><textarea id="pos-closing-note" value={closingNote} onChange={(event) => setClosingNote(event.target.value)} maxLength={500} className="h-24 w-full resize-none border border-[#b9ced9] bg-[#f5f6f7] p-3 text-sm outline-none focus:border-[#2f89c2]" placeholder={tr("أضف ملاحظات المطابقة أو التسليم إن وجدت…", "Add reconciliation or handover notes if needed…")} /></label>
+
+            <div className="flex flex-wrap justify-between gap-2 border-t border-[#dce7ec] pt-4">
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" onClick={printShiftDailyReport} className="border-[#2f89c2] text-[#1e6c9c]"><Printer className="me-1.5 h-4 w-4" />{tr("طباعة", "Print")}</Button>
+                <Button type="button" variant="outline" disabled={shiftDailyReportMutation.isPending} onClick={() => generateShiftDailyReport()} className="border-[#2f89c2] text-[#1e6c9c]"><FileDown className="me-1.5 h-4 w-4" />{shiftDailyReportMutation.isPending ? tr("جارٍ الإنشاء…", "Generating…") : tr("إنشاء PDF", "Create PDF")}</Button>
+                <Button type="button" disabled={shiftDailyReportMutation.isPending || !reportRecipientPhone.trim()} onClick={() => generateShiftDailyReport(reportRecipientPhone)} className="bg-[#25a86b] hover:bg-[#168755]"><Send className="me-1.5 h-4 w-4" />{tr("إرسال واتساب", "Send WhatsApp")}</Button>
+              </div>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" disabled={closeCashRegisterMutation.isPending} onClick={() => setEndShiftDialogOpen(false)} className="border-[#9bb0bc] text-[#48626f]">{tr("إلغاء", "Cancel")}</Button>
+                <Button type="submit" disabled={closeCashRegisterMutation.isPending} className="bg-[#2f89c2] hover:bg-[#1e6c9c]"><LogOut className="me-1.5 h-4 w-4" />{closeCashRegisterMutation.isPending ? tr("جارٍ الإنهاء…", "Closing…") : tr("إنهاء السجل", "End register")}</Button>
+              </div>
+            </div>
+            {dailyReportUrl ? <p className="text-center text-xs font-semibold text-[#188b5a]">{tr(`تم تجهيز ملف ${dailyReportNumber} للمعاينة والطباعة.`, `${dailyReportNumber} is ready for preview and printing.`)}</p> : null}
           </form>
         </DialogContent>
       </Dialog>
@@ -1171,6 +1235,25 @@ export default function AdminPOSRegister() {
         unavailableLabel={tr("تعذّر تحميل ملف الفاتورة. يمكنك إغلاق النافذة والمحاولة لاحقاً.", "The invoice PDF could not be loaded. Close the dialog and try again later.")}
         dir={dir}
         onClose={() => setCompletedInvoice(null)}
+      />
+      <PdfPreviewDialog
+        open={Boolean(dailyReportUrl)}
+        url={dailyReportUrl}
+        title={tr("سجل اليومية", "Daily register")}
+        description={dailyReportUrl ? tr(`سجل اليومية ${dailyReportNumber} جاهز للطباعة أو التنزيل أو المشاركة مع مدير النظام.`, `Daily register ${dailyReportNumber} is ready to print, download, or share with the system manager.`) : tr("سيظهر سجل اليومية هنا بعد إنشائه.", "The daily register will appear here after creation.")}
+        loadingLabel={tr("جارٍ تجهيز سجل اليومية…", "Preparing daily register…")}
+        displayLoadingLabel={tr("جارٍ عرض سجل اليومية…", "Displaying daily register…")}
+        printLabel={tr("طباعة السجل", "Print register")}
+        downloadLabel={tr("تنزيل PDF", "Download PDF")}
+        shareLabel={tr("مشاركة عبر واتساب", "Share on WhatsApp")}
+        sharingLabel={tr("جارٍ المشاركة…", "Sharing…")}
+        shareMessage={tr(`سجل يومية نقطة البيع ${dailyReportNumber}`, `Point of sale daily register ${dailyReportNumber}`)}
+        whatsappPhone={reportRecipientPhone || null}
+        fileName={`${dailyReportNumber || "pos-daily-register"}.pdf`}
+        closeLabel={tr("إغلاق", "Close")}
+        unavailableLabel={tr("تعذر تحميل ملف سجل اليومية. يمكنك إغلاق النافذة والمحاولة لاحقاً.", "The daily register PDF could not be loaded. Close the dialog and try again later.")}
+        dir={dir}
+        onClose={() => setDailyReportUrl(null)}
       />
     </main>
   );

@@ -741,17 +741,39 @@ export async function getPosDraftCountsByTerminal() {
 
 export async function getShiftSalesSummary(shiftId: number) {
   const db = await getDb();
-  if (!db) return { salesCount: 0, total: "0.000", cashTotal: "0.000", deferredTotal: "0.000" };
+  const emptySummary = {
+    salesCount: 0,
+    total: "0.000",
+    subtotal: "0.000",
+    discountTotal: "0.000",
+    cashTotal: "0.000",
+    benefitTotal: "0.000",
+    cardTotal: "0.000",
+    transferTotal: "0.000",
+    giftTotal: "0.000",
+    deferredTotal: "0.000",
+    paidTotal: "0.000",
+    changeTotal: "0.000",
+  };
+  if (!db) return emptySummary;
   const rows = await db
     .select({
       salesCount: sql<number>`count(*)`,
       total: sql<string>`coalesce(sum(${posSales.total}), 0)`,
+      subtotal: sql<string>`coalesce(sum(${posSales.subtotal}), 0)`,
+      discountTotal: sql<string>`coalesce(sum(${posSales.discount}), 0)`,
       cashTotal: sql<string>`coalesce(sum(case when ${posSales.paymentMethod} = 'cash' then ${posSales.total} else 0 end), 0)`,
+      benefitTotal: sql<string>`coalesce(sum(case when ${posSales.paymentMethod} = 'benefit' then ${posSales.total} else 0 end), 0)`,
+      cardTotal: sql<string>`coalesce(sum(case when ${posSales.paymentMethod} in ('atm', 'visa', 'mastercard') then ${posSales.total} else 0 end), 0)`,
+      transferTotal: sql<string>`coalesce(sum(case when ${posSales.paymentMethod} = 'transfer' then ${posSales.total} else 0 end), 0)`,
+      giftTotal: sql<string>`coalesce(sum(case when ${posSales.paymentMethod} = 'gift' then ${posSales.total} else 0 end), 0)`,
       deferredTotal: sql<string>`coalesce(sum(${posSales.deferredAmount}), 0)`,
+      paidTotal: sql<string>`coalesce(sum(${posSales.paidAmount}), 0)`,
+      changeTotal: sql<string>`coalesce(sum(${posSales.changeAmount}), 0)`,
     })
     .from(posSales)
     .where(eq(posSales.shiftId, shiftId));
-  return rows[0] ?? { salesCount: 0, total: "0.000", cashTotal: "0.000", deferredTotal: "0.000" };
+  return rows[0] ?? emptySummary;
 }
 
 export async function setPosSaleInvoiceDocument(input: {

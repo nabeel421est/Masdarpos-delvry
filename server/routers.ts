@@ -25,7 +25,14 @@ import {
   type PortalSplashKey,
 } from "./portalSplash";
 import * as wa from "./whatsappService";
-import { generateInvoicePdf, uploadInvoicePdf, fetchLogoBase64, type InvoiceItem } from "./invoicePdf";
+import {
+  generateInvoicePdf,
+  uploadInvoicePdf,
+  fetchLogoBase64,
+  generateShiftDailyReportPdf,
+  uploadShiftDailyReportPdf,
+  type InvoiceItem,
+} from "./invoicePdf";
 // إجراء خاص بالمدير العام فقط (superadmin) — لإدارة مستخدمي النظام والصلاحيات
 const superadminProcedure = adminSessionProcedure.use(({ ctx, next }) => {
   if ((ctx as { admin: { role: string } }).admin.role !== "superadmin") {
@@ -202,6 +209,65 @@ const posRouter = router({
       await assertAssignedCashierAccess(terminal, ctx.admin.id);
       const shift = await db.getOpenPosCashRegisterShift(input.terminalId);
       return shift ? { shift, summary: await db.getShiftSalesSummary(shift.id) } : null;
+    }),
+  shiftDailyReportPdf: adminSessionProcedure
+    .input(
+      z.object({
+        terminalId: z.number().int().positive(),
+        closingBalance: cashBalanceSchema,
+        closingNote: z.string().trim().max(500).optional(),
+        recipientPhone: z.string().trim().regex(/^\+?[0-9]{8,15}$/, "رقم واتساب مدير النظام غير صالح").optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      }
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      const shift = await db.getOpenPosCashRegisterShift(input.terminalId);
+      if (!shift) throw new TRPCError({ code: "NOT_FOUND", message: "لا يوجد سجل نقدي مفتوح لهذه المحطة" });
+      const [summary, meta] = await Promise.all([db.getShiftSalesSummary(shift.id), buildInvoiceStoreMeta()]);
+      const createdAt = new Date();
+      const reportNumber = `SHIFT-${String(shift.id).padStart(8, "0")}-${createdAt.toISOString().slice(0, 10).replace(/-/g, "")}`;
+      const pdf = await generateShiftDailyReportPdf({
+        reportNumber,
+        createdAt,
+        ...meta,
+        terminalName: terminal.name,
+        cashierName: ctx.admin.name,
+        openedAt: shift.openedAt,
+        openingBalance: Number(shift.openingBalance ?? 0),
+        closingBalance: Number(input.closingBalance),
+        closingNote: input.closingNote,
+        salesCount: Number(summary.salesCount ?? 0),
+        subtotal: Number(summary.subtotal ?? 0),
+        discountTotal: Number(summary.discountTotal ?? 0),
+        total: Number(summary.total ?? 0),
+        cashTotal: Number(summary.cashTotal ?? 0),
+        benefitTotal: Number(summary.benefitTotal ?? 0),
+        cardTotal: Number(summary.cardTotal ?? 0),
+        transferTotal: Number(summary.transferTotal ?? 0),
+        giftTotal: Number(summary.giftTotal ?? 0),
+        deferredTotal: Number(summary.deferredTotal ?? 0),
+        paidTotal: Number(summary.paidTotal ?? 0),
+        changeTotal: Number(summary.changeTotal ?? 0),
+      });
+      const { url } = await uploadShiftDailyReportPdf(reportNumber, pdf);
+      let sent = false;
+      if (input.recipientPhone) {
+        if (!wa.isWhatsAppConfigured()) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "خدمة واتساب غير متصلة حالياً" });
+        }
+        sent = await wa.trySendWhatsAppDocument(
+          input.recipientPhone,
+          pdf.toString("base64"),
+          `سجل-يومية-${reportNumber}.pdf`,
+          `سجل اليومية ${reportNumber} لمحطة ${terminal.name} — إجمالي المبيعات ${Number(summary.total ?? 0).toFixed(3)} د.ب`,
+          "shift_daily_report",
+        );
+      }
+      return { url, reportNumber, sent };
     }),
   customerAccountStatement: adminSessionProcedure
     .input(z.object({ customerId: z.number().int().positive() }))

@@ -309,6 +309,159 @@ export async function uploadInvoicePdf(orderNumber: string, pdf: Buffer) {
   return storagePut(`invoices/${orderNumber}.pdf`, pdf, "application/pdf");
 }
 
+export type ShiftDailyReportData = {
+  reportNumber: string;
+  createdAt: Date;
+  storeName: string;
+  storePhone?: string | null;
+  storeAddress?: string | null;
+  logoBase64?: string | null;
+  terminalName: string;
+  cashierName: string;
+  openedAt: Date;
+  openingBalance: number;
+  closingBalance: number;
+  closingNote?: string | null;
+  salesCount: number;
+  subtotal: number;
+  discountTotal: number;
+  total: number;
+  cashTotal: number;
+  benefitTotal: number;
+  cardTotal: number;
+  transferTotal: number;
+  giftTotal: number;
+  deferredTotal: number;
+  paidTotal: number;
+  changeTotal: number;
+};
+
+/** سجل اليومية لنقطة البيع: يعرض بيانات الوردية الفعلية ومطابقة النقدية بصيغة قابلة للطباعة. */
+export async function generateShiftDailyReportPdf(data: ShiftDailyReportData): Promise<Buffer> {
+  await loadFonts();
+  const formatDate = (date: Date) => {
+    const bh = new Date(date.toLocaleString("en-US", { timeZone: "Asia/Bahrain" }));
+    const pad = (value: number) => String(value).padStart(2, "0");
+    return `${pad(bh.getDate())}/${pad(bh.getMonth() + 1)}/${bh.getFullYear()} ${pad(bh.getHours())}:${pad(bh.getMinutes())}`;
+  };
+  const expectedCash = data.openingBalance + data.cashTotal;
+  const cashDifference = data.closingBalance - expectedCash;
+  const value = (amount: number) => fmt(Number(amount || 0));
+  const row = (label: string, amount: number, tone: "neutral" | "sale" | "return" | "payment" = "neutral") => [
+    {
+      text: rtl(label),
+      alignment: "right" as const,
+      fillColor: tone === "sale" ? "#f5f7f9" : tone === "return" ? "#fee2e2" : tone === "payment" ? "#fefce8" : "#ffffff",
+      margin: [8, 4, 8, 4] as [number, number, number, number],
+    },
+    {
+      text: value(amount),
+      alignment: "center" as const,
+      bold: true,
+      fillColor: tone === "sale" ? "#f5f7f9" : tone === "return" ? "#fee2e2" : tone === "payment" ? "#fefce8" : "#ffffff",
+      margin: [8, 4, 8, 4] as [number, number, number, number],
+    },
+  ];
+  const section = (label: string, amount: number, fillColor: string) => [
+    {
+      text: rtl(label),
+      alignment: "right" as const,
+      bold: true,
+      fillColor,
+      margin: [8, 5, 8, 5] as [number, number, number, number],
+    },
+    {
+      text: value(amount),
+      alignment: "center" as const,
+      bold: true,
+      fillColor,
+      margin: [8, 5, 8, 5] as [number, number, number, number],
+    },
+  ];
+  const doc: TDocumentDefinitions = {
+    pageSize: "A4",
+    pageMargins: [32, 36, 32, 38],
+    defaultStyle: { font: "Cairo", fontSize: 9, alignment: "right" },
+    background: () => ({ canvas: [{ type: "rect", x: 0, y: 0, w: 595.28, h: 8, color: "#2f89c2" }] }),
+    footer: (page, pages) => ({
+      text: rtl(`سجل يومية إلكتروني — صفحة ${page} من ${pages}`),
+      alignment: "center",
+      fontSize: 7,
+      color: BRAND.muted,
+      margin: [0, 8, 0, 0],
+    }),
+    content: [
+      {
+        columns: [
+          data.logoBase64 ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [112, 58] as [number, number], width: 120 } : { text: "", width: 120 },
+          {
+            stack: [
+              { text: rtl(data.storeName), bold: true, fontSize: 17, color: "#1f2937", alignment: "right" as const },
+              data.storeAddress ? { text: rtl(data.storeAddress), fontSize: 8, color: BRAND.muted, alignment: "right" as const } : "",
+              data.storePhone ? { text: rtl(`هاتف: ${data.storePhone}`), fontSize: 8, color: BRAND.muted, alignment: "right" as const } : "",
+            ],
+          },
+        ],
+        margin: [0, 0, 0, 8],
+      },
+      { text: rtl("تقرير السجل اليومي"), bold: true, fontSize: 15, alignment: "center" as const, margin: [0, 2, 0, 2] },
+      { text: [{ text: data.reportNumber }, { text: "  " }, { text: rtl("رقم السجل:") }], bold: true, color: BRAND.primaryDark, alignment: "center" as const, margin: [0, 0, 0, 9] },
+      {
+        table: {
+          widths: ["*", 125],
+          body: [
+            [{ text: rtl(`المحطة: ${data.terminalName}`), alignment: "right" as const }, { text: rtl("المستخدم"), bold: true, alignment: "right" as const, fillColor: "#f8fafc" }],
+            [{ text: rtl(data.cashierName), alignment: "right" as const }, { text: rtl("اسم المستخدم"), bold: true, alignment: "right" as const, fillColor: "#f8fafc" }],
+            [{ text: formatDate(data.openedAt), alignment: "right" as const }, { text: rtl("وقت الافتتاح"), bold: true, alignment: "right" as const, fillColor: "#f8fafc" }],
+            [{ text: formatDate(data.createdAt), alignment: "right" as const }, { text: rtl("وقت إنشاء السجل"), bold: true, alignment: "right" as const, fillColor: "#f8fafc" }],
+          ],
+        },
+        layout: { hLineColor: () => "#d6dee3", vLineColor: () => "#d6dee3", paddingTop: () => 4, paddingBottom: () => 4 },
+        margin: [0, 0, 0, 10],
+      },
+      {
+        table: {
+          widths: ["*", 150],
+          body: [
+            section("نقدي الصندوق", data.closingBalance, "#fefce8"),
+            row("النقد الافتتاحي", data.openingBalance, "payment"),
+            row("المبيعات النقدية", data.cashTotal, "payment"),
+            row("النقد المتوقع", expectedCash, "payment"),
+            row("النقد الفعلي عند الإغلاق", data.closingBalance, "payment"),
+            row("فرق المطابقة", cashDifference, "payment"),
+            section(`المبيعات (${data.salesCount})`, data.total, "#f5f7f9"),
+            row("صافي المبيعات قبل الخصم", data.subtotal, "sale"),
+            row("الخصومات", data.discountTotal, "sale"),
+            row("إجمالي المبيعات", data.total, "sale"),
+            section("المرتجعات المسجلة (0)", 0, "#fee2e2"),
+            row("صافي المرتجعات", 0, "return"),
+            section("المدفوعات", data.paidTotal, "#fefce8"),
+            row("مجموع النقد", data.cashTotal, "payment"),
+            row("بنفت وبطاقات إلكترونية", data.benefitTotal + data.cardTotal, "payment"),
+            row("حوالات وبطاقات هدايا", data.transferTotal + data.giftTotal, "payment"),
+            row("مبيعات آجلة", data.deferredTotal, "payment"),
+            row("الباقي المعاد للعملاء", data.changeTotal, "payment"),
+          ],
+        },
+        layout: { hLineColor: () => "#d6dee3", vLineColor: () => "#d6dee3", paddingLeft: () => 0, paddingRight: () => 0 },
+      },
+      { text: rtl("ملاحظات"), bold: true, margin: [0, 12, 0, 4] as [number, number, number, number] },
+      {
+        text: rtl(data.closingNote?.trim() || "لا توجد ملاحظات مسجلة."),
+        fillColor: "#f5f5f5",
+        color: "#475569",
+        margin: [8, 8, 8, 48] as [number, number, number, number],
+      },
+    ],
+  };
+  const pm = pdfmake as unknown as { createPdf: (definition: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };
+  return Buffer.from(await pm.createPdf(doc).getBuffer());
+}
+
+export async function uploadShiftDailyReportPdf(reportNumber: string, pdf: Buffer) {
+  return storagePut(`shift-daily-reports/${reportNumber}.pdf`, pdf, "application/pdf");
+}
+
 // كاش لشعار المتجر المحوَّل (base64 PNG) حسب رابط المصدر لتفادي إعادة التحويل لكل فاتورة
 let cachedLogo: { sourceUrl: string; base64: string } | null = null;
 

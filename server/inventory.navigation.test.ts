@@ -346,8 +346,8 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("AudioContextConstructor");
     expect(registerSource).toContain('event.shiftKey && event.key === "F8"');
     expect(registerSource).toContain("requestShiftClose()");
-    expect(registerSource).toContain("printShiftClosingReport");
-    expect(registerSource).toContain("pendingShiftPrintRef.current = window.open");
+    expect(registerSource).toContain("printShiftDailyReport");
+    expect(registerSource).toContain("shiftDailyReportMutation");
     expect(registerSource).toContain("salesCount");
     expect(registerSource).toContain("cashTotal");
     expect(registerSource).toContain("printThermalReceipt");
@@ -554,6 +554,22 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain('tr("إنهاء الوردية", "End shift")');
     expect(registerSource).toContain("closingBalance");
     expect(routersSource).toContain("closeCashRegister: adminSessionProcedure");
+  });
+
+  it("ينشئ سجل يومية الوردية للمراجعة والطباعة وPDF وإرسال واتساب قبل الإغلاق", () => {
+    const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const pdfSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
+
+    expect(routerSource).toContain("shiftDailyReportPdf: adminSessionProcedure");
+    expect(routerSource).toContain('recipientPhone: z.string().trim().regex(/^\\+?[0-9]{8,15}$/');
+    expect(pdfSource).toContain("generateShiftDailyReportPdf");
+    expect(registerSource).toContain("shiftDailyReportMutation");
+    expect(registerSource).toContain("generateShiftDailyReport");
+    expect(registerSource).toContain("printShiftDailyReport");
+    expect(registerSource).toContain('tr("تقرير السجل اليومي", "Daily register report")');
+    expect(registerSource).toContain('tr("واتساب مدير النظام لإرسال PDF", "System manager WhatsApp for PDF")');
+    expect(registerSource).toContain('tr("إنهاء السجل", "End register")');
   });
 
   it("يربط لوحة مراقبة الاستجابة بعقد إداري حي ومؤشرات المناديب والطلبات المتأخرة", () => {
