@@ -4,23 +4,31 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
   Activity,
   AlertTriangle,
+  BarChart3,
   BellRing,
   CheckCircle2,
   Clock3,
   FileText,
   Gauge,
   MapPin,
+  MessageSquareText,
   Package,
+  Pencil,
+  Plus,
+  RefreshCw,
   Route,
   Send,
   TimerReset,
+  Trash2,
   Truck,
   UsersRound,
   Wifi,
@@ -28,6 +36,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 
@@ -71,6 +80,11 @@ function attentionLabel(attention: string, language: string) {
   return (language === "ar" ? ar : en)[attention] ?? attention;
 }
 
+function chartDayLabel(value: unknown) {
+  const raw = String(value ?? "");
+  return raw.length >= 10 ? raw.slice(5, 10) : raw;
+}
+
 export default function AdminDeliveryResponseMonitor() {
   const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
@@ -80,7 +94,10 @@ export default function AdminDeliveryResponseMonitor() {
   const [area, setArea] = useState<string>("");
   const [notifyingOrderId, setNotifyingOrderId] = useState<number | null>(null);
   const [messageDraft, setMessageDraft] = useState(DEFAULT_DELAY_ALERT_TEMPLATE);
+  const [preparedTemplateContent, setPreparedTemplateContent] = useState<string | null>(null);
   const [messageDialog, setMessageDialog] = useState<{ scope: "single"; orderId: number; orderNumber: string } | { scope: "bulk" } | null>(null);
+  const [templateDialog, setTemplateDialog] = useState<{ mode: "create" } | { mode: "edit"; id: number } | null>(null);
+  const [templateForm, setTemplateForm] = useState({ name: "", content: DEFAULT_DELAY_ALERT_TEMPLATE, category: "late_delivery" as "late_delivery" | "reminder" | "general", isActive: true });
   const previousDelayedRef = useRef<Set<number>>(new Set());
   const initialLoadRef = useRef(true);
   const queryInput = useMemo(
@@ -101,6 +118,10 @@ export default function AdminDeliveryResponseMonitor() {
     refetchInterval: 10000,
     refetchIntervalInBackground: true,
   });
+  const analyticsInput = useMemo(() => ({ days: 14 }), []);
+  const templatesQuery = trpc.orders.delayAlertTemplates.useQuery(undefined, { enabled: isAuthenticated });
+  const alertStatsQuery = trpc.orders.delayAlertDailyStats.useQuery(analyticsInput, { enabled: isAuthenticated, refetchInterval: 30000, refetchIntervalInBackground: true });
+  const responseStatsQuery = trpc.orders.driverResponseDailyStats.useQuery(analyticsInput, { enabled: isAuthenticated, refetchInterval: 30000, refetchIntervalInBackground: true });
   const notifyDriverMutation = trpc.orders.notifyDelayedDriver.useMutation({
     onSuccess: (result) => {
       setNotifyingOrderId(null);
@@ -139,6 +160,41 @@ export default function AdminDeliveryResponseMonitor() {
     },
     onError: () => toast.error(language === "ar" ? "تعذّر تنفيذ الإرسال الجماعي عبر واتساب." : "Bulk WhatsApp delivery could not be completed."),
   });
+  const retryAlertMutation = trpc.orders.retryDelayedDriverAlert.useMutation({
+    onSuccess: (result) => {
+      alertHistoryQuery.refetch();
+      alertStatsQuery.refetch();
+      if (result.sent) {
+        toast.success(language === "ar" ? `أعيد إرسال التنبيه للطلب ${result.orderNumber ?? ""} بنجاح.` : `Alert for ${result.orderNumber ?? "the order"} was resent.`);
+      } else {
+        toast.error(language === "ar" ? "تعذرت إعادة الإرسال؛ بيانات المندوب أو خدمة واتساب غير متاحة." : "Retry failed; driver data or WhatsApp service is unavailable.");
+      }
+    },
+    onError: () => toast.error(language === "ar" ? "تعذرت إعادة محاولة التنبيه." : "Unable to retry this alert."),
+  });
+  const createTemplateMutation = trpc.orders.createDelayAlertTemplate.useMutation({
+    onSuccess: () => {
+      templatesQuery.refetch();
+      setTemplateDialog(null);
+      toast.success(language === "ar" ? "تم إنشاء قالب الرسالة." : "Message template created.");
+    },
+    onError: () => toast.error(language === "ar" ? "تعذر إنشاء القالب." : "Unable to create template."),
+  });
+  const updateTemplateMutation = trpc.orders.updateDelayAlertTemplate.useMutation({
+    onSuccess: () => {
+      templatesQuery.refetch();
+      setTemplateDialog(null);
+      toast.success(language === "ar" ? "تم تحديث قالب الرسالة." : "Message template updated.");
+    },
+    onError: () => toast.error(language === "ar" ? "تعذر تحديث القالب." : "Unable to update template."),
+  });
+  const deleteTemplateMutation = trpc.orders.deleteDelayAlertTemplate.useMutation({
+    onSuccess: () => {
+      templatesQuery.refetch();
+      toast.success(language === "ar" ? "تم حذف القالب." : "Template deleted.");
+    },
+    onError: () => toast.error(language === "ar" ? "تعذر حذف القالب." : "Unable to delete template."),
+  });
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/admin");
@@ -176,8 +232,30 @@ export default function AdminDeliveryResponseMonitor() {
   const periodLabel = (hours: number) =>
     hours === 168 ? (language === "ar" ? "7 أيام" : "7 days") : language === "ar" ? `${hours} ساعات` : `${hours} hours`;
   const openMessageComposer = (scope: "single" | "bulk", order?: { id: number; orderNumber: string }) => {
-    setMessageDraft(DEFAULT_DELAY_ALERT_TEMPLATE);
+    setMessageDraft(preparedTemplateContent ?? DEFAULT_DELAY_ALERT_TEMPLATE);
     setMessageDialog(scope === "single" && order ? { scope, orderId: order.id, orderNumber: order.orderNumber } : { scope: "bulk" });
+  };
+  const openTemplateDialog = (template?: NonNullable<typeof templatesQuery.data>[number]) => {
+    if (template) {
+      setTemplateForm({ name: template.name, content: template.content, category: template.category, isActive: template.isActive });
+      setTemplateDialog({ mode: "edit", id: template.id });
+      return;
+    }
+    setTemplateForm({ name: "", content: DEFAULT_DELAY_ALERT_TEMPLATE, category: "late_delivery", isActive: true });
+    setTemplateDialog({ mode: "create" });
+  };
+  const saveTemplate = () => {
+    if (!templateDialog) return;
+    if (templateDialog.mode === "create") {
+      createTemplateMutation.mutate(templateForm);
+      return;
+    }
+    updateTemplateMutation.mutate({ id: templateDialog.id, ...templateForm });
+  };
+  const prepareTemplate = (content: string) => {
+    setPreparedTemplateContent(content);
+    setMessageDraft(content);
+    toast.success(language === "ar" ? "تم تجهيز القالب لمحرر الرسالة؛ افتح تنبيهاً فردياً أو جماعياً لاستخدامه." : "Template is ready in the message composer.");
   };
   const sendComposedAlert = () => {
     if (!messageDialog) return;
@@ -267,6 +345,21 @@ export default function AdminDeliveryResponseMonitor() {
           </Card>
         </section>
 
+        <section className="grid gap-6 xl:grid-cols-2">
+          <Card className="border-0 shadow-sm">
+            <CardHeader className="border-b border-slate-100 pb-4"><div className="flex items-start justify-between gap-3"><div><CardTitle className="flex items-center gap-2 text-base"><BarChart3 className="h-5 w-5 text-emerald-600" />{language === "ar" ? "نجاح تنبيهات واتساب يومياً" : "Daily WhatsApp alert success"}</CardTitle><p className="mt-1 text-xs text-slate-500">{language === "ar" ? "آخر 14 يوماً — نجاح مقابل فشل محاولات الإرسال." : "Last 14 days — sent versus failed delivery attempts."}</p></div><Badge className="border-0 bg-emerald-50 text-emerald-700">{language === "ar" ? "نسبة النجاح" : "Success rate"}</Badge></div></CardHeader>
+            <CardContent className="p-4">
+              {alertStatsQuery.isLoading ? <Skeleton className="h-64 w-full" /> : !alertStatsQuery.data?.length ? <div className="grid h-64 place-items-center text-center text-sm text-slate-500">{language === "ar" ? "لا توجد محاولات إرسال كافية لعرض الرسم بعد." : "No delivery attempts are available for this chart yet."}</div> : <div className="h-64" dir="ltr"><ResponsiveContainer width="100%" height="100%"><LineChart data={alertStatsQuery.data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" /><XAxis dataKey="day" tickFormatter={chartDayLabel} tick={{ fill: "#64748b", fontSize: 11 }} /><YAxis tick={{ fill: "#64748b", fontSize: 11 }} allowDecimals={false} /><Tooltip labelFormatter={chartDayLabel} formatter={(value: number, name: string) => [value, name === "sent" ? (language === "ar" ? "ناجح" : "Sent") : language === "ar" ? "فاشل" : "Failed"]} /><Legend formatter={(value) => value === "sent" ? (language === "ar" ? "تم الإرسال" : "Sent") : language === "ar" ? "فشل" : "Failed"} /><Line type="monotone" dataKey="sent" stroke="#10b981" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 5 }} /><Line type="monotone" dataKey="failed" stroke="#f43f5e" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 5 }} /></LineChart></ResponsiveContainer></div>}
+            </CardContent>
+          </Card>
+          <Card className="border-0 shadow-sm">
+            <CardHeader className="border-b border-slate-100 pb-4"><div className="flex items-start justify-between gap-3"><div><CardTitle className="flex items-center gap-2 text-base"><Clock3 className="h-5 w-5 text-cyan-600" />{language === "ar" ? "متوسط زمن قبول الطلب يومياً" : "Daily order acceptance time"}</CardTitle><p className="mt-1 text-xs text-slate-500">{language === "ar" ? "من إنشاء الطلب حتى قبوله من المندوب، بالدقائق." : "From order creation until driver acceptance, in minutes."}</p></div><Badge className="border-0 bg-cyan-50 text-cyan-700">{language === "ar" ? "دقائق" : "Minutes"}</Badge></div></CardHeader>
+            <CardContent className="p-4">
+              {responseStatsQuery.isLoading ? <Skeleton className="h-64 w-full" /> : !responseStatsQuery.data?.length ? <div className="grid h-64 place-items-center text-center text-sm text-slate-500">{language === "ar" ? "لا تتوفر بيانات قبول طلبات كافية لعرض الرسم بعد." : "No accepted-order data is available for this chart yet."}</div> : <div className="h-64" dir="ltr"><ResponsiveContainer width="100%" height="100%"><BarChart data={responseStatsQuery.data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" /><XAxis dataKey="day" tickFormatter={chartDayLabel} tick={{ fill: "#64748b", fontSize: 11 }} /><YAxis tick={{ fill: "#64748b", fontSize: 11 }} /><Tooltip labelFormatter={chartDayLabel} formatter={(value: number) => [language === "ar" ? `${value} دقيقة` : `${value} min`, language === "ar" ? "متوسط الاستجابة" : "Avg. response"]} /><Bar dataKey="averageResponseMinutes" fill="#0ea5e9" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></div>}
+            </CardContent>
+          </Card>
+        </section>
+
         <Card className="border-0 shadow-sm">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4"><div><CardTitle className="flex items-center gap-2 text-base"><Truck className="h-5 w-5 text-orange-600" />{language === "ar" ? "أداء المناديب" : "Driver performance"}</CardTitle><p className="mt-1 text-xs text-slate-500">{language === "ar" ? "ترتيب حي حسب حالات التأخر ثم متوسط وقت قبول الطلب." : "Live ranking by active delays, then average acceptance time."}</p></div><Badge variant="secondary">{drivers.length}</Badge></CardHeader>
           <CardContent className="p-0">
@@ -275,17 +368,38 @@ export default function AdminDeliveryResponseMonitor() {
         </Card>
 
         <Card className="border-0 shadow-sm">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4"><div><CardTitle className="flex items-center gap-2 text-base"><MessageSquareText className="h-5 w-5 text-indigo-600" />{language === "ar" ? "قوالب تنبيهات واتساب" : "WhatsApp alert templates"}</CardTitle><p className="mt-1 text-xs text-slate-500">{language === "ar" ? "أنشئ قوالب متكررة، ثم اختر «استخدام» لتجهيزها في محرر التنبيه." : "Create reusable copy, then select Use to prepare it in the alert editor."}</p></div><Button size="sm" onClick={() => openTemplateDialog()} className="h-9 gap-1.5 bg-indigo-600 text-xs text-white hover:bg-indigo-700"><Plus className="h-3.5 w-3.5" />{language === "ar" ? "قالب جديد" : "New template"}</Button></CardHeader>
+          <CardContent className="p-4">
+            {templatesQuery.isLoading ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3"><Skeleton className="h-32 w-full" /><Skeleton className="h-32 w-full" /><Skeleton className="h-32 w-full" /></div> : !templatesQuery.data?.length ? <div className="rounded-xl border border-dashed border-indigo-200 bg-indigo-50/40 p-8 text-center text-sm text-slate-500">{language === "ar" ? "لا توجد قوالب بعد. ابدأ بقالب للتنبيه على التأخير أو التذكير." : "No templates yet. Start with a delay alert or reminder."}</div> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{templatesQuery.data.map((template) => <article key={template.id} className={`rounded-xl border p-4 transition hover:-translate-y-0.5 hover:shadow-sm ${template.isActive ? "border-indigo-100 bg-white" : "border-slate-200 bg-slate-50 opacity-70"}`}><div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate font-bold text-slate-900">{template.name}</p><div className="mt-1 flex flex-wrap gap-1"><Badge className={`border-0 text-[10px] ${template.category === "late_delivery" ? "bg-rose-100 text-rose-700" : template.category === "reminder" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>{template.category === "late_delivery" ? (language === "ar" ? "تأخير" : "Delay") : template.category === "reminder" ? (language === "ar" ? "تذكير" : "Reminder") : language === "ar" ? "عام" : "General"}</Badge><Badge className={`border-0 text-[10px] ${template.isActive ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}>{template.isActive ? (language === "ar" ? "مفعّل" : "Active") : language === "ar" ? "موقوف" : "Inactive"}</Badge></div></div><div className="flex gap-1"><Button variant="ghost" size="icon" className="h-7 w-7 text-slate-500 hover:text-indigo-700" onClick={() => openTemplateDialog(template)} aria-label={language === "ar" ? "تعديل القالب" : "Edit template"}><Pencil className="h-3.5 w-3.5" /></Button><Button variant="ghost" size="icon" className="h-7 w-7 text-slate-500 hover:text-rose-700" onClick={() => { if (window.confirm(language === "ar" ? `حذف قالب «${template.name}»؟` : `Delete “${template.name}”?`)) deleteTemplateMutation.mutate({ id: template.id }); }} disabled={deleteTemplateMutation.isPending} aria-label={language === "ar" ? "حذف القالب" : "Delete template"}><Trash2 className="h-3.5 w-3.5" /></Button></div></div><p className="mt-3 min-h-10 line-clamp-2 whitespace-pre-line text-xs leading-5 text-slate-500">{template.content}</p><Button size="sm" variant="outline" disabled={!template.isActive} onClick={() => prepareTemplate(template.content)} className="mt-3 h-8 w-full gap-1.5 border-indigo-200 text-xs text-indigo-700 hover:bg-indigo-50"><Send className="h-3.5 w-3.5" />{language === "ar" ? "استخدام في المحرر" : "Use in editor"}</Button></article>)}</div>}
+          </CardContent>
+        </Card>
+
+        <Card className="border-0 shadow-sm">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4"><div><CardTitle className="flex items-center gap-2 text-base"><FileText className="h-5 w-5 text-violet-600" />{language === "ar" ? "سجل تتبع تنبيهات واتساب" : "WhatsApp alert delivery log"}</CardTitle><p className="mt-1 text-xs text-slate-500">{language === "ar" ? "يوثق الطلب والمندوب ونص الرسالة ونتيجة الإرسال لكل تنبيه فردي أو جماعي." : "Documents each alert's order, driver, message, and delivery result."}</p></div><Button variant="outline" size="sm" onClick={() => alertHistoryQuery.refetch()} disabled={alertHistoryQuery.isFetching} className="h-8 text-xs">{language === "ar" ? "تحديث السجل" : "Refresh log"}</Button></CardHeader>
           <CardContent className="p-0">
-            {alertHistoryQuery.isLoading ? <div className="space-y-3 p-5"><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div> : !alertHistoryQuery.data?.length ? <div className="p-10 text-center text-sm text-slate-500">{language === "ar" ? "لا توجد تنبيهات مرسلة بعد." : "No alerts have been sent yet."}</div> : <div className="divide-y divide-slate-100">{alertHistoryQuery.data.map((entry) => <article key={entry.id} className="flex flex-wrap items-start justify-between gap-3 p-4"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="font-bold text-slate-900">{entry.orderNumber}</span><span className="text-sm font-medium text-slate-700">{entry.driverName}</span><Badge className={`border-0 ${entry.deliveryStatus === "sent" ? "bg-emerald-100 text-emerald-700" : entry.deliveryStatus === "failed" ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-700"}`}>{entry.deliveryStatus === "sent" ? (language === "ar" ? "تم الإرسال" : "Sent") : entry.deliveryStatus === "failed" ? (language === "ar" ? "فشل الإرسال" : "Failed") : language === "ar" ? "تم التخطي" : "Skipped"}</Badge>{entry.isBulk && <Badge variant="secondary">{language === "ar" ? "جماعي" : "Bulk"}</Badge>}</div><p className="mt-1 line-clamp-2 whitespace-pre-line text-xs leading-5 text-slate-500">{entry.message}</p>{entry.failureReason && <p className="mt-1 text-xs text-rose-600">{entry.failureReason}</p>}</div><time className="shrink-0 text-xs text-slate-400">{new Intl.DateTimeFormat(language === "ar" ? "ar-BH" : "en-GB", { dateStyle: "short", timeStyle: "short" }).format(new Date(entry.createdAt))}</time></article>)}</div>}
+            {alertHistoryQuery.isLoading ? <div className="space-y-3 p-5"><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div> : !alertHistoryQuery.data?.length ? <div className="p-10 text-center text-sm text-slate-500">{language === "ar" ? "لا توجد تنبيهات مرسلة بعد." : "No alerts have been sent yet."}</div> : <div className="divide-y divide-slate-100">{alertHistoryQuery.data.map((entry) => <article key={entry.id} className="flex flex-wrap items-start justify-between gap-3 p-4"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="font-bold text-slate-900">{entry.orderNumber}</span><span className="text-sm font-medium text-slate-700">{entry.driverName}</span><Badge className={`border-0 ${entry.deliveryStatus === "sent" ? "bg-emerald-100 text-emerald-700" : entry.deliveryStatus === "failed" ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-700"}`}>{entry.deliveryStatus === "sent" ? (language === "ar" ? "تم الإرسال" : "Sent") : entry.deliveryStatus === "failed" ? (language === "ar" ? "فشل الإرسال" : "Failed") : language === "ar" ? "تم التخطي" : "Skipped"}</Badge>{entry.isBulk && <Badge variant="secondary">{language === "ar" ? "جماعي" : "Bulk"}</Badge>}{entry.batchId?.startsWith("retry-") && <Badge className="border-0 bg-cyan-100 text-cyan-700">{language === "ar" ? "إعادة إرسال" : "Retry"}</Badge>}</div><p className="mt-1 line-clamp-2 whitespace-pre-line text-xs leading-5 text-slate-500">{entry.message}</p>{entry.failureReason && <p className="mt-1 text-xs text-rose-600">{entry.failureReason}</p>}</div><div className="flex shrink-0 items-center gap-2">{entry.deliveryStatus === "failed" && <Button size="sm" variant="outline" disabled={retryAlertMutation.isPending} onClick={() => retryAlertMutation.mutate({ alertId: entry.id })} className="h-8 gap-1.5 border-rose-200 text-xs text-rose-700 hover:bg-rose-50"><RefreshCw className={`h-3.5 w-3.5 ${retryAlertMutation.isPending ? "animate-spin" : ""}`} />{language === "ar" ? "إعادة إرسال" : "Retry"}</Button>}<time className="text-xs text-slate-400">{new Intl.DateTimeFormat(language === "ar" ? "ar-BH" : "en-GB", { dateStyle: "short", timeStyle: "short" }).format(new Date(entry.createdAt))}</time></div></article>)}</div>}
           </CardContent>
         </Card>
 
         <Dialog open={Boolean(messageDialog)} onOpenChange={(open) => { if (!open && !notifyDriverMutation.isPending && !notifyDriversBulkMutation.isPending) setMessageDialog(null); }}>
           <DialogContent className="max-w-xl" dir={dir}>
             <DialogHeader><DialogTitle className="flex items-center gap-2"><BellRing className="h-5 w-5 text-emerald-600" />{messageDialog?.scope === "bulk" ? (language === "ar" ? "تنبيه واتساب جماعي" : "Bulk WhatsApp alert") : language === "ar" ? `تنبيه الطلب ${messageDialog?.orderNumber ?? ""}` : `Alert order ${messageDialog?.orderNumber ?? ""}`}</DialogTitle><DialogDescription>{messageDialog?.scope === "bulk" ? (language === "ar" ? `سيُعاد التحقق من جميع الطلبات المتأخرة الظاهرة في الفلاتر الحالية قبل الإرسال (${data?.delayedOrders.length ?? 0} طلب).` : `All delayed orders shown by the current filters will be re-validated before delivery (${data?.delayedOrders.length ?? 0} orders).`) : language === "ar" ? "يمكنك تعديل النص قبل إرساله للمندوب المعين، وتُستبدل المتغيرات تلقائياً." : "Edit the message before it is sent to the assigned driver; placeholders are replaced automatically."}</DialogDescription></DialogHeader>
+            <div className="space-y-2"><label className="text-sm font-semibold text-slate-700">{language === "ar" ? "قوالب جاهزة" : "Ready templates"}</label><div className="flex flex-wrap gap-2">{templatesQuery.data?.filter((template) => template.isActive).map((template) => <Button key={template.id} type="button" variant="outline" size="sm" className="h-8 border-indigo-200 text-xs text-indigo-700 hover:bg-indigo-50" onClick={() => { setPreparedTemplateContent(template.content); setMessageDraft(template.content); }}>{template.name}</Button>)}{!templatesQuery.data?.some((template) => template.isActive) && <span className="text-xs text-slate-400">{language === "ar" ? "لا توجد قوالب مفعّلة." : "No active templates."}</span>}</div></div>
             <div className="space-y-2"><label className="text-sm font-semibold text-slate-700">{language === "ar" ? "نص الرسالة" : "Message"}</label><Textarea value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} maxLength={1500} rows={8} className="resize-y leading-6" /><p className="text-xs text-slate-500">{language === "ar" ? "المتغيرات المتاحة: {{orderNumber}}، {{stage}}، {{elapsedMinutes}}." : "Available placeholders: {{orderNumber}}, {{stage}}, {{elapsedMinutes}}."}</p></div>
             <DialogFooter><Button variant="outline" onClick={() => setMessageDialog(null)} disabled={notifyDriverMutation.isPending || notifyDriversBulkMutation.isPending}>{language === "ar" ? "إلغاء" : "Cancel"}</Button><Button onClick={sendComposedAlert} disabled={notifyDriverMutation.isPending || notifyDriversBulkMutation.isPending} className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700"><Send className="h-4 w-4" />{notifyDriverMutation.isPending || notifyDriversBulkMutation.isPending ? (language === "ar" ? "جارٍ الإرسال" : "Sending") : messageDialog?.scope === "bulk" ? (language === "ar" ? "تأكيد إرسال الكل" : "Send all") : language === "ar" ? "إرسال التنبيه" : "Send alert"}</Button></DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={Boolean(templateDialog)} onOpenChange={(open) => { if (!open && !createTemplateMutation.isPending && !updateTemplateMutation.isPending) setTemplateDialog(null); }}>
+          <DialogContent className="max-w-xl" dir={dir}>
+            <DialogHeader><DialogTitle className="flex items-center gap-2"><MessageSquareText className="h-5 w-5 text-indigo-600" />{templateDialog?.mode === "edit" ? (language === "ar" ? "تعديل قالب واتساب" : "Edit WhatsApp template") : language === "ar" ? "قالب واتساب جديد" : "New WhatsApp template"}</DialogTitle><DialogDescription>{language === "ar" ? "استخدم المتغيرات {{orderNumber}} و{{stage}} و{{elapsedMinutes}} لتخصيص النص تلقائياً عند الإرسال." : "Use {{orderNumber}}, {{stage}}, and {{elapsedMinutes}} to personalise the message at send time."}</DialogDescription></DialogHeader>
+            <div className="grid gap-4">
+              <div className="space-y-2"><label className="text-sm font-semibold text-slate-700">{language === "ar" ? "اسم القالب" : "Template name"}</label><Input value={templateForm.name} onChange={(event) => setTemplateForm((current) => ({ ...current, name: event.target.value }))} maxLength={100} placeholder={language === "ar" ? "مثال: تذكير سريع بالتوصيل" : "e.g. Quick delivery reminder"} /></div>
+              <div className="space-y-2"><label className="text-sm font-semibold text-slate-700">{language === "ar" ? "الفئة" : "Category"}</label><select value={templateForm.category} onChange={(event) => setTemplateForm((current) => ({ ...current, category: event.target.value as typeof current.category }))} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="late_delivery">{language === "ar" ? "تأخر التوصيل" : "Late delivery"}</option><option value="reminder">{language === "ar" ? "تذكير" : "Reminder"}</option><option value="general">{language === "ar" ? "عام" : "General"}</option></select></div>
+              <div className="space-y-2"><label className="text-sm font-semibold text-slate-700">{language === "ar" ? "نص القالب" : "Template content"}</label><Textarea value={templateForm.content} onChange={(event) => setTemplateForm((current) => ({ ...current, content: event.target.value }))} maxLength={1500} rows={7} className="resize-y leading-6" /></div>
+              <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3"><div><p className="text-sm font-semibold text-slate-700">{language === "ar" ? "القالب مفعّل" : "Template active"}</p><p className="text-xs text-slate-500">{language === "ar" ? "تظهر القوالب المفعّلة فقط في محرر الرسالة." : "Only active templates appear in the message editor."}</p></div><Switch checked={templateForm.isActive} onCheckedChange={(isActive) => setTemplateForm((current) => ({ ...current, isActive }))} /></div>
+            </div>
+            <DialogFooter><Button variant="outline" onClick={() => setTemplateDialog(null)} disabled={createTemplateMutation.isPending || updateTemplateMutation.isPending}>{language === "ar" ? "إلغاء" : "Cancel"}</Button><Button onClick={saveTemplate} disabled={templateForm.name.trim().length < 2 || !templateForm.content.trim() || createTemplateMutation.isPending || updateTemplateMutation.isPending} className="gap-2 bg-indigo-600 text-white hover:bg-indigo-700"><CheckCircle2 className="h-4 w-4" />{createTemplateMutation.isPending || updateTemplateMutation.isPending ? (language === "ar" ? "جارٍ الحفظ" : "Saving") : language === "ar" ? "حفظ القالب" : "Save template"}</Button></DialogFooter>
           </DialogContent>
         </Dialog>
       </main>

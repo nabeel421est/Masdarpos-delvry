@@ -2282,6 +2282,98 @@ const ordersRouter = router({
     .input(z.object({ limit: z.number().int().min(1).max(200).optional() }).optional())
     .query(async ({ input }) => db.listDriverDelayWhatsAppAlerts(input?.limit ?? 60)),
 
+  // إدارة القوالب الجاهزة التي تُستخدم داخل محرر تنبيهات التأخير.
+  delayAlertTemplates: adminSessionProcedure.query(async () => db.listWhatsappMessageTemplates()),
+
+  createDelayAlertTemplate: adminSessionProcedure
+    .input(
+      z.object({
+        name: z.string().trim().min(2).max(100),
+        content: z.string().trim().min(1).max(1500),
+        category: z.enum(["late_delivery", "reminder", "general"]),
+        isActive: z.boolean().optional(),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const id = await db.createWhatsappMessageTemplate({ ...input, createdByAdminId: ctx.admin.id });
+      return { id };
+    }),
+
+  updateDelayAlertTemplate: adminSessionProcedure
+    .input(
+      z.object({
+        id: z.number().int().positive(),
+        name: z.string().trim().min(2).max(100),
+        content: z.string().trim().min(1).max(1500),
+        category: z.enum(["late_delivery", "reminder", "general"]),
+        isActive: z.boolean(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const { id, ...data } = input;
+      await db.updateWhatsappMessageTemplate(id, data);
+      return { success: true };
+    }),
+
+  deleteDelayAlertTemplate: adminSessionProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      await db.deleteWhatsappMessageTemplate(input.id);
+      return { success: true };
+    }),
+
+  // إعادة محاولة محاولة فاشلة حصراً، مع استخدام بيانات الطلب والمندوب المحدثة وتسجيل محاولة مستقلة.
+  retryDelayedDriverAlert: adminSessionProcedure
+    .input(z.object({ alertId: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      const previous = await db.getDriverDelayWhatsAppAlertById(input.alertId);
+      if (!previous) throw new TRPCError({ code: "NOT_FOUND", message: "سجل التنبيه غير موجود" });
+      if (previous.deliveryStatus !== "failed") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن إعادة إرسال تنبيه لم يفشل" });
+      }
+      const [order, driver] = await Promise.all([
+        db.getOrderById(previous.orderId),
+        db.getDriverById(previous.driverId),
+      ]);
+      if (!order || !driver?.phone) {
+        await db.createDriverDelayWhatsAppAlert({
+          orderId: previous.orderId,
+          orderNumber: order?.orderNumber ?? previous.orderNumber,
+          driverId: previous.driverId,
+          driverName: driver?.name ?? previous.driverName,
+          recipientPhone: driver?.phone ?? previous.recipientPhone,
+          message: previous.message,
+          deliveryStatus: "failed",
+          failureReason: "retry_target_unavailable",
+          sentByAdminId: ctx.admin.id,
+          batchId: `retry-${previous.id}`,
+        });
+        return { sent: false, reason: "retry_target_unavailable" as const };
+      }
+      const sent = await wa.trySendWhatsAppMessage(driver.phone, previous.message, "driver_delay_alert");
+      await db.createDriverDelayWhatsAppAlert({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        driverId: driver.id,
+        driverName: driver.name,
+        recipientPhone: driver.phone,
+        message: previous.message,
+        deliveryStatus: sent ? "sent" : "failed",
+        failureReason: sent ? null : "send_failed",
+        sentByAdminId: ctx.admin.id,
+        batchId: `retry-${previous.id}`,
+      });
+      return { sent, reason: sent ? null : ("send_failed" as const), orderNumber: order.orderNumber };
+    }),
+
+  delayAlertDailyStats: adminSessionProcedure
+    .input(z.object({ days: z.number().int().min(1).max(90).optional() }).optional())
+    .query(async ({ input }) => db.getDailyDriverDelayAlertStats(input?.days ?? 14)),
+
+  driverResponseDailyStats: adminSessionProcedure
+    .input(z.object({ days: z.number().int().min(1).max(90).optional() }).optional())
+    .query(async ({ input }) => db.getDailyDriverResponseStats(input?.days ?? 14)),
+
   // للمندوب: الطلبات المتاحة
   available: publicProcedure
     .input(z.object({ token: z.string() }))

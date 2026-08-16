@@ -600,4 +600,42 @@ describe("تنقل أقسام المخزون", () => {
     expect(schemaSource).toContain('isBulk: boolean("isBulk")');
     expect(dbSource).toContain("filters?: { branchId?: number; area?: string }");
   });
+
+  it("يدير قوالب تنبيه واتساب ويعيد إرسال المحاولات الفاشلة ويعرض مؤشرات يومية", () => {
+    const monitorSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/AdminDeliveryResponseMonitor.tsx"),
+      "utf8"
+    );
+    const routersSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+    const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
+
+    expect(schemaSource).toContain('mysqlTable("whatsapp_message_templates"');
+    expect(schemaSource).toContain('mysqlEnum("category", ["late_delivery", "reminder", "general"])');
+    expect(dbSource).toContain("listWhatsappMessageTemplates");
+    expect(dbSource).toContain("createWhatsappMessageTemplate");
+    expect(dbSource).toContain("updateWhatsappMessageTemplate");
+    expect(dbSource).toContain("deleteWhatsappMessageTemplate");
+    expect(dbSource).toContain("getDriverDelayWhatsAppAlertById");
+    expect(dbSource).toContain("getDailyDriverDelayAlertStats");
+    expect(dbSource).toContain("getDailyDriverResponseStats");
+    expect(routersSource).toContain("delayAlertTemplates: adminSessionProcedure");
+    expect(routersSource).toContain("createDelayAlertTemplate: adminSessionProcedure");
+    expect(routersSource).toContain("updateDelayAlertTemplate: adminSessionProcedure");
+    expect(routersSource).toContain("deleteDelayAlertTemplate: adminSessionProcedure");
+    expect(routersSource).toContain("retryDelayedDriverAlert: adminSessionProcedure");
+    expect(routersSource).toContain("delayAlertDailyStats: adminSessionProcedure");
+    expect(routersSource).toContain("driverResponseDailyStats: adminSessionProcedure");
+    expect(routersSource).toContain("retry_target_unavailable");
+    expect(monitorSource).toContain("trpc.orders.delayAlertTemplates.useQuery");
+    expect(monitorSource).toContain("trpc.orders.retryDelayedDriverAlert.useMutation");
+    expect(monitorSource).toContain("trpc.orders.delayAlertDailyStats.useQuery");
+    expect(monitorSource).toContain("trpc.orders.driverResponseDailyStats.useQuery");
+    expect(monitorSource).toContain("قوالب تنبيهات واتساب");
+    expect(monitorSource).toContain("نجاح تنبيهات واتساب يومياً");
+    expect(monitorSource).toContain("متوسط زمن قبول الطلب يومياً");
+    expect(monitorSource).toContain("إعادة إرسال");
+    expect(monitorSource).toContain("<LineChart");
+    expect(monitorSource).toContain("<BarChart");
+  });
 });

@@ -55,6 +55,7 @@ import {
   posTerminalSettingsAudit,
   customerAccountEntries,
   driverDelayWhatsAppAlerts,
+  whatsappMessageTemplates,
   type InsertPosSale,
   type InsertPosSaleDraft,
 } from "../drizzle/schema";
@@ -2768,6 +2769,123 @@ export async function listDriverDelayWhatsAppAlerts(limit = 60) {
     .from(driverDelayWhatsAppAlerts)
     .orderBy(desc(driverDelayWhatsAppAlerts.createdAt))
     .limit(Math.max(1, Math.min(limit, 200)));
+}
+
+export async function getDriverDelayWhatsAppAlertById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(driverDelayWhatsAppAlerts)
+    .where(eq(driverDelayWhatsAppAlerts.id, id))
+    .limit(1);
+  return rows[0];
+}
+
+export async function listWhatsappMessageTemplates() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(whatsappMessageTemplates)
+    .orderBy(desc(whatsappMessageTemplates.isActive), desc(whatsappMessageTemplates.updatedAt));
+}
+
+export async function createWhatsappMessageTemplate(data: {
+  name: string;
+  content: string;
+  category: "late_delivery" | "reminder" | "general";
+  isActive?: boolean;
+  createdByAdminId: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(whatsappMessageTemplates).values({
+    ...data,
+    isActive: data.isActive ?? true,
+  });
+  return Number(result[0].insertId);
+}
+
+export async function updateWhatsappMessageTemplate(
+  id: number,
+  data: Partial<{
+    name: string;
+    content: string;
+    category: "late_delivery" | "reminder" | "general";
+    isActive: boolean;
+  }>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(whatsappMessageTemplates).set(data).where(eq(whatsappMessageTemplates.id, id));
+}
+
+export async function deleteWhatsappMessageTemplate(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(whatsappMessageTemplates).where(eq(whatsappMessageTemplates.id, id));
+}
+
+/** إحصاءات موثّقة يومياً لنواتج الإرسال خلال فترة زمنية محددة، بالتوقيت UTC. */
+export async function getDailyDriverDelayAlertStats(days = 14) {
+  const db = await getDb();
+  if (!db) return [];
+  const safeDays = Math.max(1, Math.min(days, 90));
+  const since = new Date(Date.now() - (safeDays - 1) * 24 * 60 * 60 * 1000);
+  since.setUTCHours(0, 0, 0, 0);
+  const dayExpression = sql<string>`DATE(${driverDelayWhatsAppAlerts.createdAt})`;
+  const rows = await db
+    .select({
+      day: dayExpression.as("day"),
+      sent: sql<number>`SUM(CASE WHEN ${driverDelayWhatsAppAlerts.deliveryStatus} = 'sent' THEN 1 ELSE 0 END)`.as("sent"),
+      failed: sql<number>`SUM(CASE WHEN ${driverDelayWhatsAppAlerts.deliveryStatus} = 'failed' THEN 1 ELSE 0 END)`.as("failed"),
+      skipped: sql<number>`SUM(CASE WHEN ${driverDelayWhatsAppAlerts.deliveryStatus} = 'skipped' THEN 1 ELSE 0 END)`.as("skipped"),
+      total: sql<number>`COUNT(*)`.as("total"),
+    })
+    .from(driverDelayWhatsAppAlerts)
+    .where(gte(driverDelayWhatsAppAlerts.createdAt, since))
+    .groupBy(dayExpression)
+    .orderBy(dayExpression);
+  return rows.map((row) => {
+    const sent = Number(row.sent ?? 0);
+    const failed = Number(row.failed ?? 0);
+    const skipped = Number(row.skipped ?? 0);
+    const total = Number(row.total ?? 0);
+    return {
+      day: row.day,
+      sent,
+      failed,
+      skipped,
+      total,
+      successRate: total ? Math.round((sent / total) * 1000) / 10 : 0,
+    };
+  });
+}
+
+/** متوسط زمن قبول الطلبات يومياً، محسوباً من الإنشاء إلى قبول المندوب. */
+export async function getDailyDriverResponseStats(days = 14) {
+  const db = await getDb();
+  if (!db) return [];
+  const safeDays = Math.max(1, Math.min(days, 90));
+  const since = new Date(Date.now() - (safeDays - 1) * 24 * 60 * 60 * 1000);
+  since.setUTCHours(0, 0, 0, 0);
+  const dayExpression = sql<string>`DATE(${orders.acceptedAt})`;
+  const rows = await db
+    .select({
+      day: dayExpression.as("day"),
+      responseCount: sql<number>`COUNT(*)`.as("responseCount"),
+      averageResponseMinutes: sql<number>`AVG(TIMESTAMPDIFF(SECOND, ${orders.createdAt}, ${orders.acceptedAt}) / 60)`.as("averageResponseMinutes"),
+    })
+    .from(orders)
+    .where(and(isNotNull(orders.acceptedAt), gte(orders.acceptedAt, since)))
+    .groupBy(dayExpression)
+    .orderBy(dayExpression);
+  return rows.map((row) => ({
+    day: row.day,
+    responseCount: Number(row.responseCount ?? 0),
+    averageResponseMinutes: Math.round(Number(row.averageResponseMinutes ?? 0) * 10) / 10,
+  }));
 }
 
 /** توصيلات أُنشئت من نقطة البيع لمحطة محددة، بما فيها الطلبات التي تم تسليمها حديثاً. */

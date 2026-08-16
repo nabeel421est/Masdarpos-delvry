@@ -295,6 +295,22 @@ export const driverDelayWhatsAppAlerts = mysqlTable("driver_delay_whatsapp_alert
 });
 export type DriverDelayWhatsAppAlert = typeof driverDelayWhatsAppAlerts.$inferSelect;
 
+/** قوالب قابلة لإعادة الاستخدام لتنبيهات واتساب الموجهة للمناديب. */
+export const whatsappMessageTemplates = mysqlTable("whatsapp_message_templates", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  content: text("content").notNull(),
+  category: mysqlEnum("category", ["late_delivery", "reminder", "general"])
+    .default("general")
+    .notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdByAdminId: int("createdByAdminId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type WhatsappMessageTemplate = typeof whatsappMessageTemplates.$inferSelect;
+export type InsertWhatsappMessageTemplate = typeof whatsappMessageTemplates.$inferInsert;
+
 // جدول رسائل المحادثة بين الإدارة/المشرف والمندوب
 export const conversationMessages = mysqlTable("conversation_messages", {
   id: int("id").autoincrement().primaryKey(),
