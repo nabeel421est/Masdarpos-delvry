@@ -68,33 +68,33 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(portalSource).not.toContain("نطاق تشغيلك:");
     expect(appSource).toContain('path="/masdar-pos/cash-drawer"');
     expect(cashDrawerSource).toContain("trpc.pos.openCashRegister.useMutation");
-    expect(cashDrawerSource).toContain('navigate(`/masdar-pos/register?terminalId=${terminalId}`)');
+    expect(cashDrawerSource).toContain('navigate(`/masdar-pos/sale?terminalId=${terminalId}`)');
     expect(cashDrawerSource).toContain('inputMode="decimal"');
   });
 
-  it("يعرض شاشة البيع بهوية MPos المرجعية بعد فتح السجل", () => {
-    const registerSource = readFileSync(
-      resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"),
+  it("يعرض نموذج بيع MPos المستقل المرجعي بعد فتح السجل", () => {
+    const saleSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
       "utf8"
     );
+    const appSource = readFileSync(resolve(process.cwd(), "client/src/App.tsx"), "utf8");
 
-    expect(registerSource).toContain('const MPOS_LOGO_URL = "/manus-storage/mpos-logo_95975785.png"');
-    expect(registerSource).toContain('navigate(isMasdarPosRoute ? "/masdar-pos" : "/point-of-sale/terminals")');
-    expect(registerSource).toContain('bg-gradient-to-r from-[#081d35] via-[#10436e] to-[#176797]');
-    expect(registerSource).toContain('grid-cols-[98px_78px_104px_86px_72px_minmax(0,1fr)]');
-    expect(registerSource).toContain('tr("المنتج", "Product")');
-    expect(registerSource).toContain('tr("الوحدة", "Unit")');
-    expect(registerSource).toContain('tr("الكمية", "Qty")');
-    expect(registerSource).toContain('tr("السعر", "Price")');
-    expect(registerSource).toContain('tr("الخصم", "Saving")');
-    expect(registerSource).toContain('tr("المجموع", "Total")');
-    expect(registerSource).toContain('tr("رسوم توصيل", "Delivery fee")');
-    expect(registerSource).toContain('tr("النظام الضريبي", "Tax")');
-    expect(registerSource).toContain('tr("كوبون", "Coupon")');
-    expect(registerSource).toContain('tr("إلغاء F4", "Cancel F4")');
-    expect(registerSource).toContain('tr("وقف التنفيذ F7", "Hold F7")');
-    expect(registerSource).toContain('tr("دفع Shift", "Pay Shift")');
-    expect(registerSource).toContain('bg-[#1f9a64]');
+    expect(appSource).toContain('path="/masdar-pos/sale" component={MasdarPosSale}');
+    expect(saleSource).toContain('const MPOS_LOGO_URL = "/manus-storage/mpos-logo_95975785.png"');
+    expect(saleSource).toContain('navigate("/masdar-pos/login")');
+    expect(saleSource).toContain('grid-cols-[1fr_1fr_1fr]');
+    expect(saleSource).toContain('كود المنتج / اسم المنتج');
+    expect(saleSource).toContain('product: "المنتج"');
+    expect(saleSource).toContain('quantity: "الكمية"');
+    expect(saleSource).toContain('total: "المجموع"');
+    expect(saleSource).toContain('coupon: "كوبون"');
+    expect(saleSource).toContain('discount: "الخصم"');
+    expect(saleSource).toContain('tax: "النظام الضريبي"');
+    expect(saleSource).toContain('delivery: "رسوم التوصيل"');
+    expect(saleSource).toContain('hold: "وقف التنفيذ"');
+    expect(saleSource).toContain('cancel: "إلغاء"');
+    expect(saleSource).toContain('pay: "دفع"');
+    expect(saleSource).toContain('bg-[#8ac993]');
   });
 
   it("يبرز الفرع والمحطة الحاليين في رأس البيع مع معالجة الفرع غير المعيّن", () => {

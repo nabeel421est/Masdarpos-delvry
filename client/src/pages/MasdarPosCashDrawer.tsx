@@ -36,7 +36,7 @@ export default function MasdarPosCashDrawer() {
   const openRegisterMutation = trpc.pos.openCashRegister.useMutation({
     onSuccess: () => {
       toast.success(t("posCashDrawerOpened"));
-      if (terminalId !== null) navigate(`/masdar-pos/register?terminalId=${terminalId}`);
+      if (terminalId !== null) navigate(`/masdar-pos/sale?terminalId=${terminalId}`);
     },
     onError: (error) => toast.error(error.message || t("posCashDrawerOpenError")),
   });
