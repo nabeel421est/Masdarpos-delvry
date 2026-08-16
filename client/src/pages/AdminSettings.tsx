@@ -236,6 +236,9 @@ function SettingsContent() {
       {/* شعار النظام المخصص */}
       <AppLogoSettingsCard />
 
+      {/* هوية MPos في الفواتير والتقارير المطبوعة */}
+      <MposPrintBrandingSettingsCard />
+
       {/* هوية القائمة الجانبية ولون العنصر النشط */}
       <SidebarIdentitySettingsCard />
 
@@ -758,6 +761,150 @@ function AppLogoSettingsCard() {
         {LOGO_SCOPES.map((s) => (
           <LogoScopeRow key={s} scope={s} />
         ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+const MPOS_LOGO_URL = "/manus-storage/mpos-logo_95975785.png";
+
+function MposPrintBrandingSettingsCard() {
+  const { language } = useLanguage();
+  const isArabic = language === "ar";
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.settings.mposPrintBranding.useQuery();
+  const [size, setSize] = useState(44);
+  const [position, setPosition] = useState<"left" | "center" | "right">("left");
+  const [initialized, setInitialized] = useState(false);
+
+  useEffect(() => {
+    if (data && !initialized) {
+      setSize(data.size);
+      setPosition(data.position);
+      setInitialized(true);
+    }
+  }, [data, initialized]);
+
+  const saveMutation = trpc.settings.setMposPrintBranding.useMutation({
+    onSuccess: async (saved) => {
+      setSize(saved.size);
+      setPosition(saved.position);
+      toast.success(isArabic ? "تم حفظ إعدادات شعار MPos للمستندات." : "MPos document branding settings saved.");
+      await utils.settings.mposPrintBranding.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const safeSize = Math.min(76, Math.max(28, Number(size) || 44));
+  const hasUnsavedChange = data ? safeSize !== data.size || position !== data.position : false;
+  const positionOptions: Array<{ id: "left" | "center" | "right"; label: string }> = [
+    { id: "left", label: isArabic ? "اليسار" : "Left" },
+    { id: "center", label: isArabic ? "الوسط" : "Center" },
+    { id: "right", label: isArabic ? "اليمين" : "Right" },
+  ];
+
+  return (
+    <Card className="overflow-hidden border-blue-100 shadow-sm">
+      <CardHeader className="border-b border-blue-100 bg-[linear-gradient(135deg,#eff6ff_0%,#ffffff_62%,#e0f2fe_100%)]">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <ImagePlus className="h-4 w-4 text-blue-700" />
+          {isArabic ? "هوية MPos للمستندات المطبوعة" : "MPos printed document branding"}
+        </CardTitle>
+        <CardDescription className="text-xs leading-relaxed">
+          {isArabic
+            ? "يتحكم هذا الإعداد في فاتورة الدفع PDF وتقرير إغلاق الوردية والإيصال الحراري، من دون تغيير أي بيانات مالية."
+            : "This controls the payment PDF, shift-closing report, and thermal receipt without changing financial data."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-5 pt-5 lg:grid-cols-[minmax(0,1fr)_260px]">
+        <div className="space-y-5">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="mpos-print-size" className="text-sm font-semibold">
+                {isArabic ? "حجم الشعار" : "Logo size"}
+              </Label>
+              <span className="rounded-md bg-blue-50 px-2 py-1 font-mono text-xs font-bold text-blue-700" dir="ltr">{safeSize}px</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <Input
+                id="mpos-print-size"
+                type="range"
+                min={28}
+                max={76}
+                step={2}
+                value={safeSize}
+                onChange={(event) => setSize(Number(event.target.value))}
+                className="h-2 flex-1 cursor-pointer border-0 bg-transparent px-0 shadow-none"
+                aria-describedby="mpos-print-size-hint"
+              />
+              <Input
+                type="number"
+                min={28}
+                max={76}
+                step={2}
+                value={safeSize}
+                onChange={(event) => setSize(Number(event.target.value))}
+                className="h-9 w-20 font-mono text-sm"
+                dir="ltr"
+                aria-label={isArabic ? "قيمة حجم شعار MPos بالبكسل" : "MPos logo size in pixels"}
+              />
+            </div>
+            <p id="mpos-print-size-hint" className="text-xs text-muted-foreground">
+              {isArabic ? "النطاق المسموح به من 28 إلى 76 بكسل لضمان وضوح الشعار في الطباعة." : "Allowed range: 28–76 px for clear printing."}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label className="text-sm font-semibold">{isArabic ? "موضع الشعار" : "Logo position"}</Label>
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={isArabic ? "موضع شعار MPos" : "MPos logo position"}>
+              {positionOptions.map((option) => {
+                const selected = position === option.id;
+                return (
+                  <Button
+                    key={option.id}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setPosition(option.id)}
+                    className={`h-10 text-xs ${selected ? "border-blue-600 bg-blue-50 font-bold text-blue-800" : "border-slate-200 bg-white"}`}
+                  >
+                    {option.label}
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+            <Button
+              type="button"
+              onClick={() => saveMutation.mutate({ size: safeSize, position })}
+              disabled={isLoading || saveMutation.isPending || !hasUnsavedChange}
+              className="bg-blue-700 hover:bg-blue-800"
+            >
+              {saveMutation.isPending ? (isArabic ? "جارٍ الحفظ..." : "Saving...") : (isArabic ? "حفظ إعدادات الطباعة" : "Save print settings")}
+            </Button>
+            {hasUnsavedChange ? <span className="text-xs font-medium text-amber-700">{isArabic ? "توجد تغييرات غير محفوظة" : "Unsaved changes"}</span> : null}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 shadow-inner">
+          <p className="mb-2 text-xs font-bold text-slate-700">{isArabic ? "معاينة فورية" : "Live preview"}</p>
+          <div className="min-h-52 rounded-lg bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            <div
+              className="flex flex-col gap-1"
+              style={{ alignItems: position === "left" ? "flex-start" : position === "right" ? "flex-end" : "center", textAlign: position }}
+            >
+              <img src={MPOS_LOGO_URL} alt="MPos" style={{ width: safeSize, height: safeSize }} className="rounded-lg object-cover shadow-sm" />
+              <span className="text-[10px] font-extrabold tracking-wide text-blue-900">MPos</span>
+              <span className="text-[8px] tracking-wider text-slate-500">POINT OF SALE</span>
+            </div>
+            <div className="my-3 h-px bg-blue-200" />
+            <p className="text-right text-xs font-bold text-slate-800">{isArabic ? "نموذج مستند مطبوع" : "Printed document sample"}</p>
+            <p className="mt-1 text-right text-[10px] text-slate-500">{isArabic ? "تنعكس هذه الهوية في الفاتورة والتقرير والإيصال." : "Applied to invoice, report, and receipt."}</p>
+          </div>
+        </div>
       </CardContent>
     </Card>
   );

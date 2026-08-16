@@ -1,0 +1,29 @@
+import { z } from "zod";
+import * as db from "./db";
+
+export const MPOS_PRINT_BRANDING_SETTING_KEY = "mpos_print_branding";
+
+export const mposPrintBrandingSchema = z.object({
+  size: z.number().int().min(28).max(76),
+  position: z.enum(["left", "center", "right"]),
+});
+
+export type MposPrintBranding = z.infer<typeof mposPrintBrandingSchema>;
+
+export const DEFAULT_MPOS_PRINT_BRANDING: MposPrintBranding = {
+  size: 44,
+  position: "left",
+};
+
+export function parseMposPrintBranding(raw: string | null | undefined): MposPrintBranding {
+  if (!raw?.trim()) return DEFAULT_MPOS_PRINT_BRANDING;
+  try {
+    return mposPrintBrandingSchema.parse(JSON.parse(raw));
+  } catch {
+    return DEFAULT_MPOS_PRINT_BRANDING;
+  }
+}
+
+export async function getMposPrintBranding(): Promise<MposPrintBranding> {
+  return parseMposPrintBranding(await db.getAppSetting(MPOS_PRINT_BRANDING_SETTING_KEY));
+}

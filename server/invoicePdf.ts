@@ -4,6 +4,7 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import pdfmake from "pdfmake";
 import type { TDocumentDefinitions, Content } from "pdfmake/interfaces";
+import { getMposPrintBranding, type MposPrintBranding } from "./mposPrintBranding";
 import { storagePut, storageGetSignedUrl } from "./storage";
 
 // مسارات الخطوط في تخزين المشروع (رُفعت عبر manus-upload-file --webdev)
@@ -127,6 +128,20 @@ const BRAND = {
 // مع بوابة MPos وأيقونة التطبيق المثبّتة، من دون استبدال شعار المتجر نفسه.
 const MPOS_LOGO_URL = "/manus-storage/mpos-logo_95975785.png";
 
+function makeMposPrintIdentity(logoBase64: string | null, branding: MposPrintBranding): Content {
+  const alignment = branding.position;
+  return {
+    stack: [
+      logoBase64
+        ? { image: `data:image/png;base64,${logoBase64}`, fit: [branding.size, branding.size] as [number, number], alignment }
+        : { text: "MPos", bold: true, fontSize: Math.max(12, Math.round(branding.size * 0.31)), color: BRAND.primaryDark, alignment },
+      { text: "MPos", fontSize: 8, bold: true, color: BRAND.primaryDark, alignment, margin: [0, 1, 0, 0] as [number, number, number, number] },
+      { text: "POINT OF SALE", fontSize: 5, color: BRAND.muted, alignment },
+    ],
+    margin: [0, 0, 0, 5] as [number, number, number, number],
+  };
+}
+
 const PAYMENT_LABELS: Record<string, string> = {
   cash: "نقداً عند الاستلام",
   card: "بطاقة (شبكة)",
@@ -136,7 +151,10 @@ const PAYMENT_LABELS: Record<string, string> = {
 
 export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
   await loadFonts();
-  const mposLogoBase64 = await fetchLogoBase64(MPOS_LOGO_URL);
+  const [mposLogoBase64, mposPrintBranding] = await Promise.all([
+    fetchLogoBase64(MPOS_LOGO_URL),
+    getMposPrintBranding(),
+  ]);
 
   const itemRows = data.items.map((it) => [
     { text: fmt(it.lineTotal), alignment: "center" as const },
@@ -201,19 +219,9 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
     },
     content: [
       // الترويسة
+      makeMposPrintIdentity(mposLogoBase64, mposPrintBranding),
       {
         columns: [
-          {
-            width: 60,
-            alignment: "left" as const,
-            stack: [
-              mposLogoBase64
-                ? { image: `data:image/png;base64,${mposLogoBase64}`, fit: [42, 42] as [number, number], alignment: "left" as const }
-                : { text: "MPos", bold: true, fontSize: 13, color: BRAND.primaryDark, alignment: "left" as const },
-              { text: "MPos", fontSize: 8, bold: true, color: BRAND.primaryDark, alignment: "left" as const, margin: [0, 1, 0, 0] as [number, number, number, number] },
-              { text: "POINT OF SALE", fontSize: 5, color: BRAND.muted, alignment: "left" as const },
-            ],
-          },
           data.logoBase64
             ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [64, 64] as [number, number], alignment: "left" as const, width: 70 }
             : { text: "", width: 70 },
@@ -362,7 +370,10 @@ export type ShiftDailyReportData = {
 /** سجل اليومية لنقطة البيع: يعرض بيانات الوردية الفعلية ومطابقة النقدية بصيغة قابلة للطباعة. */
 export async function generateShiftDailyReportPdf(data: ShiftDailyReportData): Promise<Buffer> {
   await loadFonts();
-  const mposLogoBase64 = await fetchLogoBase64(MPOS_LOGO_URL);
+  const [mposLogoBase64, mposPrintBranding] = await Promise.all([
+    fetchLogoBase64(MPOS_LOGO_URL),
+    getMposPrintBranding(),
+  ]);
   const formatDate = (date: Date) => {
     const bh = new Date(date.toLocaleString("en-US", { timeZone: "Asia/Bahrain" }));
     const pad = (value: number) => String(value).padStart(2, "0");
@@ -420,19 +431,9 @@ export async function generateShiftDailyReportPdf(data: ShiftDailyReportData): P
       margin: [0, 8, 0, 0],
     }),
     content: [
+      makeMposPrintIdentity(mposLogoBase64, mposPrintBranding),
       {
         columns: [
-          {
-            width: 70,
-            alignment: "left" as const,
-            stack: [
-              mposLogoBase64
-                ? { image: `data:image/png;base64,${mposLogoBase64}`, fit: [48, 48] as [number, number], alignment: "left" as const }
-                : { text: "MPos", bold: true, fontSize: 14, color: BRAND.primaryDark, alignment: "left" as const },
-              { text: "MPos", fontSize: 8, bold: true, color: BRAND.primaryDark, alignment: "left" as const, margin: [0, 1, 0, 0] as [number, number, number, number] },
-              { text: "POINT OF SALE", fontSize: 5, color: BRAND.muted, alignment: "left" as const },
-            ],
-          },
           data.logoBase64 ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [112, 58] as [number, number], width: 120 } : { text: "", width: 120 },
           {
             stack: [

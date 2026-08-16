@@ -644,9 +644,12 @@ describe("تنقل أقسام المخزون", () => {
     const manifestSyncSource = readFileSync(resolve(process.cwd(), "client/src/components/ManifestPortalSync.tsx"), "utf8");
 
     expect(pdfSource).toContain('const MPOS_LOGO_URL = "/manus-storage/mpos-logo_95975785.png"');
-    expect(pdfSource).toContain("const mposLogoBase64 = await fetchLogoBase64(MPOS_LOGO_URL);");
+    expect(pdfSource).toContain("getMposPrintBranding");
+    expect(pdfSource).toContain("makeMposPrintIdentity(mposLogoBase64, mposPrintBranding)");
     expect(pdfSource).toContain('rtl("تقرير السجل اليومي — MPos")');
     expect(registerSource).toContain('class="mpos-logo"');
+    expect(registerSource).toContain("trpc.settings.mposPrintBranding.useQuery");
+    expect(registerSource).toContain('class="mpos-brand ${logoPosition}"');
     expect(registerSource).toContain('src="/manus-storage/mpos-logo_95975785.png"');
     expect(manifestSyncSource).toContain('masdarpos: "/manus-storage/mpos-app-icon_327710b3.png"');
   });

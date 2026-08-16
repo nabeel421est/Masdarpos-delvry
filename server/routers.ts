@@ -33,6 +33,7 @@ import {
   uploadShiftDailyReportPdf,
   type InvoiceItem,
 } from "./invoicePdf";
+import { getMposPrintBranding, MPOS_PRINT_BRANDING_SETTING_KEY, mposPrintBrandingSchema } from "./mposPrintBranding";
 // إجراء خاص بالمدير العام فقط (superadmin) — لإدارة مستخدمي النظام والصلاحيات
 const superadminProcedure = adminSessionProcedure.use(({ ctx, next }) => {
   if ((ctx as { admin: { role: string } }).admin.role !== "superadmin") {
@@ -3959,6 +3960,15 @@ const settingsRouter = router({
       await db.setAppSetting("admin_sidebar_active_color", input.activeColor);
       await db.setAppSetting("admin_sidebar_warning_badge_color", input.warningBadgeColor);
       return { success: true, activeColor: input.activeColor, warningBadgeColor: input.warningBadgeColor };
+    }),
+
+  // إداري: موضع وحجم هوية MPos داخل فاتورة الدفع والسجل اليومي والإيصال الحراري.
+  mposPrintBranding: adminSessionProcedure.query(async () => getMposPrintBranding()),
+  setMposPrintBranding: adminSessionProcedure
+    .input(mposPrintBrandingSchema)
+    .mutation(async ({ input }) => {
+      await db.setAppSetting(MPOS_PRINT_BRANDING_SETTING_KEY, JSON.stringify(input));
+      return { success: true, ...input };
     }),
 
   // عام: شعار النظام المخصص (يظهر في كافة الشاشات بدلاً من أيقونة الشاحنة)
