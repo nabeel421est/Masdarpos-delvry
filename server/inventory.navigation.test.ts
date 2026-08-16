@@ -571,13 +571,21 @@ describe("تنقل أقسام المخزون", () => {
 
     expect(appSource).toContain('path="/delivery-monitor"');
     expect(layoutSource).toContain('{ path: "/delivery-monitor", icon: Gauge, labelKey: "responseMonitoring" }');
-    expect(layoutSource).toContain('path === "/delivery-monitor"\n    ? "supervision"');
+    expect(layoutSource).toContain('if (path === "/delivery-monitor") return "supervision"');
     expect(monitorSource).toContain("trpc.orders.responseMonitoring.useQuery");
     expect(monitorSource).toContain("refetchInterval: 5000");
     expect(monitorSource).toContain("data.delayedOrders");
+    expect(monitorSource).toContain("branchId");
+    expect(monitorSource).toContain("filterOptions.branches");
+    expect(monitorSource).toContain("filterOptions.areas");
+    expect(monitorSource).toContain("trpc.orders.notifyDelayedDriver.useMutation");
+    expect(monitorSource).toContain("تنبيه واتساب");
     expect(monitorSource).toContain("Driver performance");
     expect(monitorSource).toContain("Response & Delay Monitor");
     expect(routersSource).toContain("responseMonitoring: adminSessionProcedure\n    .input");
+    expect(routersSource).toContain("notifyDelayedDriver: adminSessionProcedure");
+    expect(routersSource).toContain("driver_delay_alert");
     expect(dbSource).toContain("getDeliveryResponseMonitoring");
+    expect(dbSource).toContain("filters?: { branchId?: number; area?: string }");
   });
 });

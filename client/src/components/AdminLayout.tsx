@@ -416,15 +416,18 @@ const isReferenceSectionId = (value: string | null) =>
 
 // استخراج مفتاح الصلاحية من المسار: /dashboard → dashboard، /archive → archive...
 // أجهزة الإشعارات تتبع صلاحية الإعدادات
-const pathToPermission = (path: string) =>
-  path === "/delivery-monitor"
-    ? "supervision"
-    : (path === "/push-devices" ||
-        path === "/push-logs" ||
-        path === "/whatsapp" ||
-        path === "/delivery-payments")
-      ? "settings"
-      : path.replace("/", "");
+const pathToPermission = (path: string) => {
+  if (path === "/delivery-monitor") return "supervision";
+  if (
+    path === "/push-devices" ||
+    path === "/push-logs" ||
+    path === "/whatsapp" ||
+    path === "/delivery-payments"
+  ) {
+    return "settings";
+  }
+  return path.replace("/", "");
+};
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { admin: user, logout } = useAdminAuth();

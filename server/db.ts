@@ -2659,9 +2659,12 @@ export async function getActiveOrdersReport(driverId?: number) {
  * تجمع طلبات آخر فترة زمنية لقياس الأداء، والطلبات النشطة مهما كان تاريخها
  * حتى لا تُخفى أي حالة متأخرة ما زالت تحتاج إلى تدخل.
  */
-export async function getDeliveryResponseMonitoringReport(since: Date) {
+export async function getDeliveryResponseMonitoringReport(
+  since: Date,
+  filters?: { branchId?: number; area?: string }
+) {
   const db = await getDb();
-  if (!db) return { recentOrders: [], activeOrders: [], drivers: [] };
+  if (!db) return { recentOrders: [], activeOrders: [], drivers: [], filterOptions: { branches: [], areas: [] } };
 
   const orderFields = {
     id: orders.id,
@@ -2674,23 +2677,31 @@ export async function getDeliveryResponseMonitoringReport(since: Date) {
     estimatedMinutes: orders.estimatedMinutes,
     driverId: orders.driverId,
     driverName: drivers.name,
+    driverBranchId: drivers.branchId,
+    driverBranchName: branches.name,
     customerName: customers.name,
     customerArea: customers.area,
   };
   const trackedStatuses = ["accepted", "in_delivery", "delivered"] as const;
+  const reportFilters = [
+    ...(filters?.branchId ? [eq(drivers.branchId, filters.branchId)] : []),
+    ...(filters?.area ? [eq(customers.area, filters.area)] : []),
+  ];
   const recentOrders = await db
     .select(orderFields)
     .from(orders)
     .leftJoin(drivers, eq(orders.driverId, drivers.id))
+    .leftJoin(branches, eq(drivers.branchId, branches.id))
     .leftJoin(customers, eq(orders.customerId, customers.id))
-    .where(and(inArray(orders.status, trackedStatuses), gte(orders.createdAt, since)))
+    .where(and(inArray(orders.status, trackedStatuses), gte(orders.createdAt, since), ...reportFilters))
     .orderBy(desc(orders.createdAt));
   const activeOrders = await db
     .select(orderFields)
     .from(orders)
     .leftJoin(drivers, eq(orders.driverId, drivers.id))
+    .leftJoin(branches, eq(drivers.branchId, branches.id))
     .leftJoin(customers, eq(orders.customerId, customers.id))
-    .where(inArray(orders.status, ["accepted", "in_delivery"]))
+    .where(and(inArray(orders.status, ["accepted", "in_delivery"]), ...reportFilters))
     .orderBy(orders.acceptedAt);
   const driverRows = await db
     .select({
@@ -2706,7 +2717,22 @@ export async function getDeliveryResponseMonitoringReport(since: Date) {
     .where(eq(drivers.isActive, true))
     .orderBy(drivers.name);
 
-  return { recentOrders, activeOrders, drivers: driverRows };
+  const branchRows = await db.select({ id: branches.id, name: branches.name }).from(branches).orderBy(branches.name);
+  const areaRows = await db
+    .selectDistinct({ area: customers.area })
+    .from(customers)
+    .where(isNotNull(customers.area))
+    .orderBy(customers.area);
+
+  return {
+    recentOrders,
+    activeOrders,
+    drivers: driverRows,
+    filterOptions: {
+      branches: branchRows,
+      areas: areaRows.map((row) => row.area).filter((area): area is string => Boolean(area)),
+    },
+  };
 }
 
 /** توصيلات أُنشئت من نقطة البيع لمحطة محددة، بما فيها الطلبات التي تم تسليمها حديثاً. */

@@ -2083,7 +2083,15 @@ const ordersRouter = router({
 
   // لوحة متابعة زمن استجابة المناديب والطلبات المتأخرة (تتجدد في الواجهة كل عدة ثوانٍ)
   responseMonitoring: adminSessionProcedure
-    .input(z.object({ hours: z.number().int().min(1).max(720).optional() }).optional())
+    .input(
+      z
+        .object({
+          hours: z.number().int().min(1).max(720).optional(),
+          branchId: z.number().int().positive().optional(),
+          area: z.string().trim().min(1).max(100).optional(),
+        })
+        .optional()
+    )
     .query(async ({ input }) => {
       const hours = input?.hours ?? 24;
       const now = Date.now();
@@ -2094,7 +2102,10 @@ const ordersRouter = router({
         Number.isFinite(parsedThreshold) && parsedThreshold >= 1 && parsedThreshold <= 180
           ? parsedThreshold
           : 15;
-      const report = await db.getDeliveryResponseMonitoringReport(since);
+      const report = await db.getDeliveryResponseMonitoringReport(since, {
+        ...(input?.branchId ? { branchId: input.branchId } : {}),
+        ...(input?.area ? { area: input.area } : {}),
+      });
       const toMinutes = (end: Date | null, start: Date | null) =>
         end && start ? Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000)) : null;
       const average = (values: Array<number | null>) => {
@@ -2178,7 +2189,39 @@ const ordersRouter = router({
         drivers,
         delayedOrders,
         liveOrders,
+        filterOptions: report.filterOptions,
       };
+    }),
+
+  // إرسال تذكير فوري ومحدّد للمندوب المعيّن في طلب متأخر فقط.
+  notifyDelayedDriver: adminSessionProcedure
+    .input(z.object({ orderId: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      const order = await db.getOrderById(input.orderId);
+      if (!order?.driverId) return { sent: false, reason: "no_assigned_driver" as const };
+      if (order.status !== "accepted" && order.status !== "in_delivery") {
+        return { sent: false, reason: "not_active" as const };
+      }
+
+      const rawThreshold = await db.getAppSetting("delay_threshold_minutes");
+      const parsedThreshold = rawThreshold ? parseInt(rawThreshold, 10) : NaN;
+      const thresholdMinutes =
+        Number.isFinite(parsedThreshold) && parsedThreshold >= 1 && parsedThreshold <= 180
+          ? parsedThreshold
+          : 15;
+      const now = Date.now();
+      const stageStartedAt = order.status === "in_delivery" ? order.pickedUpAt : order.acceptedAt;
+      if (!stageStartedAt) return { sent: false, reason: "missing_stage_time" as const };
+      const elapsedMinutes = Math.max(0, Math.floor((now - stageStartedAt.getTime()) / 60000));
+      const allowedMinutes = order.status === "in_delivery" ? order.estimatedMinutes ?? thresholdMinutes : thresholdMinutes;
+      if (elapsedMinutes < allowedMinutes) return { sent: false, reason: "not_delayed" as const };
+
+      const driver = await db.getDriverById(order.driverId);
+      if (!driver?.phone) return { sent: false, reason: "no_driver_phone" as const };
+      const stageLabel = order.status === "accepted" ? "استلام الطلب" : "إتمام التوصيل";
+      const message = `تنبيه متابعة عاجل\nالطلب: ${order.orderNumber}\nالحالة المطلوبة: ${stageLabel}\nمضى على المرحلة الحالية: ${elapsedMinutes} دقيقة\nيرجى تحديث حالة الطلب فوراً أو التواصل مع الإدارة.`;
+      const sent = await wa.trySendWhatsAppMessage(driver.phone, message, "driver_delay_alert");
+      return { sent, reason: sent ? null : ("send_failed" as const), orderNumber: order.orderNumber };
     }),
 
   // للمندوب: الطلبات المتاحة

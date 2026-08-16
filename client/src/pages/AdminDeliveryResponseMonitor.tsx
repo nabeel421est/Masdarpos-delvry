@@ -9,6 +9,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import {
   Activity,
   AlertTriangle,
+  BellRing,
   CheckCircle2,
   Clock3,
   Gauge,
@@ -69,13 +70,46 @@ export default function AdminDeliveryResponseMonitor() {
   const [, navigate] = useLocation();
   const { language, dir } = useLanguage();
   const [windowHours, setWindowHours] = useState<(typeof WINDOWS)[number]>(24);
+  const [branchId, setBranchId] = useState<string>("");
+  const [area, setArea] = useState<string>("");
+  const [notifyingOrderId, setNotifyingOrderId] = useState<number | null>(null);
   const previousDelayedRef = useRef<Set<number>>(new Set());
   const initialLoadRef = useRef(true);
-  const queryInput = useMemo(() => ({ hours: windowHours }), [windowHours]);
+  const queryInput = useMemo(
+    () => ({
+      hours: windowHours,
+      ...(branchId ? { branchId: Number(branchId) } : {}),
+      ...(area ? { area } : {}),
+    }),
+    [area, branchId, windowHours]
+  );
   const { data, isLoading, isFetching, refetch } = trpc.orders.responseMonitoring.useQuery(queryInput, {
     enabled: isAuthenticated,
     refetchInterval: 5000,
     refetchIntervalInBackground: true,
+  });
+  const notifyDriverMutation = trpc.orders.notifyDelayedDriver.useMutation({
+    onSuccess: (result) => {
+      setNotifyingOrderId(null);
+      if (result.sent) {
+        toast.success(language === "ar" ? `تم إرسال تنبيه واتساب للمندوب بخصوص ${result.orderNumber}` : `WhatsApp alert sent for ${result.orderNumber}`);
+        refetch();
+        return;
+      }
+      const messages: Record<string, string> = {
+        no_assigned_driver: language === "ar" ? "لا يوجد مندوب معيّن لهذا الطلب." : "No driver is assigned to this order.",
+        no_driver_phone: language === "ar" ? "رقم واتساب المندوب غير متاح." : "The driver's WhatsApp number is unavailable.",
+        not_delayed: language === "ar" ? "لم يعد الطلب متأخراً عند الإرسال." : "This order is no longer delayed.",
+        not_active: language === "ar" ? "الطلب لم يعد نشطاً." : "This order is no longer active.",
+        missing_stage_time: language === "ar" ? "وقت المرحلة الحالية غير متاح." : "The current stage time is unavailable.",
+        send_failed: language === "ar" ? "تعذّر إرسال تنبيه واتساب. أعد المحاولة لاحقاً." : "WhatsApp alert could not be sent. Try again later.",
+      };
+      toast.error(messages[result.reason ?? "send_failed"] ?? (language === "ar" ? "تعذّر إرسال التنبيه." : "Alert could not be sent."));
+    },
+    onError: () => {
+      setNotifyingOrderId(null);
+      toast.error(language === "ar" ? "تعذّر إرسال تنبيه واتساب للمندوب." : "Unable to send the driver's WhatsApp alert.");
+    },
   });
 
   useEffect(() => {
@@ -142,6 +176,17 @@ export default function AdminDeliveryResponseMonitor() {
           <div className="flex rounded-xl bg-slate-100 p-1" role="group" aria-label={language === "ar" ? "نافذة القياس" : "Measurement window"}>
             {WINDOWS.map((hours) => <button key={hours} type="button" onClick={() => setWindowHours(hours)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${windowHours === hours ? "bg-white text-cyan-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{periodLabel(hours)}</button>)}
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select value={branchId} onChange={(event) => setBranchId(event.target.value)} aria-label={language === "ar" ? "فلترة حسب الفرع" : "Filter by branch"} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100">
+              <option value="">{language === "ar" ? "كل الفروع" : "All branches"}</option>
+              {(data?.filterOptions.branches ?? []).map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+            </select>
+            <select value={area} onChange={(event) => setArea(event.target.value)} aria-label={language === "ar" ? "فلترة حسب المنطقة" : "Filter by area"} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100">
+              <option value="">{language === "ar" ? "كل المناطق" : "All areas"}</option>
+              {(data?.filterOptions.areas ?? []).map((item) => <option key={item} value={item}>{item}</option>)}
+            </select>
+            {(branchId || area) && <Button variant="ghost" size="sm" className="h-9 text-xs text-slate-500 hover:text-rose-600" onClick={() => { setBranchId(""); setArea(""); }}>{language === "ar" ? "مسح الفلاتر" : "Clear filters"}</Button>}
+          </div>
           <Badge className="border-0 bg-amber-100 text-amber-800">{language === "ar" ? `عتبة التنبيه: ${data?.thresholdMinutes ?? 15} دقيقة` : `Delay threshold: ${data?.thresholdMinutes ?? 15} min`}</Badge>
         </section>
 
@@ -161,7 +206,7 @@ export default function AdminDeliveryResponseMonitor() {
               <Badge className="border-0 bg-rose-100 text-rose-700">{data?.delayedOrders.length ?? 0}</Badge>
             </CardHeader>
             <CardContent className="p-0">
-              {isLoading ? <div className="space-y-3 p-5"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div> : !data?.delayedOrders.length ? <div className="flex min-h-48 flex-col items-center justify-center p-7 text-center"><CheckCircle2 className="mb-3 h-10 w-10 text-emerald-500" /><p className="font-semibold text-slate-800">{language === "ar" ? "لا توجد طلبات متأخرة حالياً" : "No delayed orders right now"}</p><p className="mt-1 text-xs text-slate-500">{language === "ar" ? "ستظهر الحالات التي تحتاج تدخلاً هنا فوراً." : "Orders needing attention will appear here immediately."}</p></div> : <div className="divide-y divide-slate-100">{data.delayedOrders.map((order) => <article key={order.id} className="flex flex-wrap items-center justify-between gap-4 p-4 transition hover:bg-rose-50/30"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-bold text-slate-900">{order.orderNumber}</span><Badge className="border-0 bg-rose-100 text-rose-700">{order.stage === "awaiting_pickup" ? (language === "ar" ? "بانتظار الاستلام" : "Awaiting pickup") : language === "ar" ? "في الطريق" : "On route"}</Badge></div><p className="mt-1 text-sm text-slate-700">{order.driverName ?? (language === "ar" ? "لم يُعيّن مندوب" : "No driver assigned")} <span className="text-slate-400">·</span> {order.customerName ?? "—"}</p>{order.customerArea && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><MapPin className="h-3 w-3" />{order.customerArea}</p>}</div><div className="text-end"><p className="font-mono text-lg font-bold tabular-nums text-rose-700">{elapsedLabel(order.stage === "awaiting_pickup" ? order.acceptedElapsedMinutes : order.deliveryElapsedMinutes ?? 0, language)}</p><p className="text-xs text-slate-500">{language === "ar" ? "منذ المرحلة الحالية" : "in current stage"}</p></div></article>)}</div>}
+              {isLoading ? <div className="space-y-3 p-5"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div> : !data?.delayedOrders.length ? <div className="flex min-h-48 flex-col items-center justify-center p-7 text-center"><CheckCircle2 className="mb-3 h-10 w-10 text-emerald-500" /><p className="font-semibold text-slate-800">{language === "ar" ? "لا توجد طلبات متأخرة حالياً" : "No delayed orders right now"}</p><p className="mt-1 text-xs text-slate-500">{language === "ar" ? "ستظهر الحالات التي تحتاج تدخلاً هنا فوراً." : "Orders needing attention will appear here immediately."}</p></div> : <div className="divide-y divide-slate-100">{data.delayedOrders.map((order) => <article key={order.id} className="flex flex-wrap items-center justify-between gap-4 p-4 transition hover:bg-rose-50/30"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-bold text-slate-900">{order.orderNumber}</span><Badge className="border-0 bg-rose-100 text-rose-700">{order.stage === "awaiting_pickup" ? (language === "ar" ? "بانتظار الاستلام" : "Awaiting pickup") : language === "ar" ? "في الطريق" : "On route"}</Badge></div><p className="mt-1 text-sm text-slate-700">{order.driverName ?? (language === "ar" ? "لم يُعيّن مندوب" : "No driver assigned")} <span className="text-slate-400">·</span> {order.customerName ?? "—"}</p>{order.customerArea && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><MapPin className="h-3 w-3" />{order.customerArea}</p>}{order.driverBranchName && <p className="mt-1 text-xs text-slate-500">{language === "ar" ? `الفرع: ${order.driverBranchName}` : `Branch: ${order.driverBranchName}`}</p>}</div><div className="flex items-center gap-3"><div className="text-end"><p className="font-mono text-lg font-bold tabular-nums text-rose-700">{elapsedLabel(order.stage === "awaiting_pickup" ? order.acceptedElapsedMinutes : order.deliveryElapsedMinutes ?? 0, language)}</p><p className="text-xs text-slate-500">{language === "ar" ? "منذ المرحلة الحالية" : "in current stage"}</p></div><Button size="sm" disabled={!order.driverId || notifyDriverMutation.isPending} onClick={() => { setNotifyingOrderId(order.id); notifyDriverMutation.mutate({ orderId: order.id }); }} className="h-9 gap-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-700"><BellRing className="h-3.5 w-3.5" />{notifyingOrderId === order.id && notifyDriverMutation.isPending ? (language === "ar" ? "جارٍ الإرسال" : "Sending") : language === "ar" ? "تنبيه واتساب" : "WhatsApp alert"}</Button></div></article>)}</div>}
             </CardContent>
           </Card>
 
