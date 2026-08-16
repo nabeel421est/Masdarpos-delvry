@@ -2,13 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import {
   Calculator,
-  ChevronLeft,
-  ClipboardList,
-  Home,
   Menu,
-  ShoppingBasket,
-  UserRound,
-  X,
 } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -21,7 +15,7 @@ import { trpc } from "@/lib/trpc";
  */
 export default function MasdarPosPortal() {
   const { t, dir } = useLanguage();
-  const { isAuthenticated, loading, admin } = useAdminAuth();
+  const { isAuthenticated, loading, admin, logout } = useAdminAuth();
   const { data: branches = [] } = trpc.branches.list.useQuery(undefined, { enabled: isAuthenticated });
   const [, navigate] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -38,11 +32,37 @@ export default function MasdarPosPortal() {
   const goToRegister = () => navigate("/masdar-pos/register");
   const cashierBranchId = (admin as { posCashierBranchId?: number | null } | null)?.posCashierBranchId;
   const cashierBranchName = cashierBranchId ? branches.find((branch) => branch.id === cashierBranchId)?.name : null;
+  const handleLogout = async () => {
+    await logout();
+    setMenuOpen(false);
+    navigate("/masdar-pos/login");
+  };
+  const handleFullScreen = () => {
+    if (!document.fullscreenElement) {
+      void document.documentElement.requestFullscreen?.();
+    } else {
+      void document.exitFullscreen?.();
+    }
+    setMenuOpen(false);
+  };
   const menuItems = [
-    { label: t("posPortalHome"), icon: Home, action: () => setMenuOpen(false) },
-    { label: t("posPortalRegister"), icon: Calculator, action: goToRegister },
-    { label: t("posPortalSales"), icon: ClipboardList, action: () => navigate("/masdar-pos/sales") },
-    { label: t("posPortalAccount"), icon: UserRound, action: () => navigate("/admin") },
+    { label: t("posMenuDashboard"), action: () => navigate("/dashboard") },
+    { label: t("posMenuRegister"), action: goToRegister },
+    { label: t("posMenuProducts"), action: () => navigate("/store") },
+    { label: t("posMenuReimportAll"), unavailable: true },
+    { label: t("posMenuReimportRecent"), unavailable: true },
+    { label: t("posMenuSales"), action: () => navigate("/masdar-pos/sales") },
+    { label: t("posMenuReturns"), unavailable: true },
+    { label: t("posMenuRegisterReports"), action: () => navigate("/point-of-sale/sales") },
+    { label: t("posMenuCustomers"), action: () => navigate("/customers") },
+    { label: t("posMenuSystemInterface"), action: () => navigate("/dashboard") },
+    { label: t("posMenuFullScreen"), action: handleFullScreen },
+    { label: t("posMenuDisplaySettings"), unavailable: true },
+    { label: t("posMenuSettings"), action: () => navigate("/settings") },
+    { label: t("posMenuRefreshSettings"), action: () => window.location.reload() },
+    { label: t("posMenuImportTemplates"), unavailable: true },
+    { label: t("posMenuSyncAll"), action: () => window.location.reload() },
+    { label: t("posMenuLogout"), action: handleLogout },
   ];
 
   return (
@@ -133,41 +153,25 @@ export default function MasdarPosPortal() {
             className="absolute inset-0 bg-slate-950/35"
           />
           <aside className="relative ms-auto flex h-full w-[82%] max-w-sm flex-col bg-white shadow-2xl" role="document">
-            <div className="flex items-center justify-between bg-[#216596] px-5 py-5 text-white">
-              <div className="flex items-center gap-2.5 font-bold">
-                <img
-                  src="/manus-storage/mpos-logo_95975785.png"
-                  alt="MPos"
-                  className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/20"
-                />
-                <span>MPos</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMenuOpen(false)}
-                className="rounded-md p-1.5 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                aria-label={t("close")}
-              >
-                <X className="h-6 w-6" />
-              </button>
-            </div>
-            <nav className="space-y-1 p-3" aria-label={t("posPortalMenu")}>
-              {menuItems.map(({ label, icon: Icon, action }) => (
+            <div className="h-10 shrink-0 bg-[#2b90c6]" aria-hidden="true" />
+            <nav className="flex-1 overflow-y-auto px-4 py-3" aria-label={t("posPortalMenu")}>
+              {menuItems.map(({ label, action, unavailable }) => (
                 <button
                   key={label}
                   type="button"
-                  onClick={action}
-                  className="flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-start text-sm font-semibold text-slate-700 transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#216596]"
+                  onClick={() => {
+                    if (unavailable) return;
+                    action?.();
+                    if (label !== t("posMenuLogout")) setMenuOpen(false);
+                  }}
+                  disabled={unavailable}
+                  className={`flex min-h-[58px] w-full items-center justify-center rounded-lg px-4 py-3 text-center text-[17px] font-medium leading-7 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#216596] ${unavailable ? "cursor-not-allowed text-slate-400" : "text-slate-900 hover:bg-sky-50 active:bg-sky-100"}`}
                 >
-                  <Icon className="h-5 w-5 text-[#216596]" />
-                  <span className="flex-1">{label}</span>
-                  <ChevronLeft className={`h-4 w-4 text-slate-400 ${dir === "ltr" ? "rotate-180" : ""}`} />
+                  <span>{label}</span>
+                  {unavailable ? <span className="ms-2 text-xs font-normal text-slate-400">{t("posMenuComingSoon")}</span> : null}
                 </button>
               ))}
             </nav>
-            <div className="mt-auto border-t border-slate-100 p-5 text-xs leading-6 text-slate-500">
-              {t("posPortalMobileHint")}
-            </div>
           </aside>
         </div>
       ) : null}
