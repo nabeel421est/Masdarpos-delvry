@@ -349,10 +349,18 @@ const posRouter = router({
               && (!product.saleEndsAt || new Date(product.saleEndsAt).getTime() > Date.now())
               && (remainingSaleQuantity == null || remainingSaleQuantity > 0),
           );
-          const offerQuantity = offerActive ? (remainingSaleQuantity == null ? item.quantity : Math.min(item.quantity, remainingSaleQuantity)) : 0;
-          const lineTotal = offerQuantity * saleUnitPrice + (item.quantity - offerQuantity) * baseUnitPrice;
-          const unitPrice = Number((lineTotal / item.quantity).toFixed(3));
-          return { productId: product.id, name: product.name, quantity: item.quantity, unitPrice, lineTotal, offerQuantity };
+          const tiers = parseTiers(product.tierPrices);
+          // تسعير الشرائح تراكمي: تستخدم كل كمية سعر شريحتها، وما يخرج عنها
+          // يستخدم سعر العرض الساري إن وجد، وإلا السعر الأساسي.
+          const offerQuantity = !tiers && offerActive
+            ? (remainingSaleQuantity == null ? item.quantity : Math.min(item.quantity, remainingSaleQuantity))
+            : 0;
+          const fallbackUnitPrice = offerActive ? saleUnitPrice : baseUnitPrice;
+          const lineTotal = tiers
+            ? progressiveTotal(tiers, item.quantity, fallbackUnitPrice)
+            : round3(offerQuantity * saleUnitPrice + (item.quantity - offerQuantity) * baseUnitPrice);
+          const unitPrice = round3(lineTotal / item.quantity);
+          return { productId: product.id, name: product.name, quantity: item.quantity, unitPrice, lineTotal, offerQuantity, pricingType: tiers ? "tiers" : offerActive ? "sale" : "base" };
         }),
       );
       const subtotal = verifiedItems.reduce((sum, item) => sum + item.lineTotal, 0);

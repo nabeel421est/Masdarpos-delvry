@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { trpc } from "@/lib/trpc";
+import { parseTiers, progressiveTotal, round3 } from "@shared/storePricing";
 import {
   Camera,
   Clock3,
@@ -49,6 +50,7 @@ type StoreProduct = {
   saleEndsAt: Date | string | null;
   saleQuantity: number | null;
   saleSoldCount: number | null;
+  tierPrices: string | null;
   unitLabel: string | null;
   imageUrl: string | null;
   stockQuantity: number | null;
@@ -139,7 +141,7 @@ function escapeReceiptText(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character] ?? character);
 }
 
-function getLinePricing(item: Pick<StoreProduct, "price" | "salePrice" | "saleEndsAt" | "saleQuantity" | "saleSoldCount"> & { quantity: number }) {
+function getLinePricing(item: Pick<StoreProduct, "price" | "salePrice" | "saleEndsAt" | "saleQuantity" | "saleSoldCount" | "tierPrices"> & { quantity: number }) {
   const baseUnitPrice = Number(item.price || 0);
   const saleUnitPrice = Number(item.salePrice ?? baseUnitPrice);
   const remainingSaleQuantity = item.saleQuantity == null ? null : Math.max(0, item.saleQuantity - Number(item.saleSoldCount ?? 0));
@@ -149,17 +151,25 @@ function getLinePricing(item: Pick<StoreProduct, "price" | "salePrice" | "saleEn
       && (!item.saleEndsAt || new Date(item.saleEndsAt).getTime() > Date.now())
       && (remainingSaleQuantity == null || remainingSaleQuantity > 0),
   );
-  const offerQuantity = hasActiveOffer ? (remainingSaleQuantity == null ? item.quantity : Math.min(item.quantity, remainingSaleQuantity)) : 0;
-  const total = offerQuantity * saleUnitPrice + (item.quantity - offerQuantity) * baseUnitPrice;
+  const tiers = parseTiers(item.tierPrices);
+  const hasQuantityPricing = tiers != null;
+  const offerQuantity = !hasQuantityPricing && hasActiveOffer ? (remainingSaleQuantity == null ? item.quantity : Math.min(item.quantity, remainingSaleQuantity)) : 0;
+  const fallbackUnitPrice = hasActiveOffer ? saleUnitPrice : baseUnitPrice;
+  const total = hasQuantityPricing
+    ? progressiveTotal(tiers, item.quantity, fallbackUnitPrice)
+    : round3(offerQuantity * saleUnitPrice + (item.quantity - offerQuantity) * baseUnitPrice);
+  const isDiscounted = total < item.quantity * baseUnitPrice;
 
   return {
     baseUnitPrice,
     hasActiveOffer,
+    hasQuantityPricing,
+    isDiscounted,
     offerDiscount: item.quantity * baseUnitPrice - total,
     discountPercent: baseUnitPrice > 0 ? Math.round(((baseUnitPrice - saleUnitPrice) / baseUnitPrice) * 100) : 0,
     offerQuantity,
     total,
-    unitPrice: item.quantity > 0 ? total / item.quantity : baseUnitPrice,
+    unitPrice: item.quantity > 0 ? round3(total / item.quantity) : baseUnitPrice,
   };
 }
 
@@ -353,7 +363,10 @@ export default function AdminPOSRegister() {
     const matchedCategory = selectedCategoryId === "all"
       ? products
       : products.filter((product) => String(product.categoryId ?? "") === selectedCategoryId || (selectedCategory?.name && product.category === selectedCategory.name));
-    return offerOnly ? matchedCategory.filter((product) => getLinePricing({ ...product, quantity: 1 }).hasActiveOffer) : matchedCategory;
+    return offerOnly ? matchedCategory.filter((product) => {
+      const pricing = getLinePricing({ ...product, quantity: 1 });
+      return pricing.hasActiveOffer || pricing.hasQuantityPricing;
+    }) : matchedCategory;
   }, [categories, products, selectedCategoryId, offerOnly]);
 
   const filteredProducts = useMemo(() => {
@@ -429,6 +442,7 @@ export default function AdminPOSRegister() {
         saleEndsAt: null,
         saleQuantity: null,
         saleSoldCount: 0,
+        tierPrices: null,
         unitLabel: variables.unitLabel ?? null,
         imageUrl: null,
         stockQuantity: variables.stockQuantity ?? null,
@@ -1059,8 +1073,8 @@ export default function AdminPOSRegister() {
                       <span className="border-r border-[#d8dddf] text-center font-semibold" dir="ltr">{money(getLinePricing(item).total)}</span>
                       <span className="border-r border-[#d8dddf] text-center" dir={dir}>{item.unitLabel || tr("قطعة", "Piece")}</span>
                       <span className="border-r border-[#d8dddf] text-center" dir="ltr">
-                        {getLinePricing(item).hasActiveOffer && <span className="me-1 text-[9px] font-bold text-[#d65a79] line-through">{money(getLinePricing(item).baseUnitPrice)}</span>}
-                        <span className={getLinePricing(item).hasActiveOffer ? "font-bold text-[#d65a79]" : ""}>{money(getLinePricing(item).unitPrice)}</span>
+                        {getLinePricing(item).isDiscounted && <span className="me-1 text-[9px] font-bold text-[#d65a79] line-through">{money(getLinePricing(item).baseUnitPrice)}</span>}
+                        <span className={getLinePricing(item).isDiscounted ? "font-bold text-[#d65a79]" : ""}>{money(getLinePricing(item).unitPrice)}</span>
                       </span>
                       <div className="flex h-full items-center justify-center gap-1 border-r border-[#d8dddf]" dir="ltr">
                         <button type="button" onClick={() => setQuantity(item.id, -1)} className="grid h-5 w-5 place-items-center text-[#2e89c2] hover:bg-[#d8edf9]" aria-label={tr("إنقاص الكمية", "Decrease quantity")}><Minus className="h-3 w-3" /></button>
@@ -1071,6 +1085,7 @@ export default function AdminPOSRegister() {
                         <button type="button" onClick={() => removeItem(item.id)} className="text-[#df5d87] hover:text-[#bf3d68]" aria-label={tr("حذف الصنف", "Remove item")}><Trash2 className="h-3.5 w-3.5" /></button>
                         <span className="truncate font-semibold">{isArabic ? item.name : item.nameEn || item.name}</span>
                         {getLinePricing(item).hasActiveOffer && <span className="shrink-0 rounded-sm bg-[#fce4eb] px-1 py-0.5 text-[8px] font-bold text-[#c5486b]">{tr(`خصم ${getLinePricing(item).discountPercent}%`, `${getLinePricing(item).discountPercent}% off`)}</span>}
+                        {getLinePricing(item).hasQuantityPricing && <span className="shrink-0 rounded-sm bg-[#e4f3fb] px-1 py-0.5 text-[8px] font-bold text-[#1975a8]">{tr("سعر كمية", "Quantity price")}</span>}
                       </div>
                     </>
                   ) : (
@@ -1196,6 +1211,7 @@ export default function AdminPOSRegister() {
                   <div dir="ltr" className="flex items-center justify-between bg-[#2f89c2] px-1 py-0.5 text-[11px] font-bold text-white">
                     <span>{money(getLinePricing({ ...product, quantity: 1 }).unitPrice)}</span>
                     {getLinePricing({ ...product, quantity: 1 }).hasActiveOffer && <span className="rounded-sm bg-white/20 px-1 text-[8px]">{tr(`خصم ${getLinePricing({ ...product, quantity: 1 }).discountPercent}%`, `${getLinePricing({ ...product, quantity: 1 }).discountPercent}% off`)}</span>}
+                    {getLinePricing({ ...product, quantity: 1 }).hasQuantityPricing && <span className="rounded-sm bg-white/20 px-1 text-[8px]">{tr("سعر كمية", "Qty price")}</span>}
                   </div>
                   {getLinePricing({ ...product, quantity: 1 }).hasActiveOffer && <div dir="ltr" className="bg-[#fdf0f4] px-1 py-0.5 text-left text-[9px] font-semibold text-[#c5486b] line-through">{money(getLinePricing({ ...product, quantity: 1 }).baseUnitPrice)}</div>}
                   <p className="min-h-8 p-1 text-center text-[10px] leading-3 text-[#48555b]">{isArabic ? product.name : product.nameEn || product.name}</p>

@@ -368,9 +368,23 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("ReceiptText className=\"h-4 w-4\"");
     expect(registerSource).not.toContain('>CASH<');
     expect(routerSource).toContain("const offerActive = Boolean(");
-    expect(routerSource).toContain("const offerQuantity = offerActive");
+    expect(routerSource).toContain("const tiers = parseTiers(product.tierPrices)");
+    expect(routerSource).toContain("const offerQuantity = !tiers && offerActive");
     expect(routerSource).toContain("await db.incrementSaleSoldCount");
     expect(dbSource).toContain("export async function incrementSaleSoldCount");
+  });
+
+  it("يعيد تسعير نقطة البيع بشرائح الكمية من بيانات الصنف ولا يعتمد على الواجهة فقط", () => {
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
+
+    expect(registerSource).toContain('import { parseTiers, progressiveTotal, round3 } from "@shared/storePricing"');
+    expect(registerSource).toContain("hasQuantityPricing");
+    expect(registerSource).toContain("progressiveTotal(tiers, item.quantity, fallbackUnitPrice)");
+    expect(registerSource).toContain('tr("سعر كمية", "Quantity price")');
+    expect(routerSource).toContain("const tiers = parseTiers(product.tierPrices)");
+    expect(routerSource).toContain("progressiveTotal(tiers, item.quantity, fallbackUnitPrice)");
+    expect(routerSource).toContain('pricingType: tiers ? "tiers" : offerActive ? "sale" : "base"');
   });
 
   it("يفتح نموذج كوبون الخصم المستقل ويعرض النتيجة أو سبب الرفض ويدعم المسح بالكاميرا", () => {
