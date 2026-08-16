@@ -638,7 +638,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain('tr("كوبون", "Coupon")');
   });
 
-  it("يوحد مسودات الفواتير الدائمة والمحلية ويستعيد كل بيانات الفاتورة من المسودة الدائمة", () => {
+  it("يوحد مسودات الفواتير الدائمة والمحلية ويطلب تأكيداً قبل حذف المسودة المستعادة", () => {
     const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
 
     expect(registerSource).toContain("trpc.pos.drafts.useQuery");
@@ -652,6 +652,13 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("setAppliedCouponCode(invoice.couponCode ?? \"\");");
     expect(registerSource).toContain("setAppliedCouponDetails(invoice.couponDetails ?? null);");
     expect(registerSource).toContain("setFulfillmentType(invoice.fulfillmentType ?? \"instant\");");
+    expect(registerSource).toContain("const [draftRestoreCandidate, setDraftRestoreCandidate] = useState<HeldInvoice | null>(null);");
+    expect(registerSource).toContain("const requestRestoreHeldInvoice = (invoice: HeldInvoice) => {");
+    expect(registerSource).toContain("setDraftRestoreCandidate(invoice);");
+    expect(registerSource).toContain("<AlertDialog open={Boolean(draftRestoreCandidate)}");
+    expect(registerSource).toContain('tr("إبقاء المسودة", "Keep draft")');
+    expect(registerSource).toContain('tr("استعادة وحذف المسودة", "Restore and delete draft")');
+    expect(registerSource).toContain("onClick={() => requestRestoreHeldInvoice(invoice)}");
     expect(registerSource).toContain("if (persistentHeldInvoices.some((entry) => entry.id === invoice.id)) {");
     expect(registerSource).toContain("deleteDraftMutation.mutate({ id: invoice.id, terminalId });");
   });

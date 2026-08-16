@@ -2,6 +2,16 @@ import { Button } from "@/components/ui/button";
 import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
 import { NotificationBell } from "@/components/NotificationBell";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -211,6 +221,7 @@ export default function AdminPOSRegister() {
   const [offerOnly, setOfferOnly] = useState(false);
   const [heldInvoices, setHeldInvoices] = useState<HeldInvoice[]>([]);
   const [draftsOpen, setDraftsOpen] = useState(false);
+  const [draftRestoreCandidate, setDraftRestoreCandidate] = useState<HeldInvoice | null>(null);
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [customerMenuOpen, setCustomerMenuOpen] = useState(false);
@@ -905,7 +916,13 @@ export default function AdminPOSRegister() {
     });
   };
 
-  const restoreHeldInvoice = (invoice: HeldInvoice) => {
+  const requestRestoreHeldInvoice = (invoice: HeldInvoice) => {
+    setDraftRestoreCandidate(invoice);
+  };
+
+  const restoreHeldInvoice = () => {
+    const invoice = draftRestoreCandidate;
+    if (!invoice) return;
     setCart(invoice.cart);
     setPaymentMethod(invoice.paymentMethod);
     setTendered(invoice.tendered);
@@ -925,6 +942,7 @@ export default function AdminPOSRegister() {
     } else {
       setHeldInvoices((current) => current.filter((entry) => entry.id !== invoice.id));
     }
+    setDraftRestoreCandidate(null);
     setDraftsOpen(false);
     toast.success(tr("تمت استعادة المسودة إلى الفاتورة الحالية.", "Draft restored to the current invoice."));
   };
@@ -1528,7 +1546,7 @@ export default function AdminPOSRegister() {
                   <p className="mt-1 text-[10px] text-[#86949a]">{new Date(invoice.createdAt).toLocaleTimeString(isArabic ? "ar-BH" : "en-US", { hour: "2-digit", minute: "2-digit" })}</p>
                 </div>
                 <div className="flex shrink-0 gap-2">
-                  <Button type="button" size="sm" onClick={() => restoreHeldInvoice(invoice)} className="h-8 rounded-sm bg-[#2f89c2] text-xs hover:bg-[#1f73aa]">{tr("استعادة", "Restore")}</Button>
+                  <Button type="button" size="sm" onClick={() => requestRestoreHeldInvoice(invoice)} className="h-8 rounded-sm bg-[#2f89c2] text-xs hover:bg-[#1f73aa]">{tr("استعادة", "Restore")}</Button>
                   <Button type="button" size="sm" variant="outline" onClick={() => removeHeldInvoice(invoice.id)} className="h-8 rounded-sm border-[#e0a9b9] text-xs text-[#ca4b72] hover:bg-[#fff2f5]">{tr("حذف", "Delete")}</Button>
                 </div>
               </div>
@@ -1536,6 +1554,21 @@ export default function AdminPOSRegister() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={Boolean(draftRestoreCandidate)} onOpenChange={(open) => { if (!open) setDraftRestoreCandidate(null); }}>
+        <AlertDialogContent dir={dir} className="max-w-md border-[#9cb7c5] bg-[#fbfdfe]">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[#244454]">{tr("تأكيد استعادة المسودة", "Confirm draft restoration")}</AlertDialogTitle>
+            <AlertDialogDescription className="leading-6 text-[#60747c]">
+              {tr("سيتم نقل محتويات المسودة إلى الفاتورة الحالية ثم حذف المسودة المحفوظة. هل ترغب بالمتابعة؟", "The draft contents will be restored to the current invoice and the saved draft will then be deleted. Do you want to continue?")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-[#b8cbd5] text-[#4c6570] hover:bg-[#f1f7fa]">{tr("إبقاء المسودة", "Keep draft")}</AlertDialogCancel>
+            <AlertDialogAction onClick={restoreHeldInvoice} className="bg-[#2f89c2] hover:bg-[#1f73aa]">{tr("استعادة وحذف المسودة", "Restore and delete draft")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <PdfPreviewDialog
         open={Boolean(completedInvoice)}
