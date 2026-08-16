@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
+import { NotificationBell } from "@/components/NotificationBell";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -170,6 +171,7 @@ export default function AdminPOSRegister() {
   const [appliedCouponCode, setAppliedCouponCode] = useState("");
   const [couponDiscount, setCouponDiscount] = useState("0");
   const [appliedCouponDetails, setAppliedCouponDetails] = useState<{ discountType: "percent" | "fixed"; discountValue: number; maxDiscount: number | null } | null>(null);
+  const [couponRejectionReason, setCouponRejectionReason] = useState("");
   const [couponScannerOpen, setCouponScannerOpen] = useState(false);
   const [paymentPanelWidth, setPaymentPanelWidth] = useState(360);
   const [selectedCategoryId, setSelectedCategoryId] = useState("all");
@@ -466,10 +468,14 @@ export default function AdminPOSRegister() {
       setAppliedCouponCode(result.code);
       setCouponDiscount(result.discount.toFixed(3));
       setAppliedCouponDetails({ discountType: result.discountType, discountValue: result.discountValue, maxDiscount: result.maxDiscount });
+      setCouponRejectionReason("");
       setCouponInput("");
       toast.success(tr(`تم تطبيق كوبون ${result.code} بخصم ${money(result.discount)} د.ب.`, `Coupon ${result.code} was applied for ${money(result.discount)} BHD off.`));
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => {
+      setCouponRejectionReason(error.message);
+      toast.error(error.message);
+    },
   });
 
   const applyCoupon = (enteredCouponCode = couponInput) => {
@@ -481,7 +487,8 @@ export default function AdminPOSRegister() {
       toast.error(tr("أدخل رمز كوبون الخصم.", "Enter a discount coupon code."));
       return;
     }
-    validateCouponMutation.mutate({ terminalId, customerId: selectedCustomer?.id, couponCode: enteredCouponCode.trim(), subtotal });
+    setCouponRejectionReason("");
+    validateCouponMutation.mutate({ terminalId, couponCode: enteredCouponCode.trim(), subtotal });
   };
 
   const handleCouponDetected = (couponCode: string) => {
@@ -495,6 +502,7 @@ export default function AdminPOSRegister() {
     setAppliedCouponCode("");
     setCouponDiscount("0");
     setAppliedCouponDetails(null);
+    setCouponRejectionReason("");
     setCouponDialogOpen(false);
     toast.success(tr("تمت إزالة كوبون الخصم من الفاتورة.", "The discount coupon was removed from the invoice."));
   };
@@ -858,6 +866,7 @@ export default function AdminPOSRegister() {
             <span className="rounded-sm bg-[#e3f0f7] px-1.5 py-0.5 font-mono text-[#206c99]" title={tr("مدة الوردية الحالية", "Current shift duration")}>{tr("المدة", "Duration")}: {shiftDuration}</span>
           </div>
           <div dir={dir} className="flex h-full items-center gap-2 border-s border-[#aabcc5] px-2.5">
+            <NotificationBell />
             <div className="flex items-center gap-1.5 text-[#34434a]" title={tr("المستخدم الحالي", "Current user")}>
               <UserRound className="h-3.5 w-3.5 text-[#1e6c9c]" />
               <span className="max-w-28 truncate font-bold">{admin?.name || admin?.username || tr("مستخدم", "User")}</span>
@@ -896,9 +905,10 @@ export default function AdminPOSRegister() {
               <div className="flex h-9 items-center px-2">
               <button
                 type="button"
-                onClick={() => setSearch("")}
+                onClick={() => navigate("/store?create=1")}
                 className="flex h-7 w-7 shrink-0 items-center justify-center bg-[#2a8bc5] text-white transition hover:bg-[#1775ad]"
-                aria-label={tr("مسح البحث", "Clear search")}
+                aria-label={tr("إضافة صنف جديد", "Add a new item")}
+                title={tr("إضافة صنف جديد", "Add a new item")}
               >
                 <Plus className="h-4 w-4" />
               </button>
@@ -999,7 +1009,7 @@ export default function AdminPOSRegister() {
             <button type="button" onClick={() => setTendered(0)} className="mt-8 w-[calc(100%-10px)] bg-[#df5d87] py-1 text-[10px] font-semibold text-white transition hover:bg-[#c54670]">{tr("مسح", "Clear")}</button>
           </aside>
 
-          <section dir={dir} className="relative min-h-[728px] bg-white px-3 pt-4">
+          <section dir={dir} className="relative min-h-[728px] max-h-[calc(100vh-36px)] overflow-y-auto bg-white px-3 pb-20 pt-4">
             <button type="button" onPointerDown={startPanelResize} className="absolute inset-y-0 -start-1.5 z-20 flex w-3 cursor-col-resize items-center justify-center text-[#70a5c5] hover:bg-[#e5f3fa]" aria-label={tr("اسحب لتكبير أو تصغير لوحة الدفع", "Drag to resize payment panel")} title={tr("اسحب يميناً للتصغير ويساراً للتكبير", "Drag right to shrink and left to expand")}><GripVertical className="h-4 w-4" /></button>
             <div className="mb-3 overflow-hidden border border-[#b9cdda] bg-[#f6fbfe]">
               <div className="flex items-center justify-between border-b border-[#d3e1e7] bg-[#e3f1f7] px-2 py-1.5 text-[10px] font-bold text-[#35667f]">
@@ -1060,7 +1070,7 @@ export default function AdminPOSRegister() {
 
             <div className="mt-2 border border-[#cfd8dc] text-[11px]">
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("الأصناف", "Items")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{cart.length} ({money(totalDue)})</b></div>
-              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("كوبون", "Coupon")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium text-[#c5486b]">{money(offersDiscount)}</b></div>
+              <button type="button" onClick={() => setCouponDialogOpen(true)} className="grid w-full grid-cols-[1fr_132px] border-b border-[#d7dfe2] text-right transition hover:bg-[#fff3f7]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("كوبون", "Coupon")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium text-[#c5486b]">{money(Number(couponDiscount))}</b></button>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("خصم الفاتورة", "Invoice discount")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(appliedDiscount)}</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#fff7e8] p-2 font-semibold text-[#9a6519]">{tr("إجمالي المبلغ الموفر", "Total savings")}</span><b dir="ltr" className="border-s border-[#d7dfe2] bg-[#fffaf0] p-2 text-center font-bold text-[#b37215]">{money(totalSavings)}</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("إجمالي المستحق", "Amount due")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(totalDue)}</b></div>
@@ -1275,6 +1285,7 @@ export default function AdminPOSRegister() {
             <div className="px-8 pb-3 text-center">
               <Button type="button" variant="outline" onClick={() => setCouponScannerOpen(true)} className="h-9 border-[#2f89c2] bg-[#f6fbfe] text-xs font-bold text-[#1e6c9c] hover:bg-[#e6f4fb] hover:text-[#145275]"><Camera className="me-1.5 h-4 w-4" />{tr("مسح QR أو الباركود بالكاميرا", "Scan QR or barcode with camera")}</Button>
             </div>
+            {couponRejectionReason ? <div role="alert" className="mx-8 mb-4 rounded-sm border border-[#f1b9ca] bg-[#fff2f6] p-3 text-center text-[#a92e55]"><p className="text-xs font-black">{tr("تعذر تطبيق الكوبون", "Coupon could not be applied")}</p><p className="mt-1 text-xs font-semibold leading-5">{couponRejectionReason}</p></div> : null}
             {appliedCouponCode && appliedCouponDetails ? <div className="mx-8 mb-4 rounded-sm border border-[#a9d8bf] bg-[#f0fbf4] p-3 text-center text-[#18734a]">
               <p className="text-xs font-bold">{tr(`تم التحقق من الكوبون: ${appliedCouponCode}`, `Coupon verified: ${appliedCouponCode}`)}</p>
               {appliedCouponDetails.discountType === "percent" ? <p className="mt-1 text-sm font-black">{tr(`نسبة الخصم: ${appliedCouponDetails.discountValue}%`, `Discount rate: ${appliedCouponDetails.discountValue}%`)}</p> : <p className="mt-1 text-sm font-black">{tr(`قيمة الخصم: ${money(appliedCouponDetails.discountValue)} د.ب`, `Discount value: ${money(appliedCouponDetails.discountValue)} BHD`)}</p>}

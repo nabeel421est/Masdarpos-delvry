@@ -373,7 +373,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(dbSource).toContain("export async function incrementSaleSoldCount");
   });
 
-  it("يفتح نموذج كوبون الخصم في نقطة البيع ويتحقق منه قبل تمرير الكود إلى البيع", () => {
+  it("يفتح نموذج كوبون الخصم المستقل ويعرض النتيجة أو سبب الرفض ويدعم المسح بالكاميرا", () => {
     const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
     const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
     const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
@@ -386,7 +386,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("trpc.pos.validateCoupon.useMutation");
     expect(registerSource).toContain("const [couponDialogOpen, setCouponDialogOpen] = useState(false)");
     expect(registerSource).toContain("const [appliedCouponCode, setAppliedCouponCode] = useState");
-    expect(registerSource).toContain("validateCouponMutation.mutate({ terminalId, customerId: selectedCustomer?.id, couponCode: enteredCouponCode.trim(), subtotal })");
+    expect(registerSource).toContain("validateCouponMutation.mutate({ terminalId, couponCode: enteredCouponCode.trim(), subtotal })");
     expect(registerSource).toContain("couponCode: appliedCouponCode || undefined");
     expect(registerSource).toContain("const [couponScannerOpen, setCouponScannerOpen] = useState(false)");
     expect(registerSource).toContain("BarcodeCameraScanner open={couponScannerOpen}");
@@ -394,9 +394,22 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain('tr("مسح QR أو الباركود بالكاميرا", "Scan QR or barcode with camera")');
     expect(registerSource).toContain("نسبة الخصم:");
     expect(registerSource).toContain("قيمة الخصم المطبقة على هذه الفاتورة:");
+    expect(registerSource).toContain("const [couponRejectionReason, setCouponRejectionReason] = useState");
+    expect(registerSource).toContain("setCouponRejectionReason(error.message)");
+    expect(registerSource).toContain('tr("تعذر تطبيق الكوبون", "Coupon could not be applied")');
     expect(registerSource).toContain('tr("ادخل كوبون الخصم", "Enter discount coupon")');
     expect(registerSource).toContain('tr("إلغاء الكوبون", "Remove coupon")');
     expect(registerSource).toContain('tr("التحقق من الكوبون Enter", "Verify coupon Enter")');
+  });
+
+  it("يعرض تنبيهات الإدارة ويفتح نموذج إضافة الصنف ويتيح تمرير لوحة الدفع", () => {
+    const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
+
+    expect(registerSource).toContain('import { NotificationBell } from "@/components/NotificationBell"');
+    expect(registerSource).toContain("<NotificationBell />");
+    expect(registerSource).toContain('navigate("/store?create=1")');
+    expect(registerSource).toContain('tr("إضافة صنف جديد", "Add a new item")');
+    expect(registerSource).toContain("max-h-[calc(100vh-36px)] overflow-y-auto");
   });
 
   it("يحفظ إعدادات نقاط البيع بصورة مستقلة لكل محطة عمل", () => {
