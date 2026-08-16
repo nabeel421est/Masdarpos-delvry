@@ -199,6 +199,7 @@ export default function AdminPOSRegister() {
   const { admin, isAuthenticated, loading } = useAdminAuth();
   const { language, dir } = useLanguage();
   const [, navigate] = useLocation();
+  const isMasdarPosRoute = window.location.pathname.startsWith("/masdar-pos");
   const isArabic = language === "ar";
   const tr = (ar: string, en: string) => (isArabic ? ar : en);
   const routeTerminalId = new URLSearchParams(window.location.search).get("terminalId") ?? new URLSearchParams(window.location.search).get("terminal");
@@ -304,8 +305,8 @@ export default function AdminPOSRegister() {
   }, [heldInvoices, persistentHeldInvoices]);
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) navigate("/admin");
-  }, [isAuthenticated, loading, navigate]);
+    if (!loading && !isAuthenticated) navigate(isMasdarPosRoute ? "/masdar-pos/login" : "/admin");
+  }, [isAuthenticated, isMasdarPosRoute, loading, navigate]);
 
   useEffect(() => {
     const closeMenusOnExternalClick = (event: MouseEvent) => {

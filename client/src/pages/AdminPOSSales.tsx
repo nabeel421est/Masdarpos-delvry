@@ -16,13 +16,14 @@ export default function AdminPOSSales() {
   const { isAuthenticated, loading } = useAdminAuth();
   const { language, dir } = useLanguage();
   const [, navigate] = useLocation();
+  const isMasdarPosRoute = window.location.pathname.startsWith("/masdar-pos");
   const isArabic = language === "ar";
   const [search, setSearch] = useState("");
   const tierSalesQuery = trpc.pos.quantityTierSalesReport.useQuery(undefined, { enabled: isAuthenticated });
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) navigate("/admin");
-  }, [isAuthenticated, loading, navigate]);
+    if (!loading && !isAuthenticated) navigate(isMasdarPosRoute ? "/masdar-pos/login" : "/admin");
+  }, [isAuthenticated, isMasdarPosRoute, loading, navigate]);
 
   const rows = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase();

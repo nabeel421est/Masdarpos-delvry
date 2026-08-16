@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import {
   Calculator,
@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { usePageMeta } from "@/hooks/usePageMeta";
 
 /**
@@ -19,9 +20,18 @@ import { usePageMeta } from "@/hooks/usePageMeta";
  */
 export default function MasdarPosPortal() {
   const { t, dir } = useLanguage();
+  const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
+
+  useEffect(() => {
+    if (!loading && !isAuthenticated) navigate("/masdar-pos/login");
+  }, [isAuthenticated, loading, navigate]);
+
+  if (loading || !isAuthenticated) {
+    return <div className="min-h-[100dvh] bg-[#f4f8fb]" dir={dir} />;
+  }
 
   const goToRegister = () => navigate("/masdar-pos/register");
   const menuItems = [
