@@ -197,6 +197,10 @@ export default function AdminPOSRegister() {
     { terminalId: Number.isFinite(terminalId) && terminalId > 0 ? terminalId : 0 },
     { enabled: isAuthenticated && Number.isFinite(terminalId) && terminalId > 0, refetchInterval: 30_000 },
   );
+  const terminalSettingsQuery = trpc.pos.settings.useQuery(
+    { terminalId: Number.isFinite(terminalId) && terminalId > 0 ? terminalId : 0 },
+    { enabled: isAuthenticated && Number.isFinite(terminalId) && terminalId > 0 },
+  );
   const productsQuery = trpc.store.listAll.useQuery(undefined, { enabled: isAuthenticated });
   const categoriesQuery = trpc.store.listActiveCategories.useQuery(undefined, { enabled: isAuthenticated });
   const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated });
@@ -226,6 +230,7 @@ export default function AdminPOSRegister() {
   }).length;
   const terminal = registerQuery.data?.terminal;
   const openShift = registerQuery.data?.openShift;
+  const configuredReportManagerPhone = terminalSettingsQuery.data?.values?.reportManagerPhone?.trim() ?? "";
   const persistentHeldInvoices = useMemo<HeldInvoice[]>(() => (draftsQuery.data ?? []).flatMap((draft) => {
     try {
       const payload = JSON.parse(draft.draftJson) as Omit<HeldInvoice, "id" | "createdAt">;
@@ -521,6 +526,7 @@ export default function AdminPOSRegister() {
   const requestShiftClose = () => {
     setClosingBalance("");
     setClosingNote("");
+    setReportRecipientPhone(configuredReportManagerPhone);
     setDailyReportUrl(null);
     setDailyReportNumber("");
     setEndShiftDialogOpen(true);
@@ -581,7 +587,21 @@ export default function AdminPOSRegister() {
       toast.error(tr("أدخل الرصيد النقدي الفعلي عند الإغلاق.", "Enter the actual cash balance at closing."));
       return;
     }
-    closeCashRegisterMutation.mutate({ terminalId, closingBalance, closingNote: closingNote.trim() || undefined });
+    if (!reportRecipientPhone.trim()) {
+      toast.error(tr("أدخل رقم واتساب مدير تقارير الوردية أو احفظه من إعدادات المحطة قبل الإنهاء.", "Enter the shift report manager WhatsApp number or save it in terminal settings before closing."));
+      return;
+    }
+    shiftDailyReportMutation.mutate(
+      {
+        terminalId,
+        closingBalance,
+        closingNote: closingNote.trim() || undefined,
+        recipientPhone: reportRecipientPhone.trim(),
+      },
+      {
+        onSuccess: () => closeCashRegisterMutation.mutate({ terminalId, closingBalance, closingNote: closingNote.trim() || undefined }),
+      },
+    );
   };
 
   const completeSaleMutation = trpc.pos.completeSale.useMutation({
@@ -898,7 +918,7 @@ export default function AdminPOSRegister() {
               <div dir={dir} className="border-r border-[#dde4e7] py-2"><p>{tr("رسوم توصيل", "Delivery fee")}</p><b dir="ltr">0.000</b></div>
               <div dir={dir} className="border-r border-[#dde4e7] py-2"><p>{tr("النظام الضريبي", "Tax")}</p><b dir="ltr">0.000</b></div>
               <label dir={dir} className="border-r border-[#dde4e7] py-1"><p>{tr("الخصم", "Discount")}</p><Input value={discount} onChange={(event) => setDiscount(event.target.value)} inputMode="decimal" className="mx-auto h-5 w-20 rounded-none border-0 bg-transparent p-0 text-center text-[11px] font-bold shadow-none focus-visible:ring-0" aria-label={tr("خصم الفاتورة", "Invoice discount")} /></label>
-              <div dir={dir} className="py-2"><p>{tr("خصم العروض", "Offer discount")}</p><b dir="ltr" className={offersDiscount > 0 ? "text-[#c5486b]" : ""}>{money(offersDiscount)}</b></div>
+              <div dir={dir} className="py-2"><p>{tr("كوبون", "Coupon")}</p><b dir="ltr" className={offersDiscount > 0 ? "text-[#c5486b]" : ""}>{money(offersDiscount)}</b></div>
             </div>
             <div dir={dir} className="flex h-11 items-center justify-center bg-white text-center">
               <div>
@@ -981,7 +1001,7 @@ export default function AdminPOSRegister() {
 
             <div className="mt-2 border border-[#cfd8dc] text-[11px]">
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("الأصناف", "Items")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{cart.length} ({money(totalDue)})</b></div>
-              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("خصم العروض", "Offer discount")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium text-[#c5486b]">{money(offersDiscount)}</b></div>
+              <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("كوبون", "Coupon")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium text-[#c5486b]">{money(offersDiscount)}</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("خصم الفاتورة", "Invoice discount")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(appliedDiscount)}</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#fff7e8] p-2 font-semibold text-[#9a6519]">{tr("إجمالي المبلغ الموفر", "Total savings")}</span><b dir="ltr" className="border-s border-[#d7dfe2] bg-[#fffaf0] p-2 text-center font-bold text-[#b37215]">{money(totalSavings)}</b></div>
               <div className="grid grid-cols-[1fr_132px] border-b border-[#d7dfe2]"><span className="bg-[#f8fbfc] p-2 text-[#718085]">{tr("إجمالي المستحق", "Amount due")}</span><b dir="ltr" className="border-s border-[#d7dfe2] p-2 text-center font-medium">{money(totalDue)}</b></div>
@@ -1155,7 +1175,7 @@ export default function AdminPOSRegister() {
 
             <div className="grid gap-3 md:grid-cols-2">
               <label className="block space-y-1.5 text-xs font-bold text-[#405764]" htmlFor="pos-closing-balance"><span>{tr("نقدي الصندوق عند الإغلاق", "Closing drawer cash")}</span><Input id="pos-closing-balance" autoFocus value={closingBalance} onChange={(event) => setClosingBalance(event.target.value)} inputMode="decimal" placeholder="0.000" className="h-10 border-[#b9ced9] bg-white text-sm focus-visible:ring-[#2f89c2]" /></label>
-              <label className="block space-y-1.5 text-xs font-bold text-[#405764]" htmlFor="pos-report-phone"><span>{tr("واتساب مدير النظام لإرسال PDF", "System manager WhatsApp for PDF")}</span><Input id="pos-report-phone" value={reportRecipientPhone} onChange={(event) => setReportRecipientPhone(event.target.value)} inputMode="tel" placeholder="973XXXXXXXX" className="h-10 border-[#b9ced9] bg-white text-sm focus-visible:ring-[#2f89c2]" /></label>
+              <label className="block space-y-1.5 text-xs font-bold text-[#405764]" htmlFor="pos-report-phone"><span>{tr("واتساب مدير تقارير الوردية لإرسال PDF", "Shift report manager WhatsApp for PDF")}</span><Input id="pos-report-phone" dir="ltr" value={reportRecipientPhone} onChange={(event) => setReportRecipientPhone(event.target.value)} inputMode="tel" placeholder="973XXXXXXXX" className="h-10 border-[#b9ced9] bg-white text-sm focus-visible:ring-[#2f89c2]" /><small className="block font-normal leading-4 text-[#71838c]">{configuredReportManagerPhone ? tr("تمت تعبئة الرقم من إعدادات هذه المحطة، ويمكن تعديله لهذه الوردية فقط.", "Prefilled from this terminal's settings; it may be adjusted for this shift only.") : tr("احفظ الرقم من إعدادات المحطة ليُعبأ تلقائياً في كل وردية.", "Save this number in terminal settings to prefill it for every shift.")}</small></label>
             </div>
             <label className="block space-y-1.5 text-xs font-bold text-[#405764]" htmlFor="pos-closing-note"><span>{tr("ملاحظات", "Notes")}</span><textarea id="pos-closing-note" value={closingNote} onChange={(event) => setClosingNote(event.target.value)} maxLength={500} className="h-24 w-full resize-none border border-[#b9ced9] bg-[#f5f6f7] p-3 text-sm outline-none focus:border-[#2f89c2]" placeholder={tr("أضف ملاحظات المطابقة أو التسليم إن وجدت…", "Add reconciliation or handover notes if needed…")} /></label>
 
@@ -1167,7 +1187,7 @@ export default function AdminPOSRegister() {
               </div>
               <div className="flex gap-2">
                 <Button type="button" variant="outline" disabled={closeCashRegisterMutation.isPending} onClick={() => setEndShiftDialogOpen(false)} className="border-[#9bb0bc] text-[#48626f]">{tr("إلغاء", "Cancel")}</Button>
-                <Button type="submit" disabled={closeCashRegisterMutation.isPending} className="bg-[#2f89c2] hover:bg-[#1e6c9c]"><LogOut className="me-1.5 h-4 w-4" />{closeCashRegisterMutation.isPending ? tr("جارٍ الإنهاء…", "Closing…") : tr("إنهاء السجل", "End register")}</Button>
+                <Button type="submit" disabled={closeCashRegisterMutation.isPending || shiftDailyReportMutation.isPending} className="bg-[#2f89c2] hover:bg-[#1e6c9c]"><LogOut className="me-1.5 h-4 w-4" />{shiftDailyReportMutation.isPending ? tr("جارٍ إرسال التقرير…", "Sending report…") : closeCashRegisterMutation.isPending ? tr("جارٍ الإنهاء…", "Closing…") : tr("إنهاء السجل وإرسال التقرير", "Close register and send report")}</Button>
               </div>
             </div>
             {dailyReportUrl ? <p className="text-center text-xs font-semibold text-[#188b5a]">{tr(`تم تجهيز ملف ${dailyReportNumber} للمعاينة والطباعة.`, `${dailyReportNumber} is ready for preview and printing.`)}</p> : null}

@@ -87,6 +87,7 @@ const DEFAULT_VALUES: Record<string, string> = {
   categoryIconWidth: "178",
   categoryIconHeight: "178",
   categoryImageFit: "contain",
+  reportManagerPhone: "",
 };
 
 const DEFAULT_TOGGLES: Record<string, boolean> = {
@@ -296,6 +297,8 @@ export default function AdminPOSSettings() {
               <FormField label={tr("عدد مرات المحاولة لإدخال كود الخصم", "Discount code attempt limit")}><Input type="number" min="1" value={values.discountAttempts} onChange={(event) => setValue("discountAttempts", event.target.value)} /></FormField>
               <FormField label={tr("فترة الحظر بعد تجاوز محاولات إدخال كود الخصم (بالساعات)", "Lockout duration after discount-code attempts (hours)")}><Input type="number" min="0" step="0.25" value={values.discountLockHours} onChange={(event) => setValue("discountLockHours", event.target.value)} /></FormField>
               <FormField label={tr("إدخال الخصم بواسطة كود سري", "Secret code for discount entry")}><Input type="password" value={values.discountCode} onChange={(event) => setValue("discountCode", event.target.value)} placeholder="••••••" /></FormField>
+              <FormField label={tr("رقم واتساب مدير تقارير الوردية", "Shift report manager WhatsApp")}><Input dir="ltr" inputMode="tel" value={values.reportManagerPhone} onChange={(event) => setValue("reportManagerPhone", event.target.value)} placeholder="973XXXXXXXX" aria-describedby="pos-report-manager-phone-help" /></FormField>
+              <p id="pos-report-manager-phone-help" className="-mt-2 text-xs leading-5 text-slate-500 md:col-span-2 xl:col-span-3">{tr("يُستخدم هذا الرقم تلقائياً لإرسال ملف PDF لسجل اليومية عند إنهاء وردية هذه المحطة.", "This number receives the daily-register PDF automatically when this terminal's shift is closed.")}</p>
             </div>
           </SettingsCard></TabsContent>
 

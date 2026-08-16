@@ -363,7 +363,7 @@ describe("تنقل أقسام المخزون", () => {
     const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
 
     expect(registerSource).toContain("function getLinePricing");
-    expect(registerSource).toContain("خصم العروض");
+    expect(registerSource).toContain('tr("كوبون", "Coupon")');
     expect(registerSource).toContain("Invoice drafts");
     expect(registerSource).toContain("ReceiptText className=\"h-4 w-4\"");
     expect(registerSource).not.toContain('>CASH<');
@@ -568,8 +568,13 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("generateShiftDailyReport");
     expect(registerSource).toContain("printShiftDailyReport");
     expect(registerSource).toContain('tr("تقرير السجل اليومي", "Daily register report")');
-    expect(registerSource).toContain('tr("واتساب مدير النظام لإرسال PDF", "System manager WhatsApp for PDF")');
-    expect(registerSource).toContain('tr("إنهاء السجل", "End register")');
+    expect(registerSource).toContain("trpc.pos.settings.useQuery");
+    expect(registerSource).toContain("reportManagerPhone");
+    expect(registerSource).toContain("setReportRecipientPhone(configuredReportManagerPhone)");
+    expect(registerSource).toContain("recipientPhone: reportRecipientPhone.trim()");
+    expect(registerSource).toContain('tr("واتساب مدير تقارير الوردية لإرسال PDF", "Shift report manager WhatsApp for PDF")');
+    expect(registerSource).toContain('tr("إنهاء السجل وإرسال التقرير", "Close register and send report")');
+    expect(registerSource).toContain('tr("كوبون", "Coupon")');
   });
 
   it("يربط لوحة مراقبة الاستجابة بعقد إداري حي ومؤشرات المناديب والطلبات المتأخرة", () => {
