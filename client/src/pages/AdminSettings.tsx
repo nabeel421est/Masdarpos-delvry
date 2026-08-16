@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
 import { Archive, Bell, Calculator, ImagePlus, KeyRound, Loader2, MapPin, Palette, Pencil, Phone, Plus, Share2, ShieldAlert, ShieldCheck, Smartphone, Store, Timer, Trash2, Truck, UserCog } from "lucide-react";
@@ -2103,6 +2104,7 @@ function SystemUsersCard() {
   const [uPassword, setUPassword] = useState("");
   const [uPerms, setUPerms] = useState<PermissionKey[]>([]);
   const [uReviewBranches, setUReviewBranches] = useState<number[]>([]);
+  const [uPosCashierBranchId, setUPosCashierBranchId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
 
   const resetForm = () => {
@@ -2112,6 +2114,7 @@ function SystemUsersCard() {
     setUPassword("");
     setUPerms([]);
     setUReviewBranches([]);
+    setUPosCashierBranchId(null);
   };
 
   const createMutation = trpc.users.create.useMutation({
@@ -2148,13 +2151,14 @@ function SystemUsersCard() {
     setFormOpen(true);
   };
 
-  const openEdit = (u: { id: number; name: string; username: string; permissions: string[] | null; posShiftApprovalBranchIds?: number[] }) => {
+  const openEdit = (u: { id: number; name: string; username: string; permissions: string[] | null; posShiftApprovalBranchIds?: number[]; posCashierBranchId?: number | null }) => {
     setEditingId(u.id);
     setUName(u.name);
     setUUsername(u.username);
     setUPassword("");
     setUPerms((u.permissions ?? []) as PermissionKey[]);
     setUReviewBranches(u.posShiftApprovalBranchIds ?? []);
+    setUPosCashierBranchId(u.posCashierBranchId ?? null);
     setFormOpen(true);
   };
 
@@ -2175,13 +2179,14 @@ function SystemUsersCard() {
         toast.error(t("userFormInvalid"));
         return;
       }
-      createMutation.mutate({ name: uName.trim(), username: uUsername.trim(), password: uPassword, permissions: uPerms, posShiftApprovalBranchIds: uPerms.includes("pos_shift_review") ? uReviewBranches : [] });
+      createMutation.mutate({ name: uName.trim(), username: uUsername.trim(), password: uPassword, permissions: uPerms, posShiftApprovalBranchIds: uPerms.includes("pos_shift_review") ? uReviewBranches : [], posCashierBranchId: uPosCashierBranchId });
     } else {
       updateMutation.mutate({
         id: editingId,
         name: uName.trim(),
         permissions: uPerms,
         posShiftApprovalBranchIds: uPerms.includes("pos_shift_review") ? uReviewBranches : [],
+        posCashierBranchId: uPosCashierBranchId,
         ...(uPassword ? { password: uPassword } : {}),
       });
     }
@@ -2241,6 +2246,11 @@ function SystemUsersCard() {
                       {(u.permissions ?? []).includes("pos_shift_review") && (
                         <p className="text-[11px] font-medium text-sky-700 dark:text-sky-300">
                           {language === "ar" ? `نطاق اعتماد الورديات: ${(u.posShiftApprovalBranchIds ?? []).length ? `${(u.posShiftApprovalBranchIds ?? []).length} فرع` : "لم يُحدّد"}` : `Shift review scope: ${(u.posShiftApprovalBranchIds ?? []).length ? `${(u.posShiftApprovalBranchIds ?? []).length} branch(es)` : "not assigned"}`}
+                        </p>
+                      )}
+                      {u.posCashierBranchId && (
+                        <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                          {language === "ar" ? `نطاق تشغيل الكاشير: ${(branches.find((branch) => branch.id === u.posCashierBranchId)?.name) ?? "فرع محدد"}` : `Cashier operating scope: ${(branches.find((branch) => branch.id === u.posCashierBranchId)?.name) ?? "assigned branch"}`}
                         </p>
                       )}
                     </div>
@@ -2324,6 +2334,19 @@ function SystemUsersCard() {
                 )}
               </div>
             )}
+            <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 dark:border-emerald-900 dark:bg-emerald-950/25">
+              <div>
+                <Label className="text-emerald-950 dark:text-emerald-100">{language === "ar" ? "فرع تشغيل كاشير masdarPos" : "masdarPos cashier branch"}</Label>
+                <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">{language === "ar" ? "عيّن فرعاً ليُسمح للكاشير بتشغيل محطاته فقط. اتركه فارغاً عند تعيينه بمحطة مبيعات محددة من إعدادات المحطات." : "Choose a branch to allow this cashier only its terminals. Leave blank when the cashier is assigned directly to a terminal."}</p>
+              </div>
+              <Select value={uPosCashierBranchId ? String(uPosCashierBranchId) : "none"} onValueChange={(value) => setUPosCashierBranchId(value === "none" ? null : Number(value))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">{language === "ar" ? "محطة مبيعات معيّنة فقط" : "Direct terminal assignment only"}</SelectItem>
+                  {branches.map((branch) => <SelectItem key={branch.id} value={String(branch.id)}>{branch.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setFormOpen(false)}>{t("cancel")}</Button>
               <Button onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>

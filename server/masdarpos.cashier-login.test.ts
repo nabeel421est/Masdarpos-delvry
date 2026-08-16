@@ -9,6 +9,8 @@ describe("masdarPos cashier login contract", () => {
   const appRoutes = readFileSync(projectFile("client", "src", "App.tsx"), "utf8");
   const registerPage = readFileSync(projectFile("client", "src", "pages", "AdminPOSRegister.tsx"), "utf8");
   const salesPage = readFileSync(projectFile("client", "src", "pages", "AdminPOSSales.tsx"), "utf8");
+  const portalPage = readFileSync(projectFile("client", "src", "pages", "MasdarPosPortal.tsx"), "utf8");
+  const router = readFileSync(projectFile("server", "routers.ts"), "utf8");
 
   it("uses the verified active-admin session rather than a parallel client-only credential store", () => {
     expect(loginPage).toContain("trpc.auth.adminLogin.useMutation");
@@ -27,5 +29,14 @@ describe("masdarPos cashier login contract", () => {
     expect(appRoutes).toContain('path="/masdar-pos/login"');
     expect(registerPage).toContain('"/masdar-pos/login"');
     expect(salesPage).toContain('"/masdar-pos/login"');
+  });
+
+  it("enforces the cashier branch or directly assigned terminal on the server and surfaces the allowed scope", () => {
+    expect(router).toContain("posCashierBranchId");
+    expect(router).toContain("async function assertAssignedCashierAccess");
+    expect(router).toContain("هذه المحطة خارج فرع نقطة البيع المعيّن لحساب الكاشير");
+    expect(router).toContain("لا تملك محطة مبيعات أو فرعاً معيّناً لتشغيل نقطة البيع");
+    expect(portalPage).toContain("cashierBranchId");
+    expect(portalPage).toContain("نطاق تشغيلك:");
   });
 });

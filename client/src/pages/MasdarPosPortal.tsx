@@ -13,6 +13,7 @@ import {
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { usePageMeta } from "@/hooks/usePageMeta";
+import { trpc } from "@/lib/trpc";
 
 /**
  * بوابة masdarPos: نقطة دخول مهيأة للجوال لعمليات نقطة البيع.
@@ -20,7 +21,8 @@ import { usePageMeta } from "@/hooks/usePageMeta";
  */
 export default function MasdarPosPortal() {
   const { t, dir } = useLanguage();
-  const { isAuthenticated, loading } = useAdminAuth();
+  const { isAuthenticated, loading, admin } = useAdminAuth();
+  const { data: branches = [] } = trpc.branches.list.useQuery(undefined, { enabled: isAuthenticated });
   const [, navigate] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
@@ -34,6 +36,8 @@ export default function MasdarPosPortal() {
   }
 
   const goToRegister = () => navigate("/masdar-pos/register");
+  const cashierBranchId = (admin as { posCashierBranchId?: number | null } | null)?.posCashierBranchId;
+  const cashierBranchName = cashierBranchId ? branches.find((branch) => branch.id === cashierBranchId)?.name : null;
   const menuItems = [
     { label: t("posPortalHome"), icon: Home, action: () => setMenuOpen(false) },
     { label: t("posPortalRegister"), icon: Calculator, action: goToRegister },
@@ -63,7 +67,9 @@ export default function MasdarPosPortal() {
         </header>
 
         <main className="flex flex-1 flex-col">
-          <section className="min-h-[43vh] flex-1 bg-white" aria-label={t("posPortalWorkspace")} />
+          <section className="flex min-h-[43vh] flex-1 flex-col justify-end bg-white px-6 pb-5" aria-label={t("posPortalWorkspace")}>
+            <p className="text-xs font-medium text-slate-500">{cashierBranchName ? `${dir === "rtl" ? "نطاق تشغيلك: " : "Your operating scope: "}${cashierBranchName}` : (dir === "rtl" ? "نطاق تشغيلك: محطة مبيعات معيّنة" : "Your operating scope: assigned terminal")}</p>
+          </section>
 
           <button
             type="button"

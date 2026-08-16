@@ -154,6 +154,7 @@ export async function listAdmins() {
       role: admins.role,
       permissions: admins.permissions,
       posShiftApprovalBranchIds: admins.posShiftApprovalBranchIds,
+      posCashierBranchId: admins.posCashierBranchId,
       createdAt: admins.createdAt,
     })
     .from(admins)
@@ -162,7 +163,7 @@ export async function listAdmins() {
 
 export async function updateAdminUser(
   id: number,
-  data: Partial<Pick<InsertAdmin, "name" | "username" | "isActive" | "role" | "permissions" | "posShiftApprovalBranchIds" | "passwordHash">>
+  data: Partial<Pick<InsertAdmin, "name" | "username" | "isActive" | "role" | "permissions" | "posShiftApprovalBranchIds" | "posCashierBranchId" | "passwordHash">>
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");

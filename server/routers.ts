@@ -89,13 +89,28 @@ const posTerminalInputSchema = z.object({
 
 const cashBalanceSchema = z.coerce.number().min(0).max(999999999.999).transform((value) => value.toFixed(3));
 
-async function assertAssignedCashierAccess(terminal: { assignedCashierAdminId: number | null }, adminId: number) {
+async function assertAssignedCashierAccess(
+  terminal: { assignedCashierAdminId: number | null; branchId: number | null },
+  adminId: number,
+) {
   if (terminal.assignedCashierAdminId && terminal.assignedCashierAdminId !== adminId) {
     const cashier = await db.getAdminById(terminal.assignedCashierAdminId);
     throw new TRPCError({
       code: "FORBIDDEN",
       message: `هذه المحطة مخصصة للكاشير ${cashier?.name ?? "المعيّن"} ولا يمكن تشغيل سجلها بحساب آخر`,
     });
+  }
+  const admin = await db.getAdminById(adminId);
+  if (!admin || admin.role === "superadmin") return;
+  const hasDirectTerminalAssignment = terminal.assignedCashierAdminId === adminId;
+  if (admin.posCashierBranchId) {
+    if (terminal.branchId !== admin.posCashierBranchId) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "هذه المحطة خارج فرع نقطة البيع المعيّن لحساب الكاشير" });
+    }
+    return;
+  }
+  if (!hasDirectTerminalAssignment) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "لا تملك محطة مبيعات أو فرعاً معيّناً لتشغيل نقطة البيع" });
   }
 }
 
@@ -153,7 +168,15 @@ async function assertPosShiftReviewAccess(
 }
 
 const posRouter = router({
-  terminals: adminSessionProcedure.query(async () => db.listPosTerminals()),
+  terminals: adminSessionProcedure.query(async ({ ctx }) => {
+    const terminals = await db.listPosTerminals();
+    if (ctx.admin.role === "superadmin") return terminals;
+    return terminals.filter((terminal) => {
+      if (terminal.assignedCashierAdminId && terminal.assignedCashierAdminId !== ctx.admin.id) return false;
+      if (ctx.admin.posCashierBranchId) return terminal.branchId === ctx.admin.posCashierBranchId;
+      return terminal.assignedCashierAdminId === ctx.admin.id;
+    });
+  }),
   /** تحقق كلمة مرور المدير قبل تنفيذ إجراء حساس داخل شاشة البيع. */
   verifyAdminPin: adminSessionProcedure
     .input(z.object({ pin: z.string().trim().min(1).max(128) }))
@@ -957,7 +980,7 @@ const authRouter = router({
       // تخزين الجلسة في كوكي مخصص للإدارة
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.cookie("admin_session", token, { ...cookieOptions, maxAge: 30 * 24 * 60 * 60 * 1000 });
-      return { token, admin: { id: admin.id, name: admin.name, username: admin.username } };
+      return { token, admin: { id: admin.id, name: admin.name, username: admin.username, posCashierBranchId: admin.posCashierBranchId } };
     }),
 
   // جلب بيانات المدير الحالي عبر الكوكي أو token
@@ -976,6 +999,7 @@ const authRouter = router({
         username: admin.username,
         role: admin.role,
         permissions: admin.permissions ? (JSON.parse(admin.permissions) as string[]) : null,
+        posCashierBranchId: admin.posCashierBranchId,
       };
     }),
 
@@ -4403,6 +4427,7 @@ const usersRouter = router({
       ...r,
       permissions: r.permissions ? (JSON.parse(r.permissions) as string[]) : null,
       posShiftApprovalBranchIds: parsePosShiftApprovalBranchIds(r.posShiftApprovalBranchIds),
+      posCashierBranchId: r.posCashierBranchId,
     }));
   }),
 
@@ -4415,6 +4440,7 @@ const usersRouter = router({
         password: z.string().min(6),
         permissions: z.array(z.enum(ALL_PERMISSIONS)),
         posShiftApprovalBranchIds: z.array(z.number().int().positive()).max(100).optional(),
+        posCashierBranchId: z.number().int().positive().nullable().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -4423,11 +4449,14 @@ const usersRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "اسم المستخدم مستخدم بالفعل" });
       }
       const branchScope = Array.from(new Set(input.posShiftApprovalBranchIds ?? []));
+      const branchIds = new Set((await db.getAllBranches()).map((branch) => branch.id));
       if (branchScope.length > 0) {
-        const branchIds = new Set((await db.getAllBranches()).map((branch) => branch.id));
         if (branchScope.some((branchId) => !branchIds.has(branchId))) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "يتضمن نطاق اعتماد الوردية فرعاً غير موجود" });
         }
+      }
+      if (input.posCashierBranchId && !branchIds.has(input.posCashierBranchId)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "فرع نقطة البيع المعيّن للكاشير غير موجود" });
       }
       const passwordHash = await bcrypt.hash(input.password, 10);
       const id = await db.createAdmin({
@@ -4437,6 +4466,7 @@ const usersRouter = router({
         role: "staff",
         permissions: JSON.stringify(input.permissions),
         posShiftApprovalBranchIds: JSON.stringify(branchScope),
+        posCashierBranchId: input.posCashierBranchId ?? null,
       });
       return { id };
     }),
@@ -4449,6 +4479,7 @@ const usersRouter = router({
         name: z.string().min(1).optional(),
         permissions: z.array(z.enum(ALL_PERMISSIONS)).optional(),
         posShiftApprovalBranchIds: z.array(z.number().int().positive()).max(100).optional(),
+        posCashierBranchId: z.number().int().positive().nullable().optional(),
         isActive: z.boolean().optional(),
         password: z.string().min(6).optional(),
       })
@@ -4470,6 +4501,13 @@ const usersRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: "يتضمن نطاق اعتماد الوردية فرعاً غير موجود" });
         }
         data.posShiftApprovalBranchIds = JSON.stringify(branchScope);
+      }
+      if (input.posCashierBranchId !== undefined) {
+        if (input.posCashierBranchId) {
+          const branchExists = (await db.getAllBranches()).some((branch) => branch.id === input.posCashierBranchId);
+          if (!branchExists) throw new TRPCError({ code: "BAD_REQUEST", message: "فرع نقطة البيع المعيّن للكاشير غير موجود" });
+        }
+        data.posCashierBranchId = input.posCashierBranchId;
       }
       if (input.isActive !== undefined) data.isActive = input.isActive;
       if (input.password) data.passwordHash = await bcrypt.hash(input.password, 10);

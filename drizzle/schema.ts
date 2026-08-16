@@ -34,6 +34,8 @@ export const admins = mysqlTable("admins", {
   permissions: text("permissions"),
   // قائمة JSON بمعرّفات الفروع التي يجوز للمدير اعتماد وردياتها في نقاط البيع.
   posShiftApprovalBranchIds: text("posShiftApprovalBranchIds"),
+  // يقيّد الكاشير إلى جميع محطات نقطة البيع التابعة لفرع محدد عند تعيينه.
+  posCashierBranchId: int("posCashierBranchId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
