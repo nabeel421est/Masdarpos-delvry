@@ -1,5 +1,5 @@
 import { describe, expect, it, afterAll } from "vitest";
-import { parseTiers, progressiveTotal, round3 } from "../shared/storePricing";
+import { parseTiers, progressiveTotal, resolveQuantityTierPricing, round3 } from "../shared/storePricing";
 import * as db from "./db";
 
 // شرائح مثال العميل: 1-3 = 1.290 ، 4-6 = 1.390 ، 7 فأكثر = 1.550
@@ -9,26 +9,26 @@ const TIERS = [
   { minQty: 7, maxQty: null, price: 1.55 },
 ];
 
-describe("progressiveTotal — التسعير التدريجي (التراكمي)", () => {
+describe("progressiveTotal — سعر الشريحة الفعلي", () => {
   it("qty within first tier", () => {
     expect(progressiveTotal(TIERS, 1, 2)).toBe(1.29);
     expect(progressiveTotal(TIERS, 3, 2)).toBe(round3(3 * 1.29));
   });
 
-  it("qty 4 = 3×1.290 + 1×1.390 = 5.260 (إصلاح خطأ الزيادة 0.300)", () => {
-    expect(progressiveTotal(TIERS, 4, 2)).toBe(5.26);
+  it("qty 4 يطبق سعر شريحة 4–6 على كامل الكمية", () => {
+    expect(progressiveTotal(TIERS, 4, 2)).toBe(5.56);
   });
 
-  it("qty 6 = 3×1.290 + 3×1.390 = 8.040", () => {
-    expect(progressiveTotal(TIERS, 6, 2)).toBe(8.04);
+  it("qty 6 = 6×1.390", () => {
+    expect(progressiveTotal(TIERS, 6, 2)).toBe(8.34);
   });
 
-  it("qty 7 = 3×1.290 + 3×1.390 + 1×1.550 = 9.590 (شريحة مفتوحة)", () => {
-    expect(progressiveTotal(TIERS, 7, 2)).toBe(9.59);
+  it("qty 7 = 7×1.550 (شريحة مفتوحة)", () => {
+    expect(progressiveTotal(TIERS, 7, 2)).toBe(10.85);
   });
 
   it("qty 10 يمتد في الشريحة المفتوحة", () => {
-    expect(progressiveTotal(TIERS, 10, 2)).toBe(round3(3 * 1.29 + 3 * 1.39 + 4 * 1.55));
+    expect(progressiveTotal(TIERS, 10, 2)).toBe(15.5);
   });
 
   it("بدون شرائح يعتمد سعر الأساس", () => {
@@ -38,22 +38,29 @@ describe("progressiveTotal — التسعير التدريجي (التراكمي
 
  it("شرائح تبدأ من كمية أعلى: ما قبلها بسعر الأساس", () => {
    const t = [{ minQty: 5, maxQty: null, price: 1 }];
-   // 6 حبات: 4 بسعر الأساس 2 + 2×1 = 10... تصحيح: 4×2 + 2×1 = 10
-   expect(progressiveTotal(t, 6, 2)).toBe(10);
+   expect(progressiveTotal(t, 4, 2)).toBe(8);
+   expect(progressiveTotal(t, 6, 2)).toBe(6);
  });
 
-  it("عرض ساري مع شرائح تبدأ من 4: الوحدات خارج الشرائح بسعر العرض (fallback) وليس السعر الأساسي", () => {
+  it("عرض ساري مع شرائح تبدأ من 4: السعر البديل خارج الشريحة وسعر الشريحة داخلها", () => {
     // صنف price=2.150 sale=1.990 وشريحة 4-6=2.09 — يُمرَّر سعر العرض كأساس
     const t = [{ minQty: 4, maxQty: 6, price: 2.09 }];
     expect(progressiveTotal(t, 1, 1.99)).toBe(1.99);
     expect(progressiveTotal(t, 3, 1.99)).toBe(round3(3 * 1.99));
-    expect(progressiveTotal(t, 5, 1.99)).toBe(round3(3 * 1.99 + 2 * 2.09));
-    // وما بعد آخر شريحة يعود لسعر العرض أيضاً
-    expect(progressiveTotal(t, 8, 1.99)).toBe(round3(3 * 1.99 + 3 * 2.09 + 2 * 1.99));
+    expect(progressiveTotal(t, 5, 1.99)).toBe(round3(5 * 2.09));
+    expect(progressiveTotal(t, 8, 1.99)).toBe(round3(8 * 1.99));
   });
 
- it("qty 0 أو أقل = 0", () => {
+  it("qty 0 أو أقل = 0", () => {
     expect(progressiveTotal(TIERS, 0, 2)).toBe(0);
+  });
+
+  it("يعيد سعر الشريحة والتوفير الفعليين لتفاصيل الفاتورة والإيصال", () => {
+    const pricing = resolveQuantityTierPricing(TIERS, 6, 2);
+    expect(pricing.tier).toEqual(TIERS[1]);
+    expect(pricing.unitPrice).toBe(1.39);
+    expect(pricing.total).toBe(8.34);
+    expect(pricing.savings).toBe(3.66);
   });
 });
 

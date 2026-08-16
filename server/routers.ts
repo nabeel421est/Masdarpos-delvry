@@ -4,7 +4,7 @@ import { parse as parseCookies } from "cookie";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { COOKIE_NAME } from "../shared/const";
-import { parseTiers, progressiveTotal, round3 } from "../shared/storePricing";
+import { parseTiers, resolveQuantityTierPricing, round3 } from "../shared/storePricing";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, t } from "./_core/trpc";
@@ -287,6 +287,7 @@ const posRouter = router({
         maxDiscount: validation.coupon.maxDiscount == null ? null : Number(validation.coupon.maxDiscount),
       };
     }),
+  quantityTierSalesReport: adminSessionProcedure.query(async () => db.getPosQuantityTierSalesReport()),
   customerAccountStatement: adminSessionProcedure
     .input(z.object({ customerId: z.number().int().positive() }))
     .query(async ({ input }) => db.getCustomerAccountStatement(input.customerId)),
@@ -350,17 +351,32 @@ const posRouter = router({
               && (remainingSaleQuantity == null || remainingSaleQuantity > 0),
           );
           const tiers = parseTiers(product.tierPrices);
-          // تسعير الشرائح تراكمي: تستخدم كل كمية سعر شريحتها، وما يخرج عنها
-          // يستخدم سعر العرض الساري إن وجد، وإلا السعر الأساسي.
           const offerQuantity = !tiers && offerActive
             ? (remainingSaleQuantity == null ? item.quantity : Math.min(item.quantity, remainingSaleQuantity))
             : 0;
           const fallbackUnitPrice = offerActive ? saleUnitPrice : baseUnitPrice;
+          const tierPricing = resolveQuantityTierPricing(tiers, item.quantity, fallbackUnitPrice);
           const lineTotal = tiers
-            ? progressiveTotal(tiers, item.quantity, fallbackUnitPrice)
+            ? tierPricing.total
             : round3(offerQuantity * saleUnitPrice + (item.quantity - offerQuantity) * baseUnitPrice);
-          const unitPrice = round3(lineTotal / item.quantity);
-          return { productId: product.id, name: product.name, quantity: item.quantity, unitPrice, lineTotal, offerQuantity, pricingType: tiers ? "tiers" : offerActive ? "sale" : "base" };
+          const unitPrice = tierPricing.tier ? tierPricing.unitPrice : round3(lineTotal / item.quantity);
+          const appliedTierLabel = tierPricing.tier
+            ? tierPricing.tier.maxQty == null ? `${tierPricing.tier.minQty}+` : `${tierPricing.tier.minQty}–${tierPricing.tier.maxQty}`
+            : null;
+          const savedAmount = round3(Math.max(0, item.quantity * baseUnitPrice - lineTotal));
+          return {
+            productId: product.id,
+            name: product.name,
+            quantity: item.quantity,
+            baseUnitPrice,
+            unitPrice,
+            lineTotal,
+            savedAmount,
+            offerQuantity,
+            pricingType: tierPricing.tier ? "tiers" : offerActive ? "sale" : "base",
+            appliedTier: tierPricing.tier,
+            appliedTierLabel,
+          };
         }),
       );
       const subtotal = verifiedItems.reduce((sum, item) => sum + item.lineTotal, 0);
@@ -866,7 +882,7 @@ async function generatePosSaleInvoice(input: {
   customerPhone?: string | null;
   paymentMethod: string;
   fulfillmentType: "instant" | "delivery";
-  items: Array<{ name: string; quantity: number; unitPrice: number; lineTotal: number }>;
+  items: Array<{ name: string; quantity: number; unitPrice: number; lineTotal: number; savedAmount?: number; appliedTierLabel?: string | null }>;
   subtotal: number;
   discount: number;
   total: number;
@@ -887,6 +903,8 @@ async function generatePosSaleInvoice(input: {
         qty: item.quantity,
         unitPrice: item.unitPrice,
         lineTotal: item.lineTotal,
+        savedAmount: item.savedAmount,
+        appliedTierLabel: item.appliedTierLabel,
       })),
       subtotal: input.subtotal,
       deliveryFee: 0,
@@ -2922,10 +2940,9 @@ const ordersRouter = router({
            const tiers = promoBlockedToday ? null : parseTiers(product.tierPrices);
            let lineTotal: number;
            if (tiers) {
-              // الشرائح تدريجية (تراكمية): كل وحدة بسعر شريحتها،
-              // والوحدات خارج الشرائح بسعر العرض الساري (إن وُجد) وإلا بالسعر الأساسي
+              // عند بلوغ شريحة كمية، يطبق سعرها الفعلي على كامل سطر الفاتورة.
               const fallbackUnit = saleActive ? Number(product.salePrice) : basePrice;
-              lineTotal = progressiveTotal(tiers, item.qty, fallbackUnit);
+              lineTotal = resolveQuantityTierPricing(tiers, item.qty, fallbackUnit).total;
            } else if (saleActive) {
               // العرض يغطي الوحدات المتبقية من كمية العرض فقط، والباقي بالسعر الأصلي
               const saleUnits =

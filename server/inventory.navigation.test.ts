@@ -378,13 +378,15 @@ describe("تنقل أقسام المخزون", () => {
     const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
     const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
 
-    expect(registerSource).toContain('import { parseTiers, progressiveTotal, round3 } from "@shared/storePricing"');
+    expect(registerSource).toContain('import { parseTiers, resolveQuantityTierPricing, round3 } from "@shared/storePricing"');
     expect(registerSource).toContain("hasQuantityPricing");
-    expect(registerSource).toContain("progressiveTotal(tiers, item.quantity, fallbackUnitPrice)");
-    expect(registerSource).toContain('tr("سعر كمية", "Quantity price")');
+    expect(registerSource).toContain("resolveQuantityTierPricing(tiers, item.quantity, fallbackUnitPrice)");
+    expect(registerSource).toContain('tr("الخصم", "Saving")');
+    expect(registerSource).toContain("discountAmount");
     expect(routerSource).toContain("const tiers = parseTiers(product.tierPrices)");
-    expect(routerSource).toContain("progressiveTotal(tiers, item.quantity, fallbackUnitPrice)");
-    expect(routerSource).toContain('pricingType: tiers ? "tiers" : offerActive ? "sale" : "base"');
+    expect(routerSource).toContain("resolveQuantityTierPricing(tiers, item.qty, fallbackUnit)");
+    expect(routerSource).toContain('pricingType: tierPricing.tier ? "tiers" : offerActive ? "sale" : "base"');
+    expect(routerSource).toContain("appliedTier: tierPricing.tier");
   });
 
   it("يفتح نموذج كوبون الخصم المستقل ويعرض النتيجة أو سبب الرفض ويدعم المسح بالكاميرا", () => {
@@ -604,7 +606,7 @@ describe("تنقل أقسام المخزون", () => {
     );
     const routersSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
 
-    expect(registerSource).toContain('tr("وحدة الصنف", "Item unit")');
+    expect(registerSource).toContain('tr("الوحدة", "Unit")');
     expect(registerSource).toContain('item.unitLabel || tr("قطعة", "Piece")');
     expect(registerSource).toContain('navigate("/point-of-sale/terminals")');
     expect(registerSource).toContain('tr("الرئيسية", "Home")');

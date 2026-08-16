@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { trpc } from "@/lib/trpc";
-import { parseTiers, progressiveTotal, round3 } from "@shared/storePricing";
+import { parseTiers, resolveQuantityTierPricing, round3 } from "@shared/storePricing";
 import {
   Camera,
   Clock3,
@@ -155,21 +155,30 @@ function getLinePricing(item: Pick<StoreProduct, "price" | "salePrice" | "saleEn
   const hasQuantityPricing = tiers != null;
   const offerQuantity = !hasQuantityPricing && hasActiveOffer ? (remainingSaleQuantity == null ? item.quantity : Math.min(item.quantity, remainingSaleQuantity)) : 0;
   const fallbackUnitPrice = hasActiveOffer ? saleUnitPrice : baseUnitPrice;
+  const tierPricing = resolveQuantityTierPricing(tiers, item.quantity, fallbackUnitPrice);
   const total = hasQuantityPricing
-    ? progressiveTotal(tiers, item.quantity, fallbackUnitPrice)
+    ? tierPricing.total
     : round3(offerQuantity * saleUnitPrice + (item.quantity - offerQuantity) * baseUnitPrice);
-  const isDiscounted = total < item.quantity * baseUnitPrice;
+  const discountAmount = round3(Math.max(0, item.quantity * baseUnitPrice - total));
+  const isDiscounted = discountAmount > 0;
+  const appliedTierLabel = tierPricing.tier
+    ? tierPricing.tier.maxQty == null
+      ? `${tierPricing.tier.minQty}+`
+      : `${tierPricing.tier.minQty}–${tierPricing.tier.maxQty}`
+    : null;
 
   return {
     baseUnitPrice,
     hasActiveOffer,
     hasQuantityPricing,
     isDiscounted,
-    offerDiscount: item.quantity * baseUnitPrice - total,
+    offerDiscount: discountAmount,
+    discountAmount,
     discountPercent: baseUnitPrice > 0 ? Math.round(((baseUnitPrice - saleUnitPrice) / baseUnitPrice) * 100) : 0,
     offerQuantity,
     total,
-    unitPrice: item.quantity > 0 ? round3(total / item.quantity) : baseUnitPrice,
+    unitPrice: tierPricing.tier ? tierPricing.unitPrice : item.quantity > 0 ? round3(total / item.quantity) : baseUnitPrice,
+    appliedTierLabel,
   };
 }
 
@@ -713,7 +722,12 @@ export default function AdminPOSRegister() {
     const paymentLabel = PAYMENT_METHODS.find((method) => method.id === pendingReceipt.paymentMethod)?.[isArabic ? "ar" : "en"] ?? pendingReceipt.paymentMethod;
     const itemRows = pendingReceipt.items.map((item) => {
       const linePrice = getLinePricing(item);
-      return `<tr><td>${escapeReceiptText(item.name)}</td><td>${item.quantity} × ${money(linePrice.unitPrice)}</td><td>${money(linePrice.total)}</td></tr>`;
+      const tierDetail = linePrice.appliedTierLabel
+        ? `<div class="muted">${tr("شريحة الكمية", "Quantity tier")} ${linePrice.appliedTierLabel} · ${tr("سعر الوحدة", "Unit price")} ${money(linePrice.unitPrice)}${linePrice.discountAmount > 0 ? ` · ${tr("التوفير", "Saving")} ${money(linePrice.discountAmount)}` : ""}</div>`
+        : linePrice.discountAmount > 0
+          ? `<div class="muted">${tr("التوفير", "Saving")}: ${money(linePrice.discountAmount)}</div>`
+          : "";
+      return `<tr><td>${escapeReceiptText(item.name)}${tierDetail}</td><td>${item.quantity} × ${money(linePrice.unitPrice)}</td><td>${money(linePrice.total)}</td></tr>`;
     }).join("");
     pendingReceipt.popup.document.open();
     pendingReceipt.popup.document.write(`<!doctype html><html dir="${dir}" lang="${isArabic ? "ar" : "en"}"><head><title>${escapeReceiptText(invoice.invoiceNumber)}</title><style>@page{size:80mm auto;margin:3mm}body{font-family:Arial,sans-serif;color:#182a31;width:74mm;margin:0 auto;font-size:11px}.center{text-align:center}.brand{font-size:16px;font-weight:800;color:#186a9f}.muted{color:#64767d;font-size:10px}hr{border:0;border-top:1px dashed #829aa4;margin:8px 0}table{width:100%;border-collapse:collapse}td{padding:3px 0;vertical-align:top}td:nth-child(2),td:nth-child(3){text-align:left;direction:ltr;white-space:nowrap}.total{font-size:14px;font-weight:800;color:#b4375a}.note{font-size:10px;margin-top:6px}@media print{body{width:74mm}}</style></head><body><div class="center"><div class="brand">MASDAR</div><div>${tr("إيصال نقطة البيع", "Point of sale receipt")}</div><div class="muted">${escapeReceiptText(invoice.invoiceNumber)} · ${new Date().toLocaleString(isArabic ? "ar-BH" : "en-GB")}</div></div><hr><div>${tr("العميل", "Customer")}: ${escapeReceiptText(invoice.customerName)}</div><table><tbody>${itemRows}</tbody></table><hr><table><tbody><tr><td>${tr("الإجمالي", "Total")}</td><td></td><td class="total">${money(invoice.total)}</td></tr><tr><td>${tr("الدفع", "Payment")}</td><td></td><td>${escapeReceiptText(paymentLabel)}</td></tr>${invoice.changeAmount > 0 ? `<tr><td>${tr("الباقي", "Change")}</td><td></td><td>${money(invoice.changeAmount)}</td></tr>` : ""}</tbody></table><hr><div class="center muted">${tr("شكراً لتسوقكم معنا", "Thank you for shopping with us")}</div></body></html>`);
@@ -1054,11 +1068,12 @@ export default function AdminPOSRegister() {
               </div>
             </div>
 
-            <div dir="ltr" className="grid grid-cols-[118px_82px_98px_98px_minmax(0,1fr)] bg-[#2f89c2] text-center text-[11px] font-bold text-white">
+            <div dir="ltr" className="grid grid-cols-[98px_78px_104px_86px_72px_minmax(0,1fr)] bg-[#2f89c2] text-center text-[11px] font-bold text-white">
               <span className="border-r border-white/20 py-1.5">{tr("المجموع", "Total")}</span>
-              <span className="border-r border-white/20 py-1.5">{tr("وحدة الصنف", "Item unit")}</span>
+              <span className="border-r border-white/20 py-1.5">{tr("الخصم", "Saving")}</span>
               <span className="border-r border-white/20 py-1.5">{tr("السعر", "Price")}</span>
               <span className="border-r border-white/20 py-1.5">{tr("الكمية", "Qty")}</span>
+              <span className="border-r border-white/20 py-1.5">{tr("الوحدة", "Unit")}</span>
               <span className="py-1.5">{tr("المنتج", "Product")}</span>
             </div>
 
@@ -1066,12 +1081,12 @@ export default function AdminPOSRegister() {
               {invoiceRows.map((item, index) => (
                 <div
                   key={item ? item.id : `empty-${index}`}
-                  className={`grid h-[35px] grid-cols-[118px_82px_98px_98px_minmax(0,1fr)] items-center border-b border-[#d8dddf] text-[11px] ${index % 2 ? "bg-[#e8e8e8]" : "bg-[#fafafa]"}`}
+                  className={`grid h-[35px] grid-cols-[98px_78px_104px_86px_72px_minmax(0,1fr)] items-center border-b border-[#d8dddf] text-[11px] ${index % 2 ? "bg-[#e8e8e8]" : "bg-[#fafafa]"}`}
                 >
                   {item ? (
                     <>
                       <span className="border-r border-[#d8dddf] text-center font-semibold" dir="ltr">{money(getLinePricing(item).total)}</span>
-                      <span className="border-r border-[#d8dddf] text-center" dir={dir}>{item.unitLabel || tr("قطعة", "Piece")}</span>
+                      <span className={`border-r border-[#d8dddf] text-center text-[10px] font-bold ${getLinePricing(item).discountAmount > 0 ? "text-[#c5486b]" : "text-[#7f9097]"}`} dir="ltr">{getLinePricing(item).discountAmount > 0 ? `−${money(getLinePricing(item).discountAmount)}` : "—"}</span>
                       <span className="border-r border-[#d8dddf] text-center" dir="ltr">
                         {getLinePricing(item).isDiscounted && <span className="me-1 text-[9px] font-bold text-[#d65a79] line-through">{money(getLinePricing(item).baseUnitPrice)}</span>}
                         <span className={getLinePricing(item).isDiscounted ? "font-bold text-[#d65a79]" : ""}>{money(getLinePricing(item).unitPrice)}</span>
@@ -1081,16 +1096,17 @@ export default function AdminPOSRegister() {
                         <span className="w-5 text-center">{item.quantity}</span>
                         <button type="button" onClick={() => setQuantity(item.id, 1)} className="grid h-5 w-5 place-items-center text-[#2e89c2] hover:bg-[#d8edf9]" aria-label={tr("زيادة الكمية", "Increase quantity")}><Plus className="h-3 w-3" /></button>
                       </div>
+                      <span className="border-r border-[#d8dddf] text-center" dir={dir}>{item.unitLabel || tr("قطعة", "Piece")}</span>
                       <div dir={dir} className="flex min-w-0 items-center gap-2 px-3 text-right">
                         <button type="button" onClick={() => removeItem(item.id)} className="text-[#df5d87] hover:text-[#bf3d68]" aria-label={tr("حذف الصنف", "Remove item")}><Trash2 className="h-3.5 w-3.5" /></button>
                         <span className="truncate font-semibold">{isArabic ? item.name : item.nameEn || item.name}</span>
                         {getLinePricing(item).hasActiveOffer && <span className="shrink-0 rounded-sm bg-[#fce4eb] px-1 py-0.5 text-[8px] font-bold text-[#c5486b]">{tr(`خصم ${getLinePricing(item).discountPercent}%`, `${getLinePricing(item).discountPercent}% off`)}</span>}
-                        {getLinePricing(item).hasQuantityPricing && <span className="shrink-0 rounded-sm bg-[#e4f3fb] px-1 py-0.5 text-[8px] font-bold text-[#1975a8]">{tr("سعر كمية", "Quantity price")}</span>}
+                        {getLinePricing(item).hasQuantityPricing && <span className="shrink-0 rounded-sm bg-[#e4f3fb] px-1 py-0.5 text-[8px] font-bold text-[#1975a8]">{getLinePricing(item).appliedTierLabel ? tr(`شريحة ${getLinePricing(item).appliedTierLabel}`, `Tier ${getLinePricing(item).appliedTierLabel}`) : tr("سعر كمية", "Quantity price")}</span>}
                       </div>
                     </>
                   ) : (
                     <>
-                      <span className="border-r border-[#d8dddf]" /><span className="border-r border-[#d8dddf]" /><span className="border-r border-[#d8dddf]" /><span className="border-r border-[#d8dddf]" /><span />
+                      <span className="border-r border-[#d8dddf]" /><span className="border-r border-[#d8dddf]" /><span className="border-r border-[#d8dddf]" /><span className="border-r border-[#d8dddf]" /><span className="border-r border-[#d8dddf]" /><span />
                     </>
                   )}
                 </div>

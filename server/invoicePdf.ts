@@ -85,6 +85,8 @@ export type InvoiceItem = {
   qty: number;
   unitPrice: number;
   lineTotal: number;
+  savedAmount?: number;
+  appliedTierLabel?: string | null;
 };
 
 export type InvoiceData = {
@@ -135,7 +137,12 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
     { text: fmt(it.lineTotal), alignment: "center" as const },
     { text: fmt(it.unitPrice), alignment: "center" as const },
     { text: String(it.qty), alignment: "center" as const },
-    { text: rtl(it.name), alignment: "right" as const },
+    {
+      stack: [
+        { text: rtl(it.name), alignment: "right" as const },
+        it.appliedTierLabel ? { text: rtl(`شريحة الكمية: ${it.appliedTierLabel} | سعر الوحدة: ${fmt(it.unitPrice)}${it.savedAmount && it.savedAmount > 0 ? ` | التوفير: ${fmt(it.savedAmount)}` : ""}`), fontSize: 7, color: BRAND.muted, alignment: "right" as const } : "",
+      ],
+    },
   ]);
 
   const totalsRows: Content[] = [];

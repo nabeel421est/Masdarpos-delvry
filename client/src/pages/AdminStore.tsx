@@ -1199,6 +1199,26 @@ export default function AdminStore() {
                           ))}
                         </div>
                       )}
+                      {form.tiers.some((tier) => Number(tier.minQty) > 0 && Number(tier.price) >= 0 && Number(form.price) > Number(tier.price)) && (
+                        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3">
+                          <p className="text-xs font-bold text-emerald-900">{language === "ar" ? "معاينة التوفير حسب الشريحة" : "Tier savings preview"}</p>
+                          <div className="mt-2 space-y-1.5">
+                            {form.tiers.map((tier, index) => {
+                              const minQty = Number(tier.minQty);
+                              const maxQty = tier.maxQty ? Number(tier.maxQty) : null;
+                              const tierPrice = Number(tier.price);
+                              const basePrice = Number(form.price);
+                              if (!minQty || !Number.isFinite(tierPrice) || !Number.isFinite(basePrice) || basePrice <= tierPrice) return null;
+                              const sampleQty = maxQty && maxQty >= minQty ? maxQty : minQty;
+                              const saving = (basePrice - tierPrice) * sampleQty;
+                              return <div key={`tier-preview-${index}`} className="flex items-center justify-between gap-3 text-[11px] text-emerald-800">
+                                <span>{language === "ar" ? `شريحة ${minQty}${maxQty ? `–${maxQty}` : "+"} قطعة` : `Tier ${minQty}${maxQty ? `–${maxQty}` : "+"} units`}</span>
+                                <span className="font-semibold" dir="ltr">{tierPrice.toFixed(3)} BHD · −{saving.toFixed(3)} BHD</span>
+                              </div>;
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

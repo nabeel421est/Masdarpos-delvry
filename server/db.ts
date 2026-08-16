@@ -776,6 +776,71 @@ export async function getShiftSalesSummary(shiftId: number) {
   return rows[0] ?? emptySummary;
 }
 
+/** يجمع مبيعات نقطة البيع الفعلية حسب شريحة الكمية المحفوظة مع كل سطر فاتورة. */
+export async function getPosQuantityTierSalesReport() {
+  const db = await getDb();
+  if (!db) return [];
+  const sales = await db
+    .select({ id: posSales.id, invoiceNumber: posSales.invoiceNumber, itemsJson: posSales.itemsJson, createdAt: posSales.createdAt })
+    .from(posSales)
+    .orderBy(desc(posSales.createdAt));
+
+  const summary = new Map<string, {
+    productId: number;
+    productName: string;
+    tierLabel: string;
+    unitPrice: number;
+    quantity: number;
+    revenue: number;
+    savings: number;
+    invoices: Set<number>;
+  }>();
+  for (const sale of sales) {
+    let items: unknown;
+    try {
+      items = JSON.parse(sale.itemsJson);
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(items)) continue;
+    for (const rawItem of items) {
+      if (!rawItem || typeof rawItem !== "object") continue;
+      const item = rawItem as Record<string, unknown>;
+      if (item.pricingType !== "tiers" || typeof item.productId !== "number" || typeof item.name !== "string" || typeof item.appliedTierLabel !== "string") continue;
+      const quantity = Number(item.quantity ?? 0);
+      const revenue = Number(item.lineTotal ?? 0);
+      const savings = Number(item.savedAmount ?? 0);
+      const unitPrice = Number(item.unitPrice ?? 0);
+      if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(revenue) || !Number.isFinite(unitPrice)) continue;
+      const key = `${item.productId}:${item.appliedTierLabel}:${unitPrice}`;
+      const existing = summary.get(key) ?? {
+        productId: item.productId,
+        productName: item.name,
+        tierLabel: item.appliedTierLabel,
+        unitPrice,
+        quantity: 0,
+        revenue: 0,
+        savings: 0,
+        invoices: new Set<number>(),
+      };
+      existing.quantity += quantity;
+      existing.revenue += revenue;
+      existing.savings += Number.isFinite(savings) ? savings : 0;
+      existing.invoices.add(sale.id);
+      summary.set(key, existing);
+    }
+  }
+  return Array.from(summary.values())
+    .map((row) => ({
+      ...row,
+      quantity: Number(row.quantity.toFixed(3)),
+      revenue: Number(row.revenue.toFixed(3)),
+      savings: Number(row.savings.toFixed(3)),
+      invoiceCount: row.invoices.size,
+    }))
+    .sort((a, b) => b.revenue - a.revenue);
+}
+
 export async function setPosSaleInvoiceDocument(input: {
   saleId: number;
   invoicePdfUrl?: string | null;
