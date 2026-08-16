@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -6,6 +7,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { trpc } from "@/lib/trpc";
 import {
+  Camera,
   Clock3,
   CreditCard,
   FileDown,
@@ -167,6 +169,8 @@ export default function AdminPOSRegister() {
   const [couponInput, setCouponInput] = useState("");
   const [appliedCouponCode, setAppliedCouponCode] = useState("");
   const [couponDiscount, setCouponDiscount] = useState("0");
+  const [appliedCouponDetails, setAppliedCouponDetails] = useState<{ discountType: "percent" | "fixed"; discountValue: number; maxDiscount: number | null } | null>(null);
+  const [couponScannerOpen, setCouponScannerOpen] = useState(false);
   const [paymentPanelWidth, setPaymentPanelWidth] = useState(360);
   const [selectedCategoryId, setSelectedCategoryId] = useState("all");
   const [offerOnly, setOfferOnly] = useState(false);
@@ -451,6 +455,7 @@ export default function AdminPOSRegister() {
     setCouponInput("");
     setAppliedCouponCode("");
     setCouponDiscount("0");
+    setAppliedCouponDetails(null);
     setPaymentMethod("cash");
     setFulfillmentType("instant");
     setSelectedDriverId("");
@@ -460,33 +465,36 @@ export default function AdminPOSRegister() {
     onSuccess: (result) => {
       setAppliedCouponCode(result.code);
       setCouponDiscount(result.discount.toFixed(3));
+      setAppliedCouponDetails({ discountType: result.discountType, discountValue: result.discountValue, maxDiscount: result.maxDiscount });
       setCouponInput("");
-      setCouponDialogOpen(false);
       toast.success(tr(`تم تطبيق كوبون ${result.code} بخصم ${money(result.discount)} د.ب.`, `Coupon ${result.code} was applied for ${money(result.discount)} BHD off.`));
     },
     onError: (error) => toast.error(error.message),
   });
 
-  const applyCoupon = () => {
+  const applyCoupon = (enteredCouponCode = couponInput) => {
     if (!cart.length) {
       toast.error(tr("أضف أصنافاً إلى الفاتورة قبل إدخال الكوبون.", "Add items to the invoice before entering a coupon."));
       return;
     }
-    if (!selectedCustomer) {
-      toast.error(tr("اختر العميل أولاً للتحقق من صلاحية الكوبون.", "Select a customer first to validate the coupon."));
-      return;
-    }
-    if (!couponInput.trim()) {
+    if (!enteredCouponCode.trim()) {
       toast.error(tr("أدخل رمز كوبون الخصم.", "Enter a discount coupon code."));
       return;
     }
-    validateCouponMutation.mutate({ terminalId, customerId: selectedCustomer.id, couponCode: couponInput.trim(), subtotal });
+    validateCouponMutation.mutate({ terminalId, customerId: selectedCustomer?.id, couponCode: enteredCouponCode.trim(), subtotal });
+  };
+
+  const handleCouponDetected = (couponCode: string) => {
+    const normalizedCouponCode = couponCode.trim().toUpperCase();
+    setCouponInput(normalizedCouponCode);
+    applyCoupon(normalizedCouponCode);
   };
 
   const removeCoupon = () => {
     setCouponInput("");
     setAppliedCouponCode("");
     setCouponDiscount("0");
+    setAppliedCouponDetails(null);
     setCouponDialogOpen(false);
     toast.success(tr("تمت إزالة كوبون الخصم من الفاتورة.", "The discount coupon was removed from the invoice."));
   };
@@ -1264,7 +1272,15 @@ export default function AdminPOSRegister() {
                 aria-label={tr("رمز كوبون الخصم", "Discount coupon code")}
               />
             </div>
-            {appliedCouponCode ? <p className="px-8 pb-3 text-center text-[11px] font-semibold text-[#188b5a]">{tr(`الكوبون المطبق حالياً: ${appliedCouponCode} — خصم ${money(appliedCouponDiscount)} د.ب`, `Current coupon: ${appliedCouponCode} — ${money(appliedCouponDiscount)} BHD off`)}</p> : null}
+            <div className="px-8 pb-3 text-center">
+              <Button type="button" variant="outline" onClick={() => setCouponScannerOpen(true)} className="h-9 border-[#2f89c2] bg-[#f6fbfe] text-xs font-bold text-[#1e6c9c] hover:bg-[#e6f4fb] hover:text-[#145275]"><Camera className="me-1.5 h-4 w-4" />{tr("مسح QR أو الباركود بالكاميرا", "Scan QR or barcode with camera")}</Button>
+            </div>
+            {appliedCouponCode && appliedCouponDetails ? <div className="mx-8 mb-4 rounded-sm border border-[#a9d8bf] bg-[#f0fbf4] p-3 text-center text-[#18734a]">
+              <p className="text-xs font-bold">{tr(`تم التحقق من الكوبون: ${appliedCouponCode}`, `Coupon verified: ${appliedCouponCode}`)}</p>
+              {appliedCouponDetails.discountType === "percent" ? <p className="mt-1 text-sm font-black">{tr(`نسبة الخصم: ${appliedCouponDetails.discountValue}%`, `Discount rate: ${appliedCouponDetails.discountValue}%`)}</p> : <p className="mt-1 text-sm font-black">{tr(`قيمة الخصم: ${money(appliedCouponDetails.discountValue)} د.ب`, `Discount value: ${money(appliedCouponDetails.discountValue)} BHD`)}</p>}
+              <p className="mt-1 text-xs font-semibold">{tr(`قيمة الخصم المطبقة على هذه الفاتورة: ${money(appliedCouponDiscount)} د.ب`, `Applied discount on this invoice: ${money(appliedCouponDiscount)} BHD`)}</p>
+              {appliedCouponDetails.maxDiscount != null ? <p className="mt-1 text-[11px] text-[#4c8065]">{tr(`الحد الأقصى للخصم: ${money(appliedCouponDetails.maxDiscount)} د.ب`, `Maximum discount: ${money(appliedCouponDetails.maxDiscount)} BHD`)}</p> : null}
+            </div> : null}
             <div dir="ltr" className="grid grid-cols-2 gap-2 border-t border-[#e3e7e9] bg-[#f7f8f8] p-2">
               <Button type="button" onClick={removeCoupon} disabled={!appliedCouponCode && !couponInput} className="h-11 rounded-sm bg-[#ef1e71] text-xs font-bold text-white hover:bg-[#d61660] disabled:bg-[#f6a5c4]">{tr("إلغاء الكوبون", "Remove coupon")}</Button>
               <Button type="submit" disabled={validateCouponMutation.isPending} className="h-11 rounded-sm bg-[#87b7d6] text-xs font-bold text-white hover:bg-[#5a9cc7] disabled:bg-[#bad3e4]">{validateCouponMutation.isPending ? tr("جارٍ التحقق…", "Verifying…") : tr("التحقق من الكوبون Enter", "Verify coupon Enter")}</Button>
@@ -1272,6 +1288,8 @@ export default function AdminPOSRegister() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <BarcodeCameraScanner open={couponScannerOpen} onOpenChange={setCouponScannerOpen} onDetected={handleCouponDetected} />
 
       <Dialog open={cancelDialogOpen} onOpenChange={(open) => { if (!verifyCancellationMutation.isPending) setCancelDialogOpen(open); }}>
         <DialogContent dir={dir} className="max-w-md overflow-hidden border-[#c98ba0] bg-[#fffafb] p-0">

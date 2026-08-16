@@ -374,15 +374,26 @@ describe("تنقل أقسام المخزون", () => {
   });
 
   it("يفتح نموذج كوبون الخصم في نقطة البيع ويتحقق منه قبل تمرير الكود إلى البيع", () => {
+    const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
     const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
     const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
 
     expect(routerSource).toContain("validateCoupon: adminSessionProcedure");
+    expect(routerSource).toContain("customerId: z.number().int().positive().optional()");
+    expect(routerSource).toContain("customer?.id, subtotal");
+    expect(routerSource).toContain("if (appliedCoupon) {");
+    expect(schemaSource).toContain('customerId: int("customerId"),');
     expect(registerSource).toContain("trpc.pos.validateCoupon.useMutation");
     expect(registerSource).toContain("const [couponDialogOpen, setCouponDialogOpen] = useState(false)");
     expect(registerSource).toContain("const [appliedCouponCode, setAppliedCouponCode] = useState");
-    expect(registerSource).toContain("validateCouponMutation.mutate({ terminalId, customerId: selectedCustomer.id, couponCode: couponInput.trim(), subtotal })");
+    expect(registerSource).toContain("validateCouponMutation.mutate({ terminalId, customerId: selectedCustomer?.id, couponCode: enteredCouponCode.trim(), subtotal })");
     expect(registerSource).toContain("couponCode: appliedCouponCode || undefined");
+    expect(registerSource).toContain("const [couponScannerOpen, setCouponScannerOpen] = useState(false)");
+    expect(registerSource).toContain("BarcodeCameraScanner open={couponScannerOpen}");
+    expect(registerSource).toContain("handleCouponDetected");
+    expect(registerSource).toContain('tr("مسح QR أو الباركود بالكاميرا", "Scan QR or barcode with camera")');
+    expect(registerSource).toContain("نسبة الخصم:");
+    expect(registerSource).toContain("قيمة الخصم المطبقة على هذه الفاتورة:");
     expect(registerSource).toContain('tr("ادخل كوبون الخصم", "Enter discount coupon")');
     expect(registerSource).toContain('tr("إلغاء الكوبون", "Remove coupon")');
     expect(registerSource).toContain('tr("التحقق من الكوبون Enter", "Verify coupon Enter")');

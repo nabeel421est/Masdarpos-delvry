@@ -255,7 +255,8 @@ export const couponUsageLog = mysqlTable("coupon_usage_log", {
   id: int("id").autoincrement().primaryKey(),
   couponId: int("couponId").notNull(),
   couponCode: varchar("couponCode", { length: 50 }).notNull(),
-  customerId: int("customerId").notNull(),
+  /** قد يستعمل كوبون نقطة البيع من دون اختيار عميل. */
+  customerId: int("customerId"),
   orderId: int("orderId").notNull(),
   orderNumber: varchar("orderNumber", { length: 20 }).notNull(),
   discountAmount: decimal("discountAmount", { precision: 10, scale: 3 }).notNull(),

@@ -1,0 +1,1 @@
+ALTER TABLE `coupon_usage_log` MODIFY COLUMN `customerId` int;

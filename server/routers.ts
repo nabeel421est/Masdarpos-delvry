@@ -270,7 +270,7 @@ const posRouter = router({
       return { url, reportNumber, sent };
     }),
   validateCoupon: adminSessionProcedure
-    .input(z.object({ terminalId: z.number().int().positive(), customerId: z.number().int().positive(), couponCode: z.string().trim().min(1).max(50), subtotal: z.number().positive().max(1_000_000) }))
+    .input(z.object({ terminalId: z.number().int().positive(), customerId: z.number().int().positive().optional(), couponCode: z.string().trim().min(1).max(50), subtotal: z.number().positive().max(1_000_000) }))
     .mutation(async ({ ctx, input }) => {
       const terminal = await db.getPosTerminalById(input.terminalId);
       if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
@@ -282,6 +282,9 @@ const posRouter = router({
         code: validation.coupon.code,
         description: validation.coupon.description,
         discount: validation.discount,
+        discountType: validation.coupon.discountType,
+        discountValue: Number(validation.coupon.discountValue),
+        maxDiscount: validation.coupon.maxDiscount == null ? null : Number(validation.coupon.maxDiscount),
       };
     }),
   customerAccountStatement: adminSessionProcedure
@@ -358,8 +361,7 @@ const posRouter = router({
       let appliedCoupon: CouponRow | null = null;
       let couponDiscount = 0;
       if (input.couponCode) {
-        if (!customer) throw new TRPCError({ code: "BAD_REQUEST", message: "يتطلب استخدام كوبون الخصم اختيار عميل للفاتورة" });
-        const couponValidation = await validateCouponForCustomer(await db.getCouponByCode(input.couponCode.toUpperCase()), customer.id, subtotal);
+        const couponValidation = await validateCouponForCustomer(await db.getCouponByCode(input.couponCode.toUpperCase()), customer?.id, subtotal);
         if (!couponValidation.ok) throw new TRPCError({ code: "BAD_REQUEST", message: couponValidation.reason });
         appliedCoupon = couponValidation.coupon;
         couponDiscount = Math.min(couponValidation.discount, Math.max(0, subtotal - manualDiscount));
@@ -472,11 +474,11 @@ const posRouter = router({
       const saleId = isDeferred
         ? await db.createDeferredPosSale({ ...salePayload, customerId: customer!.id })
         : await db.createPosSale(salePayload);
-      if (appliedCoupon && customer) {
+      if (appliedCoupon) {
         await db.logCouponUsage({
           couponId: appliedCoupon.id,
           couponCode: appliedCoupon.code,
-          customerId: customer.id,
+          customerId: customer?.id ?? null,
           orderId: orderId ?? saleId,
           orderNumber: orderNumber ?? invoiceNumber,
           discountAmount: couponDiscount.toFixed(3),
@@ -714,10 +716,10 @@ const posRouter = router({
 // ==================== كوبونات الخصم: تحقق مشترك ====================
 type CouponRow = NonNullable<Awaited<ReturnType<typeof db.getCouponByCode>>>;
 
-/** التحقق من صلاحية كوبون لعميل معيّن وحساب قيمة الخصم على مجموع فرعي */
+/** التحقق من صلاحية كوبون على مجموع فرعي، مع تطبيق حد العميل عند توفره فقط. */
 export async function validateCouponForCustomer(
   coupon: CouponRow | null,
-  customerId: number,
+  customerId: number | undefined,
   subtotal: number
 ): Promise<{ ok: true; discount: number; coupon: CouponRow } | { ok: false; reason: string }> {
   if (!coupon) return { ok: false, reason: "كوبون الخصم غير موجود" };
@@ -734,7 +736,7 @@ export async function validateCouponForCustomer(
       reason: `الحد الأدنى للطلب لاستخدام هذا الكوبون هو ${Number(coupon.minOrderTotal).toFixed(3)} د.ب`,
     };
   }
-  if (coupon.maxUsesPerCustomer != null) {
+  if (coupon.maxUsesPerCustomer != null && customerId != null) {
     const used = await db.getCouponUsageCountByCustomer(coupon.id, customerId);
     if (used >= coupon.maxUsesPerCustomer) {
       return { ok: false, reason: "لقد استخدمت هذا الكوبون بالحد الأقصى المسموح" };
