@@ -50,10 +50,15 @@ export default function MasdarPosPortal() {
       <div className="mx-auto flex min-h-[100dvh] w-full max-w-[520px] flex-col overflow-hidden bg-white shadow-[0_0_38px_rgba(15,23,42,0.08)]">
         <header className="flex h-[76px] shrink-0 flex-row-reverse items-center justify-between border-b border-sky-800/20 bg-[#216596] px-4 shadow-[0_3px_0_rgba(11,77,120,0.12)]">
           <div className="flex items-center gap-2.5 text-white">
-            <div className="flex h-12 w-12 items-center justify-center rounded-md bg-white/10 shadow-inner ring-1 ring-white/10">
-              <Calculator className="h-8 w-8 text-[#b9e3a3]" strokeWidth={1.8} aria-hidden="true" />
+            <img
+              src="/manus-storage/mpos-logo_95975785.png"
+              alt="MPos"
+              className="h-12 w-12 rounded-xl object-cover shadow-[0_5px_14px_rgba(0,0,0,0.18)] ring-1 ring-white/20"
+            />
+            <div className="leading-tight">
+              <span className="block text-sm font-extrabold tracking-tight">MPos</span>
+              <span className="block text-[10px] font-semibold tracking-wide text-white/70">POINT OF SALE</span>
             </div>
-            <span className="text-sm font-bold tracking-tight">masdarPos</span>
           </div>
           <button
             type="button"
@@ -130,8 +135,12 @@ export default function MasdarPosPortal() {
           <aside className="relative ms-auto flex h-full w-[82%] max-w-sm flex-col bg-white shadow-2xl" role="document">
             <div className="flex items-center justify-between bg-[#216596] px-5 py-5 text-white">
               <div className="flex items-center gap-2.5 font-bold">
-                <Calculator className="h-6 w-6 text-[#b9e3a3]" />
-                <span>masdarPos</span>
+                <img
+                  src="/manus-storage/mpos-logo_95975785.png"
+                  alt="MPos"
+                  className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/20"
+                />
+                <span>MPos</span>
               </div>
               <button
                 type="button"

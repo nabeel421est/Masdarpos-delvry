@@ -10,6 +10,7 @@ describe("masdarPos cashier login contract", () => {
   const registerPage = readFileSync(projectFile("client", "src", "pages", "AdminPOSRegister.tsx"), "utf8");
   const salesPage = readFileSync(projectFile("client", "src", "pages", "AdminPOSSales.tsx"), "utf8");
   const portalPage = readFileSync(projectFile("client", "src", "pages", "MasdarPosPortal.tsx"), "utf8");
+  const manifest = readFileSync(projectFile("server", "pwaManifest.ts"), "utf8");
   const router = readFileSync(projectFile("server", "routers.ts"), "utf8");
 
   it("uses the verified active-admin session rather than a parallel client-only credential store", () => {
@@ -29,6 +30,10 @@ describe("masdarPos cashier login contract", () => {
     expect(appRoutes).toContain('path="/masdar-pos/login"');
     expect(registerPage).toContain('"/masdar-pos/login"');
     expect(salesPage).toContain('"/masdar-pos/login"');
+  });
+
+  it("starts the installed masdarPos app from the cashier login screen", () => {
+    expect(manifest).toContain('startUrl: "/masdar-pos/login"');
   });
 
   it("enforces the cashier branch or directly assigned terminal on the server and surfaces the allowed scope", () => {

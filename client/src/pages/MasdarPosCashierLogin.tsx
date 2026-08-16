@@ -5,7 +5,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
-import { AlertCircle, Calculator, Loader2, LockKeyhole, UserRound } from "lucide-react";
+import { AlertCircle, Loader2, LockKeyhole, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 
@@ -66,10 +66,15 @@ export default function MasdarPosCashierLogin() {
       <div className="mx-auto flex min-h-[100dvh] w-full max-w-[520px] flex-col overflow-hidden bg-white shadow-[0_0_38px_rgba(15,23,42,0.08)]">
         <header className="flex h-[76px] items-center justify-between border-b border-sky-800/20 bg-[#216596] px-4 shadow-[0_3px_0_rgba(11,77,120,0.12)]">
           <div className="flex items-center gap-2.5 text-white">
-            <div className="flex h-12 w-12 items-center justify-center rounded-md bg-white/10 shadow-inner ring-1 ring-white/10">
-              <Calculator className="h-8 w-8 text-[#b9e3a3]" strokeWidth={1.8} aria-hidden="true" />
+            <img
+              src="/manus-storage/mpos-logo_95975785.png"
+              alt="MPos"
+              className="h-12 w-12 rounded-xl object-cover shadow-[0_5px_14px_rgba(0,0,0,0.18)] ring-1 ring-white/20"
+            />
+            <div className="leading-tight">
+              <span className="block text-sm font-extrabold tracking-tight">MPos</span>
+              <span className="block text-[10px] font-semibold tracking-wide text-white/70">POINT OF SALE</span>
             </div>
-            <span className="text-sm font-bold tracking-tight">masdarPos</span>
           </div>
           <span className="rounded-full bg-white/12 px-3 py-1 text-xs font-semibold text-white/90">
             {tr("دخول الكاشير", "Cashier login")}
@@ -79,9 +84,11 @@ export default function MasdarPosCashierLogin() {
         <section className="flex flex-1 items-center px-5 py-10 sm:px-8" aria-labelledby="cashier-login-title">
           <div className="w-full">
             <div className="mb-8 text-center">
-              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-50 ring-1 ring-sky-100">
-                <LockKeyhole className="h-8 w-8 text-[#216596]" aria-hidden="true" />
-              </div>
+              <img
+                src="/manus-storage/mpos-logo_95975785.png"
+                alt="MPos"
+                className="mx-auto mb-4 h-20 w-20 rounded-[1.35rem] object-cover shadow-[0_10px_24px_rgba(33,101,150,0.18)] ring-1 ring-sky-100"
+              />
               <h1 id="cashier-login-title" className="text-2xl font-extrabold tracking-tight text-slate-800">
                 {tr("تسجيل دخول الكاشير", "Cashier sign in")}
               </h1>
