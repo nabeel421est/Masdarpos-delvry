@@ -80,9 +80,12 @@ describe("قائمة بوابة MPos للجوال", () => {
     const appSource = readFileSync(resolve(process.cwd(), "client/src/App.tsx"), "utf8");
 
     expect(appSource).toContain('path="/masdar-pos/sale" component={MasdarPosSale}');
-    expect(saleSource).toContain('const MPOS_LOGO_URL = "/manus-storage/mpos-logo_95975785.png"');
     expect(saleSource).toContain('navigate("/masdar-pos/login")');
-    expect(saleSource).toContain('grid-cols-[1fr_1fr_1fr]');
+    expect(saleSource).toContain('grid h-[28px] shrink-0 grid-cols-3');
+    expect(saleSource).toContain('Gauge className');
+    expect(saleSource).toContain('text-[4px] font-black leading-none">LOG');
+    expect(saleSource).toContain('grid h-[22px] shrink-0 grid-cols-[27px_1fr]');
+    expect(saleSource).toContain('grid h-[17px] shrink-0 grid-cols-[1.65fr_1fr_1fr]');
     expect(saleSource).toContain('كود المنتج / اسم المنتج');
     expect(saleSource).toContain('product: "المنتج"');
     expect(saleSource).toContain('quantity: "الكمية"');
@@ -95,6 +98,8 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain('cancel: "إلغاء"');
     expect(saleSource).toContain('pay: "دفع"');
     expect(saleSource).toContain('bg-[#8ac993]');
+    expect(saleSource).toContain('bg-[#e1940d]');
+    expect(saleSource).toContain('bg-[#df6693]');
   });
 
   it("يبرز الفرع والمحطة الحاليين في رأس البيع مع معالجة الفرع غير المعيّن", () => {
