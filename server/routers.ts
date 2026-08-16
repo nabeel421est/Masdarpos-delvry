@@ -2081,6 +2081,106 @@ const ordersRouter = router({
       return db.getActiveOrdersReport(input?.driverId);
     }),
 
+  // لوحة متابعة زمن استجابة المناديب والطلبات المتأخرة (تتجدد في الواجهة كل عدة ثوانٍ)
+  responseMonitoring: adminSessionProcedure
+    .input(z.object({ hours: z.number().int().min(1).max(720).optional() }).optional())
+    .query(async ({ input }) => {
+      const hours = input?.hours ?? 24;
+      const now = Date.now();
+      const since = new Date(now - hours * 60 * 60 * 1000);
+      const rawThreshold = await db.getAppSetting("delay_threshold_minutes");
+      const parsedThreshold = rawThreshold ? parseInt(rawThreshold, 10) : NaN;
+      const thresholdMinutes =
+        Number.isFinite(parsedThreshold) && parsedThreshold >= 1 && parsedThreshold <= 180
+          ? parsedThreshold
+          : 15;
+      const report = await db.getDeliveryResponseMonitoringReport(since);
+      const toMinutes = (end: Date | null, start: Date | null) =>
+        end && start ? Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000)) : null;
+      const average = (values: Array<number | null>) => {
+        const usable = values.filter((value): value is number => value !== null);
+        return usable.length ? Math.round(usable.reduce((sum, value) => sum + value, 0) / usable.length) : null;
+      };
+      const responseMinutes = (order: (typeof report.recentOrders)[number]) =>
+        toMinutes(order.acceptedAt, order.createdAt);
+      const pickupMinutes = (order: (typeof report.recentOrders)[number]) =>
+        toMinutes(order.pickedUpAt, order.acceptedAt);
+      const deliveryMinutes = (order: (typeof report.recentOrders)[number]) =>
+        toMinutes(order.deliveredAt, order.pickedUpAt ?? order.acceptedAt);
+      const makeLiveOrder = (order: (typeof report.activeOrders)[number]) => {
+        const acceptedElapsedMinutes = order.acceptedAt
+          ? Math.max(0, Math.floor((now - order.acceptedAt.getTime()) / 60000))
+          : Math.max(0, Math.floor((now - order.createdAt.getTime()) / 60000));
+        const deliveryElapsedMinutes = order.pickedUpAt
+          ? Math.max(0, Math.floor((now - order.pickedUpAt.getTime()) / 60000))
+          : null;
+        const deliveryLimitMinutes = order.estimatedMinutes ?? thresholdMinutes;
+        const isAwaitingPickup = order.status === "accepted";
+        const isLate =
+          (isAwaitingPickup && acceptedElapsedMinutes >= thresholdMinutes) ||
+          (order.status === "in_delivery" && deliveryElapsedMinutes !== null && deliveryElapsedMinutes >= deliveryLimitMinutes);
+        return {
+          ...order,
+          acceptedElapsedMinutes,
+          deliveryElapsedMinutes,
+          deliveryLimitMinutes,
+          isLate,
+          stage: isAwaitingPickup ? "awaiting_pickup" : "on_route",
+          priority: isLate ? "critical" : acceptedElapsedMinutes >= Math.ceil(thresholdMinutes * 0.7) ? "watch" : "normal",
+        };
+      };
+      const liveOrders = report.activeOrders.map(makeLiveOrder);
+      const delayedOrders = liveOrders.filter((order) => order.isLate);
+      const drivers = report.drivers.map((driver) => {
+        const driverRecent = report.recentOrders.filter((order) => order.driverId === driver.id);
+        const driverActive = liveOrders.filter((order) => order.driverId === driver.id);
+        const driverDelayed = driverActive.filter((order) => order.isLate);
+        const avgResponseMinutes = average(driverRecent.map(responseMinutes));
+        const avgPickupMinutes = average(driverRecent.map(pickupMinutes));
+        const avgDeliveryMinutes = average(driverRecent.map(deliveryMinutes));
+        const completedCount = driverRecent.filter((order) => order.status === "delivered").length;
+        const attention =
+          driverDelayed.length > 0
+            ? "critical"
+            : avgResponseMinutes === null
+              ? "idle"
+              : avgResponseMinutes <= 5
+                ? "excellent"
+                : avgResponseMinutes <= thresholdMinutes
+                  ? "normal"
+                  : "watch";
+        return {
+          ...driver,
+          activeOrders: driverActive.length,
+          delayedOrders: driverDelayed.length,
+          completedCount,
+          avgResponseMinutes,
+          avgPickupMinutes,
+          avgDeliveryMinutes,
+          attention,
+        };
+      });
+      const completed = report.recentOrders.filter((order) => order.status === "delivered");
+      return {
+        generatedAt: new Date(now),
+        windowHours: hours,
+        thresholdMinutes,
+        summary: {
+          activeOrders: liveOrders.length,
+          delayedOrders: delayedOrders.length,
+          onRouteOrders: liveOrders.filter((order) => order.status === "in_delivery").length,
+          awaitingPickupOrders: liveOrders.filter((order) => order.status === "accepted").length,
+          completedOrders: completed.length,
+          avgResponseMinutes: average(report.recentOrders.map(responseMinutes)),
+          avgPickupMinutes: average(report.recentOrders.map(pickupMinutes)),
+          avgDeliveryMinutes: average(report.recentOrders.map(deliveryMinutes)),
+        },
+        drivers,
+        delayedOrders,
+        liveOrders,
+      };
+    }),
+
   // للمندوب: الطلبات المتاحة
   available: publicProcedure
     .input(z.object({ token: z.string() }))

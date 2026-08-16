@@ -2654,6 +2654,61 @@ export async function getActiveOrdersReport(driverId?: number) {
   return rows;
 }
 
+/**
+ * بيانات لوحة متابعة استجابة المناديب.
+ * تجمع طلبات آخر فترة زمنية لقياس الأداء، والطلبات النشطة مهما كان تاريخها
+ * حتى لا تُخفى أي حالة متأخرة ما زالت تحتاج إلى تدخل.
+ */
+export async function getDeliveryResponseMonitoringReport(since: Date) {
+  const db = await getDb();
+  if (!db) return { recentOrders: [], activeOrders: [], drivers: [] };
+
+  const orderFields = {
+    id: orders.id,
+    orderNumber: orders.orderNumber,
+    status: orders.status,
+    createdAt: orders.createdAt,
+    acceptedAt: orders.acceptedAt,
+    pickedUpAt: orders.pickedUpAt,
+    deliveredAt: orders.deliveredAt,
+    estimatedMinutes: orders.estimatedMinutes,
+    driverId: orders.driverId,
+    driverName: drivers.name,
+    customerName: customers.name,
+    customerArea: customers.area,
+  };
+  const trackedStatuses = ["accepted", "in_delivery", "delivered"] as const;
+  const recentOrders = await db
+    .select(orderFields)
+    .from(orders)
+    .leftJoin(drivers, eq(orders.driverId, drivers.id))
+    .leftJoin(customers, eq(orders.customerId, customers.id))
+    .where(and(inArray(orders.status, trackedStatuses), gte(orders.createdAt, since)))
+    .orderBy(desc(orders.createdAt));
+  const activeOrders = await db
+    .select(orderFields)
+    .from(orders)
+    .leftJoin(drivers, eq(orders.driverId, drivers.id))
+    .leftJoin(customers, eq(orders.customerId, customers.id))
+    .where(inArray(orders.status, ["accepted", "in_delivery"]))
+    .orderBy(orders.acceptedAt);
+  const driverRows = await db
+    .select({
+      id: drivers.id,
+      name: drivers.name,
+      phone: drivers.phone,
+      isOnline: drivers.isOnline,
+      isAvailable: drivers.isAvailable,
+      city: drivers.city,
+      lastLocationUpdate: drivers.lastLocationUpdate,
+    })
+    .from(drivers)
+    .where(eq(drivers.isActive, true))
+    .orderBy(drivers.name);
+
+  return { recentOrders, activeOrders, drivers: driverRows };
+}
+
 /** توصيلات أُنشئت من نقطة البيع لمحطة محددة، بما فيها الطلبات التي تم تسليمها حديثاً. */
 export async function listPosDeliveryOrders(terminalId: number) {
   const db = await getDb();

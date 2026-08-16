@@ -1334,6 +1334,7 @@ export const translations = {
     supervisorAreaPlaceholder: "مثال: الرياض، حي النزهة",
     supervisorAreaHint: "سيرى المشرف فقط الطلبات والمناديب ضمن هذه المنطقة، اتركه فارغاً ليرى الجميع",
     supervision: "مشرف المناديب",
+    responseMonitoring: "مراقبة الاستجابة",
     // تبويب الإشراف في بوابة المندوب
     supervisionTab: "الإشراف",
     supActiveOrdersTitle: "الطلبات النشطة",
@@ -2884,6 +2885,7 @@ export const translations = {
     supervisorAreaPlaceholder: "e.g. Riyadh, Al-Nuzha district",
     supervisorAreaHint: "Supervisor will only see orders and drivers within this area; leave empty to see all",
     supervision: "Supervisor Panel",
+    responseMonitoring: "Response Monitor",
     // Supervision tab in driver portal
     supervisionTab: "Supervision",
     supActiveOrdersTitle: "Active Orders",

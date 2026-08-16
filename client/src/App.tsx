@@ -27,6 +27,7 @@ import AdminSettings from "./pages/AdminSettings";
 import AdminWhatsApp from "./pages/AdminWhatsApp";
 import AdminStats from "./pages/AdminStats";
 import AdminSupervision from "./pages/AdminSupervision";
+import AdminDeliveryResponseMonitor from "./pages/AdminDeliveryResponseMonitor";
 import CustomerPortal from "./pages/CustomerPortal";
 import DriverPortal from "./pages/DriverPortal";
 import Home from "./pages/Home";
@@ -59,6 +60,7 @@ function Router() {
       <Route path="/point-of-sale/settings" component={AdminPOSSettings} />
       <Route path="/delivery-payments" component={AdminDeliveryPayments} />
       <Route path="/supervision" component={AdminSupervision} />
+      <Route path="/delivery-monitor" component={AdminDeliveryResponseMonitor} />
       <Route path="/stats" component={AdminStats} />
       <Route path="/archive" component={AdminArchive} />
       <Route path="/settings" component={AdminSettings} />

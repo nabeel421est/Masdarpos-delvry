@@ -555,4 +555,29 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("closingBalance");
     expect(routersSource).toContain("closeCashRegister: adminSessionProcedure");
   });
+
+  it("يربط لوحة مراقبة الاستجابة بعقد إداري حي ومؤشرات المناديب والطلبات المتأخرة", () => {
+    const monitorSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/AdminDeliveryResponseMonitor.tsx"),
+      "utf8"
+    );
+    const layoutSource = readFileSync(
+      resolve(process.cwd(), "client/src/components/AdminLayout.tsx"),
+      "utf8"
+    );
+    const appSource = readFileSync(resolve(process.cwd(), "client/src/App.tsx"), "utf8");
+    const routersSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+
+    expect(appSource).toContain('path="/delivery-monitor"');
+    expect(layoutSource).toContain('{ path: "/delivery-monitor", icon: Gauge, labelKey: "responseMonitoring" }');
+    expect(layoutSource).toContain('path === "/delivery-monitor"\n    ? "supervision"');
+    expect(monitorSource).toContain("trpc.orders.responseMonitoring.useQuery");
+    expect(monitorSource).toContain("refetchInterval: 5000");
+    expect(monitorSource).toContain("data.delayedOrders");
+    expect(monitorSource).toContain("Driver performance");
+    expect(monitorSource).toContain("Response & Delay Monitor");
+    expect(routersSource).toContain("responseMonitoring: adminSessionProcedure\n    .input");
+    expect(dbSource).toContain("getDeliveryResponseMonitoring");
+  });
 });

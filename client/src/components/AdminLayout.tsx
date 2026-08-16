@@ -17,6 +17,7 @@ import {
   CircleDollarSign,
   ClipboardList,
   FileText,
+  Gauge,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -140,6 +141,7 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/inventory", icon: Boxes, labelKey: "inventoryNav" },
   { path: "/delivery-payments", icon: Bike, labelKey: "deliveryPaymentsNav" },
   { path: "/supervision", icon: ShieldCheck, labelKey: "supervision" },
+  { path: "/delivery-monitor", icon: Gauge, labelKey: "responseMonitoring" },
   { path: "/stats", icon: BarChart3, labelKey: "stats" },
   { path: "/archive", icon: Archive, labelKey: "ordersArchive" },
   { path: "/push-devices", icon: Smartphone, labelKey: "pushDevices" },
@@ -415,12 +417,14 @@ const isReferenceSectionId = (value: string | null) =>
 // استخراج مفتاح الصلاحية من المسار: /dashboard → dashboard، /archive → archive...
 // أجهزة الإشعارات تتبع صلاحية الإعدادات
 const pathToPermission = (path: string) =>
-  path === "/push-devices" ||
-  path === "/push-logs" ||
-  path === "/whatsapp" ||
-  path === "/delivery-payments"
-    ? "settings"
-    : path.replace("/", "");
+  path === "/delivery-monitor"
+    ? "supervision"
+    : (path === "/push-devices" ||
+        path === "/push-logs" ||
+        path === "/whatsapp" ||
+        path === "/delivery-payments")
+      ? "settings"
+      : path.replace("/", "");
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { admin: user, logout } = useAdminAuth();
