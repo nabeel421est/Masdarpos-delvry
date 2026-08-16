@@ -71,4 +71,29 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(cashDrawerSource).toContain('navigate(`/masdar-pos/register?terminalId=${terminalId}`)');
     expect(cashDrawerSource).toContain('inputMode="decimal"');
   });
+
+  it("يعرض شاشة البيع بهوية MPos المرجعية بعد فتح السجل", () => {
+    const registerSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"),
+      "utf8"
+    );
+
+    expect(registerSource).toContain('const MPOS_LOGO_URL = "/manus-storage/mpos-logo_95975785.png"');
+    expect(registerSource).toContain('navigate(isMasdarPosRoute ? "/masdar-pos" : "/point-of-sale/terminals")');
+    expect(registerSource).toContain('bg-gradient-to-r from-[#081d35] via-[#10436e] to-[#176797]');
+    expect(registerSource).toContain('grid-cols-[98px_78px_104px_86px_72px_minmax(0,1fr)]');
+    expect(registerSource).toContain('tr("المنتج", "Product")');
+    expect(registerSource).toContain('tr("الوحدة", "Unit")');
+    expect(registerSource).toContain('tr("الكمية", "Qty")');
+    expect(registerSource).toContain('tr("السعر", "Price")');
+    expect(registerSource).toContain('tr("الخصم", "Saving")');
+    expect(registerSource).toContain('tr("المجموع", "Total")');
+    expect(registerSource).toContain('tr("رسوم توصيل", "Delivery fee")');
+    expect(registerSource).toContain('tr("النظام الضريبي", "Tax")');
+    expect(registerSource).toContain('tr("كوبون", "Coupon")');
+    expect(registerSource).toContain('tr("إلغاء F4", "Cancel F4")');
+    expect(registerSource).toContain('tr("وقف التنفيذ F7", "Hold F7")');
+    expect(registerSource).toContain('tr("دفع Shift", "Pay Shift")');
+    expect(registerSource).toContain('bg-[#1f9a64]');
+  });
 });

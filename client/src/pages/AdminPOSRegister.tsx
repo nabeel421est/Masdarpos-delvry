@@ -133,6 +133,7 @@ const EMPTY_POS_PRODUCT_FORM = {
 
 const QUICK_CASH = ["0", "5", "10", "50", "100", "200", "300", "400", "500", "1000"];
 const DELIVERY_LATE_THRESHOLD_MS = 30 * 60 * 1000;
+const MPOS_LOGO_URL = "/manus-storage/mpos-logo_95975785.png";
 const PAYMENT_METHODS = [
   { id: "cash", ar: "نقد كاش", en: "Cash", icon: WalletCards },
   { id: "benefit", ar: "نفت Benefit", en: "Benefit", icon: CreditCard },
@@ -1007,28 +1008,28 @@ export default function AdminPOSRegister() {
   }
 
   return (
-    <main dir={dir} className="min-h-screen overflow-x-auto bg-[#e6e7e7] font-sans text-[#4c5960]">
-      <div className="min-w-[1280px]">
-        <header dir="ltr" className="flex h-9 items-center border-y border-[#6b8592] bg-[#cfd3d3] text-[10px] font-semibold text-[#34434a]">
+    <main dir={dir} className={`min-h-screen overflow-x-auto font-sans ${isMasdarPosRoute ? "bg-[#e7edf3] text-[#19314d]" : "bg-[#e6e7e7] text-[#4c5960]"}`}>
+      <div className={isMasdarPosRoute ? "min-w-[960px]" : "min-w-[1280px]"}>
+        <header dir="ltr" className={`flex items-center text-[10px] font-semibold ${isMasdarPosRoute ? "h-14 border-b border-[#08233e] bg-gradient-to-r from-[#081d35] via-[#10436e] to-[#176797] text-white shadow-[0_3px_12px_rgba(8,29,53,0.24)]" : "h-9 border-y border-[#6b8592] bg-[#cfd3d3] text-[#34434a]"}`}>
           <button
             type="button"
-            onClick={() => navigate("/point-of-sale/terminals")}
-            className="flex h-full items-center justify-center gap-1 border-r border-[#6b8592] bg-[#186a9f] px-3 text-[11px] font-bold text-white transition hover:bg-[#0e5888]"
+            onClick={() => navigate(isMasdarPosRoute ? "/masdar-pos" : "/point-of-sale/terminals")}
+            className={`flex h-full items-center justify-center gap-1 px-3 text-[11px] font-bold text-white transition ${isMasdarPosRoute ? "border-r border-white/15 bg-white/10 hover:bg-white/20" : "border-r border-[#6b8592] bg-[#186a9f] hover:bg-[#0e5888]"}`}
             aria-label={tr("الرئيسية", "Home")}
           >
-            <Home className="h-3.5 w-3.5" />
-            <span>{tr("الرئيسية", "Home")}</span>
+            {isMasdarPosRoute ? <img src={MPOS_LOGO_URL} alt="MPos" className="h-9 w-9 rounded-lg object-cover shadow-sm" /> : <Home className="h-3.5 w-3.5" />}
+            <span>{isMasdarPosRoute ? "MPos" : tr("الرئيسية", "Home")}</span>
           </button>
           <div dir={dir} className="flex flex-1 items-center justify-center gap-3">
             <span className="font-bold">{isArabic ? terminal.name : terminal.nameEn || terminal.name}</span>
             {allHeldInvoices.length > 0 && <span className="rounded-full bg-[#fff0d6] px-1.5 py-0.5 text-[9px] font-black text-[#9b6213]" title={tr("مسودات الفواتير الخاصة بهذه المحطة", "Invoice drafts for this terminal")}>{allHeldInvoices.length} {tr("مسودة", "drafts")}</span>}
-            <span className="text-[#6c7d84]">{terminal.code} · {tr("وردية مفتوحة", "Open shift")}</span>
-            <span className="rounded-sm bg-[#e3f0f7] px-1.5 py-0.5 font-mono text-[#206c99]" title={tr("مدة الوردية الحالية", "Current shift duration")}>{tr("المدة", "Duration")}: {shiftDuration}</span>
+            <span className={isMasdarPosRoute ? "text-sky-100" : "text-[#6c7d84]"}>{terminal.code} · {tr("وردية مفتوحة", "Open shift")}</span>
+            <span className={`rounded-sm px-1.5 py-0.5 font-mono ${isMasdarPosRoute ? "bg-white/15 text-white" : "bg-[#e3f0f7] text-[#206c99]"}`} title={tr("مدة الوردية الحالية", "Current shift duration")}>{tr("المدة", "Duration")}: {shiftDuration}</span>
           </div>
-          <div dir={dir} className="flex h-full items-center gap-2 border-s border-[#aabcc5] px-2.5">
+          <div dir={dir} className={`flex h-full items-center gap-2 px-2.5 ${isMasdarPosRoute ? "border-s border-white/15" : "border-s border-[#aabcc5]"}`}>
             <NotificationBell />
-            <div className="flex items-center gap-1.5 text-[#34434a]" title={tr("المستخدم الحالي", "Current user")}>
-              <UserRound className="h-3.5 w-3.5 text-[#1e6c9c]" />
+            <div className={`flex items-center gap-1.5 ${isMasdarPosRoute ? "text-white" : "text-[#34434a]"}`} title={tr("المستخدم الحالي", "Current user")}>
+              <UserRound className={`h-3.5 w-3.5 ${isMasdarPosRoute ? "text-sky-200" : "text-[#1e6c9c]"}`} />
               <span className="max-w-28 truncate font-bold">{admin?.name || admin?.username || tr("مستخدم", "User")}</span>
             </div>
             <button type="button" onClick={requestShiftClose} className="flex h-6 items-center gap-1 border border-[#b9556e] bg-[#d95c81] px-2 text-[10px] font-bold text-white transition hover:bg-[#bd3e63]" aria-label={tr("إنهاء الوردية", "End shift")}>
@@ -1038,7 +1039,7 @@ export default function AdminPOSRegister() {
           </div>
         </header>
 
-        <div dir="ltr" className="grid gap-px bg-[#aebfc8] shadow-[0_1px_2px_rgba(0,0,0,0.18)]" style={{ gridTemplateColumns: `minmax(0,1fr) 84px ${paymentPanelWidth}px 176px` }}>
+        <div dir="ltr" className={`grid gap-px shadow-[0_1px_2px_rgba(0,0,0,0.18)] ${isMasdarPosRoute ? "bg-[#9db5c7]" : "bg-[#aebfc8]"}`} style={{ gridTemplateColumns: `minmax(0,1fr) 84px ${paymentPanelWidth}px 176px` }}>
           <section dir={dir} className="flex min-h-[728px] min-w-0 flex-col bg-white">
             <div className="border-b border-[#b9cbd3] bg-white">
               <div ref={customerPickerRef} dir={dir} className="relative ms-auto flex h-7 w-full max-w-[760px] items-stretch border-b border-s border-[#c6d0d4] bg-white shadow-inner">
@@ -1101,7 +1102,7 @@ export default function AdminPOSRegister() {
               </div>
             </div>
 
-            <div dir="ltr" className="grid grid-cols-[98px_78px_104px_86px_72px_minmax(0,1fr)] bg-[#2f89c2] text-center text-[11px] font-bold text-white">
+            <div dir="ltr" className={`grid grid-cols-[98px_78px_104px_86px_72px_minmax(0,1fr)] text-center text-[11px] font-bold text-white ${isMasdarPosRoute ? "bg-gradient-to-r from-[#0a2747] via-[#155c90] to-[#1980b1] shadow-[inset_0_-2px_0_rgba(0,0,0,0.16)]" : "bg-[#2f89c2]"}`}>
               <span className="border-r border-white/20 py-1.5">{tr("المجموع", "Total")}</span>
               <span className="border-r border-white/20 py-1.5">{tr("الخصم", "Saving")}</span>
               <span className="border-r border-white/20 py-1.5">{tr("السعر", "Price")}</span>
@@ -1146,21 +1147,21 @@ export default function AdminPOSRegister() {
               ))}
             </div>
 
-            <div dir="ltr" className="grid grid-cols-4 border-b border-[#b5c9d2] bg-white text-center text-[10px]">
+            <div dir="ltr" className={`grid grid-cols-4 border-b text-center text-[10px] ${isMasdarPosRoute ? "border-[#b8cad8] bg-[#f4f8fb]" : "border-[#b5c9d2] bg-white"}`}>
               <div dir={dir} className="border-r border-[#dde4e7] py-2"><p>{tr("رسوم توصيل", "Delivery fee")}</p><b dir="ltr">0.000</b></div>
               <div dir={dir} className="border-r border-[#dde4e7] py-2"><p>{tr("النظام الضريبي", "Tax")}</p><b dir="ltr">0.000</b></div>
               <label dir={dir} className="border-r border-[#dde4e7] py-1"><p>{tr("الخصم", "Discount")}</p><Input value={discount} onChange={(event) => setDiscount(event.target.value)} inputMode="decimal" className="mx-auto h-5 w-20 rounded-none border-0 bg-transparent p-0 text-center text-[11px] font-bold shadow-none focus-visible:ring-0" aria-label={tr("خصم الفاتورة", "Invoice discount")} /></label>
               <button type="button" dir={dir} onClick={() => { setCouponInput(appliedCouponCode); setCouponDialogOpen(true); }} className="py-2 transition hover:bg-[#eef7fb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#2f89c2]" aria-label={tr("إدخال كوبون الخصم", "Enter discount coupon")}><p>{tr("كوبون", "Coupon")}</p><b dir="ltr" className={appliedCouponDiscount > 0 ? "text-[#c5486b]" : ""}>{appliedCouponDiscount > 0 ? `−${money(appliedCouponDiscount)}` : money(0)}</b></button>
             </div>
-            <div dir={dir} className="flex h-11 items-center justify-center bg-white text-center">
+            <div dir={dir} className={`flex h-12 items-center justify-center text-center ${isMasdarPosRoute ? "border-y border-[#c7d7e2] bg-gradient-to-r from-[#e6f0f7] via-white to-[#e6f0f7]" : "bg-white"}`}>
               <div>
-                <p className="text-[11px] font-bold text-[#263941]">{tr("الإجمالي", "Total")}</p>
-                <p dir="ltr" className="text-[27px] font-bold leading-7 text-[#246e9d]">{money(totalDue)}</p>
+                <p className={`text-[11px] font-bold ${isMasdarPosRoute ? "text-[#12395b]" : "text-[#263941]"}`}>{tr("الإجمالي", "Total")}</p>
+                <p dir="ltr" className={`text-[29px] font-extrabold leading-7 ${isMasdarPosRoute ? "text-[#0c5d8f]" : "text-[#246e9d]"}`}>{money(totalDue)}</p>
               </div>
             </div>
-            <div dir="ltr" className="grid grid-cols-[1fr_1.7fr] gap-1 bg-[#dce7eb] p-1">
-              <button type="button" onClick={requestInvoiceCancellation} className="h-7 bg-[#e15883] text-[11px] font-bold text-white transition hover:bg-[#c9436e]">{tr("إلغاء F4", "Cancel F4")}</button>
-              <button type="button" onClick={holdCurrentInvoice} className="h-7 bg-[#2d8dc8] text-[11px] font-bold text-white transition hover:bg-[#1d77b1]">{tr("وقف التنفيذ F7", "Hold F7")}</button>
+            <div dir="ltr" className={`grid grid-cols-[1fr_1.7fr] gap-1 p-1 ${isMasdarPosRoute ? "bg-[#d7e4ed]" : "bg-[#dce7eb]"}`}>
+              <button type="button" onClick={requestInvoiceCancellation} className={`h-8 text-[11px] font-bold text-white transition active:scale-[0.98] ${isMasdarPosRoute ? "bg-[#df5d87] shadow-[inset_0_-2px_0_rgba(132,26,63,0.35)] hover:bg-[#c9436e]" : "bg-[#e15883] hover:bg-[#c9436e]"}`}>{tr("إلغاء F4", "Cancel F4")}</button>
+              <button type="button" onClick={holdCurrentInvoice} className={`h-8 text-[11px] font-bold text-white transition active:scale-[0.98] ${isMasdarPosRoute ? "bg-[#135c92] shadow-[inset_0_-2px_0_rgba(6,48,79,0.35)] hover:bg-[#0d4774]" : "bg-[#2d8dc8] hover:bg-[#1d77b1]"}`}>{tr("وقف التنفيذ F7", "Hold F7")}</button>
             </div>
           </section>
 
@@ -1244,7 +1245,7 @@ export default function AdminPOSRegister() {
             <label className="mt-4 block text-[10px] text-[#818c90]" htmlFor="pos-sale-note">{tr("ملاحظة البيع", "Sale note")}</label>
             <textarea id="pos-sale-note" value={saleNote} onChange={(event) => setSaleNote(event.target.value)} className="mt-1 h-[74px] w-full resize-none border border-[#e0e4e5] bg-[#fafafa] p-2 text-xs outline-none focus:border-[#2f8fc6]" />
             <div className="absolute inset-x-3 bottom-2">
-              <button type="button" disabled={completeSaleMutation.isPending} onClick={completeSale} className="h-14 w-full bg-[#72a8cd] text-sm font-semibold text-white transition hover:bg-[#4d92c2] disabled:cursor-wait disabled:opacity-70">{completeSaleMutation.isPending ? tr("جارٍ إتمام البيع…", "Completing sale…") : paymentMethod === "deferred" ? tr("إضافة إلى الحساب الآجل", "Add to deferred account") : tr("دفع Shift", "Pay Shift")}</button>
+              <button type="button" disabled={completeSaleMutation.isPending} onClick={completeSale} className={`h-14 w-full text-sm font-semibold text-white transition active:scale-[0.99] disabled:cursor-wait disabled:opacity-70 ${isMasdarPosRoute ? "bg-[#1f9a64] shadow-[inset_0_-3px_0_rgba(10,88,51,0.42)] hover:bg-[#168152]" : "bg-[#72a8cd] hover:bg-[#4d92c2]"}`}>{completeSaleMutation.isPending ? tr("جارٍ إتمام البيع…", "Completing sale…") : paymentMethod === "deferred" ? tr("إضافة إلى الحساب الآجل", "Add to deferred account") : tr("دفع Shift", "Pay Shift")}</button>
             </div>
           </section>
 
