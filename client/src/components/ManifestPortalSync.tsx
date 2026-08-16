@@ -31,7 +31,7 @@ export const PORTAL_ICON_URLS: Record<string, string> = {
   customer: "/manus-storage/portal-icon-customer-v2_49646f91.png",
   driver: "/manus-storage/portal-icon-driver-v2_f6fc08dc.png",
   admin: "/manus-storage/portal-icon-admin-v2_1222e28f.png",
-  masdarpos: "/manus-storage/portal-icon-admin-v2_1222e28f.png",
+  masdarpos: "/manus-storage/mpos-app-icon_327710b3.png",
 };
 
 export const PORTAL_THEME_COLORS: Record<string, string> = {

@@ -123,6 +123,10 @@ const BRAND = {
   success: "#16a34a",
 };
 
+// شعار الهوية التشغيلية لنقطة البيع. يُستخدم داخل المستندات ليبقى متسقاً
+// مع بوابة MPos وأيقونة التطبيق المثبّتة، من دون استبدال شعار المتجر نفسه.
+const MPOS_LOGO_URL = "/manus-storage/mpos-logo_95975785.png";
+
 const PAYMENT_LABELS: Record<string, string> = {
   cash: "نقداً عند الاستلام",
   card: "بطاقة (شبكة)",
@@ -132,6 +136,7 @@ const PAYMENT_LABELS: Record<string, string> = {
 
 export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
   await loadFonts();
+  const mposLogoBase64 = await fetchLogoBase64(MPOS_LOGO_URL);
 
   const itemRows = data.items.map((it) => [
     { text: fmt(it.lineTotal), alignment: "center" as const },
@@ -198,6 +203,17 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
       // الترويسة
       {
         columns: [
+          {
+            width: 60,
+            alignment: "left" as const,
+            stack: [
+              mposLogoBase64
+                ? { image: `data:image/png;base64,${mposLogoBase64}`, fit: [42, 42] as [number, number], alignment: "left" as const }
+                : { text: "MPos", bold: true, fontSize: 13, color: BRAND.primaryDark, alignment: "left" as const },
+              { text: "MPos", fontSize: 8, bold: true, color: BRAND.primaryDark, alignment: "left" as const, margin: [0, 1, 0, 0] as [number, number, number, number] },
+              { text: "POINT OF SALE", fontSize: 5, color: BRAND.muted, alignment: "left" as const },
+            ],
+          },
           data.logoBase64
             ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [64, 64] as [number, number], alignment: "left" as const, width: 70 }
             : { text: "", width: 70 },
@@ -346,6 +362,7 @@ export type ShiftDailyReportData = {
 /** سجل اليومية لنقطة البيع: يعرض بيانات الوردية الفعلية ومطابقة النقدية بصيغة قابلة للطباعة. */
 export async function generateShiftDailyReportPdf(data: ShiftDailyReportData): Promise<Buffer> {
   await loadFonts();
+  const mposLogoBase64 = await fetchLogoBase64(MPOS_LOGO_URL);
   const formatDate = (date: Date) => {
     const bh = new Date(date.toLocaleString("en-US", { timeZone: "Asia/Bahrain" }));
     const pad = (value: number) => String(value).padStart(2, "0");
@@ -389,9 +406,14 @@ export async function generateShiftDailyReportPdf(data: ShiftDailyReportData): P
     pageSize: "A4",
     pageMargins: [32, 36, 32, 38],
     defaultStyle: { font: "Cairo", fontSize: 9, alignment: "right" },
-    background: () => ({ canvas: [{ type: "rect", x: 0, y: 0, w: 595.28, h: 8, color: "#2f89c2" }] }),
+    background: () => ({
+      canvas: [
+        { type: "rect", x: 0, y: 0, w: 595.28, h: 8, color: BRAND.primary },
+        { type: "rect", x: 0, y: 8, w: 595.28, h: 2, color: BRAND.border },
+      ],
+    }),
     footer: (page, pages) => ({
-      text: rtl(`سجل يومية إلكتروني — صفحة ${page} من ${pages}`),
+      text: rtl(`MPos — سجل يومية إلكتروني — صفحة ${page} من ${pages}`),
       alignment: "center",
       fontSize: 7,
       color: BRAND.muted,
@@ -400,6 +422,17 @@ export async function generateShiftDailyReportPdf(data: ShiftDailyReportData): P
     content: [
       {
         columns: [
+          {
+            width: 70,
+            alignment: "left" as const,
+            stack: [
+              mposLogoBase64
+                ? { image: `data:image/png;base64,${mposLogoBase64}`, fit: [48, 48] as [number, number], alignment: "left" as const }
+                : { text: "MPos", bold: true, fontSize: 14, color: BRAND.primaryDark, alignment: "left" as const },
+              { text: "MPos", fontSize: 8, bold: true, color: BRAND.primaryDark, alignment: "left" as const, margin: [0, 1, 0, 0] as [number, number, number, number] },
+              { text: "POINT OF SALE", fontSize: 5, color: BRAND.muted, alignment: "left" as const },
+            ],
+          },
           data.logoBase64 ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [112, 58] as [number, number], width: 120 } : { text: "", width: 120 },
           {
             stack: [
@@ -411,7 +444,7 @@ export async function generateShiftDailyReportPdf(data: ShiftDailyReportData): P
         ],
         margin: [0, 0, 0, 8],
       },
-      { text: rtl("تقرير السجل اليومي"), bold: true, fontSize: 15, alignment: "center" as const, margin: [0, 2, 0, 2] },
+      { text: rtl("تقرير السجل اليومي — MPos"), bold: true, fontSize: 15, color: BRAND.primaryDark, alignment: "center" as const, margin: [0, 2, 0, 2] },
       { text: [{ text: data.reportNumber }, { text: "  " }, { text: rtl("رقم السجل:") }], bold: true, color: BRAND.primaryDark, alignment: "center" as const, margin: [0, 0, 0, 9] },
       {
         table: {
