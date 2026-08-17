@@ -117,6 +117,23 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("searchInputRef.current?.focus()");
   });
 
+  it("يحسب ملخص MPos الخصم والكوبون والضريبة تلقائياً عبر التحقق الخادمي", () => {
+    const saleSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
+      "utf8"
+    );
+
+    expect(saleSource).toContain("trpc.pos.validateCoupon.useMutation");
+    expect(saleSource).toContain("validateCouponMutation.mutate({ terminalId, couponCode: code, subtotal })");
+    expect(saleSource).toContain("const manualDiscount");
+    expect(saleSource).toContain("const usableCouponDiscount");
+    expect(saleSource).toContain("const taxAmount");
+    expect(saleSource).toContain("const cartTotal = round3(taxableAmount + taxAmount)");
+    expect(saleSource).toContain('aria-label={isArabic ? "رمز كوبون الخصم"');
+    expect(saleSource).toContain('aria-label={isArabic ? "قيمة خصم الفاتورة"');
+    expect(saleSource).toContain('aria-label={isArabic ? "نسبة الضريبة المئوية"');
+  });
+
   it("يبرز الفرع والمحطة الحاليين في رأس البيع مع معالجة الفرع غير المعيّن", () => {
     const registerSource = readFileSync(
       resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"),

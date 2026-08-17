@@ -25,18 +25,32 @@ function toMoney(value: number) {
   return value.toFixed(3);
 }
 
+function round3(value: number) {
+  return Number(value.toFixed(3));
+}
+
 export default function MasdarPosSale() {
   const { dir } = useLanguage();
   const { isAuthenticated, loading } = useAdminAuth();
-  const [, navigate] = useLocation();
+  const [location, navigate] = useLocation();
   const isArabic = dir === "rtl";
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<SaleLine[]>([]);
+  const [discountInput, setDiscountInput] = useState("0");
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCouponCode, setAppliedCouponCode] = useState("");
+  const [couponDiscount, setCouponDiscount] = useState(0);
+  const [taxRateInput, setTaxRateInput] = useState("0");
   const searchInputRef = useRef<HTMLInputElement>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
   const productsQuery = trpc.store.listAll.useQuery(undefined, { enabled: isAuthenticated });
   const products = (productsQuery.data ?? []) as PosSearchProduct[];
+  const terminalId = useMemo(() => {
+    const value = new URLSearchParams(location.split("?")[1] ?? "").get("terminalId");
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  }, [location]);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/masdar-pos/login");
@@ -56,10 +70,29 @@ export default function MasdarPosSale() {
       .slice(0, 6);
   }, [products, search]);
 
-  const cartTotal = useMemo(() => cart.reduce((total, item) => {
+  const subtotal = useMemo(() => round3(cart.reduce((total, item) => {
     const unitPrice = Number(item.salePrice ?? item.price ?? 0);
     return total + unitPrice * item.quantity;
-  }, 0), [cart]);
+  }, 0)), [cart]);
+  const manualDiscount = Math.min(subtotal, Math.max(0, Number(discountInput) || 0));
+  const usableCouponDiscount = Math.min(Math.max(0, subtotal - manualDiscount), couponDiscount);
+  const taxRate = Math.min(100, Math.max(0, Number(taxRateInput) || 0));
+  const taxableAmount = Math.max(0, subtotal - manualDiscount - usableCouponDiscount);
+  const taxAmount = round3((taxableAmount * taxRate) / 100);
+  const cartTotal = round3(taxableAmount + taxAmount);
+
+  const validateCouponMutation = trpc.pos.validateCoupon.useMutation({
+    onSuccess: (result) => {
+      setAppliedCouponCode(result.code);
+      setCouponDiscount(result.discount);
+      toast.success(isArabic ? `تم تطبيق كوبون ${result.code}` : `Coupon ${result.code} applied`);
+    },
+    onError: (error) => {
+      setAppliedCouponCode("");
+      setCouponDiscount(0);
+      toast.error(error.message || (isArabic ? "تعذر تطبيق الكوبون" : "Coupon could not be applied"));
+    },
+  });
 
   const addProduct = (product: PosSearchProduct) => {
     setCart((current) => {
@@ -82,6 +115,24 @@ export default function MasdarPosSale() {
       return;
     }
     if (searchResults.length === 1) addProduct(searchResults[0]);
+  };
+
+  const applyCoupon = () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      setAppliedCouponCode("");
+      setCouponDiscount(0);
+      return;
+    }
+    if (!terminalId) {
+      toast.error(isArabic ? "اختر محطة تشغيل صالحة قبل تطبيق الكوبون" : "Select a valid terminal before applying a coupon");
+      return;
+    }
+    if (subtotal <= 0) {
+      toast.error(isArabic ? "أضف صنفاً إلى الفاتورة قبل تطبيق الكوبون" : "Add an item before applying a coupon");
+      return;
+    }
+    validateCouponMutation.mutate({ terminalId, couponCode: code, subtotal });
   };
 
   if (loading || !isAuthenticated) {
@@ -228,17 +279,46 @@ export default function MasdarPosSale() {
 
         <footer className="shrink-0 border-t border-slate-100 bg-white pt-1" aria-label={isArabic ? "ملخص الفاتورة" : "Invoice summary"}>
           <div className="grid grid-cols-4 divide-x divide-x-reverse divide-slate-100" dir={dir}>
-            {[
-              [labels.coupon, "0.000", "bg-white"],
-              [labels.discount, "0.000", "bg-white"],
-              [labels.tax, "0.000", "bg-[#f4f6f6]"],
-              [labels.delivery, "0.000", "bg-white"],
-            ].map(([label, amount, background]) => (
-              <div key={label} className={`flex h-[48px] flex-col items-center justify-center gap-0.5 ${background}`}>
-                <span className="text-[14px] font-medium text-slate-900">{label}</span>
-                <span className="font-mono text-[17px] tracking-wide text-slate-900">{amount}</span>
-              </div>
-            ))}
+            <label className="flex h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 bg-white">
+              <span className="text-[14px] font-medium text-slate-900">{labels.coupon}</span>
+              <input
+                value={couponInput}
+                onChange={(event) => { setCouponInput(event.target.value.toUpperCase()); setAppliedCouponCode(""); setCouponDiscount(0); }}
+                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyCoupon(); } }}
+                onBlur={applyCoupon}
+                placeholder="0.000"
+                className="h-5 w-full min-w-0 bg-transparent px-1 text-center font-mono text-[13px] tracking-wide text-slate-900 outline-none placeholder:text-slate-900 focus:bg-sky-50"
+                aria-label={isArabic ? "رمز كوبون الخصم" : "Discount coupon code"}
+              />
+              {appliedCouponCode ? <span className="sr-only">{isArabic ? `خصم الكوبون ${toMoney(usableCouponDiscount)}` : `Coupon discount ${toMoney(usableCouponDiscount)}`}</span> : null}
+            </label>
+            <label className="flex h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 bg-white">
+              <span className="text-[14px] font-medium text-slate-900">{labels.discount}</span>
+              <input
+                value={discountInput}
+                onChange={(event) => setDiscountInput(event.target.value)}
+                onBlur={() => setDiscountInput(toMoney(manualDiscount))}
+                inputMode="decimal"
+                className="h-5 w-full min-w-0 bg-transparent px-1 text-center font-mono text-[17px] tracking-wide text-slate-900 outline-none focus:bg-sky-50"
+                aria-label={isArabic ? "قيمة خصم الفاتورة" : "Invoice discount amount"}
+              />
+            </label>
+            <label className="flex h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 bg-[#f4f6f6]">
+              <span className="text-[14px] font-medium text-slate-900">{labels.tax}</span>
+              <input
+                value={taxRateInput}
+                onChange={(event) => setTaxRateInput(event.target.value)}
+                onBlur={() => setTaxRateInput(toMoney(taxRate))}
+                inputMode="decimal"
+                className="h-5 w-full min-w-0 bg-transparent px-1 text-center font-mono text-[17px] tracking-wide text-slate-900 outline-none focus:bg-sky-100"
+                aria-label={isArabic ? "نسبة الضريبة المئوية" : "Tax rate percentage"}
+                title={isArabic ? `قيمة الضريبة المحسوبة: ${toMoney(taxAmount)}` : `Calculated tax amount: ${toMoney(taxAmount)}`}
+              />
+            </label>
+            <div className="flex h-[48px] flex-col items-center justify-center gap-0.5 bg-white">
+              <span className="text-[14px] font-medium text-slate-900">{labels.delivery}</span>
+              <span className="font-mono text-[17px] tracking-wide text-slate-900">0.000</span>
+            </div>
           </div>
           <div className="flex h-[55px] items-center justify-between px-8" dir={dir}>
             <span className="text-[19px] font-medium text-slate-950">{labels.grandTotal}</span>
