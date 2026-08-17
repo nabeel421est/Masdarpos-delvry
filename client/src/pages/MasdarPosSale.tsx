@@ -1,17 +1,42 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Barcode, ClipboardList, Gauge, Menu, Plus, ReceiptText } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePageMeta } from "@/hooks/usePageMeta";
+import { trpc } from "@/lib/trpc";
+
+type PosSearchProduct = {
+  id: number;
+  name: string;
+  nameEn: string | null;
+  productCode: string | null;
+  barcode: string | null;
+  price: string;
+  salePrice: string | null;
+  unitLabel: string | null;
+  stockQuantity: number | null;
+};
+
+type SaleLine = PosSearchProduct & { quantity: number };
+
+function toMoney(value: number) {
+  return value.toFixed(3);
+}
 
 export default function MasdarPosSale() {
   const { dir } = useLanguage();
   const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
   const isArabic = dir === "rtl";
+  const [search, setSearch] = useState("");
+  const [cart, setCart] = useState<SaleLine[]>([]);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
+
+  const productsQuery = trpc.store.listAll.useQuery(undefined, { enabled: isAuthenticated });
+  const products = (productsQuery.data ?? []) as PosSearchProduct[];
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/masdar-pos/login");
@@ -19,6 +44,44 @@ export default function MasdarPosSale() {
 
   const notifyFutureStep = () => {
     toast.info(isArabic ? "ستتوفر هذه الخطوة ضمن مراحل شاشة البيع القادمة." : "This action will be enabled in the next sale-screen steps.");
+  };
+
+  const searchResults = useMemo(() => {
+    const needle = search.trim().toLocaleLowerCase();
+    if (!needle) return [];
+    return products
+      .filter((product) => [product.name, product.nameEn, product.productCode, product.barcode]
+        .filter(Boolean)
+        .some((value) => String(value).toLocaleLowerCase().includes(needle)))
+      .slice(0, 6);
+  }, [products, search]);
+
+  const cartTotal = useMemo(() => cart.reduce((total, item) => {
+    const unitPrice = Number(item.salePrice ?? item.price ?? 0);
+    return total + unitPrice * item.quantity;
+  }, 0), [cart]);
+
+  const addProduct = (product: PosSearchProduct) => {
+    setCart((current) => {
+      const existing = current.find((item) => item.id === product.id);
+      return existing
+        ? current.map((item) => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item)
+        : [...current, { ...product, quantity: 1 }];
+    });
+    setSearch("");
+    window.setTimeout(() => searchInputRef.current?.focus(), 0);
+  };
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const entered = search.trim().toLocaleLowerCase();
+    const exactBarcode = products.find((product) => product.barcode?.trim().toLocaleLowerCase() === entered);
+    if (exactBarcode) {
+      addProduct(exactBarcode);
+      return;
+    }
+    if (searchResults.length === 1) addProduct(searchResults[0]);
   };
 
   if (loading || !isAuthenticated) {
@@ -100,17 +163,41 @@ export default function MasdarPosSale() {
         </section>
 
         <section className="grid h-[22px] shrink-0 grid-cols-[27px_1fr] border-b border-slate-200" dir="ltr" aria-label={isArabic ? "بحث المنتجات" : "Product search"}>
-          <button type="button" onClick={notifyFutureStep} className="grid place-items-center border-e border-slate-200 text-slate-950 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "قارئ الباركود" : "Barcode reader"}>
+          <button type="button" onClick={() => searchInputRef.current?.focus()} className="grid place-items-center border-e border-slate-200 text-slate-950 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "قارئ الباركود" : "Barcode reader"}>
             <Barcode className="h-4.5 w-4.5" strokeWidth={1.7} />
           </button>
-          <input
-            type="text"
-            readOnly
-            onClick={notifyFutureStep}
-            placeholder={labels.search}
-            className="w-full border-0 bg-white px-2.5 text-end text-[10px] font-light text-slate-800 outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35"
-            aria-label={labels.search}
-          />
+          <div className="relative min-w-0">
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={handleSearchKeyDown}
+              placeholder={labels.search}
+              className="h-full w-full border-0 bg-white px-2.5 text-end text-[10px] font-light text-slate-800 outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35"
+              aria-label={labels.search}
+              autoComplete="off"
+            />
+            {search.trim() && (
+              <div className="absolute inset-x-0 top-full z-20 border border-[#b7d4e9] bg-white shadow-[0_4px_10px_rgba(22,67,101,0.18)]" role="listbox" aria-label={isArabic ? "نتائج بحث المنتجات" : "Product search results"}>
+                {searchResults.length ? searchResults.map((product) => (
+                  <button
+                    key={product.id}
+                    type="button"
+                    role="option"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => addProduct(product)}
+                    className="flex w-full items-center justify-between border-b border-slate-100 px-2 py-1 text-end text-[8px] last:border-b-0 hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none"
+                  >
+                    <span className="font-medium text-slate-900">{isArabic ? product.name : product.nameEn || product.name}</span>
+                    <span className="font-mono text-slate-500">{product.barcode || product.productCode || toMoney(Number(product.salePrice ?? product.price ?? 0))}</span>
+                  </button>
+                )) : (
+                  <div className="px-2 py-1 text-end text-[8px] text-slate-500">{isArabic ? "لا توجد أصناف مطابقة" : "No matching items"}</div>
+                )}
+              </div>
+            )}
+          </div>
         </section>
 
         <section className="grid h-[17px] shrink-0 grid-cols-[1.65fr_1fr_1fr] bg-[#348dcc] text-center text-[8px] font-medium text-white shadow-[0_1px_1px_rgba(28,113,172,0.2)]" aria-label={isArabic ? "عناوين أصناف الفاتورة" : "Invoice item headers"}>
@@ -119,7 +206,25 @@ export default function MasdarPosSale() {
           <div className="flex items-center justify-center">{labels.total}</div>
         </section>
 
-        <section className="flex-1 bg-white" aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"} />
+        <section className="flex-1 bg-white" aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"}>
+          {cart.map((item) => {
+            const unitPrice = Number(item.salePrice ?? item.price ?? 0);
+            const lineTotal = unitPrice * item.quantity;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => addProduct(item)}
+                className="grid h-[22px] w-full grid-cols-[1.65fr_1fr_1fr] border-b border-slate-100 text-[8px] text-slate-800 hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none"
+                aria-label={isArabic ? `إضافة وحدة أخرى من ${item.name}` : `Add another ${item.nameEn || item.name}`}
+              >
+                <span className="flex items-center justify-center truncate px-1">{isArabic ? item.name : item.nameEn || item.name}</span>
+                <span className="flex items-center justify-center font-mono">{item.quantity}</span>
+                <span className="flex items-center justify-center font-mono">{toMoney(lineTotal)}</span>
+              </button>
+            );
+          })}
+        </section>
 
         <footer className="shrink-0 border-t border-slate-100 bg-white pt-1" aria-label={isArabic ? "ملخص الفاتورة" : "Invoice summary"}>
           <div className="grid grid-cols-4 divide-x divide-x-reverse divide-slate-100" dir={dir}>
@@ -137,7 +242,7 @@ export default function MasdarPosSale() {
           </div>
           <div className="flex h-[55px] items-center justify-between px-8" dir={dir}>
             <span className="text-[19px] font-medium text-slate-950">{labels.grandTotal}</span>
-            <span className="font-mono text-[37px] font-light leading-none tracking-wide text-[#216596]">0.000</span>
+            <span className="font-mono text-[37px] font-light leading-none tracking-wide text-[#216596]">{toMoney(cartTotal)}</span>
           </div>
           <div className="grid grid-cols-[1fr_1fr] gap-2 border-t-2 border-white bg-[#f3f4f2] p-1.5" dir="ltr">
             <div className="grid grid-rows-2 gap-1">

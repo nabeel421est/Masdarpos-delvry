@@ -102,6 +102,21 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain('bg-[#df6693]');
   });
 
+  it("يدعم بحث MPos باسم المنتج أو باركوده ويضيف النتيجة المختارة إلى الفاتورة", () => {
+    const saleSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
+      "utf8"
+    );
+
+    expect(saleSource).toContain("trpc.store.listAll.useQuery");
+    expect(saleSource).toContain("product.barcode?.trim().toLocaleLowerCase() === entered");
+    expect(saleSource).toContain("handleSearchKeyDown");
+    expect(saleSource).toContain("onKeyDown={handleSearchKeyDown}");
+    expect(saleSource).toContain("onClick={() => addProduct(product)}");
+    expect(saleSource).toContain("current.find((item) => item.id === product.id)");
+    expect(saleSource).toContain("searchInputRef.current?.focus()");
+  });
+
   it("يبرز الفرع والمحطة الحاليين في رأس البيع مع معالجة الفرع غير المعيّن", () => {
     const registerSource = readFileSync(
       resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"),
