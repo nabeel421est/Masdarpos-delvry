@@ -7,6 +7,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
 import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { parseTiers, resolveQuantityTierPricing } from "@shared/storePricing";
 
 type PosSearchProduct = {
   id: number;
@@ -17,10 +19,12 @@ type PosSearchProduct = {
   price: string;
   salePrice: string | null;
   unitLabel: string | null;
+  availableUnits?: string[] | null;
+  tierPrices: string | null;
   stockQuantity: number | null;
 };
 
-type SaleLine = PosSearchProduct & { quantity: number };
+type SaleLine = PosSearchProduct & { quantity: number; selectedUnit: string };
 
 type PosCustomer = {
   id: number;
@@ -38,6 +42,18 @@ function toMoney(value: number) {
 
 function round3(value: number) {
   return Number(value.toFixed(3));
+}
+
+function getProductUnits(product: Pick<PosSearchProduct, "unitLabel" | "availableUnits">) {
+  return Array.from(new Set([
+    ...(product.availableUnits ?? []),
+    product.unitLabel ?? "",
+  ].filter(Boolean)));
+}
+
+function getLinePricing(item: SaleLine) {
+  const fallbackUnitPrice = Number(item.salePrice ?? item.price ?? 0);
+  return resolveQuantityTierPricing(parseTiers(item.tierPrices), item.quantity, fallbackUnitPrice);
 }
 
 function playBarcodeSuccessTone() {
@@ -82,6 +98,7 @@ export default function MasdarPosSale() {
   const [cart, setCart] = useState<SaleLine[]>([]);
   const [discountInput, setDiscountInput] = useState("0");
   const [couponInput, setCouponInput] = useState("");
+  const [couponDialogOpen, setCouponDialogOpen] = useState(false);
   const [appliedCouponCode, setAppliedCouponCode] = useState("");
   const [couponDiscount, setCouponDiscount] = useState(0);
   const [taxRateInput, setTaxRateInput] = useState("0");
@@ -150,10 +167,10 @@ export default function MasdarPosSale() {
   );
   const cashierName = selectedCashier?.name || (isArabic ? "كاشير مصدر - MASDAR" : "Masdar cashier");
 
-  const subtotal = useMemo(() => round3(cart.reduce((total, item) => {
-    const unitPrice = Number(item.salePrice ?? item.price ?? 0);
-    return total + unitPrice * item.quantity;
-  }, 0)), [cart]);
+  const subtotal = useMemo(
+    () => round3(cart.reduce((total, item) => total + getLinePricing(item).total, 0)),
+    [cart],
+  );
   const manualDiscount = Math.min(subtotal, Math.max(0, Number(discountInput) || 0));
   const usableCouponDiscount = Math.min(Math.max(0, subtotal - manualDiscount), couponDiscount);
   const taxRate = Math.min(100, Math.max(0, Number(taxRateInput) || 0));
@@ -165,6 +182,7 @@ export default function MasdarPosSale() {
     onSuccess: (result) => {
       setAppliedCouponCode(result.code);
       setCouponDiscount(result.discount);
+      setCouponDialogOpen(false);
       toast.success(isArabic ? `تم تطبيق كوبون ${result.code}` : `Coupon ${result.code} applied`);
     },
     onError: (error) => {
@@ -179,7 +197,7 @@ export default function MasdarPosSale() {
       const existing = current.find((item) => item.id === product.id);
       return existing
         ? current.map((item) => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item)
-        : [...current, { ...product, quantity: 1 }];
+        : [...current, { ...product, quantity: 1, selectedUnit: getProductUnits(product)[0] ?? "" }];
     });
     setSearch("");
     window.setTimeout(() => searchInputRef.current?.focus(), 0);
@@ -189,6 +207,10 @@ export default function MasdarPosSale() {
     setCart((current) => current
       .map((item) => item.id === productId ? { ...item, quantity: item.quantity + change } : item)
       .filter((item) => item.quantity > 0));
+  };
+
+  const updateProductUnit = (productId: number, selectedUnit: string) => {
+    setCart((current) => current.map((item) => item.id === productId ? { ...item, selectedUnit } : item));
   };
 
   const selectCustomer = (customer: PosCustomer) => {
@@ -307,11 +329,16 @@ export default function MasdarPosSale() {
               <Gauge className="h-4 w-4 text-[#488c70]" strokeWidth={2.1} />
             </span>
           </button>
-          <div className="flex items-center justify-center border-e border-white/20 bg-[#235f8b]" aria-hidden="true">
+          <button
+            type="button"
+            onClick={() => navigate("/masdar-pos/sales")}
+            className="flex items-center justify-center border-e border-white/20 bg-[#235f8b] transition-colors hover:bg-[#1e537a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+            aria-label={isArabic ? "سجل عمليات البيع" : "Sales log"}
+          >
             <span className="grid h-[22px] w-[22px] place-items-center rounded-full bg-[#fc927c] shadow-[0_1px_0_rgba(0,0,0,0.14)]">
               <ReceiptText className="h-4 w-4 text-[#eafbf8]" strokeWidth={2.2} />
             </span>
-          </div>
+          </button>
           <div className="flex items-center justify-between bg-[#235f8b] px-1.5">
             <span className="flex h-[24px] w-[18px] flex-col items-center justify-center border border-[#173a27] bg-[#d8f0be] text-[#1c2632]">
               <span className="-mb-0.5 text-[4px] font-black leading-none">LOG</span>
@@ -415,21 +442,38 @@ export default function MasdarPosSale() {
 
         <section className="flex-1 bg-white" aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"}>
           {cart.map((item) => {
-            const unitPrice = Number(item.salePrice ?? item.price ?? 0);
-            const lineTotal = unitPrice * item.quantity;
+            const linePricing = getLinePricing(item);
+            const appliedTierLabel = linePricing.tier
+              ? (linePricing.tier.maxQty == null
+                ? `${linePricing.tier.minQty}+`
+                : `${linePricing.tier.minQty}-${linePricing.tier.maxQty}`)
+              : null;
             return (
               <div
                 key={item.id}
                 className="grid h-[22px] w-full grid-cols-[1.65fr_1fr_1fr] border-b border-slate-100 text-[8px] text-slate-800 hover:bg-sky-50"
               >
-                <button
-                  type="button"
-                  onClick={() => addProduct(item)}
-                  className="flex min-w-0 items-center justify-center truncate px-1 focus-visible:bg-sky-100 focus-visible:outline-none"
-                  aria-label={isArabic ? `إضافة وحدة أخرى من ${item.name}` : `Add another ${item.nameEn || item.name}`}
-                >
-                  {isArabic ? item.name : item.nameEn || item.name}
-                </button>
+                <div className="flex min-w-0 items-center justify-center gap-1 px-1">
+                  <button
+                    type="button"
+                    onClick={() => addProduct(item)}
+                    className="min-w-0 flex-1 truncate text-center focus-visible:bg-sky-100 focus-visible:outline-none"
+                    aria-label={isArabic ? `إضافة وحدة أخرى من ${item.name}` : `Add another ${item.nameEn || item.name}`}
+                  >
+                    {isArabic ? item.name : item.nameEn || item.name}
+                  </button>
+                  {getProductUnits(item).length ? (
+                    <select
+                      value={item.selectedUnit}
+                      onChange={(event) => updateProductUnit(item.id, event.target.value)}
+                      className="h-4 max-w-[58px] rounded-sm border border-slate-200 bg-white px-0.5 text-[7px] text-slate-700 outline-none focus:ring-1 focus:ring-[#2774a9]"
+                      aria-label={isArabic ? `وحدة ${item.name}` : `Unit for ${item.nameEn || item.name}`}
+                      title={isArabic ? "وحدة الصنف" : "Product unit"}
+                    >
+                      {getProductUnits(item).map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+                    </select>
+                  ) : null}
+                </div>
                 <div className="flex items-center justify-center gap-1 font-mono" dir="ltr" aria-label={isArabic ? `كمية ${item.name}` : `Quantity of ${item.nameEn || item.name}`}>
                   <button
                     type="button"
@@ -449,7 +493,16 @@ export default function MasdarPosSale() {
                     +
                   </button>
                 </div>
-                <span className="flex items-center justify-center font-mono">{toMoney(lineTotal)}</span>
+                <span
+                  className="flex items-center justify-center font-mono"
+                  title={appliedTierLabel
+                    ? (isArabic
+                      ? `تم تطبيق شريحة الكمية ${appliedTierLabel} بسعر ${toMoney(linePricing.unitPrice)}`
+                      : `Quantity tier ${appliedTierLabel} applied at ${toMoney(linePricing.unitPrice)}`)
+                    : undefined}
+                >
+                  {toMoney(linePricing.total)}
+                </span>
               </div>
             );
           })}
@@ -457,19 +510,16 @@ export default function MasdarPosSale() {
 
         <footer className="shrink-0 border-t border-slate-100 bg-white pt-1" aria-label={isArabic ? "ملخص الفاتورة" : "Invoice summary"}>
           <div className="grid grid-cols-4 divide-x divide-x-reverse divide-slate-100" dir={dir}>
-            <label className="flex h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 bg-white">
+            <button
+              type="button"
+              onClick={() => setCouponDialogOpen(true)}
+              className="flex h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 bg-white text-center transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]"
+              aria-haspopup="dialog"
+              aria-label={isArabic ? "إدخال كوبون الخصم" : "Enter discount coupon"}
+            >
               <span className="text-[14px] font-medium text-slate-900">{labels.coupon}</span>
-              <input
-                value={couponInput}
-                onChange={(event) => { setCouponInput(event.target.value.toUpperCase()); setAppliedCouponCode(""); setCouponDiscount(0); }}
-                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyCoupon(); } }}
-                onBlur={applyCoupon}
-                placeholder="0.000"
-                className="h-5 w-full min-w-0 bg-transparent px-1 text-center font-mono text-[13px] tracking-wide text-slate-900 outline-none placeholder:text-slate-900 focus:bg-sky-50"
-                aria-label={isArabic ? "رمز كوبون الخصم" : "Discount coupon code"}
-              />
-              {appliedCouponCode ? <span className="sr-only">{isArabic ? `خصم الكوبون ${toMoney(usableCouponDiscount)}` : `Coupon discount ${toMoney(usableCouponDiscount)}`}</span> : null}
-            </label>
+              <span className="h-5 w-full min-w-0 truncate px-1 font-mono text-[13px] tracking-wide text-slate-900">{appliedCouponCode || couponInput || "0.000"}</span>
+            </button>
             <label className="flex h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 bg-white">
               <span className="text-[14px] font-medium text-slate-900">{labels.discount}</span>
               <input
@@ -525,6 +575,28 @@ export default function MasdarPosSale() {
         onOpenChange={setBarcodeScannerOpen}
         onDetected={handleBarcodeDetected}
       />
+      <Dialog open={couponDialogOpen} onOpenChange={setCouponDialogOpen}>
+        <DialogContent dir={dir} className="max-w-[calc(100%-2rem)] border-[#b7d4e9] bg-white p-4 text-slate-900 shadow-[0_18px_48px_rgba(20,71,112,0.25)] sm:max-w-[360px]">
+          <DialogHeader className="gap-1 text-start">
+            <DialogTitle className="text-[18px] text-[#216596]">{isArabic ? "كوبون الخصم" : "Discount coupon"}</DialogTitle>
+            <DialogDescription className="text-[12px] text-slate-500">{isArabic ? "أدخل رمز الكوبون ثم تحقّق منه لتطبيق الخصم على الفاتورة." : "Enter and validate a coupon code to apply its discount to this invoice."}</DialogDescription>
+          </DialogHeader>
+          <input
+            autoFocus
+            value={couponInput}
+            onChange={(event) => { setCouponInput(event.target.value.toUpperCase()); setAppliedCouponCode(""); setCouponDiscount(0); }}
+            onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyCoupon(); } }}
+            placeholder={isArabic ? "رمز الكوبون" : "Coupon code"}
+            className="h-11 w-full rounded-md border border-[#b7d4e9] bg-sky-50 px-3 text-center font-mono text-[16px] tracking-wider text-slate-900 outline-none focus:ring-2 focus:ring-[#2774a9]/45"
+            aria-label={isArabic ? "رمز كوبون الخصم" : "Discount coupon code"}
+          />
+          {appliedCouponCode ? <p className="rounded-md bg-emerald-50 px-3 py-2 text-center text-[12px] font-medium text-emerald-700">{isArabic ? `تم تطبيق ${appliedCouponCode} بخصم ${toMoney(usableCouponDiscount)}` : `${appliedCouponCode} applied with ${toMoney(usableCouponDiscount)} discount`}</p> : null}
+          <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:justify-stretch">
+            <button type="button" onClick={() => { setCouponInput(""); setAppliedCouponCode(""); setCouponDiscount(0); setCouponDialogOpen(false); }} className="h-10 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50">{isArabic ? "إلغاء" : "Cancel"}</button>
+            <button type="button" onClick={applyCoupon} disabled={validateCouponMutation.isPending} className="h-10 rounded-md bg-[#216596] text-[13px] font-medium text-white transition-colors hover:bg-[#1e537a] disabled:cursor-wait disabled:opacity-60">{validateCouponMutation.isPending ? (isArabic ? "جارِ التحقق…" : "Validating…") : (isArabic ? "تطبيق الكوبون" : "Apply coupon")}</button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

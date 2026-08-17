@@ -212,6 +212,25 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain('aria-label={isArabic ? "نسبة الضريبة المئوية"');
   });
 
+  it("يدعم وحدات الصنف وسجل المبيعات ونافذة الكوبون وتسعير الكميات في شاشة البيع", () => {
+    const saleSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
+      "utf8"
+    );
+
+    expect(saleSource).toContain("function getProductUnits");
+    expect(saleSource).toContain("availableUnits?: string[] | null");
+    expect(saleSource).toContain('aria-label={isArabic ? `وحدة ${item.name}`');
+    expect(saleSource).toContain('navigate("/masdar-pos/sales")');
+    expect(saleSource).toContain("setCouponDialogOpen(true)");
+    expect(saleSource).toContain("<Dialog open={couponDialogOpen}");
+    expect(saleSource).toContain('from "@shared/storePricing"');
+    expect(saleSource).toContain("function getLinePricing");
+    expect(saleSource).toContain("resolveQuantityTierPricing(parseTiers(item.tierPrices)");
+    expect(saleSource).toContain("getLinePricing(item).total");
+    expect(saleSource).toContain("const linePricing = getLinePricing(item)");
+  });
+
   it("يبرز الفرع والمحطة الحاليين في رأس البيع مع معالجة الفرع غير المعيّن", () => {
     const registerSource = readFileSync(
       resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"),
