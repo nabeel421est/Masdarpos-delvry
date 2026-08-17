@@ -138,7 +138,23 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("if (cart.length === 0)");
     expect(saleSource).toContain("أضف صنفاً واحداً على الأقل قبل الدفع");
     expect(saleSource).toContain("onClick={handleProceedToPayment}");
+    expect(saleSource).toContain("disabled={cart.length === 0}");
+    expect(saleSource).toContain("cursor-not-allowed bg-[#c1d1c3]");
     expect(saleSource).toContain("searchInputRef.current?.focus()");
+  });
+
+  it("يتيح تعديل كمية كل صنف من صف الفاتورة", () => {
+    const saleSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
+      "utf8"
+    );
+
+    expect(saleSource).toContain("const updateProductQuantity");
+    expect(saleSource).toContain(".filter((item) => item.quantity > 0)");
+    expect(saleSource).toContain("updateProductQuantity(item.id, -1)");
+    expect(saleSource).toContain("updateProductQuantity(item.id, 1)");
+    expect(saleSource).toContain('aria-label={isArabic ? `إنقاص كمية ${item.name}`');
+    expect(saleSource).toContain('aria-label={isArabic ? `زيادة كمية ${item.name}`');
   });
 
   it("يدعم بحث MPos باسم المنتج أو باركوده ويضيف النتيجة المختارة إلى الفاتورة", () => {

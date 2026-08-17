@@ -185,6 +185,12 @@ export default function MasdarPosSale() {
     window.setTimeout(() => searchInputRef.current?.focus(), 0);
   };
 
+  const updateProductQuantity = (productId: number, change: number) => {
+    setCart((current) => current
+      .map((item) => item.id === productId ? { ...item, quantity: item.quantity + change } : item)
+      .filter((item) => item.quantity > 0));
+  };
+
   const selectCustomer = (customer: PosCustomer) => {
     setSelectedCustomerId(customer.id);
     setCustomerSearch(customer.name);
@@ -412,17 +418,39 @@ export default function MasdarPosSale() {
             const unitPrice = Number(item.salePrice ?? item.price ?? 0);
             const lineTotal = unitPrice * item.quantity;
             return (
-              <button
+              <div
                 key={item.id}
-                type="button"
-                onClick={() => addProduct(item)}
-                className="grid h-[22px] w-full grid-cols-[1.65fr_1fr_1fr] border-b border-slate-100 text-[8px] text-slate-800 hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none"
-                aria-label={isArabic ? `إضافة وحدة أخرى من ${item.name}` : `Add another ${item.nameEn || item.name}`}
+                className="grid h-[22px] w-full grid-cols-[1.65fr_1fr_1fr] border-b border-slate-100 text-[8px] text-slate-800 hover:bg-sky-50"
               >
-                <span className="flex items-center justify-center truncate px-1">{isArabic ? item.name : item.nameEn || item.name}</span>
-                <span className="flex items-center justify-center font-mono">{item.quantity}</span>
+                <button
+                  type="button"
+                  onClick={() => addProduct(item)}
+                  className="flex min-w-0 items-center justify-center truncate px-1 focus-visible:bg-sky-100 focus-visible:outline-none"
+                  aria-label={isArabic ? `إضافة وحدة أخرى من ${item.name}` : `Add another ${item.nameEn || item.name}`}
+                >
+                  {isArabic ? item.name : item.nameEn || item.name}
+                </button>
+                <div className="flex items-center justify-center gap-1 font-mono" dir="ltr" aria-label={isArabic ? `كمية ${item.name}` : `Quantity of ${item.nameEn || item.name}`}>
+                  <button
+                    type="button"
+                    onClick={() => updateProductQuantity(item.id, -1)}
+                    className="grid h-3.5 w-3.5 place-items-center rounded-sm border border-slate-300 bg-white text-[11px] leading-none text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#2774a9]"
+                    aria-label={isArabic ? `إنقاص كمية ${item.name}` : `Decrease quantity of ${item.nameEn || item.name}`}
+                  >
+                    −
+                  </button>
+                  <output className="min-w-3 text-center">{item.quantity}</output>
+                  <button
+                    type="button"
+                    onClick={() => updateProductQuantity(item.id, 1)}
+                    className="grid h-3.5 w-3.5 place-items-center rounded-sm border border-[#61a870] bg-[#8ac993] text-[11px] leading-none text-white transition-colors hover:bg-[#7aba83] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#2774a9]"
+                    aria-label={isArabic ? `زيادة كمية ${item.name}` : `Increase quantity of ${item.nameEn || item.name}`}
+                  >
+                    +
+                  </button>
+                </div>
                 <span className="flex items-center justify-center font-mono">{toMoney(lineTotal)}</span>
-              </button>
+              </div>
             );
           })}
         </section>
@@ -479,7 +507,16 @@ export default function MasdarPosSale() {
               <button type="button" onClick={notifyFutureStep} className="h-[24px] rounded-[3px] bg-[#e1940d] text-[16px] font-medium leading-none text-white shadow-[inset_0_-2px_0_rgba(129,75,0,0.2)] transition-transform duration-150 hover:bg-[#cf8506] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a36000] focus-visible:ring-offset-2" dir={dir}>{labels.hold}</button>
               <button type="button" onClick={notifyFutureStep} className="h-[24px] rounded-[3px] bg-[#df6693] text-[16px] font-medium leading-none text-white shadow-[inset_0_-2px_0_rgba(124,32,70,0.17)] transition-transform duration-150 hover:bg-[#d65585] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#af355f] focus-visible:ring-offset-2" dir={dir}>{labels.cancel}</button>
             </div>
-            <button type="button" onClick={handleProceedToPayment} className="h-full min-h-[52px] rounded-[3px] bg-[#8ac993] text-[18px] font-medium text-white shadow-[inset_0_-2px_0_rgba(40,103,51,0.16)] transition-transform duration-150 hover:bg-[#7aba83] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f9b5a] focus-visible:ring-offset-2" dir={dir}>{labels.pay}</button>
+            <button
+              type="button"
+              onClick={handleProceedToPayment}
+              disabled={cart.length === 0}
+              title={cart.length === 0 ? (isArabic ? "أضف صنفاً واحداً على الأقل قبل الدفع" : "Add at least one item before payment") : undefined}
+              className={`h-full min-h-[52px] rounded-[3px] text-[18px] font-medium text-white transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f9b5a] focus-visible:ring-offset-2 ${cart.length === 0 ? "cursor-not-allowed bg-[#c1d1c3] text-white/70 shadow-none" : "bg-[#8ac993] shadow-[inset_0_-2px_0_rgba(40,103,51,0.16)] hover:bg-[#7aba83] active:scale-[0.98]"}`}
+              dir={dir}
+            >
+              {labels.pay}
+            </button>
           </div>
         </footer>
       </main>
