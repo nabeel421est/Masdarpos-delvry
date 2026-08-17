@@ -656,6 +656,7 @@ export async function listAllCustomers() {
       locationLng: customers.locationLng,
       hasDeferredAccount: customers.hasDeferredAccount,
       deferredBalance: customers.deferredBalance,
+      deferredCreditLimit: customers.deferredCreditLimit,
       rewardPoints: customers.rewardPoints,
       createdAt: customers.createdAt,
       ordersCount: sql<number>`COUNT(${orders.id})`,
@@ -686,6 +687,7 @@ export async function adminUpdateCustomer(
       | "passwordHash"
       | "hasDeferredAccount"
       | "deferredBalance"
+      | "deferredCreditLimit"
     >
   >
 ) {
@@ -780,24 +782,71 @@ export async function getShiftSalesSummary(shiftId: number) {
     changeTotal: "0.000",
   };
   if (!db) return emptySummary;
-  const rows = await db
+  const sales = await db
     .select({
-      salesCount: sql<number>`count(*)`,
-      total: sql<string>`coalesce(sum(${posSales.total}), 0)`,
-      subtotal: sql<string>`coalesce(sum(${posSales.subtotal}), 0)`,
-      discountTotal: sql<string>`coalesce(sum(${posSales.discount}), 0)`,
-      cashTotal: sql<string>`coalesce(sum(case when ${posSales.paymentMethod} = 'cash' then ${posSales.total} else 0 end), 0)`,
-      benefitTotal: sql<string>`coalesce(sum(case when ${posSales.paymentMethod} = 'benefit' then ${posSales.total} else 0 end), 0)`,
-      cardTotal: sql<string>`coalesce(sum(case when ${posSales.paymentMethod} in ('atm', 'visa', 'mastercard') then ${posSales.total} else 0 end), 0)`,
-      transferTotal: sql<string>`coalesce(sum(case when ${posSales.paymentMethod} = 'transfer' then ${posSales.total} else 0 end), 0)`,
-      giftTotal: sql<string>`coalesce(sum(case when ${posSales.paymentMethod} = 'gift' then ${posSales.total} else 0 end), 0)`,
-      deferredTotal: sql<string>`coalesce(sum(${posSales.deferredAmount}), 0)`,
-      paidTotal: sql<string>`coalesce(sum(${posSales.paidAmount}), 0)`,
-      changeTotal: sql<string>`coalesce(sum(${posSales.changeAmount}), 0)`,
+      total: posSales.total,
+      subtotal: posSales.subtotal,
+      discount: posSales.discount,
+      paymentMethod: posSales.paymentMethod,
+      paymentLinesJson: posSales.paymentLinesJson,
+      deferredAmount: posSales.deferredAmount,
+      paidAmount: posSales.paidAmount,
+      changeAmount: posSales.changeAmount,
     })
     .from(posSales)
     .where(eq(posSales.shiftId, shiftId));
-  return rows[0] ?? emptySummary;
+
+  const amounts = {
+    total: 0, subtotal: 0, discountTotal: 0, cashTotal: 0, benefitTotal: 0,
+    cardTotal: 0, transferTotal: 0, giftTotal: 0, deferredTotal: 0, paidTotal: 0, changeTotal: 0,
+  };
+  const asNumber = (value: unknown) => Number(value ?? 0) || 0;
+  const addPayment = (method: string, amount: number) => {
+    if (method === "cash") amounts.cashTotal += amount;
+    else if (method === "benefit") amounts.benefitTotal += amount;
+    else if (["atm", "visa", "mastercard"].includes(method)) amounts.cardTotal += amount;
+    else if (method === "transfer") amounts.transferTotal += amount;
+    else if (method === "gift") amounts.giftTotal += amount;
+    else if (method === "deferred") amounts.deferredTotal += amount;
+  };
+
+  for (const sale of sales) {
+    amounts.total += asNumber(sale.total);
+    amounts.subtotal += asNumber(sale.subtotal);
+    amounts.discountTotal += asNumber(sale.discount);
+    amounts.paidTotal += asNumber(sale.paidAmount);
+    amounts.changeTotal += asNumber(sale.changeAmount);
+    let lines: Array<{ method?: string; amount?: number }> = [];
+    try {
+      const parsed = sale.paymentLinesJson ? JSON.parse(sale.paymentLinesJson) : [];
+      if (Array.isArray(parsed)) lines = parsed;
+    } catch {
+      lines = [];
+    }
+    if (lines.length) {
+      for (const line of lines) addPayment(String(line.method ?? ""), asNumber(line.amount));
+    } else if (sale.paymentMethod === "deferred") {
+      addPayment("deferred", asNumber(sale.deferredAmount));
+    } else {
+      addPayment(sale.paymentMethod, asNumber(sale.total));
+    }
+  }
+
+  const format = (value: number) => value.toFixed(3);
+  return {
+    salesCount: sales.length,
+    total: format(amounts.total),
+    subtotal: format(amounts.subtotal),
+    discountTotal: format(amounts.discountTotal),
+    cashTotal: format(amounts.cashTotal),
+    benefitTotal: format(amounts.benefitTotal),
+    cardTotal: format(amounts.cardTotal),
+    transferTotal: format(amounts.transferTotal),
+    giftTotal: format(amounts.giftTotal),
+    deferredTotal: format(amounts.deferredTotal),
+    paidTotal: format(amounts.paidTotal),
+    changeTotal: format(amounts.changeTotal),
+  };
 }
 
 /** يجمع مبيعات نقطة البيع الفعلية حسب شريحة الكمية المحفوظة مع كل سطر فاتورة. */

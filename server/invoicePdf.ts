@@ -102,6 +102,7 @@ export type InvoiceData = {
   deliveryAddress?: string | null;
   fulfillmentType: "delivery" | "pickup";
   paymentMethod: string;
+  paymentLines?: Array<{ method: string; amount: number; authRef?: string }>;
   items: InvoiceItem[];
   subtotal: number;
   deliveryFee: number;
@@ -112,6 +113,12 @@ export type InvoiceData = {
 };
 
 const fmt = (n: number) => `${n.toFixed(3)} د.ب`;
+
+function paymentLineLabel(line: { method: string; amount: number; authRef?: string }) {
+  const label = PAYMENT_LABELS[line.method] || line.method;
+  const authorization = line.authRef ? ` · رقم التفويض: ${line.authRef}` : "";
+  return `• ${label}: ${fmt(line.amount)}${authorization}`;
+}
 
 // ألوان هوية المتجر (متوافقة مع الأزرق الأساسي في واجهات النظام)
 const BRAND = {
@@ -272,6 +279,9 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
                         : rtl(`عنوان التوصيل: ${data.deliveryAddress || "-"}`),
                   },
                   { text: rtl(`وسيلة الدفع: ${PAYMENT_LABELS[data.paymentMethod] || data.paymentMethod}`) },
+                  ...(data.paymentLines?.length
+                    ? data.paymentLines.map((line) => ({ text: rtl(paymentLineLabel(line)), margin: [0, 2, 0, 0] as [number, number, number, number], color: BRAND.mutedDark }))
+                    : []),
                 ],
                 fillColor: BRAND.light,
                 margin: [10, 8, 10, 8] as [number, number, number, number],

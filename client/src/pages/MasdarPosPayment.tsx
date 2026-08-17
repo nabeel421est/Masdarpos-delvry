@@ -1,3 +1,6 @@
+export { default } from "./MasdarPosPaymentSplit";
+
+/*
 import { Banknote, Bike, CheckCircle2, ChevronDown, CircleDollarSign, CreditCard, Minus, Plus, Truck, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
@@ -157,3 +160,4 @@ export default function MasdarPosPayment() {
     </div>
   );
 }
+*/

@@ -373,8 +373,16 @@ const posRouter = router({
         customerId: z.number().int().positive().optional(),
         fulfillmentType: z.enum(["instant", "delivery"]).default("instant"),
         driverId: z.number().int().positive().optional(),
-        paymentMethod: z.enum(["cash", "benefit", "atm", "visa", "mastercard", "transfer", "gift", "deferred"]),
-        paidAmount: z.number().min(0).max(1_000_000),
+        // الحقول المفردة تبقى اختيارية لتوافق الفواتير القديمة، وتستبدلها الواجهة الجديدة بسطور الدفع.
+        paymentMethod: z.enum(["cash", "benefit", "atm", "visa", "mastercard", "transfer", "gift", "deferred"]).optional(),
+        paidAmount: z.number().min(0).max(1_000_000).optional(),
+        paymentLines: z.array(
+          z.object({
+            method: z.enum(["cash", "benefit", "atm", "visa", "mastercard", "transfer", "gift", "deferred"]),
+            amount: z.number().positive().max(1_000_000),
+            authRef: z.string().trim().min(1).max(80).optional(),
+          }),
+        ).min(1).max(8).optional(),
         discount: z.number().min(0).max(1_000_000).default(0),
         couponCode: z.string().trim().min(1).max(50).optional(),
         notes: z.string().trim().max(500).optional(),
@@ -459,14 +467,45 @@ const posRouter = router({
       }
       const discount = Number((manualDiscount + couponDiscount).toFixed(3));
       const total = Number((subtotal - discount).toFixed(3));
-      const isDeferred = input.paymentMethod === "deferred";
+      const paymentLines = input.paymentLines?.length
+        ? input.paymentLines.map((line) => ({
+            method: line.method,
+            amount: Number(line.amount.toFixed(3)),
+            ...(line.authRef ? { authRef: line.authRef.trim() } : {}),
+          }))
+        : input.paymentMethod
+          ? [{ method: input.paymentMethod, amount: Number((input.paidAmount ?? 0).toFixed(3)) }]
+          : [];
+      if (!paymentLines.length) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى إدخال وسيلة دفع واحدة على الأقل" });
+      }
+      const cardMethods = new Set(["atm", "visa", "mastercard"]);
+      const cardLineWithoutAuthorization = paymentLines.find((line) => cardMethods.has(line.method) && !line.authRef);
+      if (cardLineWithoutAuthorization) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "رقم التفويض مطلوب لوسائل الدفع بالبطاقات" });
+      }
+      const paymentTotal = Number(paymentLines.reduce((sum, line) => sum + line.amount, 0).toFixed(3));
+      const hasDeferredLine = paymentLines.some((line) => line.method === "deferred");
+      if (hasDeferredLine && paymentLines.length > 1) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن دمج البيع الآجل مع وسيلة دفع أخرى في الفاتورة نفسها" });
+      }
+      const isDeferred = hasDeferredLine;
+      if (!isDeferred && Math.abs(paymentTotal - total) > 0.0005) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "يجب أن يساوي مجموع الدفعات إجمالي الفاتورة" });
+      }
       const invoiceNumber = await generatePosInvoiceNumber();
       if (isDeferred && (!customer || !customer.hasDeferredAccount)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "الدفع الآجل يتطلب عميلاً يملك حساباً آجلاً مفعّلاً" });
       }
-      if (!isDeferred && input.paymentMethod === "cash" && input.paidAmount < total) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "المبلغ النقدي المدخل أقل من إجمالي الفاتورة" });
+      if (isDeferred && Math.abs(paymentTotal - total) > 0.0005) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "يجب أن يساوي مبلغ البيع الآجل إجمالي الفاتورة" });
       }
+      const creditLimit = Number(customer?.deferredCreditLimit ?? 0);
+      const currentDeferredBalance = Number(customer?.deferredBalance ?? 0);
+      if (isDeferred && creditLimit > 0 && currentDeferredBalance + total > creditLimit + 0.0005) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "تتجاوز الفاتورة الحد الائتماني المعتمد للعميل" });
+      }
+      const paymentMethod = paymentLines.length === 1 ? paymentLines[0].method : "mixed";
 
       let orderId: number | undefined;
       let orderNumber: string | undefined;
@@ -503,7 +542,13 @@ const posRouter = router({
           }
         }
         orderNumber = await generateOrderNumber();
-        const orderPaymentMethod = isDeferred ? "deferred" : input.paymentMethod === "benefit" ? "benefit" : input.paymentMethod === "cash" ? "cash" : "card";
+        const orderPaymentMethod = isDeferred
+          ? "deferred"
+          : paymentLines.every((line) => line.method === "cash")
+            ? "cash"
+            : paymentLines.every((line) => line.method === "benefit")
+              ? "benefit"
+              : "card";
         orderId = Number(
           await db.createOrder({
             orderNumber,
@@ -542,8 +587,8 @@ const posRouter = router({
         }).catch(() => {});
       }
 
-      const paidAmount = isDeferred ? 0 : input.paymentMethod === "cash" ? input.paidAmount : total;
-      const changeAmount = input.paymentMethod === "cash" ? Math.max(0, input.paidAmount - total) : 0;
+      const paidAmount = isDeferred ? 0 : paymentTotal;
+      const changeAmount = 0;
       const salePayload = {
         invoiceNumber,
         terminalId: input.terminalId,
@@ -552,7 +597,8 @@ const posRouter = router({
         customerId: customer?.id ?? null,
         orderId: orderId ?? null,
         fulfillmentType: input.fulfillmentType,
-        paymentMethod: input.paymentMethod,
+        paymentMethod,
+        paymentLinesJson: JSON.stringify(paymentLines),
         subtotal: subtotal.toFixed(3),
         discount: discount.toFixed(3),
         total: total.toFixed(3),
@@ -582,7 +628,8 @@ const posRouter = router({
         invoiceNumber,
         customerName: customer?.name ?? "عميل نقدي",
         customerPhone: customer?.phone ?? null,
-        paymentMethod: input.paymentMethod,
+        paymentMethod,
+        paymentLines,
         fulfillmentType: input.fulfillmentType,
         items: verifiedItems,
         subtotal,
@@ -948,6 +995,7 @@ async function generatePosSaleInvoice(input: {
   customerName: string;
   customerPhone?: string | null;
   paymentMethod: string;
+  paymentLines?: Array<{ method: string; amount: number; authRef?: string }>;
   fulfillmentType: "instant" | "delivery";
   items: Array<{ name: string; quantity: number; unitPrice: number; lineTotal: number; savedAmount?: number; appliedTierLabel?: string | null }>;
   subtotal: number;
@@ -965,6 +1013,7 @@ async function generatePosSaleInvoice(input: {
       customerPhone: input.customerPhone ?? "",
       fulfillmentType: input.fulfillmentType === "delivery" ? "delivery" : "pickup",
       paymentMethod: input.paymentMethod,
+      paymentLines: input.paymentLines,
       items: input.items.map((item) => ({
         name: item.name,
         qty: item.quantity,
@@ -3753,6 +3802,7 @@ const customersRouter = router({
         locationLng: z.number(),
         hasDeferredAccount: z.boolean().optional(),
         deferredBalance: z.coerce.number().finite().min(-999999999.999).max(999999999.999).optional(),
+        deferredCreditLimit: z.coerce.number().finite().min(0).max(999999999.999).optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -3776,6 +3826,7 @@ const customersRouter = router({
         locationLng: String(input.locationLng),
         hasDeferredAccount: input.hasDeferredAccount ?? false,
         deferredBalance: (input.deferredBalance ?? 0).toFixed(3),
+        deferredCreditLimit: (input.deferredCreditLimit ?? 0).toFixed(3),
       });
       return { id: id as number, name: input.name, phone: input.phone };
     }),
@@ -3798,6 +3849,7 @@ const customersRouter = router({
         password: z.string().min(6).optional().or(z.literal("")),
         hasDeferredAccount: z.boolean().optional(),
         deferredBalance: z.coerce.number().finite().min(-999999999.999).max(999999999.999).optional(),
+        deferredCreditLimit: z.coerce.number().finite().min(0).max(999999999.999).optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -3825,6 +3877,7 @@ const customersRouter = router({
       };
       if (input.hasDeferredAccount !== undefined) updates.hasDeferredAccount = input.hasDeferredAccount;
       if (input.deferredBalance !== undefined) updates.deferredBalance = input.deferredBalance.toFixed(3);
+      if (input.deferredCreditLimit !== undefined) updates.deferredCreditLimit = input.deferredCreditLimit.toFixed(3);
       if (input.password && input.password.length >= 6) {
         updates.passwordHash = await bcrypt.hash(input.password, 10);
       }

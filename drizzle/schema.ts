@@ -101,6 +101,10 @@ export const customers = mysqlTable("customers", {
   deferredBalance: decimal("deferredBalance", { precision: 10, scale: 3 })
     .default("0.000")
     .notNull(),
+  /** الحد الائتماني المعتمد للحساب الآجل؛ الصفر يعني عدم فرض حد. */
+  deferredCreditLimit: decimal("deferredCreditLimit", { precision: 12, scale: 3 })
+    .default("0.000")
+    .notNull(),
   /** رصيد نقاط المكافآت المتاح للعميل في برامج الولاء. */
   rewardPoints: int("rewardPoints").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -420,7 +424,10 @@ export const posSales = mysqlTable("posSales", {
   customerId: int("customerId"),
   orderId: int("orderId"),
   fulfillmentType: mysqlEnum("fulfillmentType", ["instant", "delivery"]).default("instant").notNull(),
+  /** ملخص وسيلة الدفع الرئيسة لضمان توافق التقارير القديمة؛ mixed عند استخدام أكثر من وسيلة. */
   paymentMethod: varchar("paymentMethod", { length: 32 }).notNull(),
+  /** تفاصيل الدفعات الفعلية بصيغة JSON: [{method, amount, authRef?}]. */
+  paymentLinesJson: text("paymentLinesJson"),
   subtotal: decimal("subtotal", { precision: 12, scale: 3 }).notNull(),
   discount: decimal("discount", { precision: 12, scale: 3 }).default("0.000").notNull(),
   total: decimal("total", { precision: 12, scale: 3 }).notNull(),

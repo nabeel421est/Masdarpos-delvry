@@ -107,7 +107,7 @@ describe("قائمة بوابة MPos للجوال", () => {
       "utf8"
     );
     const paymentSource = readFileSync(
-      resolve(process.cwd(), "client/src/pages/MasdarPosPayment.tsx"),
+      resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"),
       "utf8"
     );
     const appSource = readFileSync(resolve(process.cwd(), "client/src/App.tsx"), "utf8");
@@ -121,11 +121,13 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain('sessionStorage.setItem("masdarpos-payment-context"');
     expect(paymentSource).toContain('sessionStorage.getItem("masdarpos-payment-context")');
     expect(paymentSource).toContain("trpc.pos.completeSale.useMutation");
-    expect(paymentSource).toContain("إجمالي الفاتورة:");
-    expect(paymentSource).toContain("المتبقي:");
+    expect(paymentSource).toContain("تقسيم الدفع على وسائل متعددة");
+    expect(paymentSource).toContain("إجمالي المستحق");
+    expect(paymentSource).toContain("المبلغ المتبقي");
     expect(paymentSource).toContain("إجمالي المستحق");
     expect(paymentSource).toContain("إتمام العملية");
     expect(paymentSource).toContain('navigate("/masdar-pos/login")');
+    expect(paymentSource).toContain("paymentLines: isDeferred ? [{ method: \"deferred\", amount: total }]");
   });
 
   it("يمنع متابعة الدفع عندما تكون فاتورة MPos فارغة", () => {
@@ -319,20 +321,30 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("font-semibold");
   });
 
-  it("يدعم الدفع الآجل والتوصيل والمحطات بحسب دور مستخدم MPos", () => {
+  it("يدعم الدفعات المتعددة والتفويض والآجل والتوصيل في شاشة دفع MPos", () => {
     const paymentSource = readFileSync(
-      resolve(process.cwd(), "client/src/pages/MasdarPosPayment.tsx"),
+      resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"),
       "utf8"
     );
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const invoiceSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
 
     expect(paymentSource).toContain("trpc.pos.manageTerminals.useQuery");
-    expect(paymentSource).toContain("const isManager");
-    expect(paymentSource).toContain("all.filter((terminal) => terminal.id === routeTerminalId)");
+    expect(paymentSource).toContain("const currentTerminal");
+    expect(paymentSource).toContain("المحطة الحالية");
     expect(paymentSource).toContain("طلبات التوصيل");
     expect(paymentSource).toContain("activeDrivers");
+    expect(paymentSource).toContain("driver.isOnline");
     expect(paymentSource).toContain("بيع آجل — قيد على حساب العميل");
     expect(paymentSource).toContain("hasDeferredAccount");
-    expect(paymentSource).toContain("paymentMethod: payableMethod");
+    expect(paymentSource).toContain("deferredCreditLimit");
+    expect(paymentSource).toContain("رقم تفويض");
+    expect(paymentSource).toContain("تقسيم الدفع على وسائل متعددة");
+    expect(routerSource).toContain("paymentLines: z.array");
+    expect(routerSource).toContain("paymentLinesJson: JSON.stringify(paymentLines)");
+    expect(routerSource).toContain("مجموع الدفعات إجمالي الفاتورة");
+    expect(invoiceSource).toContain("paymentLines?: Array");
+    expect(invoiceSource).toContain("رقم التفويض:");
     expect(paymentSource).toContain("fulfillmentType");
   });
 });
