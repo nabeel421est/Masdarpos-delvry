@@ -3768,6 +3768,36 @@ const chatRouter = router({
 });
 
 // ==================== CUSTOMERS ROUTER ====================
+const customerAdminAttachmentSchema = z.object({
+  key: z.string().trim().min(1).max(500),
+  url: z.string().trim().startsWith("/manus-storage/").max(600),
+  name: z.string().trim().min(1).max(180),
+  type: z.string().trim().min(1).max(120),
+  size: z.number().int().nonnegative().max(5 * 1024 * 1024),
+});
+
+const customerAdminProfileSchema = z.object({
+  company: z.string().trim().max(200).default(""),
+  branch: z.string().trim().max(160).default(""),
+  driver: z.string().trim().max(160).default(""),
+  salesRep: z.string().trim().max(160).default(""),
+  showInWarehouses: z.boolean().default(true),
+  showInPurchases: z.boolean().default(false),
+  deferredEnabled: z.boolean().default(false),
+  posEnabled: z.boolean().default(true),
+  rewardPointsEnabled: z.boolean().default(true),
+  email: z.string().trim().max(254).default(""),
+  taxNumber: z.string().trim().max(120).default(""),
+  commercialRegistration: z.string().trim().max(120).default(""),
+  nationalId: z.string().trim().max(120).default(""),
+  customerGroup: z.string().trim().max(120).default("General"),
+  priceGroup: z.string().trim().max(120).default("Default"),
+  postalCode: z.string().trim().max(32).default(""),
+  deliveryAddress: z.string().trim().max(600).default(""),
+  customFields: z.array(z.string().trim().max(1000)).max(6).default([]),
+  attachments: z.array(customerAdminAttachmentSchema).max(10).default([]),
+});
+
 const customersRouter = router({
   // قائمة جميع العملاء مع عدد الطلبات (للوحة الإدارة)
   list: adminSessionProcedure.query(async () => {
@@ -3883,6 +3913,65 @@ const customersRouter = router({
       }
       await db.adminUpdateCustomer(input.id, updates);
       return { success: true };
+    }),
+  createAdminProfile: adminSessionProcedure
+    .input(
+      z.object({
+        name: z.string().trim().min(2).max(180),
+        phone: z.string().trim().min(8).max(32),
+        country: z.string().trim().min(1).max(80).default("البحرين"),
+        city: z.string().trim().max(120).default("المحرق"),
+        area: z.string().trim().max(120).default(""),
+        block: z.string().trim().max(60).default(""),
+        road: z.string().trim().max(80).default(""),
+        building: z.string().trim().max(80).default(""),
+        flat: z.string().trim().max(80).default(""),
+        locationLat: z.number().finite().default(26.173),
+        locationLng: z.number().finite().default(50.548),
+        profile: customerAdminProfileSchema,
+      })
+    )
+    .mutation(async ({ input }) => {
+      const existing = await db.getCustomerByPhone(input.phone);
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: "رقم الهاتف مسجل مسبقاً" });
+
+      const profile = { ...input.profile, deferredEnabled: input.profile.deferredEnabled };
+      const id = await db.createCustomer({
+        name: input.name,
+        phone: input.phone,
+        passwordHash: await bcrypt.hash(nanoid(24), 10),
+        country: input.country,
+        city: input.city || "غير محدد",
+        area: input.area || "غير محدد",
+        block: input.block || "غير محدد",
+        road: input.road || "غير محدد",
+        building: input.building || "غير محدد",
+        flat: input.flat || "غير محدد",
+        locationLat: String(input.locationLat),
+        locationLng: String(input.locationLng),
+        hasDeferredAccount: profile.deferredEnabled,
+        deferredBalance: "0.000",
+        deferredCreditLimit: "0.000",
+        adminProfile: JSON.stringify(profile),
+      });
+      return { id: Number(id), name: input.name, phone: input.phone };
+    }),
+  uploadAdminAttachment: adminSessionProcedure
+    .input(
+      z.object({
+        name: z.string().trim().min(1).max(180),
+        mimeType: z.enum(["application/pdf", "image/png", "image/jpeg", "image/webp"]),
+        base64: z.string().min(1).max(7_000_000),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const buffer = Buffer.from(input.base64, "base64");
+      if (!buffer.length || buffer.length > 5 * 1024 * 1024) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "حجم المرفق يجب ألا يتجاوز 5 ميغابايت" });
+      }
+      const ext = input.mimeType === "application/pdf" ? "pdf" : input.mimeType === "image/png" ? "png" : input.mimeType === "image/jpeg" ? "jpg" : "webp";
+      const uploaded = await storagePut(`customer-attachments/customer-${Date.now()}-${nanoid(8)}.${ext}`, buffer, input.mimeType);
+      return { key: uploaded.key, url: uploaded.url, name: input.name, type: input.mimeType, size: buffer.length };
     }),
   configureDeferredAccount: adminSessionProcedure
     .input(z.object({ customerId: z.number().int().positive(), enabled: z.boolean() }))

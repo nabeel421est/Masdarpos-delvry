@@ -118,6 +118,8 @@ export const customers = mysqlTable("customers", {
   area: varchar("area", { length: 100 }),
   locationLat: decimal("locationLat", { precision: 10, scale: 7 }),
   locationLng: decimal("locationLng", { precision: 10, scale: 7 }),
+  /** ملف إداري اختياري: بيانات الشركة والمندوب والظهور والتفاصيل المخصصة ومراجع مرفقات الإدارة/MPos. */
+  adminProfile: text("adminProfile"),
 });
 
 // رموز التحقق من رقم الواتساب قبل تسجيل عميل جديد

@@ -688,6 +688,7 @@ export async function adminUpdateCustomer(
       | "hasDeferredAccount"
       | "deferredBalance"
       | "deferredCreditLimit"
+      | "adminProfile"
     >
   >
 ) {

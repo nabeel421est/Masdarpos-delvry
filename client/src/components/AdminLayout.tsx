@@ -50,6 +50,7 @@ import type { TranslationKey } from "@/i18n/translations";
 import { toast } from "sonner";
 import { gradientForPath } from "@shared/sectionGradients";
 import { PORTAL_ICON_URLS } from "@/components/ManifestPortalSync";
+import { AdminCustomerCreateModal } from "@/components/AdminCustomerCreateModal";
 
 // نغمة تحذير للطلبات المتأخرة (Web Audio — ثلاث نبضات هابطة)
 function playDelayAlertSound() {
@@ -466,6 +467,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       return true;
     }
   });
+  const [showCreateCustomer, setShowCreateCustomer] = useState(false);
   const [activeSidebarColor, setActiveSidebarColor] = useState<string>(() => {
     try {
       const savedColor = localStorage.getItem(ACTIVE_SIDEBAR_COLOR_STORAGE_KEY);
@@ -1026,7 +1028,13 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                           <Link
                             key={labelKey}
                             href={href}
-                            onClick={closeSidebarOnMobile}
+                            onClick={(event) => {
+                              if (isCustomerList) {
+                                event.preventDefault();
+                                setShowCreateCustomer(true);
+                              }
+                              closeSidebarOnMobile();
+                            }}
                             className={
                               isCustomerList
                                 ? "relative flex min-h-9 w-full items-center justify-center border-y border-sky-200/10 bg-[linear-gradient(90deg,#4c728b_0%,#36627d_100%)] px-12 py-2 text-center text-[13px] font-bold text-slate-50 shadow-inner transition-[filter,background-color] duration-200 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-100 motion-reduce:transition-none"
@@ -1125,6 +1133,11 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           </div>
         </main>
       </div>
+      <AdminCustomerCreateModal
+        open={showCreateCustomer}
+        onClose={() => setShowCreateCustomer(false)}
+        onSuccess={() => setShowCreateCustomer(false)}
+      />
     </div>
   );
 }
