@@ -139,6 +139,26 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("searchInputRef.current?.focus()");
   });
 
+  it("يربط حقل CASH بالعملاء ويقرأ باركود المنتج من كاميرا الهاتف", () => {
+    const saleSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
+      "utf8"
+    );
+
+    expect(saleSource).toContain("trpc.customers.list.useQuery");
+    expect(saleSource).toContain("const [selectedCustomerId, setSelectedCustomerId]");
+    expect(saleSource).toContain("const customerSearchResults");
+    expect(saleSource).toContain("const selectCustomer");
+    expect(saleSource).toContain("placeholder={labels.cash}");
+    expect(saleSource).toContain("import BarcodeCameraScanner");
+    expect(saleSource).toContain("setBarcodeScannerOpen(true)");
+    expect(saleSource).toContain("const handleBarcodeDetected");
+    expect(saleSource).toContain("item.barcode?.trim().toLocaleLowerCase() === normalizedBarcode");
+    expect(saleSource).toContain("<BarcodeCameraScanner");
+    expect(saleSource).toContain("onDetected={handleBarcodeDetected}");
+    expect(saleSource).toContain("&customerId=${selectedCustomer?.id ?? \"\"}");
+  });
+
   it("يحسب ملخص MPos الخصم والكوبون والضريبة تلقائياً عبر التحقق الخادمي", () => {
     const saleSource = readFileSync(
       resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
