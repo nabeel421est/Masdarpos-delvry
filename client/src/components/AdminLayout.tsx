@@ -406,6 +406,7 @@ export const adminReferenceMenuSections: AdminReferenceMenuSection[] = [
 
 const adminReferenceRoutes: Partial<Record<TranslationKey, string>> = {
   adminAccountingChart: "/accounting/chart-of-accounts",
+  adminUsersCustomers: "/customers",
   adminPointOfSaleSales: "/point-of-sale/sales",
   adminPointOfSaleTerminals: "/point-of-sale/terminals",
   adminPointOfSaleSettings: "/point-of-sale/settings",
@@ -1020,9 +1021,27 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                     <div className={`py-1 transition-transform duration-300 ease-out motion-reduce:transition-none ${isOpen ? "translate-y-0" : "-translate-y-1"}`}>
                       {section.children.map((labelKey) => {
                         const href = adminReferenceRoutes[labelKey];
+                        const isCustomerList = labelKey === "adminUsersCustomers";
                         return href ? (
-                          <Link key={labelKey} href={href} onClick={closeSidebarOnMobile} className={SIDEBAR_SECTION_CHILD_CLASS}>
-                            {t(labelKey)}
+                          <Link
+                            key={labelKey}
+                            href={href}
+                            onClick={closeSidebarOnMobile}
+                            className={
+                              isCustomerList
+                                ? "relative flex min-h-9 w-full items-center justify-center border-y border-sky-200/10 bg-[linear-gradient(90deg,#4c728b_0%,#36627d_100%)] px-12 py-2 text-center text-[13px] font-bold text-slate-50 shadow-inner transition-[filter,background-color] duration-200 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-100 motion-reduce:transition-none"
+                                : SIDEBAR_SECTION_CHILD_CLASS
+                            }
+                          >
+                            {isCustomerList && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute inset-y-0 left-0 flex w-10 items-center justify-center border-r border-sky-100/15 bg-black/15 text-lg font-bold leading-none text-white"
+                              >
+                                <Plus className="h-4 w-4 stroke-[3]" />
+                              </span>
+                            )}
+                            <span>{t(labelKey)}</span>
                           </Link>
                         ) : (
                           <button
