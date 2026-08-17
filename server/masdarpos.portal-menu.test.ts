@@ -116,7 +116,11 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(appSource).toContain('path="/masdar-pos/payment" component={MasdarPosPayment}');
     expect(saleSource).toContain("/masdar-pos/payment?terminalId=");
     expect(saleSource).toContain("total=${cartTotal}&items=${cart.length}");
+    expect(saleSource).toContain("&cashier=${encodeURIComponent(cashierName)}");
+    expect(saleSource).toContain("trpc.pos.terminals.useQuery");
     expect(paymentSource).toContain("دفع فاتورة البيع");
+    expect(paymentSource).toContain('search.get("cashier")?.trim()');
+    expect(paymentSource).toContain("{cashierName}");
     expect(paymentSource).toContain("نقداً cash");
     expect(paymentSource).toContain("نفت Benefit");
     expect(paymentSource).toContain("إجمالي المستحق");
@@ -193,5 +197,19 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(registerSource).toContain("const currentTerminalName");
     expect(registerSource).toContain("Building2");
     expect(registerSource).toContain("MonitorSmartphone");
+  });
+
+  it("يسمي المحطة كاشيراً ويتابع السجل النقدي المفتوح دون طلب رصيد افتتاحي جديد", () => {
+    const cashDrawerSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosCashDrawer.tsx"),
+      "utf8"
+    );
+
+    expect(cashDrawerSource).toContain('const MPOS_CASHIER_STORAGE_KEY = "masdar-pos-cashier-id"');
+    expect(cashDrawerSource).toContain('window.localStorage.getItem(MPOS_CASHIER_STORAGE_KEY)');
+    expect(cashDrawerSource).toContain("trpc.pos.cashRegister.useQuery");
+    expect(cashDrawerSource).toContain("const hasOpenCashRegister");
+    expect(cashDrawerSource).toContain('dir === "rtl" ? "الكاشير" : "Cashier"');
+    expect(cashDrawerSource).toContain('navigate(`/masdar-pos/sale?terminalId=${terminalId}`)');
   });
 });

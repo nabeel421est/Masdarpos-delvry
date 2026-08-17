@@ -29,6 +29,7 @@ export default function MasdarPosPayment() {
   const terminalId = search.get("terminalId");
   const total = Math.max(0, Number(search.get("total") ?? 0) || 0);
   const itemCount = Math.max(0, Number(search.get("items") ?? 0) || 0);
+  const cashierName = search.get("cashier")?.trim() || (dir === "rtl" ? "كاشير مصدر - MASDAR" : "Masdar cashier");
   const [paidAmount, setPaidAmount] = useState(total);
   const isArabic = dir === "rtl";
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
@@ -61,7 +62,7 @@ export default function MasdarPosPayment() {
           <label className="grid grid-cols-[auto_1fr] items-center gap-4 text-[15px] font-medium">
             <span className="whitespace-nowrap">{isArabic ? "الكاشير" : "Cashier"}</span>
             <span className="flex h-[29px] items-center justify-between border border-[#9c9c9c] bg-white px-2 text-[15px] font-normal" dir="rtl">
-              <span>كاشير مصدر - MASDAR</span>
+              <span className="truncate">{cashierName}</span>
               <ChevronDown className="h-4 w-4" fill="currentColor" />
             </span>
           </label>

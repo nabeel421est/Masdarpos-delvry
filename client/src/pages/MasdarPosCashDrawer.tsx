@@ -8,6 +8,7 @@ import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
 
 const MPOS_LOGO_URL = "/manus-storage/mpos-logo_95975785.png";
+const MPOS_CASHIER_STORAGE_KEY = "masdar-pos-cashier-id";
 
 function normalizeCashValue(value: string) {
   const numeric = Number(value.replace(",", "."));
@@ -19,11 +20,20 @@ export default function MasdarPosCashDrawer() {
   const { isAuthenticated, loading } = useAdminAuth();
   const [, navigate] = useLocation();
   const [openingBalance, setOpeningBalance] = useState("0.000");
-  const [terminalId, setTerminalId] = useState<number | null>(null);
+  const [terminalId, setTerminalId] = useState<number | null>(() => {
+    if (typeof window === "undefined") return null;
+    const savedCashierId = Number(window.localStorage.getItem(MPOS_CASHIER_STORAGE_KEY));
+    return Number.isInteger(savedCashierId) && savedCashierId > 0 ? savedCashierId : null;
+  });
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
   const terminalsQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
   const terminals = terminalsQuery.data ?? [];
+  const cashRegisterQuery = trpc.pos.cashRegister.useQuery(
+    { terminalId: terminalId ?? 0 },
+    { enabled: isAuthenticated && terminalId !== null },
+  );
+  const hasOpenCashRegister = Boolean(cashRegisterQuery.data?.openShift && cashRegisterQuery.data.canOperate);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/masdar-pos/login");
@@ -32,6 +42,16 @@ export default function MasdarPosCashDrawer() {
   useEffect(() => {
     if (terminalId === null && terminals.length === 1) setTerminalId(terminals[0].id);
   }, [terminalId, terminals]);
+
+  useEffect(() => {
+    if (terminalId !== null) window.localStorage.setItem(MPOS_CASHIER_STORAGE_KEY, String(terminalId));
+  }, [terminalId]);
+
+  useEffect(() => {
+    if (!hasOpenCashRegister || terminalId === null) return;
+    toast.info(t("posCashDrawerOpened"));
+    navigate(`/masdar-pos/sale?terminalId=${terminalId}`);
+  }, [hasOpenCashRegister, navigate, t, terminalId]);
 
   const openRegisterMutation = trpc.pos.openCashRegister.useMutation({
     onSuccess: () => {
@@ -54,7 +74,9 @@ export default function MasdarPosCashDrawer() {
     openRegisterMutation.mutate({ terminalId: targetTerminalId, openingBalance: normalizeCashValue(openingBalance).toFixed(3) });
   };
 
-  if (loading || !isAuthenticated) return <div className="min-h-[100dvh] bg-[#f4f4f4]" dir={dir} />;
+  if (loading || !isAuthenticated || (terminalId !== null && (cashRegisterQuery.isLoading || hasOpenCashRegister))) {
+    return <div className="min-h-[100dvh] bg-[#f4f4f4]" dir={dir} />;
+  }
 
   return (
     <div className="min-h-[100dvh] bg-[#f4f4f4] text-slate-900" dir={dir}>
@@ -87,7 +109,7 @@ export default function MasdarPosCashDrawer() {
 
             {terminals.length > 1 ? (
               <label className="mb-3 block text-sm font-medium text-slate-600">
-                {t("posCashDrawerTerminal")}
+                {dir === "rtl" ? "الكاشير" : "Cashier"}
                 <select
                   value={terminalId ?? ""}
                   onChange={(event) => setTerminalId(Number(event.target.value))}

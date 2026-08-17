@@ -95,6 +95,7 @@ export default function MasdarPosSale() {
 
   const productsQuery = trpc.store.listAll.useQuery(undefined, { enabled: isAuthenticated });
   const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated });
+  const cashiersQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
   const products = (productsQuery.data ?? []) as PosSearchProduct[];
   const customers = (customersQuery.data ?? []) as PosCustomer[];
   const terminalId = useMemo(() => {
@@ -143,6 +144,11 @@ export default function MasdarPosSale() {
     () => customers.find((customer) => customer.id === selectedCustomerId) ?? null,
     [customers, selectedCustomerId],
   );
+  const selectedCashier = useMemo(
+    () => (cashiersQuery.data ?? []).find((cashier) => cashier.id === terminalId) ?? null,
+    [cashiersQuery.data, terminalId],
+  );
+  const cashierName = selectedCashier?.name || (isArabic ? "كاشير مصدر - MASDAR" : "Masdar cashier");
 
   const subtotal = useMemo(() => round3(cart.reduce((total, item) => {
     const unitPrice = Number(item.salePrice ?? item.price ?? 0);
@@ -463,7 +469,7 @@ export default function MasdarPosSale() {
               <button type="button" onClick={notifyFutureStep} className="h-[24px] rounded-[3px] bg-[#e1940d] text-[16px] font-medium leading-none text-white shadow-[inset_0_-2px_0_rgba(129,75,0,0.2)] transition-transform duration-150 hover:bg-[#cf8506] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a36000] focus-visible:ring-offset-2" dir={dir}>{labels.hold}</button>
               <button type="button" onClick={notifyFutureStep} className="h-[24px] rounded-[3px] bg-[#df6693] text-[16px] font-medium leading-none text-white shadow-[inset_0_-2px_0_rgba(124,32,70,0.17)] transition-transform duration-150 hover:bg-[#d65585] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#af355f] focus-visible:ring-offset-2" dir={dir}>{labels.cancel}</button>
             </div>
-            <button type="button" onClick={() => navigate(`/masdar-pos/payment?terminalId=${terminalId ?? ""}&total=${cartTotal}&items=${cart.length}&customerId=${selectedCustomer?.id ?? ""}`)} className="h-full min-h-[52px] rounded-[3px] bg-[#8ac993] text-[18px] font-medium text-white shadow-[inset_0_-2px_0_rgba(40,103,51,0.16)] transition-transform duration-150 hover:bg-[#7aba83] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f9b5a] focus-visible:ring-offset-2" dir={dir}>{labels.pay}</button>
+            <button type="button" onClick={() => navigate(`/masdar-pos/payment?terminalId=${terminalId ?? ""}&total=${cartTotal}&items=${cart.length}&customerId=${selectedCustomer?.id ?? ""}&cashier=${encodeURIComponent(cashierName)}`)} className="h-full min-h-[52px] rounded-[3px] bg-[#8ac993] text-[18px] font-medium text-white shadow-[inset_0_-2px_0_rgba(40,103,51,0.16)] transition-transform duration-150 hover:bg-[#7aba83] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f9b5a] focus-visible:ring-offset-2" dir={dir}>{labels.pay}</button>
           </div>
         </footer>
       </main>
