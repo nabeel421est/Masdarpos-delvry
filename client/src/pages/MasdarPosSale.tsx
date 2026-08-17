@@ -40,6 +40,39 @@ function round3(value: number) {
   return Number(value.toFixed(3));
 }
 
+function playBarcodeSuccessTone() {
+  if (typeof window === "undefined" || document.hidden) return;
+
+  const safariWindow = window as Window & { webkitAudioContext?: typeof AudioContext };
+  const AudioContextConstructor = window.AudioContext ?? safariWindow.webkitAudioContext;
+  if (!AudioContextConstructor) return;
+
+  try {
+    const audioContext = new AudioContextConstructor();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const startAt = audioContext.currentTime;
+
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(1046.5, startAt);
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.exponentialRampToValueAtTime(0.045, startAt + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.09);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.addEventListener("ended", () => void audioContext.close());
+
+    void audioContext.resume()
+      .then(() => {
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + 0.09);
+      })
+      .catch(() => void audioContext.close());
+  } catch {
+    // يبقى تأكيد الإضافة المرئي متاحاً إذا لم يدعم الجهاز تشغيل الصوت.
+  }
+}
+
 export default function MasdarPosSale() {
   const { dir } = useLanguage();
   const { isAuthenticated, loading } = useAdminAuth();
@@ -157,6 +190,7 @@ export default function MasdarPosSale() {
     const product = products.find((item) => item.barcode?.trim().toLocaleLowerCase() === normalizedBarcode);
     if (product) {
       addProduct(product);
+      playBarcodeSuccessTone();
       toast.success(isArabic ? `تمت إضافة ${product.name}` : `${product.nameEn || product.name} added`);
       return;
     }

@@ -154,6 +154,9 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("setBarcodeScannerOpen(true)");
     expect(saleSource).toContain("const handleBarcodeDetected");
     expect(saleSource).toContain("item.barcode?.trim().toLocaleLowerCase() === normalizedBarcode");
+    expect(saleSource).toContain("function playBarcodeSuccessTone()");
+    expect(saleSource).toContain("oscillator.frequency.setValueAtTime(1046.5");
+    expect(saleSource).toContain("playBarcodeSuccessTone();");
     expect(saleSource).toContain("<BarcodeCameraScanner");
     expect(saleSource).toContain("onDetected={handleBarcodeDetected}");
     expect(saleSource).toContain("&customerId=${selectedCustomer?.id ?? \"\"}");
