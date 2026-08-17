@@ -296,7 +296,11 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("const restoreDraft");
     expect(saleSource).toContain("مسودات الفواتير");
     expect(saleSource).toContain("draftsQuery.data?.length");
-    expect(saleSource).toContain("trpc.pos.verifyAdminPin.useMutation");
+    expect(saleSource).toContain("trpc.pos.cancelInvoice.useMutation");
+    expect(saleSource).toContain("invoiceSnapshot");
+    expect(saleSource).toContain("trpc.pos.cancellationAudits.useQuery");
+    expect(saleSource).toContain("سجل إلغاءات الفواتير");
+    expect(saleSource).toContain("canReviewCancellationAudits");
     expect(saleSource).toContain("تأكيد إلغاء الفاتورة");
     expect(saleSource).toContain("cancellationPin");
   });

@@ -446,6 +446,22 @@ export const posSaleDrafts = mysqlTable("posSaleDrafts", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
+// سجل إلغاءات الفواتير: لقطة ثابتة من محتوى فاتورة MPos وهوية من اعتمد الإلغاء.
+export const posSaleCancellationAudits = mysqlTable("posSaleCancellationAudits", {
+  id: int("id").autoincrement().primaryKey(),
+  terminalId: int("terminalId").notNull(),
+  customerId: int("customerId"),
+  approvedByAdminId: int("approvedByAdminId").notNull(),
+  approvedByAdminName: varchar("approvedByAdminName", { length: 255 }).notNull(),
+  invoiceJson: text("invoiceJson").notNull(),
+  lineCount: int("lineCount").notNull(),
+  subtotal: decimal("subtotal", { precision: 12, scale: 3 }).notNull(),
+  discountAmount: decimal("discountAmount", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  taxAmount: decimal("taxAmount", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  totalAmount: decimal("totalAmount", { precision: 12, scale: 3 }).notNull(),
+  cancelledAt: timestamp("cancelledAt").defaultNow().notNull(),
+});
+
 // كشف حساب العميل الآجل: كل عملية بيع أو تحصيل أو تسوية تُسجل كسطر قابل للمراجعة.
 export const customerAccountEntries = mysqlTable("customerAccountEntries", {
   id: int("id").autoincrement().primaryKey(),
@@ -816,6 +832,8 @@ export type PosSale = typeof posSales.$inferSelect;
 export type InsertPosSale = typeof posSales.$inferInsert;
 export type PosSaleDraft = typeof posSaleDrafts.$inferSelect;
 export type InsertPosSaleDraft = typeof posSaleDrafts.$inferInsert;
+export type PosSaleCancellationAudit = typeof posSaleCancellationAudits.$inferSelect;
+export type InsertPosSaleCancellationAudit = typeof posSaleCancellationAudits.$inferInsert;
 export type CustomerAccountEntry = typeof customerAccountEntries.$inferSelect;
 export type InsertCustomerAccountEntry = typeof customerAccountEntries.$inferInsert;
 export type OrderReassignment = typeof orderReassignments.$inferSelect;

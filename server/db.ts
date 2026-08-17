@@ -49,6 +49,7 @@ import {
   deliveryZones,
   posCashRegisterShifts,
   posSaleDrafts,
+  posSaleCancellationAudits,
   posSales,
   posTerminals,
   posTerminalSettings,
@@ -58,6 +59,7 @@ import {
   whatsappMessageTemplates,
   type InsertPosSale,
   type InsertPosSaleDraft,
+  type InsertPosSaleCancellationAudit,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -729,7 +731,27 @@ export async function deletePosSaleDraft(id: number, terminalId: number, cashier
         eq(posSaleDrafts.terminalId, terminalId),
         eq(posSaleDrafts.cashierAdminId, cashierAdminId),
       ),
-    );
+  );
+}
+
+/** يسجل لقطة الفاتورة التي ألغيت بعد تحقق الخادم من الرقم السري والمعتمد. */
+export async function createPosSaleCancellationAudit(data: InsertPosSaleCancellationAudit) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(posSaleCancellationAudits).values(data);
+  return Number(result[0].insertId);
+}
+
+/** مخصص للمراجعة الإدارية؛ الأحدث أولاً ضمن المحطة المطلوبة. */
+export async function listPosSaleCancellationAudits(terminalId: number, limit = 100) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(posSaleCancellationAudits)
+    .where(eq(posSaleCancellationAudits.terminalId, terminalId))
+    .orderBy(desc(posSaleCancellationAudits.cancelledAt))
+    .limit(limit);
 }
 
 export async function getPosDraftCountsByTerminal() {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArchiveRestore, Barcode, ClipboardList, Gauge, KeyRound, Menu, Plus, ReceiptText, Trash2 } from "lucide-react";
+import { ArchiveRestore, Barcode, ClipboardList, Gauge, KeyRound, Menu, Plus, ReceiptText, ShieldCheck, Trash2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -132,7 +132,7 @@ function playBarcodeSuccessTone() {
 
 export default function MasdarPosSale() {
   const { dir } = useLanguage();
-  const { isAuthenticated, loading } = useAdminAuth();
+  const { admin, isAuthenticated, loading } = useAdminAuth();
   const [location, navigate] = useLocation();
   const isArabic = dir === "rtl";
   const [search, setSearch] = useState("");
@@ -150,6 +150,7 @@ export default function MasdarPosSale() {
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancellationPin, setCancellationPin] = useState("");
+  const [cancellationAuditOpen, setCancellationAuditOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const customerPickerRef = useRef<HTMLDivElement>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
@@ -169,6 +170,14 @@ export default function MasdarPosSale() {
   const draftsQuery = trpc.pos.drafts.useQuery(
     { terminalId: activeTerminalId },
     { enabled: isAuthenticated && activeTerminalId > 0, refetchOnWindowFocus: false },
+  );
+  const canReviewCancellationAudits = admin?.role === "superadmin";
+  const cancellationAuditsQuery = trpc.pos.cancellationAudits.useQuery(
+    { terminalId: activeTerminalId },
+    {
+      enabled: isAuthenticated && canReviewCancellationAudits && cancellationAuditOpen && activeTerminalId > 0,
+      refetchOnWindowFocus: false,
+    },
   );
 
   useEffect(() => {
@@ -268,11 +277,12 @@ export default function MasdarPosSale() {
     onError: (error) => toast.error(error.message),
   });
 
-  const verifyCancellationMutation = trpc.pos.verifyAdminPin.useMutation({
+  const cancelInvoiceMutation = trpc.pos.cancelInvoice.useMutation({
     onSuccess: () => {
       clearInvoice();
       setCancellationPin("");
       setCancelDialogOpen(false);
+      void utils.pos.cancellationAudits.invalidate({ terminalId: activeTerminalId });
       toast.success(isArabic ? "تم إلغاء الفاتورة الحالية." : "The current invoice has been cancelled.");
     },
     onError: (error) => toast.error(error.message),
@@ -363,7 +373,34 @@ export default function MasdarPosSale() {
       toast.error(isArabic ? "أدخل الرقم السري لتأكيد الإلغاء." : "Enter the password to confirm cancellation.");
       return;
     }
-    verifyCancellationMutation.mutate({ pin: cancellationPin });
+    if (!activeTerminalId) {
+      toast.error(isArabic ? "تعذر تحديد محطة الكاشير." : "A cashier terminal is required.");
+      return;
+    }
+    const invoiceSnapshot = {
+      customerId: selectedCustomerId,
+      customerName: selectedCustomer?.name ?? null,
+      cart,
+      discountInput,
+      couponInput,
+      appliedCouponCode,
+      taxRateInput,
+      subtotal,
+      discountAmount: round3(manualDiscount + usableCouponDiscount),
+      taxAmount,
+      totalAmount: cartTotal,
+    };
+    cancelInvoiceMutation.mutate({
+      terminalId: activeTerminalId,
+      pin: cancellationPin,
+      customerId: selectedCustomerId ?? undefined,
+      invoiceJson: JSON.stringify(invoiceSnapshot),
+      lineCount: cart.reduce((count, item) => count + item.quantity, 0),
+      subtotal,
+      discountAmount: round3(manualDiscount + usableCouponDiscount),
+      taxAmount,
+      totalAmount: cartTotal,
+    });
   };
 
   const selectCustomer = (customer: PosCustomer) => {
@@ -508,6 +545,7 @@ export default function MasdarPosSale() {
               <ClipboardList className="h-3.5 w-3.5" strokeWidth={2.2} />
               {(draftsQuery.data?.length ?? 0) > 0 ? <span className="absolute -right-1 -top-1 grid h-3 min-w-3 place-items-center rounded-full bg-[#e91d68] px-0.5 text-[7px] font-black leading-none text-white">{draftsQuery.data?.length}</span> : null}
             </button>
+            {canReviewCancellationAudits ? <button type="button" onClick={() => setCancellationAuditOpen(true)} className="grid h-[24px] w-[22px] place-items-center border border-white/30 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label={isArabic ? "سجل إلغاءات الفواتير" : "Invoice cancellation audit log"}><ShieldCheck className="h-3.5 w-3.5" strokeWidth={2.2} /></button> : null}
             <button
               type="button"
               onClick={() => navigate("/masdar-pos")}
@@ -797,7 +835,23 @@ export default function MasdarPosSale() {
             <DialogDescription className="text-[12px] text-slate-500">{isArabic ? "أدخل الرقم السري للكاشير أو المدير المخوّل لمسح الفاتورة الحالية." : "Enter the authorised cashier or manager password to clear the current invoice."}</DialogDescription>
           </DialogHeader>
           <input autoFocus type="password" value={cancellationPin} onChange={(event) => setCancellationPin(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") confirmInvoiceCancellation(); }} className="h-11 w-full rounded-md border border-rose-200 bg-rose-50 px-3 text-center font-mono text-[16px] tracking-wider text-slate-900 outline-none focus:ring-2 focus:ring-rose-400/50" placeholder={isArabic ? "الرقم السري" : "Password"} aria-label={isArabic ? "الرقم السري لتأكيد الإلغاء" : "Cancellation password"} />
-          <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:justify-stretch"><button type="button" onClick={() => setCancelDialogOpen(false)} className="h-10 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50">{isArabic ? "رجوع" : "Back"}</button><button type="button" onClick={confirmInvoiceCancellation} disabled={verifyCancellationMutation.isPending} className="h-10 rounded-md bg-rose-600 text-[13px] font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-wait disabled:opacity-60">{verifyCancellationMutation.isPending ? (isArabic ? "جارِ التحقق…" : "Verifying…") : (isArabic ? "تأكيد الإلغاء" : "Confirm cancellation")}</button></DialogFooter>
+          <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:justify-stretch"><button type="button" onClick={() => setCancelDialogOpen(false)} className="h-10 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50">{isArabic ? "رجوع" : "Back"}</button><button type="button" onClick={confirmInvoiceCancellation} disabled={cancelInvoiceMutation.isPending} className="h-10 rounded-md bg-rose-600 text-[13px] font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-wait disabled:opacity-60">{cancelInvoiceMutation.isPending ? (isArabic ? "جارِ التوثيق…" : "Recording…") : (isArabic ? "تأكيد الإلغاء" : "Confirm cancellation")}</button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={cancellationAuditOpen} onOpenChange={setCancellationAuditOpen}>
+        <DialogContent dir={dir} className="max-w-[calc(100%-2rem)] border-[#b7d4e9] bg-white p-4 text-slate-900 shadow-[0_18px_48px_rgba(20,71,112,0.25)] sm:max-w-[410px]">
+          <DialogHeader className="gap-1 text-start">
+            <DialogTitle className="flex items-center gap-2 text-[18px] text-[#216596]"><ShieldCheck className="h-5 w-5" />{isArabic ? "سجل إلغاءات الفواتير" : "Invoice cancellation audit"}</DialogTitle>
+            <DialogDescription className="text-[12px] text-slate-500">{isArabic ? "يوثق السجل الشخص الذي اعتمد الإلغاء ووقته وقيمة الفاتورة." : "Each entry records the approver, cancellation time, and invoice value."}</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[50dvh] space-y-2 overflow-y-auto">
+            {cancellationAuditsQuery.isLoading ? <p className="py-5 text-center text-[13px] text-slate-500">{isArabic ? "جارِ تحميل سجل الإلغاءات…" : "Loading cancellation audit…"}</p> : cancellationAuditsQuery.data?.length ? cancellationAuditsQuery.data.map((audit) => (
+              <article key={audit.id} className="rounded-md border border-slate-200 bg-slate-50 p-2.5 text-start">
+                <div className="flex items-center justify-between gap-3"><span className="text-[12px] font-bold text-slate-800">{audit.approvedByAdminName}</span><span className="font-mono text-[12px] font-bold text-rose-700">{toMoney(Number(audit.totalAmount))}</span></div>
+                <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-500"><span>{new Date(audit.cancelledAt).toLocaleString(isArabic ? "ar-BH" : "en-GB")}</span><span>{isArabic ? `${audit.lineCount} وحدة` : `${audit.lineCount} units`}</span></div>
+              </article>
+            )) : <p className="py-5 text-center text-[13px] text-slate-500">{isArabic ? "لا توجد فواتير ملغاة في هذه المحطة." : "No cancelled invoices for this terminal."}</p>}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

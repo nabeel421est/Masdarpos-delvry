@@ -188,6 +188,49 @@ const posRouter = router({
       }
       return { success: true };
     }),
+  /** يثبت الإلغاء بخادم موثوق: يتحقق من الرقم السري ثم يحفظ لقطة الفاتورة وهوية المعتمد. */
+  cancelInvoice: adminSessionProcedure
+    .input(z.object({
+      terminalId: z.number().int().positive(),
+      pin: z.string().trim().min(1).max(128),
+      customerId: z.number().int().positive().optional(),
+      invoiceJson: z.string().min(2).max(100_000),
+      lineCount: z.number().int().min(0).max(1_000),
+      subtotal: z.number().finite().min(0),
+      discountAmount: z.number().finite().min(0),
+      taxAmount: z.number().finite().min(0),
+      totalAmount: z.number().finite().min(0),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      const valid = await bcrypt.compare(input.pin, ctx.admin.passwordHash);
+      if (!valid) throw new TRPCError({ code: "FORBIDDEN", message: "الرقم السري غير صحيح" });
+      try { JSON.parse(input.invoiceJson); } catch { throw new TRPCError({ code: "BAD_REQUEST", message: "لقطة الفاتورة غير صالحة" }); }
+      const id = await db.createPosSaleCancellationAudit({
+        terminalId: input.terminalId,
+        customerId: input.customerId,
+        approvedByAdminId: ctx.admin.id,
+        approvedByAdminName: ctx.admin.name,
+        invoiceJson: input.invoiceJson,
+        lineCount: input.lineCount,
+        subtotal: input.subtotal.toFixed(3),
+        discountAmount: input.discountAmount.toFixed(3),
+        taxAmount: input.taxAmount.toFixed(3),
+        totalAmount: input.totalAmount.toFixed(3),
+      });
+      return { id, cancelledAt: new Date() };
+    }),
+  /** يعرض سجل الإلغاءات للمدير العام للمراجعة والمساءلة. */
+  cancellationAudits: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.admin.role !== "superadmin") throw new TRPCError({ code: "FORBIDDEN", message: "سجل الإلغاءات متاح للمدير العام فقط" });
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة" });
+      return db.listPosSaleCancellationAudits(input.terminalId);
+    }),
   deliveryOrders: adminSessionProcedure
     .input(z.object({ terminalId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
