@@ -654,6 +654,7 @@ export async function listAllCustomers() {
       locationLng: customers.locationLng,
       hasDeferredAccount: customers.hasDeferredAccount,
       deferredBalance: customers.deferredBalance,
+      rewardPoints: customers.rewardPoints,
       createdAt: customers.createdAt,
       ordersCount: sql<number>`COUNT(${orders.id})`,
     })

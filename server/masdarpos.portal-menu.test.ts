@@ -83,7 +83,6 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain('navigate("/masdar-pos/login")');
     expect(saleSource).toContain('grid h-[28px] shrink-0 grid-cols-3');
     expect(saleSource).toContain('Gauge className');
-    expect(saleSource).toContain('text-[4px] font-black leading-none">LOG');
     expect(saleSource).toContain('grid h-[22px] shrink-0 grid-cols-[27px_1fr]');
     expect(saleSource).toContain('grid h-[17px] shrink-0 grid-cols-[1.65fr_1fr_1fr]');
     expect(saleSource).toContain('كود المنتج / اسم المنتج');
@@ -119,10 +118,11 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("&cashier=${encodeURIComponent(cashierName)}");
     expect(saleSource).toContain("trpc.pos.terminals.useQuery");
     expect(paymentSource).toContain("دفع فاتورة البيع");
-    expect(paymentSource).toContain('search.get("cashier")?.trim()');
-    expect(paymentSource).toContain("{cashierName}");
-    expect(paymentSource).toContain("نقداً cash");
-    expect(paymentSource).toContain("نفت Benefit");
+    expect(saleSource).toContain('sessionStorage.setItem("masdarpos-payment-context"');
+    expect(paymentSource).toContain('sessionStorage.getItem("masdarpos-payment-context")');
+    expect(paymentSource).toContain("trpc.pos.completeSale.useMutation");
+    expect(paymentSource).toContain("إجمالي الفاتورة:");
+    expect(paymentSource).toContain("المتبقي:");
     expect(paymentSource).toContain("إجمالي المستحق");
     expect(paymentSource).toContain("إتمام العملية");
     expect(paymentSource).toContain('navigate("/masdar-pos/login")');
@@ -281,5 +281,54 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(cashDrawerSource).toContain("const hasOpenCashRegister");
     expect(cashDrawerSource).toContain('dir === "rtl" ? "الكاشير" : "Cashier"');
     expect(cashDrawerSource).toContain('navigate(`/masdar-pos/sale?terminalId=${terminalId}`)');
+  });
+
+  it("يحفظ مسودات MPos ويستعيدها ويؤمن إلغاء الفاتورة برقم سري", () => {
+    const saleSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
+      "utf8"
+    );
+
+    expect(saleSource).toContain("trpc.pos.drafts.useQuery");
+    expect(saleSource).toContain("trpc.pos.saveDraft.useMutation");
+    expect(saleSource).toContain("trpc.pos.deleteDraft.useMutation");
+    expect(saleSource).toContain("const saveDraft");
+    expect(saleSource).toContain("const restoreDraft");
+    expect(saleSource).toContain("مسودات الفواتير");
+    expect(saleSource).toContain("draftsQuery.data?.length");
+    expect(saleSource).toContain("trpc.pos.verifyAdminPin.useMutation");
+    expect(saleSource).toContain("تأكيد إلغاء الفاتورة");
+    expect(saleSource).toContain("cancellationPin");
+  });
+
+  it("يعرض بيانات العميل الموسعة ويحسن تذييل البيع", () => {
+    const saleSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
+      "utf8"
+    );
+
+    expect(saleSource).toContain("deferredBalance");
+    expect(saleSource).toContain("rewardPoints");
+    expect(saleSource).toContain("رصيد:");
+    expect(saleSource).toContain("النقاط:");
+    expect(saleSource).toContain("text-[10px] font-semibold tracking-wide text-[#235f8b]");
+    expect(saleSource).toContain("font-semibold");
+  });
+
+  it("يدعم الدفع الآجل والتوصيل والمحطات بحسب دور مستخدم MPos", () => {
+    const paymentSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosPayment.tsx"),
+      "utf8"
+    );
+
+    expect(paymentSource).toContain("trpc.pos.manageTerminals.useQuery");
+    expect(paymentSource).toContain("const isManager");
+    expect(paymentSource).toContain("all.filter((terminal) => terminal.id === routeTerminalId)");
+    expect(paymentSource).toContain("طلبات التوصيل");
+    expect(paymentSource).toContain("activeDrivers");
+    expect(paymentSource).toContain("بيع آجل — قيد على حساب العميل");
+    expect(paymentSource).toContain("hasDeferredAccount");
+    expect(paymentSource).toContain("paymentMethod: payableMethod");
+    expect(paymentSource).toContain("fulfillmentType");
   });
 });

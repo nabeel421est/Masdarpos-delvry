@@ -351,6 +351,13 @@
       "when": 1786992536507,
       "tag": "0049_lowly_riptide",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "5",
+      "when": 1786993752248,
+      "tag": "0050_right_nightmare",
+      "breakpoints": true
     }
   ]
 }

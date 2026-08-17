@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Barcode, ClipboardList, Gauge, Menu, Plus, ReceiptText, Trash2 } from "lucide-react";
+import { ArchiveRestore, Barcode, ClipboardList, Gauge, KeyRound, Menu, Plus, ReceiptText, Trash2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -36,6 +36,18 @@ type PosCustomer = {
   area: string | null;
   hasDeferredAccount: boolean;
   deferredBalance: string;
+  rewardPoints: number;
+};
+
+type PosDraftPayload = {
+  cart: SaleLine[];
+  customerId: number | null;
+  customerSearch: string;
+  discountInput: string;
+  couponInput: string;
+  appliedCouponCode: string;
+  couponDiscount: number;
+  taxRateInput: string;
 };
 
 function toMoney(value: number) {
@@ -135,6 +147,9 @@ export default function MasdarPosSale() {
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
   const [customerMenuOpen, setCustomerMenuOpen] = useState(false);
   const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [cancellationPin, setCancellationPin] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const customerPickerRef = useRef<HTMLDivElement>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
@@ -149,6 +164,12 @@ export default function MasdarPosSale() {
     const parsed = Number(value);
     return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
   }, [location]);
+  const activeTerminalId = terminalId ?? 0;
+  const utils = trpc.useUtils();
+  const draftsQuery = trpc.pos.drafts.useQuery(
+    { terminalId: activeTerminalId },
+    { enabled: isAuthenticated && activeTerminalId > 0, refetchOnWindowFocus: false },
+  );
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/masdar-pos/login");
@@ -221,6 +242,42 @@ export default function MasdarPosSale() {
     },
   });
 
+  const clearInvoice = () => {
+    setCart([]);
+    setDiscountInput("0");
+    setCouponInput("");
+    setAppliedCouponCode("");
+    setCouponDiscount(0);
+    setTaxRateInput("0");
+    setCustomerSearch("");
+    setSelectedCustomerId(null);
+  };
+
+  const saveDraftMutation = trpc.pos.saveDraft.useMutation({
+    onSuccess: () => {
+      void utils.pos.drafts.invalidate({ terminalId: activeTerminalId });
+      clearInvoice();
+      setDraftsOpen(true);
+      toast.success(isArabic ? "تم حفظ الفاتورة كمسودة." : "Invoice saved as a draft.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const deleteDraftMutation = trpc.pos.deleteDraft.useMutation({
+    onSuccess: () => void utils.pos.drafts.invalidate({ terminalId: activeTerminalId }),
+    onError: (error) => toast.error(error.message),
+  });
+
+  const verifyCancellationMutation = trpc.pos.verifyAdminPin.useMutation({
+    onSuccess: () => {
+      clearInvoice();
+      setCancellationPin("");
+      setCancelDialogOpen(false);
+      toast.success(isArabic ? "تم إلغاء الفاتورة الحالية." : "The current invoice has been cancelled.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
   const addProduct = (product: PosSearchProduct) => {
     setCart((current) => {
       const existing = current.find((item) => item.id === product.id);
@@ -244,6 +301,69 @@ export default function MasdarPosSale() {
 
   const updateProductUnit = (productId: number, selectedUnit: string) => {
     setCart((current) => current.map((item) => item.id === productId ? { ...item, selectedUnit } : item));
+  };
+
+  const saveCurrentDraft = () => {
+    if (!cart.length) {
+      toast.error(isArabic ? "أضف صنفاً واحداً على الأقل قبل حفظ المسودة." : "Add at least one item before saving a draft.");
+      return;
+    }
+    if (!activeTerminalId) {
+      toast.error(isArabic ? "تعذر تحديد محطة الكاشير لحفظ المسودة." : "A cashier terminal is required to save a draft.");
+      return;
+    }
+    const draft: PosDraftPayload = {
+      cart,
+      customerId: selectedCustomerId,
+      customerSearch,
+      discountInput,
+      couponInput,
+      appliedCouponCode,
+      couponDiscount,
+      taxRateInput,
+    };
+    saveDraftMutation.mutate({
+      terminalId: activeTerminalId,
+      customerId: selectedCustomerId ?? undefined,
+      draftJson: JSON.stringify(draft),
+    });
+  };
+
+  const restoreDraft = (id: number, draftJson: string) => {
+    try {
+      const draft = JSON.parse(draftJson) as Partial<PosDraftPayload>;
+      if (!Array.isArray(draft.cart)) throw new Error("invalid-draft");
+      setCart(draft.cart as SaleLine[]);
+      setSelectedCustomerId(draft.customerId ?? null);
+      setCustomerSearch(draft.customerSearch ?? "");
+      setDiscountInput(draft.discountInput ?? "0");
+      setCouponInput(draft.couponInput ?? "");
+      setAppliedCouponCode(draft.appliedCouponCode ?? "");
+      setCouponDiscount(Number(draft.couponDiscount ?? 0));
+      setTaxRateInput(draft.taxRateInput ?? "0");
+      deleteDraftMutation.mutate({ id, terminalId: activeTerminalId });
+      setDraftsOpen(false);
+      toast.success(isArabic ? "تمت استعادة المسودة إلى الفاتورة الحالية." : "Draft restored to the current invoice.");
+    } catch {
+      toast.error(isArabic ? "تعذر قراءة بيانات هذه المسودة." : "This draft could not be read.");
+    }
+  };
+
+  const requestInvoiceCancellation = () => {
+    if (!cart.length && !selectedCustomerId && !Number(discountInput) && !appliedCouponCode) {
+      clearInvoice();
+      return;
+    }
+    setCancellationPin("");
+    setCancelDialogOpen(true);
+  };
+
+  const confirmInvoiceCancellation = () => {
+    if (!cancellationPin.trim()) {
+      toast.error(isArabic ? "أدخل الرقم السري لتأكيد الإلغاء." : "Enter the password to confirm cancellation.");
+      return;
+    }
+    verifyCancellationMutation.mutate({ pin: cancellationPin });
   };
 
   const selectCustomer = (customer: PosCustomer) => {
@@ -303,6 +423,17 @@ export default function MasdarPosSale() {
       return;
     }
 
+    try {
+      sessionStorage.setItem("masdarpos-payment-context", JSON.stringify({
+        terminalId,
+        customerId: selectedCustomer?.id ?? null,
+        items: cart.map((item) => ({ productId: item.id, quantity: getLinePricing(item).baseQuantity })),
+        discount: manualDiscount,
+        couponCode: appliedCouponCode || undefined,
+      }));
+    } catch {
+      // يظل الانتقال متاحاً في البيئات التي لا توفر تخزين الجلسة.
+    }
     navigate(`/masdar-pos/payment?terminalId=${terminalId ?? ""}&total=${cartTotal}&items=${cart.length}&customerId=${selectedCustomer?.id ?? ""}&cashier=${encodeURIComponent(cashierName)}`);
   };
 
@@ -373,10 +504,10 @@ export default function MasdarPosSale() {
             </span>
           </button>
           <div className="flex items-center justify-between bg-[#235f8b] px-1.5">
-            <span className="flex h-[24px] w-[18px] flex-col items-center justify-center border border-[#173a27] bg-[#d8f0be] text-[#1c2632]">
-              <span className="-mb-0.5 text-[4px] font-black leading-none">LOG</span>
+            <button type="button" onClick={() => setDraftsOpen(true)} className="relative grid h-[24px] w-[22px] place-items-center border border-[#173a27] bg-[#d8f0be] text-[#1c2632] transition-colors hover:bg-[#cbe6ac] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label={isArabic ? `المسودات، ${draftsQuery.data?.length ?? 0}` : `Drafts, ${draftsQuery.data?.length ?? 0}`}>
               <ClipboardList className="h-3.5 w-3.5" strokeWidth={2.2} />
-            </span>
+              {(draftsQuery.data?.length ?? 0) > 0 ? <span className="absolute -right-1 -top-1 grid h-3 min-w-3 place-items-center rounded-full bg-[#e91d68] px-0.5 text-[7px] font-black leading-none text-white">{draftsQuery.data?.length}</span> : null}
+            </button>
             <button
               type="button"
               onClick={() => navigate("/masdar-pos")}
@@ -418,8 +549,8 @@ export default function MasdarPosSale() {
                     onClick={() => selectCustomer(customer)}
                     className="grid w-full grid-cols-[1fr_auto] items-center gap-2 border-b border-slate-100 px-2 py-1 text-[8px] last:border-b-0 hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none"
                   >
-                    <span className="truncate font-medium text-slate-900">{customer.name}</span>
-                    <span className="font-mono text-slate-500">{customer.phone || labels.customerPhone}</span>
+                    <span className="min-w-0 text-end"><span className="block truncate font-semibold text-slate-900">{customer.name}</span><span className="block truncate font-mono text-[7px] text-slate-500" dir="ltr">{customer.phone || labels.customerPhone}</span></span>
+                    <span className="flex flex-col items-end gap-0.5 whitespace-nowrap text-[7px]"><span className="font-mono text-[#216596]">{isArabic ? `الرصيد: ${toMoney(Number(customer.deferredBalance ?? 0))}` : `Balance: ${toMoney(Number(customer.deferredBalance ?? 0))}`}</span><span className="font-mono text-[#8a5b06]">{isArabic ? `النقاط: ${customer.rewardPoints ?? 0}` : `Points: ${customer.rewardPoints ?? 0}`}</span></span>
                   </button>
                 )) : (
                   <div className="px-2 py-1 text-[8px] text-slate-500">{labels.noCustomers}</div>
@@ -590,8 +721,8 @@ export default function MasdarPosSale() {
           </div>
           <div className="grid grid-cols-[1fr_1fr] gap-2 border-t-2 border-white bg-[#f3f4f2] p-1.5" dir="ltr">
             <div className="grid grid-rows-2 gap-1">
-              <button type="button" onClick={notifyFutureStep} className="h-[24px] rounded-[3px] bg-[#e1940d] text-[16px] font-medium leading-none text-white shadow-[inset_0_-2px_0_rgba(129,75,0,0.2)] transition-transform duration-150 hover:bg-[#cf8506] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a36000] focus-visible:ring-offset-2" dir={dir}>{labels.hold}</button>
-              <button type="button" onClick={notifyFutureStep} className="h-[24px] rounded-[3px] bg-[#df6693] text-[16px] font-medium leading-none text-white shadow-[inset_0_-2px_0_rgba(124,32,70,0.17)] transition-transform duration-150 hover:bg-[#d65585] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#af355f] focus-visible:ring-offset-2" dir={dir}>{labels.cancel}</button>
+              <button type="button" onClick={saveCurrentDraft} disabled={saveDraftMutation.isPending} className="h-[24px] rounded-[3px] bg-[#e1940d] text-[16px] font-medium leading-none text-white shadow-[inset_0_-2px_0_rgba(129,75,0,0.2)] transition-transform duration-150 hover:bg-[#cf8506] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a36000] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70" dir={dir}>{saveDraftMutation.isPending ? (isArabic ? "جارِ الحفظ…" : "Saving…") : labels.hold}</button>
+              <button type="button" onClick={requestInvoiceCancellation} className="h-[24px] rounded-[3px] bg-[#df6693] text-[16px] font-medium leading-none text-white shadow-[inset_0_-2px_0_rgba(124,32,70,0.17)] transition-transform duration-150 hover:bg-[#d65585] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#af355f] focus-visible:ring-offset-2" dir={dir}>{labels.cancel}</button>
             </div>
             <button
               type="button"
@@ -604,6 +735,7 @@ export default function MasdarPosSale() {
               {labels.pay}
             </button>
           </div>
+          <div className="border-t border-slate-100 bg-[#f8fafc] px-3 py-1.5 text-center text-[10px] font-semibold tracking-wide text-[#235f8b]" dir={dir}>{isArabic ? "MASDAR POS · بيع واضح وآمن وسريع" : "MASDAR POS · Clear, secure, fast selling"}</div>
         </footer>
       </main>
       <BarcodeCameraScanner
@@ -631,6 +763,41 @@ export default function MasdarPosSale() {
             <button type="button" onClick={() => { setCouponInput(""); setAppliedCouponCode(""); setCouponDiscount(0); setCouponDialogOpen(false); }} className="h-10 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50">{isArabic ? "إلغاء" : "Cancel"}</button>
             <button type="button" onClick={applyCoupon} disabled={validateCouponMutation.isPending} className="h-10 rounded-md bg-[#216596] text-[13px] font-medium text-white transition-colors hover:bg-[#1e537a] disabled:cursor-wait disabled:opacity-60">{validateCouponMutation.isPending ? (isArabic ? "جارِ التحقق…" : "Validating…") : (isArabic ? "تطبيق الكوبون" : "Apply coupon")}</button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={draftsOpen} onOpenChange={setDraftsOpen}>
+        <DialogContent dir={dir} className="max-w-[calc(100%-2rem)] border-[#b7d4e9] bg-white p-4 text-slate-900 shadow-[0_18px_48px_rgba(20,71,112,0.25)] sm:max-w-[380px]">
+          <DialogHeader className="gap-1 text-start">
+            <DialogTitle className="flex items-center gap-2 text-[18px] text-[#216596]"><ArchiveRestore className="h-5 w-5" />{isArabic ? "مسودات الفواتير" : "Invoice drafts"}</DialogTitle>
+            <DialogDescription className="text-[12px] text-slate-500">{isArabic ? "اختر مسودة لاستعادتها ومتابعة البيع. تظهر مسوداتك فقط." : "Choose a draft to restore and continue selling. Only your drafts are shown."}</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[48dvh] space-y-2 overflow-y-auto">
+            {draftsQuery.isLoading ? (
+              <p className="py-5 text-center text-[13px] text-slate-500">{isArabic ? "جارِ تحميل المسودات…" : "Loading drafts…"}</p>
+            ) : draftsQuery.data?.length ? (
+              draftsQuery.data.map((draft) => (
+                <div key={draft.id} className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 p-2">
+                  <button type="button" onClick={() => restoreDraft(draft.id, draft.draftJson)} className="min-w-0 flex-1 text-start">
+                    <span className="block text-[12px] font-semibold text-slate-800">{isArabic ? `مسودة #${draft.id}` : `Draft #${draft.id}`}</span>
+                    <span className="block text-[10px] text-slate-500">{new Date(draft.updatedAt).toLocaleString(isArabic ? "ar-BH" : "en-GB")}</span>
+                  </button>
+                  <button type="button" onClick={() => deleteDraftMutation.mutate({ id: draft.id, terminalId: activeTerminalId })} className="grid h-8 w-8 place-items-center rounded-md text-rose-500 transition-colors hover:bg-rose-50" aria-label={isArabic ? "حذف المسودة" : "Delete draft"}><Trash2 className="h-4 w-4" /></button>
+                </div>
+              ))
+            ) : (
+              <p className="py-5 text-center text-[13px] text-slate-500">{isArabic ? "لا توجد مسودات محفوظة." : "No saved drafts."}</p>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
+        <DialogContent dir={dir} className="max-w-[calc(100%-2rem)] border-rose-200 bg-white p-4 text-slate-900 shadow-[0_18px_48px_rgba(20,71,112,0.25)] sm:max-w-[360px]">
+          <DialogHeader className="gap-1 text-start">
+            <DialogTitle className="flex items-center gap-2 text-[18px] text-rose-700"><KeyRound className="h-5 w-5" />{isArabic ? "تأكيد إلغاء الفاتورة" : "Confirm invoice cancellation"}</DialogTitle>
+            <DialogDescription className="text-[12px] text-slate-500">{isArabic ? "أدخل الرقم السري للكاشير أو المدير المخوّل لمسح الفاتورة الحالية." : "Enter the authorised cashier or manager password to clear the current invoice."}</DialogDescription>
+          </DialogHeader>
+          <input autoFocus type="password" value={cancellationPin} onChange={(event) => setCancellationPin(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") confirmInvoiceCancellation(); }} className="h-11 w-full rounded-md border border-rose-200 bg-rose-50 px-3 text-center font-mono text-[16px] tracking-wider text-slate-900 outline-none focus:ring-2 focus:ring-rose-400/50" placeholder={isArabic ? "الرقم السري" : "Password"} aria-label={isArabic ? "الرقم السري لتأكيد الإلغاء" : "Cancellation password"} />
+          <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:justify-stretch"><button type="button" onClick={() => setCancelDialogOpen(false)} className="h-10 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50">{isArabic ? "رجوع" : "Back"}</button><button type="button" onClick={confirmInvoiceCancellation} disabled={verifyCancellationMutation.isPending} className="h-10 rounded-md bg-rose-600 text-[13px] font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-wait disabled:opacity-60">{verifyCancellationMutation.isPending ? (isArabic ? "جارِ التحقق…" : "Verifying…") : (isArabic ? "تأكيد الإلغاء" : "Confirm cancellation")}</button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

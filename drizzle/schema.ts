@@ -101,6 +101,8 @@ export const customers = mysqlTable("customers", {
   deferredBalance: decimal("deferredBalance", { precision: 10, scale: 3 })
     .default("0.000")
     .notNull(),
+  /** رصيد نقاط المكافآت المتاح للعميل في برامج الولاء. */
+  rewardPoints: int("rewardPoints").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   country: varchar("country", { length: 100 }),
