@@ -3956,6 +3956,48 @@ const customersRouter = router({
       });
       return { id: Number(id), name: input.name, phone: input.phone };
     }),
+  updateAdminProfile: adminSessionProcedure
+    .input(
+      z.object({
+        id: z.number().int().positive(),
+        name: z.string().trim().min(2).max(180),
+        phone: z.string().trim().min(8).max(32),
+        country: z.string().trim().min(1).max(80).default("البحرين"),
+        city: z.string().trim().max(120).default("المحرق"),
+        area: z.string().trim().max(120).default(""),
+        block: z.string().trim().max(60).default(""),
+        road: z.string().trim().max(80).default(""),
+        building: z.string().trim().max(80).default(""),
+        flat: z.string().trim().max(80).default(""),
+        locationLat: z.number().finite().default(26.173),
+        locationLng: z.number().finite().default(50.548),
+        profile: customerAdminProfileSchema,
+      })
+    )
+    .mutation(async ({ input }) => {
+      const customer = await db.getCustomerById(input.id);
+      if (!customer) throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
+      const existing = await db.getCustomerByPhone(input.phone);
+      if (existing && existing.id !== input.id) {
+        throw new TRPCError({ code: "CONFLICT", message: "رقم الهاتف مستخدم لعميل آخر" });
+      }
+      await db.adminUpdateCustomer(input.id, {
+        name: input.name,
+        phone: input.phone,
+        country: input.country,
+        city: input.city || "غير محدد",
+        area: input.area || "غير محدد",
+        block: input.block || "غير محدد",
+        road: input.road || "غير محدد",
+        building: input.building || "غير محدد",
+        flat: input.flat || "غير محدد",
+        locationLat: String(input.locationLat),
+        locationLng: String(input.locationLng),
+        hasDeferredAccount: input.profile.deferredEnabled,
+        adminProfile: JSON.stringify(input.profile),
+      });
+      return { success: true, id: input.id };
+    }),
   uploadAdminAttachment: adminSessionProcedure
     .input(
       z.object({

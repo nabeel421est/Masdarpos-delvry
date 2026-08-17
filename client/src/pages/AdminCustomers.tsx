@@ -1,5 +1,6 @@
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import AdminLayout from "@/components/AdminLayout";
+import { AdminCustomerCreateModal } from "@/components/AdminCustomerCreateModal";
 import { LocationPicker } from "@/components/LocationPicker";
 import {
   AlertDialog,
@@ -61,6 +62,7 @@ import {
   MapPin,
   MessageCircle,
   Package,
+  Paperclip,
   Pencil,
   Phone,
   Search,
@@ -92,6 +94,7 @@ type CustomerRow = {
   ordersCount: number;
   hasDeferredAccount?: boolean;
   deferredBalance?: string | number | null;
+  adminProfile?: string | null;
 };
 
 // تحويل قيمة الدولة المخزنة (كود أو اسم عربي/إنجليزي قديم) إلى كود
@@ -122,6 +125,7 @@ export default function AdminCustomers() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountCustomer, setAccountCustomer] = useState<CustomerRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CustomerRow | null>(null);
+  const [profileCustomer, setProfileCustomer] = useState<CustomerRow | null>(null);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/admin");
@@ -202,6 +206,19 @@ export default function AdminCustomers() {
 
   const addressSummary = (c: CustomerRow) =>
     [c.flat, c.building, c.road, c.block, c.area].filter(Boolean).join("، ") || "-";
+  const profileSummary = (raw: string | null | undefined) => {
+    try {
+      const profile = JSON.parse(raw || "{}") as { customFields?: unknown[]; attachments?: unknown[] };
+      return {
+        fields: Array.isArray(profile.customFields) ? profile.customFields.filter((field): field is string => typeof field === "string" && Boolean(field.trim())) : [],
+        attachments: Array.isArray(profile.attachments)
+          ? profile.attachments.filter((attachment): attachment is { name: string; url: string } => Boolean(attachment && typeof attachment === "object" && "name" in attachment && typeof attachment.name === "string" && "url" in attachment && typeof attachment.url === "string"))
+          : [],
+      };
+    } catch {
+      return { fields: [] as string[], attachments: [] as { name: string; url: string }[] };
+    }
+  };
 
   return (
     <AdminLayout>
@@ -361,6 +378,7 @@ export default function AdminCustomers() {
                     <TableHead className="text-start">{language === "ar" ? "الموقع" : "Location"}</TableHead>
                     <TableHead className="text-start">{language === "ar" ? "الطلبات" : "Orders"}</TableHead>
                     <TableHead className="text-start">{language === "ar" ? "تاريخ التسجيل" : "Registered"}</TableHead>
+                    <TableHead className="text-start">{language === "ar" ? "الملف الإداري" : "Admin profile"}</TableHead>
                     <TableHead className="text-start">{language === "ar" ? "إجراءات" : "Actions"}</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -406,6 +424,13 @@ export default function AdminCustomers() {
                           : "-"}
                       </TableCell>
                       <TableCell>
+                        {(() => {
+                          const summary = profileSummary(c.adminProfile);
+                          if (!summary.fields.length && !summary.attachments.length) return <span className="text-xs text-muted-foreground">—</span>;
+                          return <div className="min-w-44 space-y-1.5"><div className="flex flex-wrap gap-1">{summary.fields.slice(0, 2).map((field, index) => <Badge key={`${field}-${index}`} variant="secondary" className="max-w-28 truncate text-[10px]">{field}</Badge>)}</div>{summary.attachments.length > 0 && <div className="flex flex-wrap gap-1.5">{summary.attachments.slice(0, 2).map((attachment, index) => <a key={`${attachment.url}-${index}`} href={attachment.url} target="_blank" rel="noreferrer" className="inline-flex max-w-32 items-center gap-1 rounded-md bg-sky-50 px-1.5 py-1 text-[10px] font-semibold text-sky-700 transition-colors hover:bg-sky-100"><Paperclip className="h-3 w-3 shrink-0" /><span className="truncate">{attachment.name}</span></a>)}{summary.attachments.length > 2 && <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-1 text-[10px] font-bold text-slate-600">+{summary.attachments.length - 2}</span>}</div>}</div>;
+                        })()}
+                      </TableCell>
+                      <TableCell>
                         <div className="flex items-center gap-1.5">
                           <Button
                             variant="outline"
@@ -417,6 +442,15 @@ export default function AdminCustomers() {
                           >
                             <Pencil className="h-3.5 w-3.5 me-1" />
                             {language === "ar" ? "تعديل" : "Edit"}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="border-sky-200 text-sky-700 hover:bg-sky-50"
+                            onClick={() => setProfileCustomer(c)}
+                          >
+                            <Pencil className="h-3.5 w-3.5 me-1" />
+                            {language === "ar" ? "الملف" : "Profile"}
                           </Button>
                           <Button
                             variant="outline"
@@ -496,6 +530,13 @@ export default function AdminCustomers() {
             )}
           </DialogContent>
         </Dialog>
+
+        <AdminCustomerCreateModal
+          open={Boolean(profileCustomer)}
+          customer={profileCustomer}
+          onClose={() => setProfileCustomer(null)}
+          onSuccess={() => setProfileCustomer(null)}
+        />
 
         {/* نافذة سجل طلبات العميل */}
         <Dialog

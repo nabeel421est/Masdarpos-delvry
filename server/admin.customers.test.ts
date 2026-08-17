@@ -112,6 +112,54 @@ describe("إدارة العملاء من لوحة التحكم", () => {
     expect(Number(customer?.locationLat)).toBeCloseTo(26.4207, 2);
   }, 30000);
 
+  it("customers.updateAdminProfile يحفظ الملف الإداري والحقول المخصصة والمرفقات", async () => {
+    const caller = appRouter.createCaller(adminCtx as any);
+    const result = await caller.customers.updateAdminProfile({
+      id: customerId,
+      name: "عميل ملف إداري",
+      phone,
+      country: "BH",
+      city: "المحرق",
+      area: "عراد",
+      flat: "20",
+      building: "320",
+      road: "1204",
+      block: "244",
+      locationLat: 26.27,
+      locationLng: 50.64,
+      profile: {
+        company: "شركة مصدر",
+        branch: "فرع المحرق",
+        driver: "مندوب الاختبار",
+        salesRep: "مندوب المبيعات",
+        showInWarehouses: true,
+        showInPurchases: false,
+        deferredEnabled: true,
+        posEnabled: true,
+        rewardPointsEnabled: true,
+        email: "customer@example.test",
+        taxNumber: "VAT-123",
+        commercialRegistration: "CR-456",
+        nationalId: "ID-789",
+        customerGroup: "VIP",
+        priceGroup: "Wholesale",
+        postalCode: "101",
+        deliveryAddress: "عنوان اختبار مفصل",
+        customFields: ["وقت التسليم المفضل", "اتصال قبل التوصيل"],
+        attachments: [{ key: "customers/test/document.pdf", url: "/manus-storage/customers/test/document.pdf", name: "document.pdf", type: "application/pdf", size: 2048 }],
+      },
+    });
+    expect(result.success).toBe(true);
+    const customer = await db.getCustomerById(customerId);
+    expect(customer?.name).toBe("عميل ملف إداري");
+    expect(customer?.hasDeferredAccount).toBe(true);
+    const profile = JSON.parse(customer?.adminProfile || "{}");
+    expect(profile.customFields).toEqual(["وقت التسليم المفضل", "اتصال قبل التوصيل"]);
+    expect(profile.attachments).toHaveLength(1);
+    const list = await caller.customers.list();
+    expect(list.find((item) => item.id === customerId)?.adminProfile).toContain("وقت التسليم المفضل");
+  }, 30000);
+
   it("customers.update يغيّر كلمة المرور عند تمريرها ويقبل الدخول بها", async () => {
     const caller = appRouter.createCaller(adminCtx as any);
     await caller.customers.update({

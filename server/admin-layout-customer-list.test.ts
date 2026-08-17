@@ -11,6 +11,10 @@ describe("بند قائمة العملاء في لوحة الإدارة", () => 
     resolve(process.cwd(), "client/src/components/AdminCustomerCreateModal.tsx"),
     "utf8"
   );
+  const customersSource = readFileSync(
+    resolve(process.cwd(), "client/src/pages/AdminCustomers.tsx"),
+    "utf8"
+  );
 
   it("يربط قائمة العملاء بصفحة العملاء الفعلية", () => {
     expect(layoutSource).toContain('adminUsersCustomers: "/customers"');
@@ -39,5 +43,21 @@ describe("بند قائمة العملاء في لوحة الإدارة", () => 
     expect(modalSource).toContain("attachments,");
     expect(modalSource).toContain("deferredEnabled,");
     expect(modalSource).toContain("rewardPointsEnabled,");
+  });
+
+  it("يدعم تعديل الملف الإداري بالتبويبات الأربعة نفسها", () => {
+    expect(modalSource).toContain("trpc.customers.updateAdminProfile.useMutation");
+    expect(modalSource).toContain("splitPhone(customer.phone)");
+    expect(modalSource).toContain('"تعديل الملف الإداري"');
+    expect(modalSource).toContain('"حفظ التعديلات"');
+    expect(customersSource).toContain("setProfileCustomer(c)");
+    expect(customersSource).toContain("customer={profileCustomer}");
+  });
+
+  it("يعرض الحقول المخصصة والمرفقات برابط وصول سريع في الجدول", () => {
+    expect(customersSource).toContain("profileSummary(c.adminProfile)");
+    expect(customersSource).toContain("summary.fields.slice(0, 2)");
+    expect(customersSource).toContain("href={attachment.url}");
+    expect(customersSource).toContain('target="_blank"');
   });
 });

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, FileText, Loader2, Paperclip, Plus, Trash2, Upload, UserPlus } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, FileText, Loader2, Paperclip, Pencil, Plus, Trash2, Upload, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
-import PhoneInput, { composePhone } from "@/components/PhoneInput";
+import PhoneInput, { composePhone, splitPhone } from "@/components/PhoneInput";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,22 @@ type AdminCustomerAttachment = {
   name: string;
   type: string;
   size: number;
+};
+
+export type AdminCustomerProfileTarget = {
+  id: number;
+  name: string;
+  phone: string;
+  country: string | null;
+  city: string | null;
+  area: string | null;
+  block: string | null;
+  road: string | null;
+  building: string | null;
+  flat: string | null;
+  locationLat: string | null;
+  locationLng: string | null;
+  adminProfile?: string | null;
 };
 
 type TabId = "basic" | "details" | "custom" | "files";
@@ -68,10 +84,12 @@ export function AdminCustomerCreateModal({
   open,
   onClose,
   onSuccess,
+  customer,
 }: {
   open: boolean;
   onClose: () => void;
   onSuccess?: () => void;
+  customer?: AdminCustomerProfileTarget | null;
 }) {
   const { language, dir } = useLanguage();
   const utils = trpc.useUtils();
@@ -108,6 +126,7 @@ export function AdminCustomerCreateModal({
   const [rewardPointsEnabled, setRewardPointsEnabled] = useState(true);
   const [customFields, setCustomFields] = useState<string[]>([]);
   const [attachments, setAttachments] = useState<AdminCustomerAttachment[]>([]);
+  const isEditing = Boolean(customer);
 
   const createMutation = trpc.customers.createAdminProfile.useMutation({
     onSuccess: async () => {
@@ -116,6 +135,14 @@ export function AdminCustomerCreateModal({
       onSuccess?.();
     },
     onError: (error) => toast.error(error.message || (language === "ar" ? "تعذر حفظ بيانات العميل" : "Could not save customer")),
+  });
+  const updateMutation = trpc.customers.updateAdminProfile.useMutation({
+    onSuccess: async () => {
+      await utils.customers.list.invalidate();
+      toast.success(language === "ar" ? "تم حفظ تعديل الملف الإداري" : "Administrative profile updated");
+      onSuccess?.();
+    },
+    onError: (error) => toast.error(error.message || (language === "ar" ? "تعذر حفظ التعديلات" : "Could not save changes")),
   });
   const uploadMutation = trpc.customers.uploadAdminAttachment.useMutation({
     onError: (error) => toast.error(error.message || (language === "ar" ? "تعذر رفع الملف" : "Could not upload file")),
@@ -157,11 +184,34 @@ export function AdminCustomerCreateModal({
   };
 
   useEffect(() => {
-    if (open) resetForm();
-  }, [open]);
+    if (!open) return;
+    if (!customer) {
+      resetForm();
+      return;
+    }
+    let profile: Record<string, unknown> = {};
+    try { profile = JSON.parse(customer.adminProfile || "{}"); } catch { profile = {}; }
+    const phoneParts = splitPhone(customer.phone);
+    setActiveTab("basic");
+    setName(customer.name || ""); setPhone(phoneParts.local); setDialCountry(phoneParts.dial);
+    setCountry(customer.country || "البحرين"); setCity(customer.city || "المحرق");
+    setArea(customer.area || ""); setBlock(customer.block || ""); setRoad(customer.road || "");
+    setBuilding(customer.building || ""); setFlat(customer.flat || "");
+    setLocationLat(customer.locationLat || "26.173"); setLocationLng(customer.locationLng || "50.548");
+    setCompany(String(profile.company || "")); setBranch(String(profile.branch || ""));
+    setDriver(String(profile.driver || "")); setSalesRep(String(profile.salesRep || ""));
+    setCustomerGroup(String(profile.customerGroup || "General")); setPriceGroup(String(profile.priceGroup || "Default"));
+    setEmail(String(profile.email || "")); setTaxNumber(String(profile.taxNumber || ""));
+    setCommercialRegistration(String(profile.commercialRegistration || "")); setNationalId(String(profile.nationalId || ""));
+    setPostalCode(String(profile.postalCode || "")); setDeliveryAddress(String(profile.deliveryAddress || ""));
+    setShowInWarehouses(profile.showInWarehouses !== false); setShowInPurchases(profile.showInPurchases === true);
+    setDeferredEnabled(profile.deferredEnabled === true); setPosEnabled(profile.posEnabled !== false); setRewardPointsEnabled(profile.rewardPointsEnabled !== false);
+    setCustomFields(Array.isArray(profile.customFields) ? profile.customFields.filter((item): item is string => typeof item === "string").slice(0, 6) : []);
+    setAttachments(Array.isArray(profile.attachments) ? profile.attachments.filter((item): item is AdminCustomerAttachment => Boolean(item && typeof item === "object" && "key" in item && "url" in item && "name" in item && "type" in item && "size" in item)).slice(0, 10) : []);
+  }, [open, customer]);
 
   const close = () => {
-    if (createMutation.isPending || uploadMutation.isPending) return;
+    if (createMutation.isPending || updateMutation.isPending || uploadMutation.isPending) return;
     onClose();
   };
 
@@ -235,7 +285,7 @@ export function AdminCustomerCreateModal({
       toast.error(language === "ar" ? "يرجى إدخال إحداثيات موقع صحيحة" : "Please enter valid location coordinates");
       return;
     }
-    createMutation.mutate({
+    const payload = {
       name: name.trim(),
       phone: composePhone(dialCountry, phone.trim()),
       country: country.trim(),
@@ -268,7 +318,9 @@ export function AdminCustomerCreateModal({
         customFields: customFields.map((value) => value.trim()).filter(Boolean),
         attachments,
       },
-    });
+    };
+    if (customer) updateMutation.mutate({ id: customer.id, ...payload });
+    else createMutation.mutate(payload);
   };
 
   const isArabic = language === "ar";
@@ -283,12 +335,12 @@ export function AdminCustomerCreateModal({
           <span aria-hidden="true" className="absolute -bottom-20 start-1/3 h-36 w-64 rounded-full bg-sky-300/15 blur-3xl" />
           <div className="relative flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/20 bg-white/15 shadow-lg shadow-slate-900/15">
-              <UserPlus className="h-5 w-5" />
+              {isEditing ? <Pencil className="h-5 w-5" /> : <UserPlus className="h-5 w-5" />}
             </span>
             <div>
-              <DialogTitle className="text-lg font-extrabold tracking-tight">{isArabic ? "إضافة عميل جديد" : "Add new customer"}</DialogTitle>
+              <DialogTitle className="text-lg font-extrabold tracking-tight">{isEditing ? (isArabic ? "تعديل الملف الإداري" : "Edit administrative profile") : (isArabic ? "إضافة عميل جديد" : "Add new customer")}</DialogTitle>
               <DialogDescription className="mt-0.5 text-sm text-sky-100">
-                {isArabic ? "ملف عميل إداري متكامل" : "Complete administrative customer profile"}
+                {isEditing ? (isArabic ? "حدّث البيانات والحقول والمرفقات في ملف واحد" : "Update details, fields, and attachments in one profile") : (isArabic ? "ملف عميل إداري متكامل" : "Complete administrative customer profile")}
               </DialogDescription>
             </div>
           </div>
@@ -403,10 +455,10 @@ export function AdminCustomerCreateModal({
           </Tabs>
 
           <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-4 sm:px-8">
-            <Button type="button" variant="ghost" onClick={close} disabled={createMutation.isPending || uploadMutation.isPending} className="text-slate-500 hover:bg-slate-100">{isArabic ? "إلغاء" : "Cancel"}</Button>
+            <Button type="button" variant="ghost" onClick={close} disabled={createMutation.isPending || updateMutation.isPending || uploadMutation.isPending} className="text-slate-500 hover:bg-slate-100">{isArabic ? "إلغاء" : "Cancel"}</Button>
             <div className="flex items-center gap-2">
               {currentTabIndex > 0 && <Button type="button" variant="outline" onClick={() => changeTab(-1)} className="border-slate-200 text-slate-600">{isArabic ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}<span className="hidden sm:inline">{isArabic ? "السابق" : "Previous"}</span></Button>}
-              {currentTabIndex < tabOrder.length - 1 ? <Button type="button" onClick={() => changeTab(1)} className="bg-[#216596] text-white shadow-md shadow-sky-200 hover:bg-[#174f76]">{isArabic ? "التالي" : "Next"}{isArabic ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</Button> : <Button type="submit" disabled={createMutation.isPending || uploadMutation.isPending} className="bg-[linear-gradient(135deg,#216596_0%,#3289bc_100%)] text-white shadow-md shadow-sky-200 hover:brightness-105">{createMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin" />{isArabic ? "جارٍ الحفظ" : "Saving"}</> : <><Check className="h-4 w-4" />{isArabic ? "حفظ العميل" : "Save customer"}</>}</Button>}
+              {currentTabIndex < tabOrder.length - 1 ? <Button type="button" onClick={() => changeTab(1)} className="bg-[#216596] text-white shadow-md shadow-sky-200 hover:bg-[#174f76]">{isArabic ? "التالي" : "Next"}{isArabic ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</Button> : <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending || uploadMutation.isPending} className="bg-[linear-gradient(135deg,#216596_0%,#3289bc_100%)] text-white shadow-md shadow-sky-200 hover:brightness-105">{createMutation.isPending || updateMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin" />{isArabic ? "جارٍ الحفظ" : "Saving"}</> : <><Check className="h-4 w-4" />{isEditing ? (isArabic ? "حفظ التعديلات" : "Save changes") : (isArabic ? "حفظ العميل" : "Save customer")}</>}</Button>}
             </div>
           </div>
         </form>
