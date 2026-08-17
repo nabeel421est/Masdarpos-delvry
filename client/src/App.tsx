@@ -34,6 +34,7 @@ import MasdarPosPortal from "./pages/MasdarPosPortal";
 import MasdarPosCashierLogin from "./pages/MasdarPosCashierLogin";
 import MasdarPosCashDrawer from "./pages/MasdarPosCashDrawer";
 import MasdarPosSale from "./pages/MasdarPosSale";
+import MasdarPosPayment from "./pages/MasdarPosPayment";
 import Home from "./pages/Home";
 import Landing from "./pages/Landing";
 import AddToHomeScreenBanner from "./components/AddToHomeScreenBanner";
@@ -50,6 +51,7 @@ function Router() {
       <Route path="/masdar-pos/login" component={MasdarPosCashierLogin} />
       <Route path="/masdar-pos/cash-drawer" component={MasdarPosCashDrawer} />
       <Route path="/masdar-pos/sale" component={MasdarPosSale} />
+      <Route path="/masdar-pos/payment" component={MasdarPosPayment} />
       <Route path="/masdar-pos/register" component={AdminPOSRegister} />
       <Route path="/masdar-pos/sales" component={AdminPOSSales} />
       <Route path="/masdar-pos" component={MasdarPosPortal} />

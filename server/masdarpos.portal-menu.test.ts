@@ -102,6 +102,28 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain('bg-[#df6693]');
   });
 
+  it("يفتح شاشة وسائل الدفع المرجعية من زر دفع MPos مع بيانات الفاتورة", () => {
+    const saleSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
+      "utf8"
+    );
+    const paymentSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosPayment.tsx"),
+      "utf8"
+    );
+    const appSource = readFileSync(resolve(process.cwd(), "client/src/App.tsx"), "utf8");
+
+    expect(appSource).toContain('path="/masdar-pos/payment" component={MasdarPosPayment}');
+    expect(saleSource).toContain("/masdar-pos/payment?terminalId=");
+    expect(saleSource).toContain("total=${cartTotal}&items=${cart.length}");
+    expect(paymentSource).toContain("دفع فاتورة البيع");
+    expect(paymentSource).toContain("نقداً cash");
+    expect(paymentSource).toContain("نفت Benefit");
+    expect(paymentSource).toContain("إجمالي المستحق");
+    expect(paymentSource).toContain("إتمام العملية");
+    expect(paymentSource).toContain('navigate("/masdar-pos/login")');
+  });
+
   it("يدعم بحث MPos باسم المنتج أو باركوده ويضيف النتيجة المختارة إلى الفاتورة", () => {
     const saleSource = readFileSync(
       resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
