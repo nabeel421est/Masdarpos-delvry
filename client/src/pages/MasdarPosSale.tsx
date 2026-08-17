@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Barcode, ClipboardList, Gauge, Menu, Plus, ReceiptText } from "lucide-react";
+import { Barcode, ClipboardList, Gauge, Menu, Plus, ReceiptText, Trash2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -8,7 +8,7 @@ import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
 import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { parseTiers, resolveQuantityTierPricing } from "@shared/storePricing";
+import { getAppliedQuantityTier, parseTiers, resolveQuantityTierPricing } from "@shared/storePricing";
 
 type PosSearchProduct = {
   id: number;
@@ -19,12 +19,14 @@ type PosSearchProduct = {
   price: string;
   salePrice: string | null;
   unitLabel: string | null;
+  unitConversions: string | null;
   availableUnits?: string[] | null;
   tierPrices: string | null;
   stockQuantity: number | null;
 };
 
 type SaleLine = PosSearchProduct & { quantity: number; selectedUnit: string };
+type UnitConversion = { label: string; factor: number };
 
 type PosCustomer = {
   id: number;
@@ -44,16 +46,43 @@ function round3(value: number) {
   return Number(value.toFixed(3));
 }
 
-function getProductUnits(product: Pick<PosSearchProduct, "unitLabel" | "availableUnits">) {
+function parseUnitConversions(raw: string | null | undefined): UnitConversion[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as UnitConversion[];
+    return Array.isArray(parsed)
+      ? parsed.filter((conversion) => typeof conversion?.label === "string" && Number.isInteger(conversion?.factor) && conversion.factor > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function getProductUnits(product: Pick<PosSearchProduct, "unitLabel" | "unitConversions" | "availableUnits">) {
   return Array.from(new Set([
-    ...(product.availableUnits ?? []),
     product.unitLabel ?? "",
+    ...parseUnitConversions(product.unitConversions).map((conversion) => conversion.label),
+    ...(product.availableUnits ?? []),
   ].filter(Boolean)));
+}
+
+function getUnitConversionFactor(product: Pick<PosSearchProduct, "unitLabel" | "unitConversions">, selectedUnit: string) {
+  if (!selectedUnit || selectedUnit === product.unitLabel) return 1;
+  return parseUnitConversions(product.unitConversions).find((conversion) => conversion.label === selectedUnit)?.factor ?? 1;
 }
 
 function getLinePricing(item: SaleLine) {
   const fallbackUnitPrice = Number(item.salePrice ?? item.price ?? 0);
-  return resolveQuantityTierPricing(parseTiers(item.tierPrices), item.quantity, fallbackUnitPrice);
+  const conversionFactor = getUnitConversionFactor(item, item.selectedUnit);
+  const baseQuantity = item.quantity * conversionFactor;
+  const tiers = parseTiers(item.tierPrices);
+  const appliedTier = getAppliedQuantityTier(tiers, baseQuantity);
+  return {
+    ...resolveQuantityTierPricing(tiers, baseQuantity, fallbackUnitPrice),
+    conversionFactor,
+    baseQuantity,
+    selectedUnitPrice: round3((appliedTier?.price ?? fallbackUnitPrice) * conversionFactor),
+  };
 }
 
 function playBarcodeSuccessTone() {
@@ -207,6 +236,10 @@ export default function MasdarPosSale() {
     setCart((current) => current
       .map((item) => item.id === productId ? { ...item, quantity: item.quantity + change } : item)
       .filter((item) => item.quantity > 0));
+  };
+
+  const removeProduct = (productId: number) => {
+    setCart((current) => current.filter((item) => item.id !== productId));
   };
 
   const updateProductUnit = (productId: number, selectedUnit: string) => {
@@ -421,10 +454,11 @@ export default function MasdarPosSale() {
                     role="option"
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => addProduct(product)}
-                    className="flex w-full items-center justify-between border-b border-slate-100 px-2 py-1 text-end text-[8px] last:border-b-0 hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none"
+                    className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-slate-100 px-2 py-1 text-end text-[8px] last:border-b-0 hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none"
                   >
-                    <span className="font-medium text-slate-900">{isArabic ? product.name : product.nameEn || product.name}</span>
-                    <span className="font-mono text-slate-500">{product.barcode || product.productCode || toMoney(Number(product.salePrice ?? product.price ?? 0))}</span>
+                    <span className="font-mono text-slate-500" dir="ltr">{product.barcode || product.productCode || "—"}</span>
+                    <span className="min-w-0 truncate font-medium text-slate-900">{isArabic ? product.name : product.nameEn || product.name}</span>
+                    <span className="whitespace-nowrap text-[7px] text-slate-500">{isArabic ? `المخزون: ${product.stockQuantity ?? "—"}` : `Stock: ${product.stockQuantity ?? "—"}`}</span>
                   </button>
                 )) : (
                   <div className="px-2 py-1 text-end text-[8px] text-slate-500">{isArabic ? "لا توجد أصناف مطابقة" : "No matching items"}</div>
@@ -451,17 +485,18 @@ export default function MasdarPosSale() {
             return (
               <div
                 key={item.id}
-                className="grid h-[22px] w-full grid-cols-[1.65fr_1fr_1fr] border-b border-slate-100 text-[8px] text-slate-800 hover:bg-sky-50"
+                className="grid min-h-[34px] w-full grid-cols-[1.65fr_1fr_1fr] border-b border-slate-100 text-[8px] text-slate-800 hover:bg-sky-50"
               >
                 <div className="flex min-w-0 items-center justify-center gap-1 px-1">
-                  <button
-                    type="button"
-                    onClick={() => addProduct(item)}
-                    className="min-w-0 flex-1 truncate text-center focus-visible:bg-sky-100 focus-visible:outline-none"
-                    aria-label={isArabic ? `إضافة وحدة أخرى من ${item.name}` : `Add another ${item.nameEn || item.name}`}
-                  >
-                    {isArabic ? item.name : item.nameEn || item.name}
-                  </button>
+                  <div className="min-w-0 flex-1 text-center">
+                    <span className="block truncate font-medium">{isArabic ? item.name : item.nameEn || item.name}</span>
+                    {appliedTierLabel ? (
+                      <span className="mt-0.5 inline-flex max-w-full items-center rounded-sm bg-sky-100 px-1 py-px text-[6px] font-semibold text-[#216596]" title={isArabic ? `الشريحة السعرية النشطة: ${appliedTierLabel} ${item.unitLabel || "وحدة"}` : `Active price tier: ${appliedTierLabel} ${item.unitLabel || "units"}`}>
+                        {isArabic ? `شريحة ${appliedTierLabel}${item.unitLabel ? ` ${item.unitLabel}` : ""}` : `Tier ${appliedTierLabel}`}
+                      </span>
+                    ) : null}
+                    {linePricing.conversionFactor > 1 ? <span className="mt-0.5 block text-[6px] text-slate-500">{isArabic ? `${item.quantity} ${item.selectedUnit} = ${linePricing.baseQuantity} ${item.unitLabel || "وحدة"}` : `${item.quantity} ${item.selectedUnit} = ${linePricing.baseQuantity} ${item.unitLabel || "base units"}`}</span> : null}
+                  </div>
                   {getProductUnits(item).length ? (
                     <select
                       value={item.selectedUnit}
@@ -493,16 +528,17 @@ export default function MasdarPosSale() {
                     +
                   </button>
                 </div>
-                <span
-                  className="flex items-center justify-center font-mono"
+                <div
+                  className="flex items-center justify-center gap-1 font-mono"
                   title={appliedTierLabel
                     ? (isArabic
-                      ? `تم تطبيق شريحة الكمية ${appliedTierLabel} بسعر ${toMoney(linePricing.unitPrice)}`
-                      : `Quantity tier ${appliedTierLabel} applied at ${toMoney(linePricing.unitPrice)}`)
+                      ? `تم تطبيق شريحة الكمية ${appliedTierLabel} بسعر ${toMoney(linePricing.selectedUnitPrice)} لكل ${item.selectedUnit}`
+                      : `Quantity tier ${appliedTierLabel} applied at ${toMoney(linePricing.selectedUnitPrice)} per ${item.selectedUnit}`)
                     : undefined}
                 >
-                  {toMoney(linePricing.total)}
-                </span>
+                  <span>{toMoney(linePricing.total)}</span>
+                  <button type="button" onClick={() => removeProduct(item.id)} className="grid h-4 w-4 place-items-center rounded-sm text-rose-500 transition-colors hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-500" aria-label={isArabic ? `حذف ${item.name} من الفاتورة` : `Remove ${item.nameEn || item.name} from invoice`} title={isArabic ? "حذف الصنف" : "Remove item"}><Trash2 className="h-3 w-3" strokeWidth={2.1} /></button>
+                </div>
               </div>
             );
           })}

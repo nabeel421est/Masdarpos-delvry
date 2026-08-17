@@ -99,6 +99,7 @@ type ProductRow = {
   outOfStockBehavior: "badge" | "hide";
   costPrice: string | null;
   unitLabel: string | null;
+  unitConversions: string | null;
   barcode: string | null;
   tierPrices: string | null;
   imageUrl: string | null;
@@ -117,6 +118,7 @@ type CategoryRow = {
 };
 
 type TierForm = { minQty: string; maxQty: string; price: string };
+type UnitConversionForm = { label: string; factor: string };
 type SupplierForm = { supplierName: string; phone: string; supplierCode: string; notes: string; isPrimary: boolean };
 type CompositeItemForm = { componentProductId: string; unitLabel: string; quantity: string; unitCost: string };
 
@@ -141,6 +143,7 @@ const emptyForm = {
   outOfStockBehavior: "badge" as "badge" | "hide",
   costPrice: "",
   unitLabel: "",
+  unitConversions: [] as UnitConversionForm[],
   barcode: "",
   tiers: [] as TierForm[],
   suppliers: [] as SupplierForm[],
@@ -327,6 +330,7 @@ export default function AdminStore() {
     setCompositeCostManuallyEdited(false);
     setWizardStep(0);
     let tiers: TierForm[] = [];
+    let unitConversions: UnitConversionForm[] = [];
     if (p.tierPrices) {
       try {
         const parsed = JSON.parse(p.tierPrices) as {
@@ -341,6 +345,18 @@ export default function AdminStore() {
         }));
       } catch {
         tiers = [];
+      }
+    }
+    if (p.unitConversions) {
+      try {
+        const parsed = JSON.parse(p.unitConversions) as { label: string; factor: number }[];
+        unitConversions = Array.isArray(parsed)
+          ? parsed
+            .filter((conversion) => typeof conversion?.label === "string" && Number.isInteger(conversion?.factor) && conversion.factor > 0)
+            .map((conversion) => ({ label: conversion.label, factor: String(conversion.factor) }))
+          : [];
+      } catch {
+        unitConversions = [];
       }
     }
     setForm({
@@ -362,6 +378,7 @@ export default function AdminStore() {
       outOfStockBehavior: p.outOfStockBehavior ?? "badge",
       costPrice: p.costPrice != null ? String(Number(p.costPrice)) : "",
       unitLabel: p.unitLabel ?? "",
+      unitConversions,
       barcode: p.barcode ?? "",
       tiers,
       suppliers: [],
@@ -557,6 +574,21 @@ export default function AdminStore() {
         toast.error(t("storeTierOverlap"));
         return false;
       }
+      const conversions = form.unitConversions
+        .filter((conversion) => conversion.label.trim() || conversion.factor.trim())
+        .map((conversion) => ({ label: conversion.label.trim(), factor: Number(conversion.factor) }));
+      if (
+        conversions.some((conversion) => !conversion.label || !Number.isInteger(conversion.factor) || conversion.factor < 1) ||
+        (conversions.length > 0 && !form.unitLabel.trim())
+      ) {
+        toast.error(language === "ar" ? "أدخل وحدة أساسية ومعامل تحويل صحيح لكل وحدة بديلة." : "Enter a base unit and a valid conversion factor for every alternate unit.");
+        return false;
+      }
+      const labels = conversions.map((conversion) => conversion.label.toLocaleLowerCase());
+      if (new Set(labels).size !== labels.length || labels.includes(form.unitLabel.trim().toLocaleLowerCase())) {
+        toast.error(language === "ar" ? "لا يمكن تكرار الوحدة الأساسية أو أي وحدة بديلة." : "Base and alternate unit labels must be unique.");
+        return false;
+      }
     }
     if (step === 2 && form.salePrice.trim()) {
       const salePrice = Number(form.salePrice);
@@ -674,6 +706,21 @@ export default function AdminStore() {
       toast.error(t("storeSupplierNameRequired"));
       return;
     }
+    const cleanUnitConversions = form.unitConversions
+      .filter((conversion) => conversion.label.trim() || conversion.factor.trim())
+      .map((conversion) => ({ label: conversion.label.trim(), factor: Number(conversion.factor) }));
+    if (
+      cleanUnitConversions.some((conversion) => !conversion.label || !Number.isInteger(conversion.factor) || conversion.factor < 1) ||
+      (cleanUnitConversions.length > 0 && !form.unitLabel.trim())
+    ) {
+      toast.error(language === "ar" ? "أدخل وحدة أساسية ومعامل تحويل صحيح لكل وحدة بديلة." : "Enter a base unit and a valid conversion factor for every alternate unit.");
+      return;
+    }
+    const conversionLabels = cleanUnitConversions.map((conversion) => conversion.label.toLocaleLowerCase());
+    if (new Set(conversionLabels).size !== conversionLabels.length || conversionLabels.includes(form.unitLabel.trim().toLocaleLowerCase())) {
+      toast.error(language === "ar" ? "لا يمكن تكرار الوحدة الأساسية أو أي وحدة بديلة." : "Base and alternate unit labels must be unique.");
+      return;
+    }
     const compositeItems = usesRawMaterials(form.productType)
       ? form.compositeItems.map((item) => ({
           componentProductId: Number(item.componentProductId),
@@ -703,6 +750,7 @@ export default function AdminStore() {
       outOfStockBehavior: form.outOfStockBehavior,
       costPrice,
       unitLabel: form.unitLabel.trim() || null,
+      unitConversions: cleanUnitConversions.length > 0 ? cleanUnitConversions : null,
       barcode: form.barcode.trim() || null,
       tierPrices: sortedTiers.length > 0 ? sortedTiers : null,
       imageUrl: form.imageUrl || null,
@@ -1177,6 +1225,27 @@ export default function AdminStore() {
                         <p className="text-sm font-bold text-indigo-900">{t("storeQtyPricing")}</p>
                         <p className="mt-1 text-[11px] leading-relaxed text-indigo-700/75">{t("storeTierHint")}</p>
                       </div>
+                    </div>
+                    <div className="rounded-2xl border border-cyan-200 bg-gradient-to-br from-cyan-50/80 to-white p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <Label className="text-cyan-950">{language === "ar" ? "معاملات تحويل الوحدات" : "Unit conversion factors"}</Label>
+                          <p className="mt-1 text-[11px] leading-relaxed text-cyan-800/75">{language === "ar" ? "أدخل الوحدة البديلة وعدد وحدات البيع الأساسية التي تمثلها، مثل كرتون = 12 حبة." : "Add an alternate unit and the number of base sale units it represents, e.g. carton = 12 pieces."}</p>
+                        </div>
+                        {form.unitConversions.length < 6 && <Button type="button" size="sm" variant="outline" className="border-cyan-300 bg-white text-cyan-800 hover:bg-cyan-100" onClick={() => setForm((value) => ({ ...value, unitConversions: [...value.unitConversions, { label: "", factor: "" }] }))}><Plus className="h-4 w-4" />{language === "ar" ? "إضافة وحدة" : "Add unit"}</Button>}
+                      </div>
+                      {form.unitConversions.length > 0 ? (
+                        <div className="mt-4 space-y-2">
+                          <div className="grid grid-cols-[1fr_1fr_34px] gap-2 px-0.5 text-[11px] font-medium text-cyan-900/70"><span>{language === "ar" ? "الوحدة البديلة" : "Alternate unit"}</span><span>{language === "ar" ? "تعادل من الوحدة الأساسية" : "Base units per unit"}</span><span /></div>
+                          {form.unitConversions.map((conversion, index) => (
+                            <div key={index} className="grid grid-cols-[1fr_1fr_34px] items-center gap-2">
+                              <Input value={conversion.label} maxLength={40} onChange={(event) => setForm((value) => ({ ...value, unitConversions: value.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, label: event.target.value } : item) }))} placeholder={language === "ar" ? "مثال: كرتون" : "e.g. Carton"} />
+                              <Input type="number" min="1" step="1" dir="ltr" value={conversion.factor} onChange={(event) => setForm((value) => ({ ...value, unitConversions: value.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, factor: event.target.value } : item) }))} placeholder="12" />
+                              <Button type="button" size="icon" variant="ghost" className="text-rose-600 hover:bg-rose-50 hover:text-rose-700" onClick={() => setForm((value) => ({ ...value, unitConversions: value.unitConversions.filter((_, itemIndex) => itemIndex !== index) }))} aria-label={language === "ar" ? "حذف وحدة بديلة" : "Remove alternate unit"}><Trash2 className="h-4 w-4" /></Button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                     <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50/80 to-white p-4">
                       <div className="flex flex-wrap items-center justify-between gap-3">

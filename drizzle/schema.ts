@@ -637,6 +637,8 @@ export const storeProducts = mysqlTable("store_products", {
   costPrice: decimal("costPrice", { precision: 10, scale: 3 }),
   /** وحدة بيع الصنف، مثل حبة أو كرتون أو كغ */
   unitLabel: varchar("unitLabel", { length: 40 }),
+  /** معاملات الوحدات البديلة نسبةً إلى وحدة البيع الأساسية — JSON: [{label, factor}] مثل كرتون = 12 حبة */
+  unitConversions: text("unitConversions"),
   /** رقم الباركود (اختياري) */
   barcode: varchar("barcode", { length: 64 }).unique(),
   /** شرائح التسعير حسب الكمية — JSON: [{minQty, maxQty|null, price}] (حتى 3 شرائح، الأولوية على السعر العادي/العرض) */

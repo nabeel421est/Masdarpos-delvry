@@ -12,6 +12,12 @@ const tierSchema = z.object({
   price: z.number().min(0).max(9999999),
 });
 
+/** وحدة بديلة مع عدد الوحدات الأساسية التي تمثلها، مثل كرتون = 12 حبة. */
+const unitConversionSchema = z.object({
+  label: z.string().trim().min(1).max(40),
+  factor: z.number().int().min(1).max(9999999),
+});
+
 const productSupplierSchema = z.object({
   supplierName: z.string().trim().min(1).max(200),
   phone: z.string().trim().max(40).optional().nullable(),
@@ -46,6 +52,7 @@ const productInput = z.object({
   outOfStockBehavior: z.enum(["badge", "hide"]).default("badge"),
   costPrice: z.number().min(0).max(9999999).optional().nullable(),
   unitLabel: z.string().trim().max(40).optional().nullable(),
+  unitConversions: z.array(unitConversionSchema).max(6).optional().nullable(),
   barcode: z.string().max(64).optional().nullable(),
   tierPrices: z.array(tierSchema).max(3).optional().nullable(),
   imageUrl: z.string().max(500).optional().nullable(),
@@ -169,6 +176,25 @@ export function validateTiers(
   }
 }
 
+/** يتحقق من أن الوحدات البديلة فريدة وترتبط بوحدة أساسية معرفة. */
+export function validateUnitConversions(
+  conversions: { label: string; factor: number }[] | null | undefined,
+  baseUnitLabel: string | null | undefined,
+) {
+  if (!conversions || conversions.length === 0) return;
+  const baseUnit = baseUnitLabel?.trim();
+  if (!baseUnit) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "أدخل وحدة البيع الأساسية قبل إضافة معاملات التحويل" });
+  }
+  const normalizedLabels = conversions.map((conversion) => conversion.label.trim().toLocaleLowerCase());
+  if (normalizedLabels.some((label) => label === baseUnit.toLocaleLowerCase())) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "لا تكرر وحدة البيع الأساسية ضمن الوحدات البديلة" });
+  }
+  if (new Set(normalizedLabels).size !== normalizedLabels.length) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن تكرار الوحدة البديلة نفسها" });
+  }
+}
+
 /** تحويل الشرائح إلى JSON مخزّن (مرتبة تصاعدياً) */
 function tiersToJson(
   tiers: { minQty: number; maxQty: number | null; price: number }[] | null | undefined
@@ -176,6 +202,17 @@ function tiersToJson(
   if (!tiers || tiers.length === 0) return null;
   const sorted = [...tiers].sort((a, b) => a.minQty - b.minQty);
   return JSON.stringify(sorted);
+}
+
+/** تحويل معاملات الوحدات إلى JSON ثابت للحفظ. */
+function unitConversionsToJson(
+  conversions: { label: string; factor: number }[] | null | undefined,
+): string | null {
+  if (!conversions || conversions.length === 0) return null;
+  return JSON.stringify(conversions.map((conversion) => ({
+    label: conversion.label.trim(),
+    factor: conversion.factor,
+  })));
 }
 
 export const storeRouter = router({
@@ -209,6 +246,7 @@ export const storeRouter = router({
   create: adminSessionProcedure.input(productInput).mutation(async ({ input }) => {
     validateSalePrice(input.price, input.salePrice);
     validateTiers(input.tierPrices);
+    validateUnitConversions(input.unitConversions, input.unitLabel);
     await assertUniqueProductIdentity(input);
     await assertValidCompositeInput(input);
     const id = await db.createStoreProduct({
@@ -230,6 +268,7 @@ export const storeRouter = router({
       outOfStockBehavior: input.outOfStockBehavior,
       costPrice: input.costPrice != null ? String(input.costPrice) : null,
       unitLabel: input.unitLabel?.trim() || null,
+      unitConversions: unitConversionsToJson(input.unitConversions),
       barcode: input.barcode?.trim() || null,
       tierPrices: tiersToJson(input.tierPrices),
       imageUrl: input.imageUrl ?? null,
@@ -263,6 +302,7 @@ export const storeRouter = router({
       }
       validateSalePrice(input.price, input.salePrice);
       validateTiers(input.tierPrices);
+      validateUnitConversions(input.unitConversions, input.unitLabel);
       await assertUniqueProductIdentity(input, input.id);
       await assertValidCompositeInput(input, input.id);
       // عند تغيير سعر العرض أو كمية العرض يُعاد تصفير عداد المباع (يُعد عرضاً جديداً)
@@ -290,6 +330,7 @@ export const storeRouter = router({
         outOfStockBehavior: input.outOfStockBehavior,
         costPrice: input.costPrice != null ? String(input.costPrice) : null,
         unitLabel: input.unitLabel?.trim() || null,
+        unitConversions: unitConversionsToJson(input.unitConversions),
         barcode: input.barcode?.trim() || null,
         tierPrices: tiersToJson(input.tierPrices),
         imageUrl: input.imageUrl ?? null,

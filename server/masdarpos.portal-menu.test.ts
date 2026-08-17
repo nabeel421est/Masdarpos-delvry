@@ -226,9 +226,31 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("<Dialog open={couponDialogOpen}");
     expect(saleSource).toContain('from "@shared/storePricing"');
     expect(saleSource).toContain("function getLinePricing");
-    expect(saleSource).toContain("resolveQuantityTierPricing(parseTiers(item.tierPrices)");
+    expect(saleSource).toContain("resolveQuantityTierPricing(tiers, baseQuantity, fallbackUnitPrice)");
     expect(saleSource).toContain("getLinePricing(item).total");
     expect(saleSource).toContain("const linePricing = getLinePricing(item)");
+  });
+
+  it("يحسب تحويل الوحدة ويبرز الشريحة النشطة ويمنع زيادة الكمية عند النقر على اسم الصنف", () => {
+    const saleSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
+      "utf8"
+    );
+    const storeSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/AdminStore.tsx"),
+      "utf8"
+    );
+
+    expect(saleSource).toContain("function parseUnitConversions");
+    expect(saleSource).toContain("function getUnitConversionFactor");
+    expect(saleSource).toContain("const baseQuantity = item.quantity * conversionFactor");
+    expect(saleSource).toContain("selectedUnitPrice");
+    expect(saleSource).toContain("الشريحة السعرية النشطة");
+    expect(saleSource).toContain("const removeProduct");
+    expect(saleSource).toContain("removeProduct(item.id)");
+    expect(saleSource).not.toContain("onClick={() => addProduct(item)}");
+    expect(storeSource).toContain("unitConversions");
+    expect(storeSource).toContain("معاملات تحويل الوحدات");
   });
 
   it("يبرز الفرع والمحطة الحاليين في رأس البيع مع معالجة الفرع غير المعيّن", () => {

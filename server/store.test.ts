@@ -397,4 +397,27 @@ describe("store product barcode & tiered pricing", () => {
     expect(p?.barcode).toBeNull();
     expect(p?.tierPrices).toBeNull();
   });
+
+  it("stores unit conversion factors and rejects duplicate unit labels", async () => {
+    const conversions = [
+      { label: "كرتون", factor: 12 },
+      { label: "صندوق", factor: 24 },
+    ];
+    const id = await db.createStoreProduct({
+      name: "صنف معاملات وحدات",
+      price: "0.100",
+      unitLabel: "حبة",
+      unitConversions: JSON.stringify(conversions),
+      sortOrder: 996,
+      isActive: true,
+    });
+    createdIds.push(id);
+    const product = await db.getStoreProductById(id);
+    expect(JSON.parse(product!.unitConversions!)).toEqual(conversions);
+
+    const { validateUnitConversions } = await import("./routers/store");
+    expect(() => validateUnitConversions(conversions, "حبة")).not.toThrow();
+    expect(() => validateUnitConversions([{ label: "كرتون", factor: 12 }, { label: "كرتون", factor: 24 }], "حبة")).toThrow();
+    expect(() => validateUnitConversions([{ label: "حبة", factor: 1 }], "حبة")).toThrow();
+  });
 });
