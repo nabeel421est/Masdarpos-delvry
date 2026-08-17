@@ -128,6 +128,19 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(paymentSource).toContain('navigate("/masdar-pos/login")');
   });
 
+  it("يمنع متابعة الدفع عندما تكون فاتورة MPos فارغة", () => {
+    const saleSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
+      "utf8"
+    );
+
+    expect(saleSource).toContain("const handleProceedToPayment");
+    expect(saleSource).toContain("if (cart.length === 0)");
+    expect(saleSource).toContain("أضف صنفاً واحداً على الأقل قبل الدفع");
+    expect(saleSource).toContain("onClick={handleProceedToPayment}");
+    expect(saleSource).toContain("searchInputRef.current?.focus()");
+  });
+
   it("يدعم بحث MPos باسم المنتج أو باركوده ويضيف النتيجة المختارة إلى الفاتورة", () => {
     const saleSource = readFileSync(
       resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),
