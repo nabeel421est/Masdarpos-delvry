@@ -518,7 +518,7 @@ export default function MasdarPosSale() {
 
   return (
     <div className="min-h-[100dvh] bg-black text-slate-950" dir={dir}>
-      <main className="relative mx-auto flex min-h-[100dvh] w-full max-w-[520px] flex-col overflow-hidden bg-white shadow-[0_0_34px_rgba(0,0,0,0.34)]">
+      <main className="relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[520px] flex-col overflow-hidden bg-white shadow-[0_0_34px_rgba(0,0,0,0.34)]">
         <header className="grid h-[28px] shrink-0 grid-cols-3 border-b border-[#1d5f8e] bg-[#216596]" dir="ltr" aria-label="MPos sale toolbar">
           <button
             type="button"
@@ -643,7 +643,7 @@ export default function MasdarPosSale() {
           <div className="flex items-center justify-center">{labels.total}</div>
         </section>
 
-        <section className="flex-1 bg-white" aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"}>
+        <section className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white" aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"}>
           {cart.map((item) => {
             const linePricing = getLinePricing(item);
             const appliedTierLabel = linePricing.tier

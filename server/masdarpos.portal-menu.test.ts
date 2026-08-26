@@ -280,9 +280,16 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(cashDrawerSource).toContain('const MPOS_CASHIER_STORAGE_KEY = "masdar-pos-cashier-id"');
     expect(cashDrawerSource).toContain('window.localStorage.getItem(MPOS_CASHIER_STORAGE_KEY)');
     expect(cashDrawerSource).toContain("trpc.pos.cashRegister.useQuery");
+    expect(cashDrawerSource).toContain("const hasInitializedTerminal");
+    expect(cashDrawerSource).toContain("const openOperatingTerminal");
+    expect(cashDrawerSource).toContain("openOperatingTerminal.id");
     expect(cashDrawerSource).toContain("const hasOpenCashRegister");
     expect(cashDrawerSource).toContain('dir === "rtl" ? "الكاشير" : "Cashier"');
     expect(cashDrawerSource).toContain('navigate(`/masdar-pos/sale?terminalId=${terminalId}`)');
+
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    expect(routerSource).toContain("hasOpenShift: Boolean(await db.getOpenPosCashRegisterShift(terminal.id))");
+    expect(routerSource).toContain("canOperate: !terminal.assignedCashierAdminId");
   });
 
   it("يحفظ مسودات MPos ويستعيدها ويؤمن إلغاء الفاتورة برقم سري", () => {
@@ -329,7 +336,8 @@ describe("قائمة بوابة MPos للجوال", () => {
     const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
     const invoiceSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
 
-    expect(paymentSource).toContain("trpc.pos.manageTerminals.useQuery");
+    expect(paymentSource).toContain("trpc.pos.terminals.useQuery");
+    expect(paymentSource).not.toContain("trpc.pos.manageTerminals.useQuery");
     expect(paymentSource).toContain("const currentTerminal");
     expect(paymentSource).toContain("المحطة الحالية");
     expect(paymentSource).toContain("طلبات التوصيل");

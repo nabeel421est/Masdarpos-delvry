@@ -40,10 +40,13 @@ export default function MasdarPosPaymentSplit() {
   const [notes, setNotes] = useState("");
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
-  const terminalsQuery = trpc.pos.manageTerminals.useQuery(undefined, { enabled: isAuthenticated });
+  // استخدم نفس قائمة المحطات التشغيلية التي تعتمدها شاشة البيع، لا قائمة الإدارة الشاملة.
+  const terminalsQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
   const driversQuery = trpc.drivers.list.useQuery(undefined, { enabled: isAuthenticated && fulfillmentType === "delivery" });
   const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated });
-  const currentTerminal = useMemo(() => (terminalsQuery.data ?? []).find((terminal) => terminal.id === routeTerminalId), [routeTerminalId, terminalsQuery.data]);
+  // قد يعود المسار من جهاز أو متصفح أسقط query string؛ سياق الفاتورة هو الاحتياط الموثوق.
+  const effectiveTerminalId = routeTerminalId || context?.terminalId || 0;
+  const currentTerminal = useMemo(() => (terminalsQuery.data ?? []).find((terminal) => terminal.id === effectiveTerminalId && terminal.isActive), [effectiveTerminalId, terminalsQuery.data]);
   const activeDrivers = useMemo(() => (driversQuery.data ?? []).filter((driver) => driver.isActive && driver.isOnline), [driversQuery.data]);
   const customerId = (context?.customerId ?? routeCustomerId) || undefined;
   const selectedCustomer = useMemo(() => (customersQuery.data ?? []).find((customer) => customer.id === customerId), [customerId, customersQuery.data]);
@@ -51,7 +54,7 @@ export default function MasdarPosPaymentSplit() {
   const remaining = Math.max(0, Number((total - paidTotal).toFixed(3)));
   const activeLine = paymentLines.find((line) => line.id === activeLineId) ?? paymentLines[0] ?? null;
   const authLine = paymentLines.find((line) => line.id === authLineId) ?? null;
-  const saleUrl = `/masdar-pos/sale${routeTerminalId ? `?terminalId=${routeTerminalId}` : ""}`;
+  const saleUrl = `/masdar-pos/sale${effectiveTerminalId ? `?terminalId=${effectiveTerminalId}` : ""}`;
 
   useEffect(() => { if (!loading && !isAuthenticated) navigate("/masdar-pos/login"); }, [isAuthenticated, loading, navigate]);
   useEffect(() => { try { const raw = sessionStorage.getItem("masdarpos-payment-context"); if (raw) setContext(JSON.parse(raw) as PaymentContext); } catch { setContext(null); } }, []);
@@ -87,7 +90,7 @@ export default function MasdarPosPaymentSplit() {
   });
   const completeTransaction = () => {
     if (!context?.items?.length) { toast.error(isArabic ? "تعذر العثور على أصناف الفاتورة. ارجع إلى شاشة البيع ثم أعد المحاولة." : "Invoice items are unavailable. Return to sale and try again."); return; }
-    if (!routeTerminalId || !currentTerminal?.isActive) { toast.error(isArabic ? "لم يتم العثور على المحطة الحالية أو أنها غير نشطة." : "The current terminal is unavailable or inactive."); return; }
+    if (!effectiveTerminalId || !currentTerminal) { toast.error(isArabic ? "لم يتم العثور على المحطة الحالية أو أنها غير نشطة." : "The current terminal is unavailable or inactive."); return; }
     if (isDeferred && (!selectedCustomer || !selectedCustomer.hasDeferredAccount)) { toast.error(isArabic ? "الدفع الآجل يتطلب عميلاً بحساب آجل مفعّل." : "Deferred payment requires a customer with an enabled deferred account."); return; }
     if (isDeferred && Number(selectedCustomer?.deferredCreditLimit ?? 0) > 0 && Number(selectedCustomer?.deferredBalance ?? 0) + total > Number(selectedCustomer?.deferredCreditLimit ?? 0)) { toast.error(isArabic ? "إجمالي البيع يتجاوز الحد الائتماني الممنوح للعميل." : "This sale exceeds the customer's approved credit limit."); return; }
     if (!isDeferred) {
@@ -97,7 +100,7 @@ export default function MasdarPosPaymentSplit() {
       if (missingAuth) { activateLine(missingAuth.id); setAuthValue(""); setAuthLineId(missingAuth.id); toast.error(isArabic ? "رقم التفويض مطلوب لدفعات البطاقات." : "An authorization reference is required for card payments."); return; }
     }
     if (fulfillmentType === "delivery" && !driverId) { toast.error(isArabic ? "اختر مندوب توصيل متصلاً ونشطاً للطلب." : "Choose an online, active delivery driver."); return; }
-    completeSaleMutation.mutate({ terminalId: routeTerminalId, customerId, fulfillmentType, driverId: fulfillmentType === "delivery" ? driverId ?? undefined : undefined, paymentLines: isDeferred ? [{ method: "deferred", amount: total }] : paymentLines.map(({ method, amount, authRef }) => ({ method, amount, authRef: authRef?.trim() || undefined })), discount: context.discount ?? 0, couponCode: context.couponCode, notes: notes.trim() || undefined, items: context.items });
+    completeSaleMutation.mutate({ terminalId: effectiveTerminalId, customerId, fulfillmentType, driverId: fulfillmentType === "delivery" ? driverId ?? undefined : undefined, paymentLines: isDeferred ? [{ method: "deferred", amount: total }] : paymentLines.map(({ method, amount, authRef }) => ({ method, amount, authRef: authRef?.trim() || undefined })), discount: context.discount ?? 0, couponCode: context.couponCode, notes: notes.trim() || undefined, items: context.items });
   };
   if (loading || !isAuthenticated) return <div className="min-h-screen bg-white" />;
 

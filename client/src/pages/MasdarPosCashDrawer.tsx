@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu, Minus, Plus } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -29,6 +29,9 @@ export default function MasdarPosCashDrawer() {
 
   const terminalsQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
   const terminals = terminalsQuery.data ?? [];
+  const hasInitializedTerminal = useRef(false);
+  const selectedTerminal = terminals.find((terminal) => terminal.id === terminalId);
+  const openOperatingTerminal = terminals.find((terminal) => terminal.isActive && terminal.canOperate && terminal.hasOpenShift);
   const cashRegisterQuery = trpc.pos.cashRegister.useQuery(
     { terminalId: terminalId ?? 0 },
     { enabled: isAuthenticated && terminalId !== null },
@@ -40,8 +43,16 @@ export default function MasdarPosCashDrawer() {
   }, [isAuthenticated, loading, navigate]);
 
   useEffect(() => {
-    if (terminalId === null && terminals.length === 1) setTerminalId(terminals[0].id);
-  }, [terminalId, terminals]);
+    if (hasInitializedTerminal.current || terminals.length === 0) return;
+    hasInitializedTerminal.current = true;
+    if (openOperatingTerminal) {
+      setTerminalId(openOperatingTerminal.id);
+      return;
+    }
+    if (selectedTerminal?.isActive && selectedTerminal.canOperate) return;
+    if (terminals.length === 1) setTerminalId(terminals[0].id);
+    else setTerminalId(null);
+  }, [openOperatingTerminal, selectedTerminal, terminals]);
 
   useEffect(() => {
     if (terminalId !== null) window.localStorage.setItem(MPOS_CASHIER_STORAGE_KEY, String(terminalId));

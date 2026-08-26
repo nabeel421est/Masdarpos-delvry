@@ -110,7 +110,7 @@ async function assertAssignedCashierAccess(
     }
     return;
   }
-  if (!hasDirectTerminalAssignment) {
+  if (!hasDirectTerminalAssignment && terminal.assignedCashierAdminId) {
     throw new TRPCError({ code: "FORBIDDEN", message: "لا تملك محطة مبيعات أو فرعاً معيّناً لتشغيل نقطة البيع" });
   }
 }
@@ -171,12 +171,19 @@ async function assertPosShiftReviewAccess(
 const posRouter = router({
   terminals: adminSessionProcedure.query(async ({ ctx }) => {
     const terminals = await db.listPosTerminals();
-    if (ctx.admin.role === "superadmin") return terminals;
-    return terminals.filter((terminal) => {
-      if (terminal.assignedCashierAdminId && terminal.assignedCashierAdminId !== ctx.admin.id) return false;
-      if (ctx.admin.posCashierBranchId) return terminal.branchId === ctx.admin.posCashierBranchId;
-      return terminal.assignedCashierAdminId === ctx.admin.id;
-    });
+    const visibleTerminals = ctx.admin.role === "superadmin"
+      ? terminals
+      : terminals.filter((terminal) => {
+          if (terminal.assignedCashierAdminId && terminal.assignedCashierAdminId !== ctx.admin.id) return false;
+          if (ctx.admin.posCashierBranchId) return terminal.branchId === ctx.admin.posCashierBranchId;
+          // assignedCashierAdminId الفارغ يعني أن المحطة متاحة للكاشير غير المرتبط بفرع.
+          return !terminal.assignedCashierAdminId || terminal.assignedCashierAdminId === ctx.admin.id;
+        });
+    return Promise.all(visibleTerminals.map(async (terminal) => ({
+      ...terminal,
+      canOperate: !terminal.assignedCashierAdminId || terminal.assignedCashierAdminId === ctx.admin.id,
+      hasOpenShift: Boolean(await db.getOpenPosCashRegisterShift(terminal.id)),
+    })));
   }),
   /** تحقق كلمة مرور المدير قبل تنفيذ إجراء حساس داخل شاشة البيع. */
   verifyAdminPin: adminSessionProcedure
