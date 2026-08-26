@@ -3798,6 +3798,52 @@ const customerAdminProfileSchema = z.object({
   attachments: z.array(customerAdminAttachmentSchema).max(10).default([]),
 });
 
+const customerAdminProfileAuditBaseFields = [
+  ["name", "اسم العميل"],
+  ["phone", "رقم الهاتف"],
+  ["country", "البلد"],
+  ["city", "المدينة"],
+  ["area", "المنطقة"],
+  ["block", "الحي / المجمع"],
+  ["road", "الطريق"],
+  ["building", "المبنى"],
+  ["flat", "الشقة"],
+  ["locationLat", "خط العرض"],
+  ["locationLng", "خط الطول"],
+] as const;
+
+const customerAdminProfileAuditProfileFields = [
+  ["company", "الشركة"],
+  ["branch", "الفرع"],
+  ["driver", "المندوب"],
+  ["salesRep", "مندوب المبيعات"],
+  ["showInWarehouses", "الظهور في المخازن"],
+  ["showInPurchases", "الظهور في المشتريات"],
+  ["deferredEnabled", "حساب الدفع الآجل"],
+  ["posEnabled", "تفعيل نقطة البيع"],
+  ["rewardPointsEnabled", "تفعيل نقاط المكافآت"],
+  ["email", "البريد الإلكتروني"],
+  ["taxNumber", "الرقم الضريبي"],
+  ["commercialRegistration", "السجل التجاري"],
+  ["nationalId", "الرقم الوطني"],
+  ["customerGroup", "مجموعة العملاء"],
+  ["priceGroup", "مجموعة الأسعار"],
+  ["postalCode", "الرمز البريدي"],
+  ["deliveryAddress", "عنوان التوصيل"],
+  ["customFields", "الحقول المخصصة"],
+  ["attachments", "المرفقات"],
+] as const;
+
+function parseCustomerAdminProfile(raw: string | null) {
+  if (!raw) return {} as Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
+  } catch {
+    return {} as Record<string, unknown>;
+  }
+}
+
 const customersRouter = router({
   // قائمة جميع العملاء مع عدد الطلبات (للوحة الإدارة)
   list: adminSessionProcedure.query(async () => {
@@ -3974,13 +4020,56 @@ const customersRouter = router({
         profile: customerAdminProfileSchema,
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const customer = await db.getCustomerById(input.id);
       if (!customer) throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
       const existing = await db.getCustomerByPhone(input.phone);
       if (existing && existing.id !== input.id) {
         throw new TRPCError({ code: "CONFLICT", message: "رقم الهاتف مستخدم لعميل آخر" });
       }
+      const previousProfile = parseCustomerAdminProfile(customer.adminProfile);
+      const previousSnapshot: Record<string, unknown> = {
+        name: customer.name,
+        phone: customer.phone,
+        country: customer.country,
+        city: customer.city,
+        area: customer.area,
+        block: customer.block,
+        road: customer.road,
+        building: customer.building,
+        flat: customer.flat,
+        locationLat: customer.locationLat,
+        locationLng: customer.locationLng,
+        profile: previousProfile,
+      };
+      const nextSnapshot: Record<string, unknown> = {
+        name: input.name,
+        phone: input.phone,
+        country: input.country,
+        city: input.city || "غير محدد",
+        area: input.area || "غير محدد",
+        block: input.block || "غير محدد",
+        road: input.road || "غير محدد",
+        building: input.building || "غير محدد",
+        flat: input.flat || "غير محدد",
+        locationLat: String(input.locationLat),
+        locationLng: String(input.locationLng),
+        profile: input.profile,
+      };
+      const changedFields = [
+        ...customerAdminProfileAuditBaseFields.map(([key, label]) => ({
+          key,
+          label,
+          previous: previousSnapshot[key],
+          next: nextSnapshot[key],
+        })),
+        ...customerAdminProfileAuditProfileFields.map(([key, label]) => ({
+          key: `profile.${key}`,
+          label,
+          previous: previousProfile[key],
+          next: input.profile[key as keyof typeof input.profile],
+        })),
+      ].filter(({ previous, next }) => JSON.stringify(previous) !== JSON.stringify(next));
       await db.adminUpdateCustomer(input.id, {
         name: input.name,
         phone: input.phone,
@@ -3996,7 +4085,24 @@ const customersRouter = router({
         hasDeferredAccount: input.profile.deferredEnabled,
         adminProfile: JSON.stringify(input.profile),
       });
+      if (changedFields.length > 0) {
+        await db.createCustomerAdminProfileAudit({
+          customerId: input.id,
+          adminId: ctx.admin.id,
+          adminName: ctx.admin.name,
+          previousProfileJson: JSON.stringify(previousSnapshot),
+          nextProfileJson: JSON.stringify(nextSnapshot),
+          changedFieldsJson: JSON.stringify(changedFields),
+        });
+      }
       return { success: true, id: input.id };
+    }),
+  adminProfileAudit: adminSessionProcedure
+    .input(z.object({ customerId: z.number().int().positive(), limit: z.number().int().min(1).max(100).default(30) }))
+    .query(async ({ input }) => {
+      const customer = await db.getCustomerById(input.customerId);
+      if (!customer) throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
+      return db.listCustomerAdminProfileAudits(input.customerId, input.limit);
     }),
   uploadAdminAttachment: adminSessionProcedure
     .input(

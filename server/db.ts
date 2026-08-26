@@ -54,6 +54,7 @@ import {
   posTerminals,
   posTerminalSettings,
   posTerminalSettingsAudit,
+  customerAdminProfileAudits,
   customerAccountEntries,
   driverDelayWhatsAppAlerts,
   whatsappMessageTemplates,
@@ -696,6 +697,27 @@ export async function adminUpdateCustomer(
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db.update(customers).set(data).where(eq(customers.id, id));
+}
+
+// سجل تدقيق ملف العميل الإداري: يحتفظ بلقطتين قبل التعديل وبعده للرجوع إلى تفاصيل التغيير.
+export async function createCustomerAdminProfileAudit(
+  data: typeof customerAdminProfileAudits.$inferInsert
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(customerAdminProfileAudits).values(data);
+  return Number(result[0].insertId);
+}
+
+export async function listCustomerAdminProfileAudits(customerId: number, limit = 30) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(customerAdminProfileAudits)
+    .where(eq(customerAdminProfileAudits.customerId, customerId))
+    .orderBy(desc(customerAdminProfileAudits.changedAt), desc(customerAdminProfileAudits.id))
+    .limit(limit);
 }
 
 // ==================== POS SALES ====================

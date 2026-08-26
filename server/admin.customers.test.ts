@@ -160,6 +160,23 @@ describe("إدارة العملاء من لوحة التحكم", () => {
     expect(list.find((item) => item.id === customerId)?.adminProfile).toContain("وقت التسليم المفضل");
   }, 30000);
 
+  it("customers.adminProfileAudit يعرض هوية المدير ووقت التعديل والحقول المتأثرة", async () => {
+    const caller = appRouter.createCaller(adminCtx as any);
+    const audits = await caller.customers.adminProfileAudit({ customerId });
+    expect(audits.length).toBeGreaterThan(0);
+    const latest = audits[0];
+    expect(latest.adminName).toBe("مدير اختبار العملاء");
+    expect(latest.changedAt).toBeTruthy();
+    const fields = JSON.parse(latest.changedFieldsJson) as Array<{ label: string }>;
+    expect(fields.map((field) => field.label)).toContain("الشركة");
+    expect(fields.map((field) => field.label)).toContain("الحقول المخصصة");
+  }, 30000);
+
+  it("customers.adminProfileAudit يرفض القراءة بدون جلسة إدارة", async () => {
+    const caller = appRouter.createCaller(makeCtx() as any);
+    await expect(caller.customers.adminProfileAudit({ customerId })).rejects.toThrow();
+  }, 30000);
+
   it("customers.update يغيّر كلمة المرور عند تمريرها ويقبل الدخول بها", async () => {
     const caller = appRouter.createCaller(adminCtx as any);
     await caller.customers.update({

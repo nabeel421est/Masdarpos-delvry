@@ -60,4 +60,13 @@ describe("بند قائمة العملاء في لوحة الإدارة", () => 
     expect(customersSource).toContain("href={attachment.url}");
     expect(customersSource).toContain('target="_blank"');
   });
+
+  it("يوفر سجلاً زمنياً لتدقيق تغييرات الملف الإداري", () => {
+    expect(customersSource).toContain("setProfileAuditCustomer(c)");
+    expect(customersSource).toContain("سجل تدقيق الملف الإداري");
+    expect(customersSource).toContain("trpc.customers.adminProfileAudit.useQuery");
+    expect(customersSource).toContain("entry.adminName");
+    expect(customersSource).toContain("entry.changedAt");
+    expect(customersSource).toContain("entry.changedFieldsJson");
+  });
 });

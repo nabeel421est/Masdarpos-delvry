@@ -497,6 +497,18 @@ export const posTerminalSettingsAudit = mysqlTable("posTerminalSettingsAudit", {
   changedAt: timestamp("changedAt").defaultNow().notNull(),
 });
 
+// سجل تدقيق ملف العميل الإداري: يحفظ اللقطة السابقة واللاحقة وحقول التغيير وهوية المدير.
+export const customerAdminProfileAudits = mysqlTable("customerAdminProfileAudits", {
+  id: int("id").autoincrement().primaryKey(),
+  customerId: int("customerId").notNull(),
+  adminId: int("adminId").notNull(),
+  adminName: varchar("adminName", { length: 255 }).notNull(),
+  previousProfileJson: text("previousProfileJson"),
+  nextProfileJson: text("nextProfileJson").notNull(),
+  changedFieldsJson: text("changedFieldsJson").notNull(),
+  changedAt: timestamp("changedAt").defaultNow().notNull(),
+});
+
 // جدول سجل تحويلات الطلبات بين المناديب
 export const orderReassignments = mysqlTable("orderReassignments", {
   id: int("id").autoincrement().primaryKey(),

@@ -126,6 +126,7 @@ export default function AdminCustomers() {
   const [accountCustomer, setAccountCustomer] = useState<CustomerRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CustomerRow | null>(null);
   const [profileCustomer, setProfileCustomer] = useState<CustomerRow | null>(null);
+  const [profileAuditCustomer, setProfileAuditCustomer] = useState<CustomerRow | null>(null);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/admin");
@@ -455,6 +456,15 @@ export default function AdminCustomers() {
                           <Button
                             variant="outline"
                             size="sm"
+                            className="border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                            onClick={() => setProfileAuditCustomer(c)}
+                          >
+                            <History className="h-3.5 w-3.5 me-1" />
+                            {language === "ar" ? "تدقيق الملف" : "Profile audit"}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
                             onClick={() => {
                               setHistoryCustomer(c);
                               setHistoryOpen(true);
@@ -535,8 +545,32 @@ export default function AdminCustomers() {
           open={Boolean(profileCustomer)}
           customer={profileCustomer}
           onClose={() => setProfileCustomer(null)}
-          onSuccess={() => setProfileCustomer(null)}
+          onSuccess={() => {
+            if (profileCustomer) utils.customers.adminProfileAudit.invalidate({ customerId: profileCustomer.id });
+            setProfileCustomer(null);
+          }}
         />
+
+        <Dialog
+          open={Boolean(profileAuditCustomer)}
+          onOpenChange={(open) => !open && setProfileAuditCustomer(null)}
+        >
+          <DialogContent dir={dir} className="max-w-4xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader className={dir === "rtl" ? "text-right sm:text-right" : "text-left sm:text-left"}>
+              <DialogTitle className="flex items-center gap-2">
+                <History className="h-4 w-4 text-indigo-600" />
+                {language === "ar" ? "سجل تدقيق الملف الإداري" : "Administrative profile audit"}
+                {profileAuditCustomer && <span className="text-muted-foreground font-normal">— {profileAuditCustomer.name}</span>}
+              </DialogTitle>
+              <DialogDescription>
+                {language === "ar"
+                  ? "يوضح المدير الذي عدّل ملف العميل، وقت التعديل، والحقول التي تغيرت."
+                  : "Shows the administrator, timestamp, and the fields changed in this customer profile."}
+              </DialogDescription>
+            </DialogHeader>
+            {profileAuditCustomer && <CustomerAdminProfileAuditPanel customerId={profileAuditCustomer.id} language={language} />}
+          </DialogContent>
+        </Dialog>
 
         {/* نافذة سجل طلبات العميل */}
         <Dialog
@@ -1069,6 +1103,65 @@ function DeferredAccountPanel({ customer, language }: { customer: CustomerRow; l
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+function CustomerAdminProfileAuditPanel({ customerId, language }: { customerId: number; language: string }) {
+  const auditQuery = trpc.customers.adminProfileAudit.useQuery({ customerId });
+  const parseChangedFields = (raw: string) => {
+    try {
+      const parsed = JSON.parse(raw) as Array<{ label?: unknown }>;
+      return Array.isArray(parsed)
+        ? parsed.map((field) => typeof field.label === "string" ? field.label : "").filter(Boolean)
+        : [];
+    } catch {
+      return [] as string[];
+    }
+  };
+
+  if (auditQuery.isLoading) {
+    return <div className="space-y-3"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div>;
+  }
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-indigo-100 bg-white">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] text-start text-sm">
+          <thead className="bg-gradient-to-l from-indigo-50 to-slate-50 text-xs text-slate-500">
+            <tr>
+              <th className="px-4 py-3 font-semibold">{language === "ar" ? "المدير" : "Administrator"}</th>
+              <th className="px-4 py-3 font-semibold">{language === "ar" ? "وقت التعديل" : "Changed at"}</th>
+              <th className="px-4 py-3 font-semibold">{language === "ar" ? "الحقول المعدلة" : "Changed fields"}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {auditQuery.data?.length ? auditQuery.data.map((entry) => {
+              const fields = parseChangedFields(entry.changedFieldsJson);
+              return (
+                <tr key={entry.id} className="border-t border-slate-100 text-slate-700">
+                  <td className="px-4 py-3 font-semibold">{entry.adminName}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-600">
+                    {new Intl.DateTimeFormat(language === "ar" ? "ar-BH" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.changedAt))}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {fields.slice(0, 6).map((field) => <Badge key={field} variant="outline" className="border-indigo-100 bg-indigo-50 text-indigo-700">{field}</Badge>)}
+                      {fields.length > 6 && <Badge variant="outline" className="border-slate-200 text-slate-500">+{fields.length - 6}</Badge>}
+                    </div>
+                  </td>
+                </tr>
+              );
+            }) : (
+              <tr>
+                <td colSpan={3} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  {language === "ar" ? "لا توجد تعديلات مسجلة على الملف الإداري لهذا العميل حتى الآن." : "No administrative-profile changes have been recorded for this customer yet."}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
