@@ -5878,6 +5878,48 @@ export async function notifyCustomerOrderStage(
   }
 }
 
+const ELECTRONIC_PAYMENT_PROVIDER_CODES = ["benefit_gateway", "tap", "myfatoorah", "paytabs"] as const;
+
+const DEFAULT_ELECTRONIC_PAYMENT_PROVIDERS = [
+  { code: "benefit_gateway", nameAr: "بوابة بنفت", nameEn: "Benefit Payment Gateway" },
+  { code: "tap", nameAr: "تاب للمدفوعات", nameEn: "Tap Payments" },
+  { code: "myfatoorah", nameAr: "ماي فاتورة", nameEn: "MyFatoorah" },
+  { code: "paytabs", nameAr: "باي تابس", nameEn: "PayTabs" },
+] as const;
+
+const electronicPaymentProviderSchema = z.object({
+  code: z.enum(ELECTRONIC_PAYMENT_PROVIDER_CODES),
+  nameAr: z.string().min(1).max(120),
+  nameEn: z.string().min(1).max(120),
+  enabled: z.boolean(),
+  mode: z.enum(["test", "live"]),
+  merchantId: z.string().max(200),
+  publicKey: z.string().max(1000),
+  callbackUrl: z.string().url().max(500).or(z.literal("")),
+});
+
+type ElectronicPaymentProviderConfig = z.infer<typeof electronicPaymentProviderSchema>;
+
+async function readElectronicPaymentProvidersConfig(): Promise<ElectronicPaymentProviderConfig[]> {
+  const fallback = DEFAULT_ELECTRONIC_PAYMENT_PROVIDERS.map((provider) => ({
+    ...provider,
+    enabled: false,
+    mode: "test" as const,
+    merchantId: "",
+    publicKey: "",
+    callbackUrl: "",
+  }));
+  const raw = await db.getAppSetting("electronic_payment_providers_config").catch(() => null);
+  if (!raw) return fallback;
+  try {
+    const saved = z.array(electronicPaymentProviderSchema).safeParse(JSON.parse(raw));
+    if (!saved.success) return fallback;
+    return fallback.map((provider) => saved.data.find((item) => item.code === provider.code) ?? provider);
+  } catch {
+    return fallback;
+  }
+}
+
 const deliveryRouter = router({
   // ---------- مناطق التوصيل المدفوعة ----------
   /** الإدارة: جميع المناطق */
@@ -6023,6 +6065,20 @@ const deliveryRouter = router({
       if (input.benefitNote !== undefined) {
         await db.setAppSetting("benefit_note", input.benefitNote.trim());
       }
+      return { success: true };
+    }),
+  // ---------- مزودو المدفوعات الإلكترونية المباشرة ----------
+  electronicProvidersAdmin: adminSessionProcedure.query(async () => {
+    return { providers: await readElectronicPaymentProvidersConfig() };
+  }),
+  setElectronicProviders: adminSessionProcedure
+    .input(z.object({ providers: z.array(electronicPaymentProviderSchema).length(4) }))
+    .mutation(async ({ input }) => {
+      const uniqueCodes = new Set(input.providers.map((provider) => provider.code));
+      if (uniqueCodes.size !== ELECTRONIC_PAYMENT_PROVIDER_CODES.length) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "يجب إعداد كل مزود دفع مرة واحدة فقط." });
+      }
+      await db.setAppSetting("electronic_payment_providers_config", JSON.stringify(input.providers));
       return { success: true };
     }),
   // ---------- العميل: خيارات إتمام الطلب ----------

@@ -141,6 +141,7 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/store", icon: ShoppingBag, labelKey: "storeNav" },
   { path: "/inventory", icon: Boxes, labelKey: "inventoryNav" },
   { path: "/delivery-payments", icon: Bike, labelKey: "deliveryPaymentsNav" },
+  { path: "/electronic-payments", icon: CircleDollarSign, labelKey: "electronicPaymentsNav" },
   { path: "/supervision", icon: ShieldCheck, labelKey: "supervision" },
   { path: "/delivery-monitor", icon: Gauge, labelKey: "responseMonitoring" },
   { path: "/stats", icon: BarChart3, labelKey: "stats" },
@@ -424,7 +425,8 @@ const pathToPermission = (path: string) => {
     path === "/push-devices" ||
     path === "/push-logs" ||
     path === "/whatsapp" ||
-    path === "/delivery-payments"
+    path === "/delivery-payments" ||
+    path === "/electronic-payments"
   ) {
     return "settings";
   }
