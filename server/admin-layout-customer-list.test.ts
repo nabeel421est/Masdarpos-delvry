@@ -69,4 +69,12 @@ describe("بند قائمة العملاء في لوحة الإدارة", () => 
     expect(customersSource).toContain("entry.changedAt");
     expect(customersSource).toContain("entry.changedFieldsJson");
   });
+
+  it("يوفر استعادة نسخة سابقة مع تأكيد صريح للمدير", () => {
+    expect(customersSource).toContain("trpc.customers.restoreAdminProfile.useMutation");
+    expect(customersSource).toContain("استعادة هذه النسخة");
+    expect(customersSource).toContain("تأكيد استعادة النسخة السابقة");
+    expect(customersSource).toContain("تأكيد الاستعادة");
+    expect(customersSource).toContain("ستُسجّل عملية الاستعادة باسمك ووقتها في سجل التدقيق");
+  });
 });

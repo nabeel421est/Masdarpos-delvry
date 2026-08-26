@@ -172,6 +172,72 @@ describe("إدارة العملاء من لوحة التحكم", () => {
     expect(fields.map((field) => field.label)).toContain("الحقول المخصصة");
   }, 30000);
 
+  it("customers.restoreAdminProfile يستعيد نسخة سابقة ويوثق عملية الاستعادة", async () => {
+    const caller = appRouter.createCaller(adminCtx as any);
+    await caller.customers.updateAdminProfile({
+      id: customerId,
+      name: "عميل ملف إداري محدّث",
+      phone,
+      country: "BH",
+      city: "المنامة",
+      area: "السيف",
+      flat: "22",
+      building: "321",
+      road: "1205",
+      block: "245",
+      locationLat: 26.21,
+      locationLng: 50.58,
+      profile: {
+        company: "شركة بعد التعديل",
+        branch: "فرع المنامة",
+        driver: "مندوب جديد",
+        salesRep: "مندوب مبيعات جديد",
+        showInWarehouses: false,
+        showInPurchases: true,
+        deferredEnabled: false,
+        posEnabled: false,
+        rewardPointsEnabled: false,
+        email: "changed@example.test",
+        taxNumber: "VAT-987",
+        commercialRegistration: "CR-654",
+        nationalId: "ID-321",
+        customerGroup: "Retail",
+        priceGroup: "Standard",
+        postalCode: "202",
+        deliveryAddress: "عنوان أحدث",
+        customFields: ["حقل جديد"],
+        attachments: [],
+      },
+    });
+    const beforeRestore = await caller.customers.adminProfileAudit({ customerId, limit: 10 });
+    const sourceAudit = beforeRestore.find((audit) => {
+      const snapshot = JSON.parse(audit.nextProfileJson) as { profile?: { company?: string } };
+      return snapshot.profile?.company === "شركة مصدر";
+    });
+    expect(sourceAudit).toBeTruthy();
+
+    const restored = await caller.customers.restoreAdminProfile({ customerId, auditId: sourceAudit!.id });
+    expect(restored.success).toBe(true);
+    expect(restored.restoredFromAuditId).toBe(sourceAudit!.id);
+
+    const customer = await db.getCustomerById(customerId);
+    const profile = JSON.parse(customer?.adminProfile || "{}");
+    expect(customer?.name).toBe("عميل ملف إداري");
+    expect(profile.company).toBe("شركة مصدر");
+    expect(profile.customFields).toEqual(["وقت التسليم المفضل", "اتصال قبل التوصيل"]);
+
+    const audits = await caller.customers.adminProfileAudit({ customerId, limit: 10 });
+    const latestFields = JSON.parse(audits[0].changedFieldsJson) as Array<{ label: string }>;
+    expect(audits[0].adminName).toBe("مدير اختبار العملاء");
+    expect(latestFields.map((field) => field.label)).toContain("استعادة نسخة سابقة");
+    expect(latestFields.map((field) => field.label)).toContain("الشركة");
+  }, 30000);
+
+  it("customers.restoreAdminProfile يرفض الاستعادة بدون جلسة إدارة", async () => {
+    const caller = appRouter.createCaller(makeCtx() as any);
+    await expect(caller.customers.restoreAdminProfile({ customerId, auditId: 1 })).rejects.toThrow();
+  }, 30000);
+
   it("customers.adminProfileAudit يرفض القراءة بدون جلسة إدارة", async () => {
     const caller = appRouter.createCaller(makeCtx() as any);
     await expect(caller.customers.adminProfileAudit({ customerId })).rejects.toThrow();

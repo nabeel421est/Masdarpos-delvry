@@ -720,6 +720,17 @@ export async function listCustomerAdminProfileAudits(customerId: number, limit =
     .limit(limit);
 }
 
+export async function getCustomerAdminProfileAuditById(customerId: number, auditId: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const [audit] = await db
+    .select()
+    .from(customerAdminProfileAudits)
+    .where(and(eq(customerAdminProfileAudits.customerId, customerId), eq(customerAdminProfileAudits.id, auditId)))
+    .limit(1);
+  return audit ?? null;
+}
+
 // ==================== POS SALES ====================
 export async function createPosSale(data: InsertPosSale) {
   const db = await getDb();

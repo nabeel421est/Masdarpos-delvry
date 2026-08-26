@@ -65,6 +65,7 @@ import {
   Paperclip,
   Pencil,
   Phone,
+  RotateCcw,
   Search,
   Store,
   Trash2,
@@ -1109,6 +1110,17 @@ function DeferredAccountPanel({ customer, language }: { customer: CustomerRow; l
 
 function CustomerAdminProfileAuditPanel({ customerId, language }: { customerId: number; language: string }) {
   const auditQuery = trpc.customers.adminProfileAudit.useQuery({ customerId });
+  const utils = trpc.useUtils();
+  const [restoreTarget, setRestoreTarget] = useState<{ id: number; changedAt: Date | string } | null>(null);
+  const restoreMutation = trpc.customers.restoreAdminProfile.useMutation({
+    onSuccess: async () => {
+      await Promise.all([
+        auditQuery.refetch(),
+        utils.customers.list.invalidate(),
+      ]);
+      setRestoreTarget(null);
+    },
+  });
   const parseChangedFields = (raw: string) => {
     try {
       const parsed = JSON.parse(raw) as Array<{ label?: unknown }>;
@@ -1133,10 +1145,11 @@ function CustomerAdminProfileAuditPanel({ customerId, language }: { customerId: 
               <th className="px-4 py-3 font-semibold">{language === "ar" ? "المدير" : "Administrator"}</th>
               <th className="px-4 py-3 font-semibold">{language === "ar" ? "وقت التعديل" : "Changed at"}</th>
               <th className="px-4 py-3 font-semibold">{language === "ar" ? "الحقول المعدلة" : "Changed fields"}</th>
+              <th className="px-4 py-3 font-semibold text-end">{language === "ar" ? "الإجراء" : "Action"}</th>
             </tr>
           </thead>
           <tbody>
-            {auditQuery.data?.length ? auditQuery.data.map((entry) => {
+            {auditQuery.data?.length ? auditQuery.data.map((entry, index) => {
               const fields = parseChangedFields(entry.changedFieldsJson);
               return (
                 <tr key={entry.id} className="border-t border-slate-100 text-slate-700">
@@ -1150,11 +1163,28 @@ function CustomerAdminProfileAuditPanel({ customerId, language }: { customerId: 
                       {fields.length > 6 && <Badge variant="outline" className="border-slate-200 text-slate-500">+{fields.length - 6}</Badge>}
                     </div>
                   </td>
+                  <td className="px-4 py-3 text-end">
+                    {index > 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                        onClick={() => setRestoreTarget({ id: entry.id, changedAt: entry.changedAt })}
+                        disabled={restoreMutation.isPending}
+                      >
+                        <RotateCcw className="me-1 h-3.5 w-3.5" />
+                        {language === "ar" ? "استعادة هذه النسخة" : "Restore this version"}
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-slate-400">{language === "ar" ? "النسخة الحالية" : "Current version"}</span>
+                    )}
+                  </td>
                 </tr>
               );
             }) : (
               <tr>
-                <td colSpan={3} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                <td colSpan={4} className="px-4 py-10 text-center text-sm text-muted-foreground">
                   {language === "ar" ? "لا توجد تعديلات مسجلة على الملف الإداري لهذا العميل حتى الآن." : "No administrative-profile changes have been recorded for this customer yet."}
                 </td>
               </tr>
@@ -1162,6 +1192,33 @@ function CustomerAdminProfileAuditPanel({ customerId, language }: { customerId: 
           </tbody>
         </table>
       </div>
+      <AlertDialog open={Boolean(restoreTarget)} onOpenChange={(open) => !open && !restoreMutation.isPending && setRestoreTarget(null)}>
+        <AlertDialogContent dir={language === "ar" ? "rtl" : "ltr"}>
+          <AlertDialogHeader className={language === "ar" ? "text-right sm:text-right" : "text-left sm:text-left"}>
+            <AlertDialogTitle>{language === "ar" ? "تأكيد استعادة النسخة السابقة" : "Confirm previous-version restore"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {language === "ar"
+                ? "سيتم استبدال بيانات الملف الإداري الحالية بهذه النسخة السابقة. ستُسجّل عملية الاستعادة باسمك ووقتها في سجل التدقيق."
+                : "The current administrative profile will be replaced with this previous version. The restore will be recorded with your name and timestamp."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {restoreMutation.error && <p className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">{restoreMutation.error.message}</p>}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={restoreMutation.isPending}>{language === "ar" ? "إلغاء" : "Cancel"}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-amber-600 hover:bg-amber-700"
+              disabled={!restoreTarget || restoreMutation.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                if (restoreTarget) restoreMutation.mutate({ customerId, auditId: restoreTarget.id });
+              }}
+            >
+              {restoreMutation.isPending && <Loader2 className="me-1 h-4 w-4 animate-spin" />}
+              {language === "ar" ? "تأكيد الاستعادة" : "Confirm restore"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

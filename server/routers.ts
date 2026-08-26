@@ -3798,6 +3798,21 @@ const customerAdminProfileSchema = z.object({
   attachments: z.array(customerAdminAttachmentSchema).max(10).default([]),
 });
 
+const customerAdminProfileSnapshotSchema = z.object({
+  name: z.string().trim().min(2).max(180),
+  phone: z.string().trim().min(8).max(32),
+  country: z.string().trim().min(1).max(80),
+  city: z.string().trim().max(120),
+  area: z.string().trim().max(120),
+  block: z.string().trim().max(60),
+  road: z.string().trim().max(80),
+  building: z.string().trim().max(80),
+  flat: z.string().trim().max(80),
+  locationLat: z.coerce.number().finite(),
+  locationLng: z.coerce.number().finite(),
+  profile: customerAdminProfileSchema,
+});
+
 const customerAdminProfileAuditBaseFields = [
   ["name", "اسم العميل"],
   ["phone", "رقم الهاتف"],
@@ -4103,6 +4118,100 @@ const customersRouter = router({
       const customer = await db.getCustomerById(input.customerId);
       if (!customer) throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
       return db.listCustomerAdminProfileAudits(input.customerId, input.limit);
+    }),
+  restoreAdminProfile: adminSessionProcedure
+    .input(z.object({ customerId: z.number().int().positive(), auditId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const customer = await db.getCustomerById(input.customerId);
+      if (!customer) throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
+      const sourceAudit = await db.getCustomerAdminProfileAuditById(input.customerId, input.auditId);
+      if (!sourceAudit) throw new TRPCError({ code: "NOT_FOUND", message: "النسخة المطلوبة غير موجودة ضمن سجل هذا العميل" });
+
+      let parsedSnapshot: unknown;
+      try {
+        parsedSnapshot = JSON.parse(sourceAudit.nextProfileJson);
+      } catch {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "تعذر قراءة النسخة السابقة بشكل آمن" });
+      }
+      const restoredSnapshot = customerAdminProfileSnapshotSchema.safeParse(parsedSnapshot);
+      if (!restoredSnapshot.success) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "النسخة السابقة غير مكتملة ولا يمكن استعادتها" });
+      }
+      const target = restoredSnapshot.data;
+      const existing = await db.getCustomerByPhone(target.phone);
+      if (existing && existing.id !== input.customerId) {
+        throw new TRPCError({ code: "CONFLICT", message: "لا يمكن الاستعادة لأن رقم الهاتف مستخدم لعميل آخر" });
+      }
+
+      const previousProfile = parseCustomerAdminProfile(customer.adminProfile);
+      const previousSnapshot: Record<string, unknown> = {
+        name: customer.name,
+        phone: customer.phone,
+        country: customer.country,
+        city: customer.city,
+        area: customer.area,
+        block: customer.block,
+        road: customer.road,
+        building: customer.building,
+        flat: customer.flat,
+        locationLat: customer.locationLat,
+        locationLng: customer.locationLng,
+        profile: previousProfile,
+      };
+      const nextSnapshot: Record<string, unknown> = {
+        name: target.name,
+        phone: target.phone,
+        country: target.country,
+        city: target.city || "غير محدد",
+        area: target.area || "غير محدد",
+        block: target.block || "غير محدد",
+        road: target.road || "غير محدد",
+        building: target.building || "غير محدد",
+        flat: target.flat || "غير محدد",
+        locationLat: String(target.locationLat),
+        locationLng: String(target.locationLng),
+        profile: target.profile,
+      };
+      const changedFields = [
+        ...customerAdminProfileAuditBaseFields.map(([key, label]) => ({ key, label, previous: previousSnapshot[key], next: nextSnapshot[key] })),
+        ...customerAdminProfileAuditProfileFields.map(([key, label]) => ({
+          key: `profile.${key}`,
+          label,
+          previous: previousProfile[key],
+          next: target.profile[key as keyof typeof target.profile],
+        })),
+      ].filter(({ previous, next }) => JSON.stringify(previous) !== JSON.stringify(next));
+      if (!changedFields.length) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "هذه النسخة مطابقة للبيانات الحالية بالفعل" });
+      }
+
+      await db.adminUpdateCustomer(input.customerId, {
+        name: target.name,
+        phone: target.phone,
+        country: target.country,
+        city: target.city || "غير محدد",
+        area: target.area || "غير محدد",
+        block: target.block || "غير محدد",
+        road: target.road || "غير محدد",
+        building: target.building || "غير محدد",
+        flat: target.flat || "غير محدد",
+        locationLat: String(target.locationLat),
+        locationLng: String(target.locationLng),
+        hasDeferredAccount: target.profile.deferredEnabled,
+        adminProfile: JSON.stringify(target.profile),
+      });
+      await db.createCustomerAdminProfileAudit({
+        customerId: input.customerId,
+        adminId: ctx.admin.id,
+        adminName: ctx.admin.name,
+        previousProfileJson: JSON.stringify(previousSnapshot),
+        nextProfileJson: JSON.stringify(nextSnapshot),
+        changedFieldsJson: JSON.stringify([
+          { key: "restore", label: "استعادة نسخة سابقة", previous: `سجل #${sourceAudit.id}`, next: "تم التطبيق" },
+          ...changedFields,
+        ]),
+      });
+      return { success: true, id: input.customerId, restoredFromAuditId: sourceAudit.id };
     }),
   uploadAdminAttachment: adminSessionProcedure
     .input(
