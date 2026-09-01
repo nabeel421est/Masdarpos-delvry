@@ -35,13 +35,25 @@ const providerHelp: Record<Provider["code"], string> = {
   paytabs: "تحتاج Profile ID والمفاتيح الرسمية من PayTabs.",
 };
 
+const DEFAULT_TAP_PROVIDER: Provider = {
+  code: "tap",
+  nameAr: "Tap Payments",
+  nameEn: "Tap Payments",
+  enabled: false,
+  mode: "test",
+  merchantId: "",
+  publicKey: "",
+  callbackUrl: "https://delivdash-fptcqsw5.manus.space/api/tap/webhook",
+};
+
 export default function AdminElectronicPayments() {
   const { language, t } = useLanguage();
   const utils = trpc.useUtils();
   const providersQuery = trpc.delivery.electronicProvidersAdmin.useQuery();
   const [draft, setDraft] = useState<Provider[] | null>(null);
   const paymentConfig = providersQuery.data as ProvidersResponse | undefined;
-  const providers = draft ?? paymentConfig?.providers ?? [];
+  const configuredProviders = paymentConfig?.providers ?? [];
+  const providers = draft ?? (configuredProviders.length > 0 ? configuredProviders : [DEFAULT_TAP_PROVIDER]);
   const mutation = trpc.delivery.setElectronicProviders.useMutation({
     onSuccess: async () => {
       await utils.delivery.electronicProvidersAdmin.invalidate();
@@ -78,6 +90,16 @@ export default function AdminElectronicPayments() {
             </div>
           </div>
         </section>
+
+        {configuredProviders.length === 0 && !draft && (
+          <Alert className="border-amber-200 bg-amber-50 text-amber-900">
+            <ShieldCheck className="h-4 w-4" />
+            <AlertTitle className="font-bold">{language === "ar" ? "أكمل إعداد Tap التجريبي" : "Complete Tap test setup"}</AlertTitle>
+            <AlertDescription className="leading-6">
+              {language === "ar" ? "لم تُحفظ أي إعدادات مزود بعد. أضف Merchant ID التجريبي ورابط Webhook ثم احفظ الإعدادات؛ سيظل التفعيل محكوماً بالتحقق الخادمي." : "No provider settings have been saved yet. Add the test Merchant ID and webhook URL, then save; activation remains controlled by the server-side readiness check."}
+            </AlertDescription>
+          </Alert>
+        )}
 
         <Alert className="border-[#a8d1ec] bg-[#eff9ff] text-[#16486b]">
           <ShieldCheck className="h-4 w-4" />
