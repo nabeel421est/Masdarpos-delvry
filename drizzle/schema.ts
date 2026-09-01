@@ -217,6 +217,45 @@ export const orders = mysqlTable("orders", {
   archivedAt: timestamp("archivedAt"),
 });
 
+/**
+ * سجل محايد لعمليات الدفع الإلكتروني. لا يخزن أسرار Tap أو بيانات البطاقات أو
+ * محتوى webhook الخام؛ يحتفظ فقط بمعرفات قابلة للتدقيق وحالة معتمدة من الخادم.
+ */
+export const paymentTransactions = mysqlTable("payment_transactions", {
+  id: int("id").autoincrement().primaryKey(),
+  provider: mysqlEnum("provider", ["tap"]).default("tap").notNull(),
+  environment: mysqlEnum("environment", ["test", "live"]).default("test").notNull(),
+  orderId: int("orderId").notNull(),
+  orderNumber: varchar("orderNumber", { length: 32 }).notNull(),
+  /** مفتاح داخلي فريد يعيد نفس العملية بدلاً من إنشاء تحصيل مكرر. */
+  idempotencyKey: varchar("idempotencyKey", { length: 128 }).notNull().unique(),
+  /** معرف Charge لدى Tap بعد إنشائه؛ فريد عند وصوله. */
+  providerChargeId: varchar("providerChargeId", { length: 128 }).unique(),
+  status: mysqlEnum("status", [
+    "pending",
+    "initiated",
+    "authorized",
+    "captured",
+    "failed",
+    "cancelled",
+    "expired",
+  ]).default("pending").notNull(),
+  expectedAmount: decimal("expectedAmount", { precision: 10, scale: 3 }).notNull(),
+  currency: varchar("currency", { length: 3 }).default("BHD").notNull(),
+  /** رابط الدفع المستضاف فقط، وليس بيانات البطاقة. */
+  redirectUrl: varchar("redirectUrl", { length: 2000 }),
+  providerReference: varchar("providerReference", { length: 160 }),
+  webhookEventId: varchar("webhookEventId", { length: 160 }).unique(),
+  webhookVerified: boolean("webhookVerified").default(false).notNull(),
+  webhookReceivedAt: timestamp("webhookReceivedAt"),
+  /** رموز ورسائل مقيدة الطول للاستخدام التشغيلي، لا payload كامل ولا معلومات بطاقة. */
+  failureCode: varchar("failureCode", { length: 100 }),
+  failureMessage: varchar("failureMessage", { length: 500 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type PaymentTransaction = typeof paymentTransactions.$inferSelect;
+
 // مناطق التوصيل المدفوعة (تُدار من لوحة الإدارة: وسائل النقل والتوصيل)
 export const deliveryZones = mysqlTable("delivery_zones", {
   id: int("id").autoincrement().primaryKey(),

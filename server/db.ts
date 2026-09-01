@@ -58,6 +58,8 @@ import {
   customerAccountEntries,
   driverDelayWhatsAppAlerts,
   whatsappMessageTemplates,
+  paymentTransactions,
+  type PaymentTransaction,
   type InsertPosSale,
   type InsertPosSaleDraft,
   type InsertPosSaleCancellationAudit,
@@ -1093,6 +1095,68 @@ export async function getOrderById(id: number) {
   if (!db) return undefined;
   const result = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
   return result[0];
+}
+
+/**
+ * ينشئ سجل محاولة دفع Tap أو يعيد السجل السابق للمفتاح نفسه.
+ * هذه الدالة لا تتصل بالمزود ولا تؤثر في حالة الطلب؛ منع التكرار يتم في قاعدة البيانات.
+ */
+export async function createOrGetTapPaymentAttempt(input: {
+  orderId: number;
+  orderNumber: string;
+  idempotencyKey: string;
+  expectedAmount: string;
+  environment: "test" | "live";
+}): Promise<PaymentTransaction> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [existing] = await db
+    .select()
+    .from(paymentTransactions)
+    .where(eq(paymentTransactions.idempotencyKey, input.idempotencyKey))
+    .limit(1);
+  if (existing) return existing;
+
+  try {
+    const result = await db.insert(paymentTransactions).values({
+      provider: "tap",
+      environment: input.environment,
+      orderId: input.orderId,
+      orderNumber: input.orderNumber,
+      idempotencyKey: input.idempotencyKey,
+      expectedAmount: input.expectedAmount,
+      currency: "BHD",
+      status: "pending",
+    });
+    const [created] = await db
+      .select()
+      .from(paymentTransactions)
+      .where(eq(paymentTransactions.id, Number(result[0].insertId)))
+      .limit(1);
+    if (!created) throw new Error("Payment attempt was not created");
+    return created;
+  } catch (error) {
+    // تعالج منافسة الطلبات المتزامنة على المفتاح الفريد من دون كشف تفاصيل قاعدة البيانات.
+    const [concurrent] = await db
+      .select()
+      .from(paymentTransactions)
+      .where(eq(paymentTransactions.idempotencyKey, input.idempotencyKey))
+      .limit(1);
+    if (concurrent) return concurrent;
+    throw error;
+  }
+}
+
+export async function getTapPaymentAttempt(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [result] = await db
+    .select()
+    .from(paymentTransactions)
+    .where(eq(paymentTransactions.id, id))
+    .limit(1);
+  return result;
 }
 
 export async function getOrdersByCustomer(customerId: number) {
