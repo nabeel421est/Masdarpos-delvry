@@ -8,10 +8,10 @@
 
 | البيانات | اسم المتغير المقترح | مكان الاستخدام | يُعرض للعميل؟ |
 |---|---|---|---|
-| معرف التاجر | `TAP_MERCHANT_ID` | الخادم فقط | لا |
-| مفتاح الاختبار السري | `TAP_TEST_SECRET_KEY` | الخادم فقط | لا |
-| المفتاح العام للاختبار | `VITE_TAP_TEST_PUBLIC_KEY` | واجهة الدفع عند استخدام SDK | نعم، إذا تطلب SDK ذلك |
-| مفتاح الإنتاج السري | `TAP_LIVE_SECRET_KEY` | الخادم فقط بعد الاعتماد | لا |
+| معرف التاجر | قيمة إعداد Tap في لوحة الإدارة | إعداد خادمي محمي | لا |
+| مفتاح الاختبار السري | `TAP_SECRET_KEY` أو `TAP_PAYMENTS_TEST_SECRET_KEY` | الخادم فقط | لا |
+| المفتاح العام للاختبار | قيمة إعداد Tap في لوحة الإدارة | واجهة الدفع عند استخدام SDK فقط | نعم، إذا تطلب SDK ذلك |
+| مفتاح الإنتاج السري | `TAP_PAYMENTS_LIVE_SECRET_KEY` | الخادم فقط بعد الاعتماد | لا |
 | المفتاح العام للإنتاج | `VITE_TAP_LIVE_PUBLIC_KEY` | واجهة الدفع عند استخدام SDK | نعم، إذا تطلب SDK ذلك |
 
 > مفاتيح Tap السرية تتيح إنشاء عمليات وقراءة تفاصيل الحساب؛ لذلك يجب أن تبقى في متغيرات بيئة الخادم ولا يجوز وضعها في الواجهة أو المستودع. [1]
@@ -24,7 +24,15 @@
 
 ## مخطط الربط الذي سيُنفّذ بعد وصول المفاتيح
 
-ينشئ الخادم جلسة/Charge من قيمة طلب موثوقة مخزنة في النظام، ثم يعيد للواجهة رابط الدفع المستضاف أو المعرّف الآمن فقط. لا تمر بيانات البطاقة عبر تطبيق مصدر. بعد الدفع، يتحقق الخادم من الحالة النهائية عبر webhook موثق ثم يقارن المبلغ والعملة ورقم الطلب والحالة قبل وسم الطلب بأنه مدفوع. لن تعتمد نتيجة إعادة التوجيه وحدها لأنها قد لا تصل عند إغلاق العميل للمتصفح. [1] [3]
+ينشئ الخادم جلسة/Charge من قيمة طلب موثوقة مخزنة في النظام، ثم يعيد للواجهة رابط الدفع المستضاف أو المعرّف الآمن فقط. لا تمر بيانات البطاقة عبر تطبيق مصدر. يستخدم التدفق المستضاف `source.id: "src_all"` عند إنشاء Charge؛ أما المفتاح العام فلا يلزم إلا في حالة اختيار SDK لاحقاً. يحمل طلب Charge قيمة `amount` و`currency`، ومراجع `transaction` و`order`، وبيانات العميل الضرورية، ومعرّف التاجر، و`post.url` و`redirect.url` الخادميين. تعيد Tap رابط الانتقال في `transaction.url` عند حالة `INITIATED`. بعد الدفع، يتحقق الخادم من الحالة النهائية عبر webhook موثق ثم يقارن المبلغ والعملة ورقم الطلب والحالة قبل وسم الطلب بأنه مدفوع. لن تعتمد نتيجة إعادة التوجيه وحدها لأنها قد لا تصل عند إغلاق العميل للمتصفح. [1] [3] [7]
+
+يكون الإنشاء بخدمة `POST https://api.tap.company/v2/charges/`. مفتاح الاختبار لا يخصم مبلغاً فعلياً رغم محاكاة بقية المسار. سيرسل الخادم فقط المبلغ والمرجع المستمدين من قاعدة البيانات، مع `reference.idempotent` لمنع التكرار و`post.url` عام عبر HTTPS لاستلام الحالة النهائية. لا يجوز أن يكون عنوان الـ webhook محلياً. [4] [5]
+
+## مواصفة التحقق من Webhook
+
+ترسل Tap قيمة `hashstring` في الترويسة. لخاصة Charge، يعيد الخادم تركيب النص بالترتيب الحرفي الآتي: `x_id{id}x_amount{amount}x_currency{currency}x_gateway_reference{gateway}x_payment_reference{payment}x_status{status}x_created{created}`، ثم يحسب HMAC-SHA256 بالمفتاح السري الخادمي ويقارن النتيجة مع الترويسة بتوقيت ثابت. إذا غاب المرجع `gateway` تستخدم قيمة فارغة، ويجب أن يمثل مبلغ BHD بثلاث منازل عشرية عند تكوين النص. لا يُقبل webhook أو يغيّر حالة مالية إذا فشل التحقق أو خالف قيمة العملية المخزنة. [3]
+
+تدعم Tap قيمة `reference.idempotent` لمدة 24 ساعة؛ إذ تعيد الاستجابة الأصلية للطلب المتكرر بدلاً من إنشاء Charge ثانٍ. يحتفظ التطبيق أيضاً بقيد فريد داخلي أطول أمداً على مفتاح المحاولة، لأن منع التكرار لا يعتمد على المزود وحده. [6]
 
 | ضابط | التطبيق المقصود |
 |---|---|
@@ -46,3 +54,7 @@
 [1]: https://developers.tap.company/docs/get-started "Tap API Docs — Getting Started"
 [2]: https://support.tap.company/en/support/solutions/articles/153000140281-how-can-i-get-the-api-keys-for-gosell- "Tap Support — Getting API Keys for goSell"
 [3]: https://developers.tap.company/docs/webhook "Tap API Docs — Webhook"
+[4]: https://developers.tap.company/reference/create-a-charge "Tap API Docs — Create a Charge"
+[5]: https://developers.tap.company/docs/recommendations-best-practices "Tap API Docs — Recommendations & Best Practices"
+[6]: https://developers.tap.company/docs/idempotency "Tap API Docs — Idempotency in Payment Processing"
+[7]: https://developers.tap.company/reference/charges "Tap API Docs — Charges Overview"

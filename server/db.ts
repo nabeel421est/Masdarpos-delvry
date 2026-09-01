@@ -1159,6 +1159,110 @@ export async function getTapPaymentAttempt(id: number) {
   return result;
 }
 
+export async function getTapPaymentAttemptByProviderChargeId(providerChargeId: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [result] = await db
+    .select()
+    .from(paymentTransactions)
+    .where(eq(paymentTransactions.providerChargeId, providerChargeId))
+    .limit(1);
+  return result;
+}
+
+/**
+ * يحفظ نتيجة إشعار Tap الموثّق مرة واحدة. لا يعدّل حالة الطلب التشغيلي؛
+ * تبقى سياسة اعتماد الطلب مستقلة إلى أن يقررها العمل صراحةً.
+ */
+export async function finalizeVerifiedTapPaymentWebhook(input: {
+  id: number;
+  providerChargeId: string;
+  webhookEventId: string;
+  status: "captured" | "failed";
+}): Promise<{ transaction: PaymentTransaction; duplicate: boolean }> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const before = await getTapPaymentAttempt(input.id);
+  if (!before || before.providerChargeId !== input.providerChargeId) throw new Error("Payment attempt not found");
+  if (before.webhookEventId) {
+    if (before.webhookEventId === input.webhookEventId && before.webhookVerified) return { transaction: before, duplicate: true };
+    throw new Error("Payment attempt already has a webhook event");
+  }
+  const updateResult = await db
+    .update(paymentTransactions)
+    .set({
+      status: input.status,
+      webhookEventId: input.webhookEventId,
+      webhookVerified: true,
+      webhookReceivedAt: new Date(),
+      failureCode: input.status === "failed" ? "tap_failed" : null,
+      failureMessage: input.status === "failed" ? "لم تكتمل عملية الدفع لدى Tap." : null,
+    })
+    .where(and(
+      eq(paymentTransactions.id, input.id),
+      eq(paymentTransactions.providerChargeId, input.providerChargeId),
+      isNull(paymentTransactions.webhookEventId),
+    ));
+  const after = await getTapPaymentAttempt(input.id);
+  if (!after || !after.webhookVerified || after.webhookEventId !== input.webhookEventId) {
+    throw new Error("Payment webhook state could not be persisted");
+  }
+  const affectedRows = Number((updateResult as unknown as Array<{ affectedRows?: number }>)[0]?.affectedRows ?? 0);
+  if (affectedRows === 0) return { transaction: after, duplicate: true };
+  return { transaction: after, duplicate: false };
+}
+
+/** يربط محاولة الدفع بالـ Charge ورابط Tap مرة واحدة فقط، تفادياً لسباق الطلبات المتزامنة. */
+export async function recordTapHostedCheckout(input: {
+  id: number;
+  providerChargeId: string;
+  redirectUrl: string;
+  providerReference: string | null;
+}): Promise<PaymentTransaction> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const existing = await getTapPaymentAttempt(input.id);
+  if (!existing) throw new Error("Payment attempt not found");
+  if (existing.providerChargeId) {
+    if (existing.providerChargeId === input.providerChargeId && existing.redirectUrl) return existing;
+    throw new Error("Payment attempt already has a different charge");
+  }
+  await db
+    .update(paymentTransactions)
+    .set({
+      providerChargeId: input.providerChargeId,
+      redirectUrl: input.redirectUrl,
+      providerReference: input.providerReference,
+      status: "initiated",
+      failureCode: null,
+      failureMessage: null,
+    })
+    .where(and(eq(paymentTransactions.id, input.id), isNull(paymentTransactions.providerChargeId)));
+  const updated = await getTapPaymentAttempt(input.id);
+  if (!updated || updated.providerChargeId !== input.providerChargeId || !updated.redirectUrl) {
+    throw new Error("Payment attempt could not be linked to charge");
+  }
+  return updated;
+}
+
+/** يسجل حالة فشل مختصرة فقط؛ لا يخزن النص الخام لاستجابة مزود الدفع. */
+export async function recordTapPaymentAttemptFailure(input: {
+  id: number;
+  reason: string;
+  terminal: boolean;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .update(paymentTransactions)
+    .set({
+      status: input.terminal ? "failed" : "pending",
+      failureCode: input.reason.slice(0, 100),
+      failureMessage: input.terminal ? "تعذر إنشاء جلسة دفع Tap." : "تعذر الاتصال ببوابة Tap؛ يمكن المحاولة لاحقاً.",
+    })
+    .where(and(eq(paymentTransactions.id, input.id), isNull(paymentTransactions.providerChargeId)));
+}
+
 export async function getOrdersByCustomer(customerId: number) {
   const db = await getDb();
   if (!db) return [];

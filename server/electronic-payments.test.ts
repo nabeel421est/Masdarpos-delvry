@@ -96,7 +96,9 @@ describe("عقود المدفوعات الإلكترونية", () => {
   it("يرفض تفعيل Tap عندما لا يكون المفتاح السري محفوظاً في إدارة الأسرار", async () => {
     const caller = appRouter.createCaller(adminCtx as any);
     const previous = process.env.TAP_PAYMENTS_TEST_SECRET_KEY;
+    const previousManagedKey = process.env.TAP_SECRET_KEY;
     delete process.env.TAP_PAYMENTS_TEST_SECRET_KEY;
+    delete process.env.TAP_SECRET_KEY;
     const providers = [
       { code: "benefit_gateway" as const, nameAr: "بوابة بنفت", nameEn: "Benefit Payment Gateway", enabled: false, mode: "test" as const, merchantId: "", publicKey: "", callbackUrl: "" },
       { code: "tap" as const, nameAr: "تاب للمدفوعات", nameEn: "Tap Payments", enabled: true, mode: "test" as const, merchantId: "", publicKey: "", callbackUrl: "" },
@@ -106,6 +108,8 @@ describe("عقود المدفوعات الإلكترونية", () => {
     await expect(caller.delivery.setElectronicProviders({ providers })).rejects.toThrow("لا يمكن تفعيل Tap في وضع التجربة");
     if (previous === undefined) delete process.env.TAP_PAYMENTS_TEST_SECRET_KEY;
     else process.env.TAP_PAYMENTS_TEST_SECRET_KEY = previous;
+    if (previousManagedKey === undefined) delete process.env.TAP_SECRET_KEY;
+    else process.env.TAP_SECRET_KEY = previousManagedKey;
   }, 30000);
 
   it("يرفض القراءة والحفظ خارج جلسة الإدارة", async () => {

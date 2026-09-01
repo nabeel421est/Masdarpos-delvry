@@ -1,0 +1,154 @@
+/**
+ * طبقة Tap المعزولة. لا تُعاد الأسرار أو حمولة المزود كاملةً إلى أي مستهلك.
+ * يعتمد التدفق على صفحة Tap المستضافة (`src_all`) ولا يستقبل بيانات البطاقة.
+ */
+export type TapEnvironment = "test" | "live";
+
+export class TapPaymentError extends Error {
+  constructor(
+    public readonly reason: "configuration" | "network" | "provider_rejected" | "invalid_response" | "validation",
+    message: string,
+    public readonly terminal: boolean,
+  ) {
+    super(message);
+    this.name = "TapPaymentError";
+  }
+}
+
+export function getTapSecretForEnvironment(environment: TapEnvironment): string | null {
+  const secret = environment === "test"
+    ? process.env.TAP_PAYMENTS_TEST_SECRET_KEY || process.env.TAP_SECRET_KEY
+    : process.env.TAP_PAYMENTS_LIVE_SECRET_KEY;
+  const expectedPrefix = environment === "test" ? "sk_test_" : "sk_live_";
+  return secret?.startsWith(expectedPrefix) ? secret : null;
+}
+
+function parseBahrainiPhone(phone: string): { countryCode: string; number: string } {
+  let digits = phone.replace(/[^0-9]/g, "");
+  if (digits.startsWith("00973")) digits = digits.slice(5);
+  else if (digits.startsWith("973") && digits.length === 11) digits = digits.slice(3);
+  if (!/^\d{8}$/.test(digits)) {
+    throw new TapPaymentError("validation", "رقم هاتف العميل غير صالح للدفع الإلكتروني.", false);
+  }
+  return { countryCode: "973", number: digits };
+}
+
+export type TapHostedCheckoutInput = {
+  secret: string;
+  amount: string;
+  currency: "BHD";
+  customer: { name: string; phone: string };
+  merchantId: string;
+  orderNumber: string;
+  transactionReference: string;
+  idempotencyKey: string;
+  redirectUrl: string;
+  webhookUrl: string;
+};
+
+type FetchLike = typeof fetch;
+
+export function buildTapHostedCheckoutPayload(input: TapHostedCheckoutInput) {
+  const amount = Number(input.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 1000) !== amount * 1000) {
+    throw new TapPaymentError("validation", "قيمة طلب الدفع غير صالحة.", false);
+  }
+  const firstName = input.customer.name.trim().slice(0, 100);
+  if (!firstName) throw new TapPaymentError("validation", "اسم العميل غير صالح للدفع الإلكتروني.", false);
+  const phone = parseBahrainiPhone(input.customer.phone);
+
+  return {
+    amount,
+    currency: input.currency,
+    customer_initiated: true,
+    threeDSecure: true,
+    save_card: false,
+    description: `Masdar order ${input.orderNumber}`.slice(0, 250),
+    reference: {
+      transaction: input.transactionReference,
+      order: input.orderNumber,
+      idempotent: input.idempotencyKey,
+    },
+    receipt: { email: false, sms: false },
+    customer: {
+      first_name: firstName,
+      phone: { country_code: phone.countryCode, number: phone.number },
+    },
+    merchant: { id: input.merchantId },
+    source: { id: "src_all" },
+    post: { url: input.webhookUrl },
+    redirect: { url: input.redirectUrl },
+  };
+}
+
+export type TapHostedCheckoutResult = {
+  chargeId: string;
+  redirectUrl: string;
+  status: "INITIATED";
+  providerReference: string | null;
+};
+
+export async function createTapHostedCheckout(
+  input: TapHostedCheckoutInput,
+  options: { fetchImpl?: FetchLike; timeoutMs?: number } = {},
+): Promise<TapHostedCheckoutResult> {
+  if (!input.secret.startsWith(input.secret.includes("sk_live_") ? "sk_live_" : "sk_test_")) {
+    throw new TapPaymentError("configuration", "مفتاح Tap الخادمي غير صالح للوضع المختار.", false);
+  }
+  const payload = buildTapHostedCheckoutPayload(input);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 10_000);
+  let response: Response;
+  try {
+    response = await (options.fetchImpl ?? fetch)("https://api.tap.company/v2/charges/", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${input.secret}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    const isTimeout = error instanceof Error && error.name === "AbortError";
+    throw new TapPaymentError("network", isTimeout ? "انتهت مهلة الاتصال ببوابة الدفع." : "تعذر الاتصال ببوابة الدفع.", false);
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    // لا تعاد استجابة المزود الخام؛ قد تحمل حقولاً غير ملائمة للسجل أو الواجهة.
+  }
+  if (!response.ok) {
+    throw new TapPaymentError("provider_rejected", "رفضت بوابة الدفع إنشاء جلسة الدفع.", true);
+  }
+  const result = body as {
+    id?: unknown;
+    status?: unknown;
+    amount?: unknown;
+    currency?: unknown;
+    transaction?: { url?: unknown };
+    reference?: { payment?: unknown };
+  };
+  const returnedAmount = Number(result?.amount);
+  if (
+    typeof result?.id !== "string" ||
+    result.status !== "INITIATED" ||
+    typeof result.transaction?.url !== "string" ||
+    !result.transaction.url.startsWith("https://") ||
+    !Number.isFinite(returnedAmount) ||
+    returnedAmount !== Number(input.amount) ||
+    result.currency !== input.currency
+  ) {
+    throw new TapPaymentError("invalid_response", "استجابة بوابة الدفع غير صالحة.", true);
+  }
+  return {
+    chargeId: result.id,
+    redirectUrl: result.transaction.url,
+    status: "INITIATED",
+    providerReference: typeof result.reference?.payment === "string" ? result.reference.payment.slice(0, 160) : null,
+  };
+}
