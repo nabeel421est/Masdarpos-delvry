@@ -119,6 +119,8 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("trpc.pos.terminals.useQuery");
     expect(paymentSource).toContain("دفع فاتورة البيع");
     expect(saleSource).toContain('sessionStorage.setItem("masdarpos-payment-context"');
+    expect(saleSource).toContain('sessionStorage.setItem("masdarpos-sale-return"');
+    expect(saleSource).toContain('sessionStorage.getItem("masdarpos-sale-return")');
     expect(paymentSource).toContain('sessionStorage.getItem("masdarpos-payment-context")');
     expect(paymentSource).toContain("trpc.pos.completeSale.useMutation");
     expect(paymentSource).toContain("تقسيم الدفع على وسائل متعددة");
@@ -128,6 +130,11 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(paymentSource).toContain("إتمام العملية");
     expect(paymentSource).toContain('navigate("/masdar-pos/login")');
     expect(paymentSource).toContain("paymentLines: isDeferred ? [{ method: \"deferred\", amount: total }]");
+    expect(paymentSource).toContain('label: "بنفت"');
+    expect(paymentSource).toContain('id: "electronic"');
+    expect(paymentSource).toContain("toBackendPaymentMethod");
+    expect(paymentSource).toContain('method === "electronic" ? "benefit" : method');
+    expect(paymentSource).toContain('{isArabic ? "إغلاق" : "Close"}');
   });
 
   it("يمنع متابعة الدفع عندما تكون فاتورة MPos فارغة", () => {

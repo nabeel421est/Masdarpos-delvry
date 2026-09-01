@@ -185,6 +185,26 @@ export default function MasdarPosSale() {
   }, [isAuthenticated, loading, navigate]);
 
   useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("masdarpos-sale-return");
+      if (!raw) return;
+      const saved = JSON.parse(raw) as Partial<PosDraftPayload>;
+      if (!Array.isArray(saved.cart)) return;
+      setCart(saved.cart as SaleLine[]);
+      setSelectedCustomerId(saved.customerId ?? null);
+      setCustomerSearch(saved.customerSearch ?? "");
+      setDiscountInput(saved.discountInput ?? "0");
+      setCouponInput(saved.couponInput ?? "");
+      setAppliedCouponCode(saved.appliedCouponCode ?? "");
+      setCouponDiscount(Number(saved.couponDiscount ?? 0));
+      setTaxRateInput(saved.taxRateInput ?? "0");
+      sessionStorage.removeItem("masdarpos-sale-return");
+    } catch {
+      sessionStorage.removeItem("masdarpos-sale-return");
+    }
+  }, []);
+
+  useEffect(() => {
     const closeCustomerMenu = (event: MouseEvent) => {
       if (!customerPickerRef.current?.contains(event.target as Node)) setCustomerMenuOpen(false);
     };
@@ -467,6 +487,16 @@ export default function MasdarPosSale() {
         items: cart.map((item) => ({ productId: item.id, quantity: getLinePricing(item).baseQuantity })),
         discount: manualDiscount,
         couponCode: appliedCouponCode || undefined,
+      }));
+      sessionStorage.setItem("masdarpos-sale-return", JSON.stringify({
+        cart,
+        customerId: selectedCustomer?.id ?? null,
+        customerSearch,
+        discountInput,
+        couponInput,
+        appliedCouponCode,
+        couponDiscount,
+        taxRateInput,
       }));
     } catch {
       // يظل الانتقال متاحاً في البيئات التي لا توفر تخزين الجلسة.

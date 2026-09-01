@@ -9,15 +9,18 @@ import { trpc } from "@/lib/trpc";
 
 type PaymentContext = { terminalId?: number | null; customerId?: number | null; items: Array<{ productId: number; quantity: number }>; discount?: number; couponCode?: string };
 const paymentMethods = [
-  { id: "cash", label: "نقداً", icon: Banknote }, { id: "benefit", label: "نفت", icon: CreditCard }, { id: "atm", label: "شبكة", icon: CircleDollarSign },
-  { id: "visa", label: "فيزا", icon: CreditCard }, { id: "mastercard", label: "ماستر", icon: CreditCard }, { id: "transfer", label: "تحويل", icon: CircleDollarSign }, { id: "gift", label: "هدية", icon: CreditCard },
+  { id: "cash", label: "نقداً", icon: Banknote }, { id: "benefit", label: "بنفت", icon: CreditCard }, { id: "atm", label: "شبكة", icon: CircleDollarSign },
+  { id: "visa", label: "فيزا", icon: CreditCard }, { id: "mastercard", label: "ماستر", icon: CreditCard }, { id: "transfer", label: "تحويل", icon: CircleDollarSign }, { id: "gift", label: "هدية", icon: CreditCard }, { id: "electronic", label: "دفع إلكتروني", icon: CreditCard },
 ] as const;
 type PaymentMethod = (typeof paymentMethods)[number]["id"];
+type BackendPaymentMethod = Exclude<PaymentMethod, "electronic">;
 type PaymentLine = { id: string; method: PaymentMethod; amount: number; authRef?: string };
+// يبقى خيار الدفع الإلكتروني مفهوماً في الواجهة، ثم يُرسل كـ Benefit المقبول في عقد الخادم.
+const toBackendPaymentMethod = (method: PaymentMethod): BackendPaymentMethod => method === "electronic" ? "benefit" : method;
 const cardPaymentMethods = new Set<PaymentMethod>(["atm", "visa", "mastercard"]);
 const money = (value: number) => Math.max(0, value).toFixed(3);
 const makeLine = (amount: number): PaymentLine => ({ id: `payment-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, method: "cash", amount: Math.max(0, amount) });
-const methodLabel = (method: PaymentMethod, arabic: boolean) => arabic ? paymentMethods.find((item) => item.id === method)?.label ?? method : method;
+const methodLabel = (method: PaymentMethod, arabic: boolean) => arabic ? paymentMethods.find((item) => item.id === method)?.label ?? method : method === "electronic" ? "Electronic payment" : method;
 
 export default function MasdarPosPaymentSplit() {
   const { dir } = useLanguage();
@@ -85,7 +88,7 @@ export default function MasdarPosPaymentSplit() {
   };
 
   const completeSaleMutation = trpc.pos.completeSale.useMutation({
-    onSuccess: (result) => { try { sessionStorage.removeItem("masdarpos-payment-context"); } catch {} toast.success(isArabic ? `تم إتمام الفاتورة ${result.invoiceNumber}` : `Invoice ${result.invoiceNumber} completed`); window.setTimeout(() => navigate(saleUrl), 650); },
+    onSuccess: (result) => { try { sessionStorage.removeItem("masdarpos-payment-context"); sessionStorage.removeItem("masdarpos-sale-return"); } catch {} toast.success(isArabic ? `تم إتمام الفاتورة ${result.invoiceNumber}` : `Invoice ${result.invoiceNumber} completed`); window.setTimeout(() => navigate(saleUrl), 650); },
     onError: (error) => toast.error(error.message),
   });
   const completeTransaction = () => {
@@ -100,7 +103,7 @@ export default function MasdarPosPaymentSplit() {
       if (missingAuth) { activateLine(missingAuth.id); setAuthValue(""); setAuthLineId(missingAuth.id); toast.error(isArabic ? "رقم التفويض مطلوب لدفعات البطاقات." : "An authorization reference is required for card payments."); return; }
     }
     if (fulfillmentType === "delivery" && !driverId) { toast.error(isArabic ? "اختر مندوب توصيل متصلاً ونشطاً للطلب." : "Choose an online, active delivery driver."); return; }
-    completeSaleMutation.mutate({ terminalId: effectiveTerminalId, customerId, fulfillmentType, driverId: fulfillmentType === "delivery" ? driverId ?? undefined : undefined, paymentLines: isDeferred ? [{ method: "deferred", amount: total }] : paymentLines.map(({ method, amount, authRef }) => ({ method, amount, authRef: authRef?.trim() || undefined })), discount: context.discount ?? 0, couponCode: context.couponCode, notes: notes.trim() || undefined, items: context.items });
+    completeSaleMutation.mutate({ terminalId: effectiveTerminalId, customerId, fulfillmentType, driverId: fulfillmentType === "delivery" ? driverId ?? undefined : undefined, paymentLines: isDeferred ? [{ method: "deferred", amount: total }] : paymentLines.map(({ method, amount, authRef }) => ({ method: toBackendPaymentMethod(method), amount, authRef: authRef?.trim() || undefined })), discount: context.discount ?? 0, couponCode: context.couponCode, notes: notes.trim() || undefined, items: context.items });
   };
   if (loading || !isAuthenticated) return <div className="min-h-screen bg-white" />;
 
