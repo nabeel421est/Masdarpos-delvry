@@ -6076,7 +6076,14 @@ const deliveryRouter = router({
     }),
   // ---------- مزودو المدفوعات الإلكترونية المباشرة ----------
   electronicProvidersAdmin: adminSessionProcedure.query(async () => {
-    return { providers: await readElectronicPaymentProvidersConfig() };
+    return {
+      providers: await readElectronicPaymentProvidersConfig(),
+      // Do not expose secret values or their type. The client only needs a readiness flag.
+      tapReadiness: {
+        test: Boolean(process.env.TAP_PAYMENTS_TEST_SECRET_KEY),
+        live: Boolean(process.env.TAP_PAYMENTS_LIVE_SECRET_KEY),
+      },
+    };
   }),
   setElectronicProviders: adminSessionProcedure
     .input(z.object({ providers: z.array(electronicPaymentProviderSchema).length(4) }))
@@ -6084,6 +6091,20 @@ const deliveryRouter = router({
       const uniqueCodes = new Set(input.providers.map((provider) => provider.code));
       if (uniqueCodes.size !== ELECTRONIC_PAYMENT_PROVIDER_CODES.length) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "يجب إعداد كل مزود دفع مرة واحدة فقط." });
+      }
+      const tap = input.providers.find((provider) => provider.code === "tap");
+      if (tap?.enabled) {
+        const secretReady = tap.mode === "test"
+          ? Boolean(process.env.TAP_PAYMENTS_TEST_SECRET_KEY)
+          : Boolean(process.env.TAP_PAYMENTS_LIVE_SECRET_KEY);
+        if (!secretReady) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: tap.mode === "test"
+              ? "لا يمكن تفعيل Tap في وضع التجربة قبل إضافة المفتاح السري التجريبي عبر إدارة الأسرار."
+              : "لا يمكن تفعيل Tap في وضع الإنتاج قبل إضافة المفتاح السري للإنتاج عبر إدارة الأسرار.",
+          });
+        }
       }
       await db.setAppSetting("electronic_payment_providers_config", JSON.stringify(input.providers));
       return { success: true };

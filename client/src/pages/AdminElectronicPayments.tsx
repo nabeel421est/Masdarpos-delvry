@@ -23,6 +23,11 @@ type Provider = {
   callbackUrl: string;
 };
 
+type ProvidersResponse = {
+  providers: Provider[];
+  tapReadiness?: { test: boolean; live: boolean };
+};
+
 const providerHelp: Record<Provider["code"], string> = {
   benefit_gateway: "تحتاج بيانات التاجر الرسمية من Benefit Payment Gateway.",
   tap: "تحتاج مفاتيح المشروع من Tap Payments.",
@@ -35,7 +40,8 @@ export default function AdminElectronicPayments() {
   const utils = trpc.useUtils();
   const providersQuery = trpc.delivery.electronicProvidersAdmin.useQuery();
   const [draft, setDraft] = useState<Provider[] | null>(null);
-  const providers = draft ?? (providersQuery.data?.providers as Provider[] | undefined) ?? [];
+  const paymentConfig = providersQuery.data as ProvidersResponse | undefined;
+  const providers = draft ?? paymentConfig?.providers ?? [];
   const mutation = trpc.delivery.setElectronicProviders.useMutation({
     onSuccess: async () => {
       await utils.delivery.electronicProvidersAdmin.invalidate();
@@ -84,6 +90,9 @@ export default function AdminElectronicPayments() {
         <div className="grid gap-5 lg:grid-cols-2">
           {providers.map((provider) => {
             const name = language === "ar" ? provider.nameAr : provider.nameEn;
+            const tapSecretReady = provider.code !== "tap" || Boolean(
+              provider.mode === "test" ? paymentConfig?.tapReadiness?.test : paymentConfig?.tapReadiness?.live,
+            );
             return (
               <article key={provider.code} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
                 <div className="mb-5 flex items-start justify-between gap-3">
@@ -95,8 +104,13 @@ export default function AdminElectronicPayments() {
                 </div>
                 <div className="mb-4 flex items-center justify-between rounded-2xl bg-slate-50 p-3">
                   <div><p className="text-sm font-bold text-slate-800">{language === "ar" ? "تفعيل المزود" : "Enable provider"}</p><p className="text-xs text-slate-500">{providerHelp[provider.code]}</p></div>
-                  <Switch checked={provider.enabled} onCheckedChange={(enabled) => updateProvider(provider.code, { enabled })} aria-label={`${language === "ar" ? "تفعيل" : "Enable"} ${name}`} />
+                  <Switch checked={provider.enabled} disabled={!tapSecretReady} onCheckedChange={(enabled) => updateProvider(provider.code, { enabled })} aria-label={`${language === "ar" ? "تفعيل" : "Enable"} ${name}`} />
                 </div>
+                {provider.code === "tap" && !tapSecretReady && (
+                  <p className="-mt-2 mb-4 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-800 ring-1 ring-amber-200">
+                    {language === "ar" ? "أضف المفتاح السري لـ Tap عبر إدارة الأسرار أولاً؛ لا يُعرض المفتاح هنا ولن يُحفظ في قاعدة البيانات." : "Add the Tap secret key through secure settings first; it is never shown here or stored in the database."}
+                  </p>
+                )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5"><Label>{language === "ar" ? "معرّف التاجر" : "Merchant ID"}</Label><Input value={provider.merchantId} onChange={(event) => updateProvider(provider.code, { merchantId: event.target.value })} placeholder="Merchant ID" /></div>
                   <div className="space-y-1.5"><Label>{language === "ar" ? "وضع الربط" : "Connection mode"}</Label><Select value={provider.mode} onValueChange={(mode: "test" | "live") => updateProvider(provider.code, { mode })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="test">{language === "ar" ? "تجريبي" : "Test"}</SelectItem><SelectItem value="live">{language === "ar" ? "إنتاج" : "Live"}</SelectItem></SelectContent></Select></div>
