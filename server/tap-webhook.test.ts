@@ -10,6 +10,7 @@ import {
 } from "./db";
 import {
   buildTapChargeHashInput,
+  mapTapFinalStatus,
   parseTapChargeWebhook,
   processVerifiedTapChargeWebhook,
   tapWebhookHandler,
@@ -66,6 +67,18 @@ describe("التحقق من Webhook Tap", () => {
   it("يرفض حمولة غير نهائية أو لا تحمل المراجع الإجبارية", () => {
     expect(() => parseTapChargeWebhook(rawEvent({ status: "INITIATED" }))).toThrow("حالة Tap");
     expect(() => parseTapChargeWebhook(Buffer.from(JSON.stringify({ id: "x", live_mode: false })))).toThrow("حقل status");
+  });
+
+  it("يحوّل كل حالات Tap النهائية الموثقة إلى نتيجة محلية آمنة", () => {
+    expect(mapTapFinalStatus("CAPTURED")).toMatchObject({ status: "captured", failureCode: null });
+    expect(mapTapFinalStatus("FAILED")).toMatchObject({ status: "failed", failureCode: "tap_failed" });
+    expect(mapTapFinalStatus("ABANDONED")).toMatchObject({ status: "cancelled", failureCode: "tap_abandoned" });
+    expect(mapTapFinalStatus("CANCELLED")).toMatchObject({ status: "cancelled", failureCode: "tap_cancelled" });
+    expect(mapTapFinalStatus("DECLINED")).toMatchObject({ status: "failed", failureCode: "tap_declined" });
+    expect(mapTapFinalStatus("RESTRICTED")).toMatchObject({ status: "failed", failureCode: "tap_restricted" });
+    expect(mapTapFinalStatus("VOID")).toMatchObject({ status: "cancelled", failureCode: "tap_void" });
+    expect(mapTapFinalStatus("TIMEDOUT")).toMatchObject({ status: "expired", failureCode: "tap_timedout" });
+    expect(mapTapFinalStatus("UNKNOWN")).toMatchObject({ status: "failed", failureCode: "tap_unknown" });
   });
 
   it("لا يحدّث السجل إلا بعد تطابق Charge والمبلغ والعُملة ومرجع الطلب، ثم يرفض التكرار", async () => {

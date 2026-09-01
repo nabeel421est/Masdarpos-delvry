@@ -30,6 +30,7 @@ import AdminStats from "./pages/AdminStats";
 import AdminSupervision from "./pages/AdminSupervision";
 import AdminDeliveryResponseMonitor from "./pages/AdminDeliveryResponseMonitor";
 import CustomerPortal from "./pages/CustomerPortal";
+import CustomerPaymentResult from "./pages/CustomerPaymentResult";
 import DriverPortal from "./pages/DriverPortal";
 import MasdarPosPortal from "./pages/MasdarPosPortal";
 import MasdarPosCashierLogin from "./pages/MasdarPosCashierLogin";
@@ -48,6 +49,7 @@ function Router() {
       <Route path="/" component={Landing} />
       <Route path="/admin" component={Home} />
       <Route path="/driver" component={DriverPortal} />
+      <Route path="/customer/payment-result" component={CustomerPaymentResult} />
       <Route path="/customer" component={CustomerPortal} />
       <Route path="/masdar-pos/login" component={MasdarPosCashierLogin} />
       <Route path="/masdar-pos/cash-drawer" component={MasdarPosCashDrawer} />

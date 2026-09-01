@@ -6,7 +6,7 @@ import { getTapSecretForEnvironment, type TapEnvironment } from "./tapPayments";
 export type TapWebhookCharge = {
   id: string;
   liveMode: boolean;
-  status: "CAPTURED" | "FAILED";
+  status: "CAPTURED" | "FAILED" | "ABANDONED" | "CANCELLED" | "DECLINED" | "RESTRICTED" | "VOID" | "TIMEDOUT" | "UNKNOWN";
   amount: number;
   currency: "BHD";
   reference: { order: string; transaction: string; gateway: string; payment: string };
@@ -18,6 +18,22 @@ export class TapWebhookError extends Error {
     super(message);
     this.name = "TapWebhookError";
   }
+}
+
+const TAP_FINAL_STATUS_MAP = {
+  CAPTURED: { status: "captured", failureCode: null, failureMessage: null },
+  FAILED: { status: "failed", failureCode: "tap_failed", failureMessage: "لم تكتمل عملية الدفع لدى Tap." },
+  ABANDONED: { status: "cancelled", failureCode: "tap_abandoned", failureMessage: "تم التخلي عن عملية الدفع لدى Tap." },
+  CANCELLED: { status: "cancelled", failureCode: "tap_cancelled", failureMessage: "أُلغيت عملية الدفع لدى Tap." },
+  DECLINED: { status: "failed", failureCode: "tap_declined", failureMessage: "رُفضت عملية الدفع لدى Tap." },
+  RESTRICTED: { status: "failed", failureCode: "tap_restricted", failureMessage: "قُيّدت عملية الدفع لدى Tap." },
+  VOID: { status: "cancelled", failureCode: "tap_void", failureMessage: "أُبطلت عملية الدفع لدى Tap." },
+  TIMEDOUT: { status: "expired", failureCode: "tap_timedout", failureMessage: "انتهت مهلة عملية الدفع لدى Tap." },
+  UNKNOWN: { status: "failed", failureCode: "tap_unknown", failureMessage: "تعذر تأكيد نتيجة الدفع لدى Tap." },
+} as const;
+
+export function mapTapFinalStatus(status: TapWebhookCharge["status"]) {
+  return TAP_FINAL_STATUS_MAP[status];
 }
 
 function asShortString(value: unknown, name: string, maxLength = 160): string {
@@ -73,10 +89,11 @@ export function parseTapChargeWebhook(rawBody: Buffer): TapWebhookCharge {
   if (typeof body.live_mode !== "boolean") {
     throw new TapWebhookError("payload", "حقل live_mode غير صالح.");
   }
-  const status = asShortString(body.status, "status", 24).toUpperCase();
-  if (status !== "CAPTURED" && status !== "FAILED") {
+  const statusValue = asShortString(body.status, "status", 24).toUpperCase();
+  if (!Object.prototype.hasOwnProperty.call(TAP_FINAL_STATUS_MAP, statusValue)) {
     throw new TapWebhookError("payload", "حالة Tap ليست حالة نهائية مدعومة.");
   }
+  const status = statusValue as TapWebhookCharge["status"];
   const amount = typeof body.amount === "number" ? body.amount : Number(body.amount);
   const currency = asShortString(body.currency, "currency", 3).toUpperCase();
   if (currency !== "BHD") throw new TapWebhookError("payload", "عملة Tap غير مدعومة.");
@@ -135,7 +152,7 @@ export async function processVerifiedTapChargeWebhook(event: TapWebhookCharge, e
     id: attempt.id,
     providerChargeId: event.id,
     webhookEventId: event.id,
-    status: event.status === "CAPTURED" ? "captured" : "failed",
+    ...mapTapFinalStatus(event.status),
   });
   return { duplicate: outcome.duplicate, status: outcome.transaction.status };
 }

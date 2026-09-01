@@ -215,6 +215,33 @@ describe("إلزامية وسيلة الدفع وإيصال البنفت وال�
     }
   );
 
+  it("يبقي طلب البطاقة معلقاً ويمنع اعتماد الإدارة قبل Webhook موثّق من Tap", async () => {
+    await clearActiveOrder();
+    const orderId = Number(await db.createOrder({
+      orderNumber: `ST-TAP-GUARD-${suffix}`,
+      customerId,
+      products: "طلب بطاقة تحت التحقق",
+      storeItems: JSON.stringify(storeItems),
+      deliveryAddress: "عنوان اختبار",
+      pickupAddress: "المحل",
+      status: "new",
+      fulfillmentType: "delivery",
+      paymentMethod: "card",
+      grandTotal: "3.000",
+      approvalStatus: "pending",
+    }));
+    createdOrderIds.push(orderId);
+
+    const availableBefore = await db.getAvailableOrders();
+    expect(availableBefore.some((order) => order.id === orderId)).toBe(false);
+
+    const adminCaller = appRouter.createCaller(adminCtx as any);
+    await expect(adminCaller.orders.approveOrder({ orderId })).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+    expect((await db.getOrderById(orderId))?.approvalStatus).toBe("pending");
+  });
+
   it("يرفض الطلب المعلّق مع تسجيل السبب وإلغاء الطلب", { timeout: 60000 }, async () => {
     await clearActiveOrder();
     const caller = appRouter.createCaller(makeCtx() as any);
@@ -282,5 +309,16 @@ describe("إعدادات الإدارة لوسائل التوصيل والدفع
     const benefit = checkout.paymentMethods.find((m) => m.code === "benefit");
     expect(benefit?.requiresReceipt).toBe(true);
     expect(benefit?.requiresApproval).toBe(true);
+  });
+
+  it("يعرض جاهزية Tap العامة من دون أسرار أو مراجع إعداد حساسة", { timeout: 30000 }, async () => {
+    const customerCaller = appRouter.createCaller(makeCtx() as any);
+    const checkout = await customerCaller.delivery.checkoutOptions({ token: customerToken });
+
+    expect(checkout).toMatchObject({
+      tapHostedCheckoutAvailable: expect.any(Boolean),
+      tapHostedCheckoutMode: "test",
+    });
+    expect(Object.keys(checkout).join(" ").toLowerCase()).not.toMatch(/secret|merchant|callback|webhook|charge|reference/);
   });
 });

@@ -1159,6 +1159,19 @@ export async function getTapPaymentAttempt(id: number) {
   return result;
 }
 
+/** أحدث محاولة Tap مرتبطة بطلب محدد؛ يستدعيها الخادم فقط بعد تفويض مالك الطلب. */
+export async function getLatestTapPaymentAttemptForOrder(orderId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [result] = await db
+    .select()
+    .from(paymentTransactions)
+    .where(and(eq(paymentTransactions.orderId, orderId), eq(paymentTransactions.provider, "tap")))
+    .orderBy(desc(paymentTransactions.createdAt))
+    .limit(1);
+  return result;
+}
+
 export async function getTapPaymentAttemptByProviderChargeId(providerChargeId: string) {
   const db = await getDb();
   if (!db) return undefined;
@@ -1178,7 +1191,9 @@ export async function finalizeVerifiedTapPaymentWebhook(input: {
   id: number;
   providerChargeId: string;
   webhookEventId: string;
-  status: "captured" | "failed";
+  status: "captured" | "failed" | "cancelled" | "expired";
+  failureCode?: string | null;
+  failureMessage?: string | null;
 }): Promise<{ transaction: PaymentTransaction; duplicate: boolean }> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
@@ -1195,8 +1210,8 @@ export async function finalizeVerifiedTapPaymentWebhook(input: {
       webhookEventId: input.webhookEventId,
       webhookVerified: true,
       webhookReceivedAt: new Date(),
-      failureCode: input.status === "failed" ? "tap_failed" : null,
-      failureMessage: input.status === "failed" ? "لم تكتمل عملية الدفع لدى Tap." : null,
+      failureCode: input.status === "captured" ? null : (input.failureCode ?? "tap_failed"),
+      failureMessage: input.status === "captured" ? null : (input.failureMessage ?? "لم تكتمل عملية الدفع لدى Tap."),
     })
     .where(and(
       eq(paymentTransactions.id, input.id),

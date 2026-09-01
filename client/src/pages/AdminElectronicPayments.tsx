@@ -35,16 +35,12 @@ const providerHelp: Record<Provider["code"], string> = {
   paytabs: "تحتاج Profile ID والمفاتيح الرسمية من PayTabs.",
 };
 
-const DEFAULT_TAP_PROVIDER: Provider = {
-  code: "tap",
-  nameAr: "Tap Payments",
-  nameEn: "Tap Payments",
-  enabled: false,
-  mode: "test",
-  merchantId: "",
-  publicKey: "",
-  callbackUrl: "https://delivdash-fptcqsw5.manus.space/api/tap/webhook",
-};
+const DEFAULT_PROVIDERS: Provider[] = [
+  { code: "benefit_gateway", nameAr: "بوابة بنفت", nameEn: "Benefit Payment Gateway", enabled: false, mode: "test", merchantId: "", publicKey: "", callbackUrl: "" },
+  { code: "tap", nameAr: "Tap Payments", nameEn: "Tap Payments", enabled: false, mode: "test", merchantId: "", publicKey: "", callbackUrl: "https://delivdash-fptcqsw5.manus.space/api/tap/webhook" },
+  { code: "myfatoorah", nameAr: "ماي فاتورة", nameEn: "MyFatoorah", enabled: false, mode: "test", merchantId: "", publicKey: "", callbackUrl: "" },
+  { code: "paytabs", nameAr: "باي تابس", nameEn: "PayTabs", enabled: false, mode: "test", merchantId: "", publicKey: "", callbackUrl: "" },
+];
 
 export default function AdminElectronicPayments() {
   const { language, t } = useLanguage();
@@ -53,7 +49,7 @@ export default function AdminElectronicPayments() {
   const [draft, setDraft] = useState<Provider[] | null>(null);
   const paymentConfig = providersQuery.data as ProvidersResponse | undefined;
   const configuredProviders = paymentConfig?.providers ?? [];
-  const providers = draft ?? (configuredProviders.length > 0 ? configuredProviders : [DEFAULT_TAP_PROVIDER]);
+  const providers = draft ?? (configuredProviders.length > 0 ? configuredProviders : DEFAULT_PROVIDERS);
   const mutation = trpc.delivery.setElectronicProviders.useMutation({
     onSuccess: async () => {
       await utils.delivery.electronicProvidersAdmin.invalidate();

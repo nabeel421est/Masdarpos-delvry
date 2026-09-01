@@ -3137,6 +3137,17 @@ const ordersRouter = router({
         if (!paymentConfig || !paymentConfig.enabled) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "وسيلة الدفع المختارة غير متاحة حالياً" });
         }
+        if (input.paymentMethod === "card") {
+          const tapAvailability = getPublicTapCheckoutAvailability(
+            await readElectronicPaymentProvidersConfig()
+          );
+          if (!tapAvailability.tapHostedCheckoutAvailable) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "الدفع بالبطاقة غير متاح حالياً.",
+            });
+          }
+        }
         if (paymentConfig.requiresReceipt && !input.paymentReceipt) {
           throw new TRPCError({
             code: "BAD_REQUEST",
@@ -3163,9 +3174,9 @@ const ordersRouter = router({
         const uploaded = await storagePut(fileKey, buffer, input.paymentReceipt.mimeType);
         paymentReceiptUrl = uploaded.url;
       }
-      // حالة الموافقة الإدارية: إجبارية لوسائل الدفع المُعدّة كذلك (مثل البنفت)
+      // طلب البطاقة يظل بانتظار الاعتماد دائماً؛ لا يصبح متاحاً للمندوبين قبل Webhook موثّق ثم اعتماد الإدارة.
       const approvalStatus: "not_required" | "pending" =
-        isStoreOrderPre && paymentConfig?.requiresApproval ? "pending" : "not_required";
+        isStoreOrderPre && (paymentConfig?.requiresApproval || input.paymentMethod === "card") ? "pending" : "not_required";
       // ==== الإجماليات + كوبون الخصم (طلبات المتجر فقط) ====
       let subtotalNum = 0;
       let deliveryFeeNum = 0;
@@ -3378,6 +3389,17 @@ const ordersRouter = router({
       if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "الطلب غير موجود" });
       if (order.approvalStatus !== "pending") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "هذا الطلب لا ينتظر موافقة" });
+      }
+      // لا يكفي الرجوع من صفحة Tap أو وجود محاولة دفع: يلزم Webhook موثّق بـ CAPTURED
+      // قبل إتاحة طلب البطاقة للمندوبين عبر اعتماد الإدارة.
+      if (order.paymentMethod === "card") {
+        const tapAttempt = await db.getLatestTapPaymentAttemptForOrder(order.id);
+        if (!tapAttempt || !tapAttempt.webhookVerified || tapAttempt.status !== "captured") {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "لا يمكن اعتماد طلب البطاقة قبل تأكيد الدفع من Tap.",
+          });
+        }
       }
       const admin = (ctx as { admin: { id: number; name?: string | null } }).admin;
       await db.approveOrder(input.orderId, admin.id);
@@ -5964,6 +5986,16 @@ function getTapCheckoutConfiguration(providers: ElectronicPaymentProviderConfig[
   return { environment: tap.mode, merchantId, secret, webhookUrl: webhookUrl.toString(), redirectUrl: redirectUrl.toString() };
 }
 
+/** لا يعرض سوى حالة الجاهزية والوضع؛ لا تمر المفاتيح أو المعرفات إلى المتصفح. */
+function getPublicTapCheckoutAvailability(providers: ElectronicPaymentProviderConfig[]) {
+  try {
+    const configuration = getTapCheckoutConfiguration(providers);
+    return { tapHostedCheckoutAvailable: true, tapHostedCheckoutMode: configuration.environment } as const;
+  } catch {
+    return { tapHostedCheckoutAvailable: false, tapHostedCheckoutMode: null } as const;
+  }
+}
+
 const deliveryRouter = router({
   // ---------- مناطق التوصيل المدفوعة ----------
   /** الإدارة: جميع المناطق */
@@ -6167,7 +6199,14 @@ const deliveryRouter = router({
         }
       })();
       const amount = Number(order.grandTotal);
-      if (!hasStoreItems || !Number.isFinite(amount) || amount <= 0 || order.status !== "new" || order.approvalStatus === "rejected") {
+      if (
+        !hasStoreItems ||
+        order.paymentMethod !== "card" ||
+        order.approvalStatus !== "pending" ||
+        !Number.isFinite(amount) ||
+        amount <= 0 ||
+        order.status !== "new"
+      ) {
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "هذا الطلب غير مؤهل للدفع الإلكتروني." });
       }
       const configuration = getTapCheckoutConfiguration(await readElectronicPaymentProvidersConfig());
@@ -6197,7 +6236,7 @@ const deliveryRouter = router({
           orderNumber: order.orderNumber,
           transactionReference: `tap-${attempt.id}`,
           idempotencyKey,
-          redirectUrl: configuration.redirectUrl,
+          redirectUrl: `${configuration.redirectUrl}?order=${order.id}`,
           webhookUrl: configuration.webhookUrl,
         });
         const saved = await db.recordTapHostedCheckout({
@@ -6218,11 +6257,35 @@ const deliveryRouter = router({
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "تعذر حفظ جلسة الدفع الإلكترونية." });
       }
     }),
+  // ---------- العميل: نتيجة الدفع المقيدة بمالك الطلب ----------
+  tapPaymentStatus: publicProcedure
+    .input(z.object({ token: z.string().min(16).max(512), orderId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer" || session.expiresAt <= new Date()) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "جلسة العميل غير صالحة أو منتهية." });
+      }
+      const order = await db.getOrderById(input.orderId);
+      if (!order || order.customerId !== session.userId) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "الطلب غير موجود." });
+      }
+      if (order.paymentMethod !== "card") {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "هذا الطلب لا يستخدم الدفع عبر Tap." });
+      }
+      const attempt = await db.getLatestTapPaymentAttemptForOrder(order.id);
+      return {
+        orderNumber: order.orderNumber,
+        status: attempt?.status ?? "not_started",
+        webhookVerified: attempt?.webhookVerified ?? false,
+        environment: attempt?.environment ?? null,
+        expectedAmount: attempt?.expectedAmount ?? (Number(order.grandTotal) || 0).toFixed(3),
+      };
+    }),
   // ---------- العميل: خيارات إتمام الطلب ----------
   /** خيارات التوصيل المفعّلة + المناطق المدفوعة + وسائل الدفع المفعّلة + بيانات البنفت */
   checkoutOptions: publicProcedure.input(z.object({ token: z.string() })).query(async ({ input }) => {
     const session = await db.getSession(input.token);
-    if (!session || session.userType !== "customer") {
+    if (!session || session.userType !== "customer" || session.expiresAt <= new Date()) {
       throw new TRPCError({ code: "UNAUTHORIZED" });
     }
     const [optionsAll, methodsAll, zones] = await Promise.all([
@@ -6236,6 +6299,7 @@ const deliveryRouter = router({
     const benefitAccount = (await db.getAppSetting("benefit_account").catch(() => null)) ?? "";
     const benefitNote = (await db.getAppSetting("benefit_note").catch(() => null)) ?? "";
     return {
+      ...getPublicTapCheckoutAvailability(await readElectronicPaymentProvidersConfig()),
       deliveryOptions: optionsAll.filter((o) => o.enabled),
       paymentMethods: methodsAll.filter((m) => m.enabled),
       zones: zones.map((z) => ({

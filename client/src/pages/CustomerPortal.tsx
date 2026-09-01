@@ -1536,6 +1536,8 @@ function StoreTab({
   const [reviewOpen, setReviewOpen] = useState(false);
   // وسيلة الدفع إجبارية الاختيار — تبدأ فارغة
   const [payMethod, setPayMethod] = useState<"cash" | "card" | "benefit" | "deferred" | null>(null);
+  // يمنع النقر المزدوج أثناء إنشاء Checkout أو الانتقال إلى صفحة Tap المستضافة.
+  const [tapRedirecting, setTapRedirecting] = useState(false);
   // خيار التوصيل: local (عنواني في الحد) / paid_zone (وسائل توصيل أخرى) / pickup (استلام من المحل)
   const [deliveryOption, setDeliveryOption] = useState<"local" | "paid_zone" | "pickup">("local");
   // نافذة وسائل التوصيل الأخرى
@@ -1763,19 +1765,42 @@ function StoreTab({
     );
   };
 
+  const resetStoreOrderDraft = () => {
+    setCart([]);
+    setCartOpen(false);
+    setReviewOpen(false);
+    setBenefitOpen(false);
+    setOtherDeliveryOpen(false);
+    setReceiptFile(null);
+    setPayMethod(null);
+    setCouponInput("");
+    setAppliedCoupon(null);
+    utils.orders.promoStatus.invalidate();
+  };
+
+  const tapCreateCheckoutMutation = trpc.delivery.tapCreateCheckout.useMutation({
+    onSuccess: (checkout) => {
+      // لا نعتمد نتيجة العودة من المتصفح؛ صفحة النتيجة تتحقق لاحقاً من Webhook موثّق في الخادم.
+      window.location.assign(checkout.redirectUrl);
+    },
+    onError: (err, variables) => {
+      setTapRedirecting(false);
+      toast.error(`${t("tapStartFailed")} ${err.message}`);
+      // يبقى الطلب بانتظار الاعتماد ولا يصبح متاحاً للمندوبين. تعرض الصفحة حالة المحاولة الآمنة فقط.
+      window.location.assign(`/customer/payment-result?order=${variables.orderId}`);
+    },
+  });
+
   const createMutation = trpc.orders.create.useMutation({
-    onSuccess: (res) => {
+    onSuccess: (res, variables) => {
+      resetStoreOrderDraft();
+      if (variables.paymentMethod === "card") {
+        setTapRedirecting(true);
+        toast.message(t("tapRedirecting"));
+        tapCreateCheckoutMutation.mutate({ token, orderId: res.id });
+        return;
+      }
       toast.success(res?.needsApproval ? t("orderApprovedToast") : t("storeOrderPlaced"));
-      setCart([]);
-      setCartOpen(false);
-      setReviewOpen(false);
-      setBenefitOpen(false);
-      setOtherDeliveryOpen(false);
-      setReceiptFile(null);
-      setPayMethod(null);
-      setCouponInput("");
-      setAppliedCoupon(null);
-      utils.orders.promoStatus.invalidate();
       onOrdered();
     },
     onError: (err) => {
@@ -1802,6 +1827,8 @@ function StoreTab({
   );
   const selectedZone = zones.find((z) => z.id === selectedZoneId) ?? null;
   const selectedPaymentConfig = enabledPaymentMethods.find((m) => m.code === payMethod) ?? null;
+  const tapHostedCheckoutAvailable = checkoutOptions?.tapHostedCheckoutAvailable === true;
+  const checkoutSubmitting = createMutation.isPending || tapCreateCheckoutMutation.isPending || tapRedirecting;
 
   // ===== اقتراح منطقة التوصيل تلقائياً من موقع العميل =====
   // الموقع المحفوظ في ملف العميل يُستخدم كأساس، مع إمكانية تحديثه لحظياً من GPS الجهاز
@@ -1958,6 +1985,10 @@ function StoreTab({
     if (cart.length === 0) return;
     if (!payMethod) {
       toast.error(t("paymentRequired"));
+      return;
+    }
+    if (payMethod === "card" && !tapHostedCheckoutAvailable) {
+      toast.error(t("tapUnavailable"));
       return;
     }
     if (deliveryOption === "paid_zone" && !selectedZoneId) {
@@ -2798,6 +2829,7 @@ function StoreTab({
                     ] as { code: "cash" | "card" | "benefit" | "deferred"; nameAr: string; nameEn: string; requiresReceipt: boolean }[])
                 ).map((m) => {
                   const active = payMethod === m.code;
+                  const cardUnavailable = m.code === "card" && checkoutOptions != null && !tapHostedCheckoutAvailable;
                   const PayIcon =
                     m.code === "cash"
                       ? ShoppingBag
@@ -2846,7 +2878,7 @@ function StoreTab({
                     m.code === "cash"
                       ? t("payTipCash")
                       : m.code === "card"
-                        ? t("payTipCard")
+                        ? (cardUnavailable ? t("tapUnavailable") : t("payTipCard"))
                         : m.code === "benefit"
                           ? t("payTipBenefit")
                           : t("payTipDeferred");
@@ -2855,11 +2887,13 @@ function StoreTab({
                       key={m.code}
                       type="button"
                       aria-pressed={active}
+                      disabled={cardUnavailable || checkoutSubmitting}
                       onClick={() => {
+                        if (cardUnavailable || checkoutSubmitting) return;
                         setPayMethod(m.code);
                         if (!m.requiresReceipt) setReceiptFile(null);
                       }}
-                      className={`group relative aspect-square w-full overflow-hidden rounded-2xl p-2 flex flex-col items-center justify-center gap-1.5 text-center transition-[transform,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] ${
+                      className={`group relative aspect-square w-full overflow-hidden rounded-2xl p-2 flex flex-col items-center justify-center gap-1.5 text-center transition-[transform,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55 ${
                         active
                           ? `${payTheme.bg} ${payTheme.text} ring-2 ${payTheme.ring} shadow-md font-semibold`
                           : "bg-white ring-1 ring-slate-200 text-slate-500 hover:ring-slate-300 hover:shadow-sm"
@@ -2917,6 +2951,11 @@ function StoreTab({
               {selectedPaymentConfig?.requiresApproval && (
                 <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5">
                   {t("benefitApprovalNote")}
+                </p>
+              )}
+              {payMethod === "card" && (
+                <p className="text-[11px] text-indigo-800 bg-indigo-50 border border-indigo-100 rounded-lg px-2.5 py-1.5" role="status">
+                  {tapHostedCheckoutAvailable ? t("tapSandboxNote") : t("tapUnavailable")}
                 </p>
               )}
             </div>
@@ -3024,17 +3063,22 @@ function StoreTab({
                 variant="outline"
                 className="flex-1 border-gray-300"
                 onClick={() => setReviewOpen(false)}
-                disabled={createMutation.isPending}
+                disabled={checkoutSubmitting}
               >
                 {t("reviewBack")}
               </Button>
               <Button
                 className="flex-1 bg-gradient-to-br from-violet-600 to-purple-700 hover:from-violet-700 hover:to-purple-800"
-                disabled={createMutation.isPending || hasActiveOrder || cart.length === 0}
+                disabled={
+                  checkoutSubmitting ||
+                  hasActiveOrder ||
+                  cart.length === 0 ||
+                  (payMethod === "card" && !tapHostedCheckoutAvailable)
+                }
                 onClick={confirmOrder}
               >
-                {createMutation.isPending ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                {checkoutSubmitting ? (
+                  <span className="inline-flex items-center gap-1.5"><Loader2 className="w-4 h-4 animate-spin" />{tapRedirecting ? t("tapRedirecting") : t("reviewConfirm")}</span>
                 ) : (
                   t("reviewConfirm")
                 )}
