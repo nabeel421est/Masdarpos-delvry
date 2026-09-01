@@ -321,15 +321,39 @@ export default function AdminInventory() {
   };
 
   const parseExcelFile = async (file: File) => {
-    if (!/\.(xlsx|xls)$/i.test(file.name)) {
+    const allowedMimeTypes = new Set([
+      "",
+      "application/octet-stream",
+      "application/vnd.ms-excel",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ]);
+    const maxExcelBytes = 5 * 1024 * 1024;
+    if (!/\.(xlsx|xls)$/i.test(file.name) || !allowedMimeTypes.has(file.type)) {
       toast.error(t("inventoryExcelInvalidFile"));
+      return;
+    }
+    if (file.size > maxExcelBytes) {
+      toast.error("حجم ملف Excel يتجاوز الحد الآمن (5MB).");
       return;
     }
     setIsParsingExcel(true);
     try {
       const XLSX = await import("xlsx");
-      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
-      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const workbook = XLSX.read(await file.arrayBuffer(), {
+        type: "array",
+        cellFormula: false,
+        cellHTML: false,
+        cellNF: false,
+        cellStyles: false,
+        bookVBA: false,
+        WTF: false,
+      });
+      const firstSheetName = workbook.SheetNames[0];
+      const firstSheet = firstSheetName ? workbook.Sheets[firstSheetName] : undefined;
+      if (!firstSheet) {
+        toast.error(t("inventoryExcelNoRows"));
+        return;
+      }
       const sourceRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet, { defval: "" });
       if (sourceRows.length === 0) {
         toast.error(t("inventoryExcelNoRows"));
