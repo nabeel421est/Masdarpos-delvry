@@ -380,8 +380,8 @@ describe("قراءة معاملات شاشة دفع MPos", () => {
 
   it("يستخدم query string المتصفح عند إعادة wouter المسار دون معاملات", () => {
     expect(paymentSource).toContain('location.includes("?")');
-    expect(paymentSource).toContain('window.location.search.slice(1)');
-    expect(paymentSource).toContain("new URLSearchParams(inlineQuery || browserQuery)");
+    expect(paymentSource).toContain('window.location.search');
+    expect(paymentSource).toContain("new URLSearchParams(inlineQuery || browserSearch.slice(1))");
     expect(paymentSource).toContain('search.get("total")');
     expect(paymentSource).toContain('search.get("items")');
   });

@@ -47,11 +47,11 @@ export default function MasdarPosPaymentSplit() {
   const { isAuthenticated, loading } = useAdminAuth();
   const [location, navigate] = useLocation();
   const isArabic = dir === "rtl";
+  const browserSearch = typeof window !== "undefined" ? window.location.search : "";
   const search = useMemo(() => {
     const inlineQuery = location.includes("?") ? location.slice(location.indexOf("?") + 1) : "";
-    const browserQuery = typeof window !== "undefined" ? window.location.search.slice(1) : "";
-    return new URLSearchParams(inlineQuery || browserQuery);
-  }, [location]);
+    return new URLSearchParams(inlineQuery || browserSearch.slice(1));
+  }, [location, browserSearch]);
   const routeTerminalId = Math.max(0, Number(search.get("terminalId") ?? 0) || 0);
   const total = Math.max(0, Number(search.get("total") ?? 0) || 0);
   const itemCount = Math.max(0, Number(search.get("items") ?? 0) || 0);
@@ -97,6 +97,10 @@ export default function MasdarPosPaymentSplit() {
     const stored = readStoredPaymentContext();
     if (stored) setContext(stored);
   }, []);
+  useEffect(() => {
+    if (!total || paymentLines.length !== 1 || paymentLines[0].amount !== 0) return;
+    setPaymentLines(([line]) => line ? [{ ...line, amount: total }] : [makeLine(total)]);
+  }, [paymentLines, total]);
   useEffect(() => { if (!activeLineId && paymentLines[0]) setActiveLineId(paymentLines[0].id); }, [activeLineId, paymentLines]);
 
   const updateLine = (lineId: string, next: Partial<Omit<PaymentLine, "id">>) => setPaymentLines((lines) => lines.map((line) => line.id === lineId ? { ...line, ...next } : line));
