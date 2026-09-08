@@ -33,7 +33,9 @@ export default function MasdarPosPortal() {
     return <div className="min-h-[100dvh] bg-[#f4f8fb]" dir={dir} />;
   }
 
-  const goToRegister = () => navigate("/masdar-pos/register");
+  // يجب المرور عبر cash-drawer حتى تُحسم المحطة والوردية المفتوحة قبل شاشة البيع.
+  // فتح register مباشرةً يفقد terminalId ويؤدي إلى رسالة "لا توجد وردية مفتوحة".
+  const goToRegister = () => navigate("/masdar-pos/cash-drawer");
   const slides = [
     { badge: t("posPortalUpdates"), title: "SMART LIFE", tone: "from-[#267dac] via-[#3195ca] to-[#61bdd6]" },
     { badge: "MPos", title: dir === "rtl" ? "تشغيل أسرع" : "FASTER FLOW", tone: "from-[#15598d] via-[#267dac] to-[#399ec5]" },

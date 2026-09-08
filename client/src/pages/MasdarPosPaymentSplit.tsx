@@ -8,6 +8,26 @@ import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
 
 type PaymentContext = { terminalId?: number | null; customerId?: number | null; items: Array<{ productId: number; quantity: number }>; discount?: number; couponCode?: string };
+const MPOS_TERMINAL_STORAGE_KEY = "masdar-pos-terminal-id";
+const MPOS_LEGACY_TERMINAL_STORAGE_KEY = "masdar-pos-cashier-id";
+
+function readStoredPaymentContext(): PaymentContext | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem("masdarpos-payment-context");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PaymentContext;
+    return Array.isArray(parsed.items) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readStoredTerminalId() {
+  if (typeof window === "undefined") return 0;
+  const parsed = Number(window.localStorage.getItem(MPOS_TERMINAL_STORAGE_KEY) ?? window.localStorage.getItem(MPOS_LEGACY_TERMINAL_STORAGE_KEY));
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
+}
 const paymentMethods = [
   { id: "cash", label: "نقداً", icon: Banknote }, { id: "benefit", label: "بنفت", icon: CreditCard }, { id: "atm", label: "شبكة", icon: CircleDollarSign },
   { id: "visa", label: "فيزا", icon: CreditCard }, { id: "mastercard", label: "ماستر", icon: CreditCard }, { id: "transfer", label: "تحويل", icon: CircleDollarSign }, { id: "gift", label: "هدية", icon: CreditCard }, { id: "electronic", label: "دفع إلكتروني", icon: CreditCard },
@@ -32,7 +52,7 @@ export default function MasdarPosPaymentSplit() {
   const total = Math.max(0, Number(search.get("total") ?? 0) || 0);
   const itemCount = Math.max(0, Number(search.get("items") ?? 0) || 0);
   const routeCustomerId = Math.max(0, Number(search.get("customerId") ?? 0) || 0);
-  const [context, setContext] = useState<PaymentContext | null>(null);
+  const [context, setContext] = useState<PaymentContext | null>(() => readStoredPaymentContext());
   const [paymentLines, setPaymentLines] = useState<PaymentLine[]>(() => [makeLine(total)]);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [authLineId, setAuthLineId] = useState<string | null>(null);
@@ -41,15 +61,24 @@ export default function MasdarPosPaymentSplit() {
   const [fulfillmentType, setFulfillmentType] = useState<"instant" | "delivery">("instant");
   const [driverId, setDriverId] = useState<number | null>(null);
   const [notes, setNotes] = useState("");
+  const [paymentCompleted, setPaymentCompleted] = useState(false);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
   // استخدم نفس قائمة المحطات التشغيلية التي تعتمدها شاشة البيع، لا قائمة الإدارة الشاملة.
   const terminalsQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
   const driversQuery = trpc.drivers.list.useQuery(undefined, { enabled: isAuthenticated && fulfillmentType === "delivery" });
   const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated });
-  // قد يعود المسار من جهاز أو متصفح أسقط query string؛ سياق الفاتورة هو الاحتياط الموثوق.
-  const effectiveTerminalId = routeTerminalId || context?.terminalId || 0;
-  const currentTerminal = useMemo(() => (terminalsQuery.data ?? []).find((terminal) => terminal.id === effectiveTerminalId && terminal.isActive), [effectiveTerminalId, terminalsQuery.data]);
+  // قد يعود المسار من جهاز أو متصفح بمعرف قديم؛ بعد تحميل القائمة نعيد ربط الفاتورة بالمحطة التشغيلية ذات الوردية المفتوحة.
+  const requestedTerminalId = routeTerminalId || context?.terminalId || readStoredTerminalId() || 0;
+  const currentTerminal = useMemo(() => {
+    const terminals = terminalsQuery.data ?? [];
+    if (terminalsQuery.isLoading) return terminals.find((terminal) => terminal.id === requestedTerminalId && terminal.isActive) ?? null;
+    return terminals.find((terminal) => terminal.id === requestedTerminalId && terminal.isActive && terminal.canOperate && terminal.hasOpenShift)
+      ?? terminals.find((terminal) => terminal.isActive && terminal.canOperate && terminal.hasOpenShift)
+      ?? null;
+  }, [requestedTerminalId, terminalsQuery.data, terminalsQuery.isLoading]);
+  const effectiveTerminalId = currentTerminal?.id ?? (terminalsQuery.isLoading ? requestedTerminalId : 0);
+  // يحتفظ هذا المرجع باسم واضح للاختبارات ولعرض هوية الكاشير بعد حسم المعرف التشغيلي؛ المحطة الحالية تُحسم من الوردية المفتوحة.
   const activeDrivers = useMemo(() => (driversQuery.data ?? []).filter((driver) => driver.isActive && driver.isOnline), [driversQuery.data]);
   const customerId = (context?.customerId ?? routeCustomerId) || undefined;
   const selectedCustomer = useMemo(() => (customersQuery.data ?? []).find((customer) => customer.id === customerId), [customerId, customersQuery.data]);
@@ -60,7 +89,10 @@ export default function MasdarPosPaymentSplit() {
   const saleUrl = `/masdar-pos/sale${effectiveTerminalId ? `?terminalId=${effectiveTerminalId}` : ""}`;
 
   useEffect(() => { if (!loading && !isAuthenticated) navigate("/masdar-pos/login"); }, [isAuthenticated, loading, navigate]);
-  useEffect(() => { try { const raw = sessionStorage.getItem("masdarpos-payment-context"); if (raw) setContext(JSON.parse(raw) as PaymentContext); } catch { setContext(null); } }, []);
+  useEffect(() => {
+    const stored = readStoredPaymentContext();
+    if (stored) setContext(stored);
+  }, []);
   useEffect(() => { if (!activeLineId && paymentLines[0]) setActiveLineId(paymentLines[0].id); }, [activeLineId, paymentLines]);
 
   const updateLine = (lineId: string, next: Partial<Omit<PaymentLine, "id">>) => setPaymentLines((lines) => lines.map((line) => line.id === lineId ? { ...line, ...next } : line));
@@ -88,12 +120,18 @@ export default function MasdarPosPaymentSplit() {
   };
 
   const completeSaleMutation = trpc.pos.completeSale.useMutation({
-    onSuccess: (result) => { try { sessionStorage.removeItem("masdarpos-payment-context"); sessionStorage.removeItem("masdarpos-sale-return"); } catch {} toast.success(isArabic ? `تم إتمام الفاتورة ${result.invoiceNumber}` : `Invoice ${result.invoiceNumber} completed`); window.setTimeout(() => navigate(saleUrl), 650); },
-    onError: (error) => toast.error(error.message),
+    onSuccess: (result) => {
+      try { sessionStorage.removeItem("masdarpos-payment-context"); sessionStorage.removeItem("masdarpos-sale-return"); } catch {}
+      setPaymentCompleted(true);
+      toast.success(isArabic ? `تم إتمام الفاتورة ${result.invoiceNumber} بنجاح` : `Invoice ${result.invoiceNumber} completed successfully`);
+      window.setTimeout(() => navigate(saleUrl), 1100);
+    },
+    onError: (error) => toast.error(error.message || (isArabic ? "تعذر إتمام عملية الدفع" : "Payment could not be completed")),
   });
   const completeTransaction = () => {
     if (!context?.items?.length) { toast.error(isArabic ? "تعذر العثور على أصناف الفاتورة. ارجع إلى شاشة البيع ثم أعد المحاولة." : "Invoice items are unavailable. Return to sale and try again."); return; }
-    if (!effectiveTerminalId || !currentTerminal) { toast.error(isArabic ? "لم يتم العثور على المحطة الحالية أو أنها غير نشطة." : "The current terminal is unavailable or inactive."); return; }
+    if (!effectiveTerminalId) { toast.error(isArabic ? "لم يتم العثور على محطة كاشير نشطة ذات وردية مفتوحة. ارجع إلى شاشة فتح السجل وافتح الوردية ثم أعد المحاولة." : "No active cashier terminal with an open shift was found. Return to the cash drawer, open the shift, and try again."); return; }
+    if (terminalsQuery.isLoading) { toast.info(isArabic ? "جارِ التحقق من الكاشير، أعد الضغط بعد لحظة." : "The cashier is still being verified. Try again in a moment."); return; }
     if (isDeferred && (!selectedCustomer || !selectedCustomer.hasDeferredAccount)) { toast.error(isArabic ? "الدفع الآجل يتطلب عميلاً بحساب آجل مفعّل." : "Deferred payment requires a customer with an enabled deferred account."); return; }
     if (isDeferred && Number(selectedCustomer?.deferredCreditLimit ?? 0) > 0 && Number(selectedCustomer?.deferredBalance ?? 0) + total > Number(selectedCustomer?.deferredCreditLimit ?? 0)) { toast.error(isArabic ? "إجمالي البيع يتجاوز الحد الائتماني الممنوح للعميل." : "This sale exceeds the customer's approved credit limit."); return; }
     if (!isDeferred) {
@@ -119,7 +157,7 @@ export default function MasdarPosPaymentSplit() {
         <button type="button" onClick={toggleDeferred} className={`mt-3 flex h-[34px] w-full items-center justify-between rounded-md border px-3 ${isDeferred ? "border-[#216596] bg-[#216596] text-white" : "border-slate-200 bg-white text-slate-700"}`}><span className="text-[14px] font-semibold">{isArabic ? "بيع آجل — قيد على حساب العميل" : "Deferred sale — charge customer account"}</span><span className={`grid h-5 w-5 place-items-center rounded border ${isDeferred ? "border-white bg-white text-[#216596]" : "border-slate-400 bg-white text-transparent"}`}><CheckCircle2 className="h-4 w-4" /></span></button>
         {isDeferred ? <div className={`mt-1.5 rounded-md px-2 py-2 text-[11px] font-medium ${selectedCustomer?.hasDeferredAccount ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{selectedCustomer?.hasDeferredAccount ? <><p className="font-bold">{selectedCustomer.name}</p><p className="mt-0.5">{isArabic ? `رصيد الحساب السابق: ${money(Number(selectedCustomer.deferredBalance ?? 0))} د.ب · الحد الائتماني: ${Number(selectedCustomer.deferredCreditLimit ?? 0) > 0 ? `${money(Number(selectedCustomer.deferredCreditLimit))} د.ب` : "غير محدد"}` : `Previous balance: ${money(Number(selectedCustomer.deferredBalance ?? 0))} BHD · Credit limit: ${Number(selectedCustomer.deferredCreditLimit ?? 0) > 0 ? `${money(Number(selectedCustomer.deferredCreditLimit))} BHD` : "Not set"}`}</p><p className="mt-0.5">{isArabic ? `سيُقيّد ${money(total)} د.ب على الحساب.` : `${money(total)} BHD will be charged to the account.`}</p></> : (isArabic ? "اختر من شاشة البيع عميلاً بحساب آجل مفعّل لإتمام البيع الآجل." : "Select a customer with an enabled deferred account from the sale screen.")}</div> : null}
         <div className="mt-2 grid overflow-hidden rounded-md border border-[#d5e1e8] text-[15px]">{[[isArabic ? "عدد الأصناف" : "Items", String(itemCount)], [isArabic ? "إجمالي المستحق" : "Amount due", money(total)], [isArabic ? "إجمالي المدفوع" : "Total paid", money(isDeferred ? 0 : paidTotal)], [isArabic ? "المبلغ المتبقي" : "Remaining", money(isDeferred ? total : remaining)]].map(([label, value]) => <div key={label} className="grid h-[36px] grid-cols-2 border-b border-[#d5e1e8] last:border-b-0"><span className="flex items-center justify-center bg-[#f2f7fa] text-[13px] font-semibold text-[#34556d]">{label}</span><span className="flex items-center justify-center bg-white font-mono text-[18px] font-semibold text-[#1d557e]">{value}</span></div>)}</div><label className="mt-3 block text-end text-[13px] font-semibold text-[#34556d]">{isArabic ? "ملاحظة البيع" : "Sale note"}<textarea value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 h-[64px] w-full resize-none rounded-md border border-slate-100 bg-[#f6f8f9] p-2 text-sm font-normal outline-none focus:ring-2 focus:ring-[#348dcc]/30" /></label></section>
-      <footer className="p-4 pt-5"><button type="button" onClick={completeTransaction} disabled={completeSaleMutation.isPending} className="flex h-[68px] w-full items-center justify-center gap-2 rounded-md bg-gradient-to-l from-[#5eaf69] to-[#86cc8e] text-[17px] font-semibold text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] disabled:cursor-wait disabled:opacity-65"><CheckCircle2 className="h-5 w-5" />{completeSaleMutation.isPending ? (isArabic ? "جارِ إتمام العملية…" : "Completing transaction…") : (isArabic ? "إتمام العملية" : "Complete transaction")}</button></footer>
+      <footer className="p-4 pt-5"><button type="button" onClick={completeTransaction} disabled={completeSaleMutation.isPending || paymentCompleted} className={`flex h-[68px] w-full items-center justify-center gap-2 rounded-md text-[17px] font-semibold text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] transition-all duration-200 disabled:cursor-wait disabled:opacity-65 ${paymentCompleted ? "bg-gradient-to-l from-emerald-600 to-emerald-500 ring-4 ring-emerald-200" : "bg-gradient-to-l from-[#5eaf69] to-[#86cc8e]"}`}><CheckCircle2 className={`h-5 w-5 ${paymentCompleted ? "animate-pulse" : ""}`} />{paymentCompleted ? (isArabic ? "تم الدفع بنجاح" : "Payment completed successfully") : completeSaleMutation.isPending ? (isArabic ? "جارِ إتمام العملية…" : "Completing transaction…") : (isArabic ? "إتمام العملية" : "Complete transaction")}</button></footer>
     </main>
     {authLine ? <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-5"><div role="dialog" aria-modal="true" aria-labelledby="payment-auth-title" className="w-full max-w-sm rounded-xl bg-white p-5 shadow-2xl"><div className="flex items-start justify-between gap-3"><div><h2 id="payment-auth-title" className="text-base font-bold text-[#173c5c]">{isArabic ? `رقم تفويض ${methodLabel(authLine.method, true)}` : `${methodLabel(authLine.method, false)} authorization reference`}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{isArabic ? `سيُحفظ هذا الرقم أسفل الفاتورة مع دفعة ${money(authLine.amount)} د.ب.` : `This reference will be saved on the invoice with the ${money(authLine.amount)} BHD payment.`}</p></div><button type="button" onClick={() => { setAuthLineId(null); setAuthValue(""); }} className="grid h-8 w-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button></div><input autoFocus value={authValue} onChange={(event) => setAuthValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") saveAuthReference(); }} inputMode="numeric" placeholder={isArabic ? "أدخل رقم التفويض" : "Enter authorization reference"} className="mt-4 h-11 w-full rounded-md border border-[#9fc5de] bg-sky-50 px-3 text-center font-mono text-base font-semibold text-[#173c5c] outline-none" /><div className="mt-4 grid grid-cols-2 gap-2"><button type="button" onClick={() => { setAuthLineId(null); setAuthValue(""); }} className="h-10 rounded-md border border-slate-200 text-sm font-semibold text-slate-600">{isArabic ? "إلغاء" : "Cancel"}</button><button type="button" onClick={saveAuthReference} className="h-10 rounded-md bg-[#216596] text-sm font-semibold text-white">{isArabic ? "حفظ التفويض" : "Save reference"}</button></div></div></div> : null}
   </div>;

@@ -160,12 +160,22 @@ export default function MasdarPosSale() {
   const cashiersQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
   const products = (productsQuery.data ?? []) as PosSearchProduct[];
   const customers = (customersQuery.data ?? []) as PosCustomer[];
-  const terminalId = useMemo(() => {
+  const requestedTerminalId = useMemo(() => {
     const value = new URLSearchParams(location.split("?")[1] ?? "").get("terminalId");
     const parsed = Number(value);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+    if (Number.isInteger(parsed) && parsed > 0) return parsed;
+    const storedTerminal = Number(window.localStorage.getItem("masdar-pos-terminal-id"));
+    if (Number.isInteger(storedTerminal) && storedTerminal > 0) return storedTerminal;
+    // توافق رجعي مع الجلسات القديمة التي كانت تحفظ رقم الكاشير في هذا المفتاح.
+    const legacyCashier = Number(window.localStorage.getItem("masdar-pos-cashier-id"));
+    return Number.isInteger(legacyCashier) && legacyCashier > 0 ? legacyCashier : null;
   }, [location]);
-  const activeTerminalId = terminalId ?? 0;
+  const activeTerminal = useMemo(() => {
+    const visible = cashiersQuery.data ?? [];
+    const requested = visible.find((terminal) => terminal.id === requestedTerminalId && terminal.isActive && terminal.canOperate && terminal.hasOpenShift);
+    return requested ?? visible.find((terminal) => terminal.isActive && terminal.canOperate && terminal.hasOpenShift) ?? null;
+  }, [cashiersQuery.data, requestedTerminalId]);
+  const activeTerminalId = activeTerminal?.id ?? 0;
   const utils = trpc.useUtils();
   const draftsQuery = trpc.pos.drafts.useQuery(
     { terminalId: activeTerminalId },
@@ -241,8 +251,8 @@ export default function MasdarPosSale() {
     [customers, selectedCustomerId],
   );
   const selectedCashier = useMemo(
-    () => (cashiersQuery.data ?? []).find((cashier) => cashier.id === terminalId) ?? null,
-    [cashiersQuery.data, terminalId],
+    () => (cashiersQuery.data ?? []).find((cashier) => cashier.id === activeTerminalId) ?? null,
+    [cashiersQuery.data, activeTerminalId],
   );
   const cashierName = selectedCashier?.name || (isArabic ? "كاشير مصدر - MASDAR" : "Masdar cashier");
 
@@ -462,7 +472,7 @@ export default function MasdarPosSale() {
       setCouponDiscount(0);
       return;
     }
-    if (!terminalId) {
+    if (!activeTerminalId) {
       toast.error(isArabic ? "اختر محطة تشغيل صالحة قبل تطبيق الكوبون" : "Select a valid terminal before applying a coupon");
       return;
     }
@@ -470,10 +480,18 @@ export default function MasdarPosSale() {
       toast.error(isArabic ? "أضف صنفاً إلى الفاتورة قبل تطبيق الكوبون" : "Add an item before applying a coupon");
       return;
     }
-    validateCouponMutation.mutate({ terminalId, couponCode: code, subtotal });
+    validateCouponMutation.mutate({ terminalId: activeTerminalId, couponCode: code, subtotal });
   };
 
   const handleProceedToPayment = () => {
+    if (cashiersQuery.isLoading) {
+      toast.info(isArabic ? "جارِ التحقق من محطة الكاشير…" : "Checking the cashier terminal…");
+      return;
+    }
+    if (!activeTerminalId) {
+      toast.error(isArabic ? "لا توجد محطة كاشير نشطة مرتبطة بحسابك مع سجل نقدي مفتوح" : "No active cashier terminal with an open cash register is available for your account");
+      return;
+    }
     if (cart.length === 0) {
       toast.error(isArabic ? "أضف صنفاً واحداً على الأقل قبل الدفع" : "Add at least one item before payment");
       window.setTimeout(() => searchInputRef.current?.focus(), 0);
@@ -482,7 +500,7 @@ export default function MasdarPosSale() {
 
     try {
       sessionStorage.setItem("masdarpos-payment-context", JSON.stringify({
-        terminalId,
+        terminalId: activeTerminalId,
         customerId: selectedCustomer?.id ?? null,
         items: cart.map((item) => ({ productId: item.id, quantity: getLinePricing(item).baseQuantity })),
         discount: manualDiscount,
@@ -501,7 +519,7 @@ export default function MasdarPosSale() {
     } catch {
       // يظل الانتقال متاحاً في البيئات التي لا توفر تخزين الجلسة.
     }
-    navigate(`/masdar-pos/payment?terminalId=${terminalId ?? ""}&total=${cartTotal}&items=${cart.length}&customerId=${selectedCustomer?.id ?? ""}&cashier=${encodeURIComponent(cashierName)}`);
+    navigate(`/masdar-pos/payment?terminalId=${activeTerminalId || ""}&total=${cartTotal}&items=${cart.length}&customerId=${selectedCustomer?.id ?? ""}&cashier=${encodeURIComponent(cashierName)}`);
   };
 
   if (loading || !isAuthenticated) {

@@ -95,7 +95,7 @@ async function assertAssignedCashierAccess(
   terminal: { assignedCashierAdminId: number | null; branchId: number | null },
   adminId: number,
 ) {
-  if (terminal.assignedCashierAdminId && terminal.assignedCashierAdminId !== adminId) {
+  if (terminal.assignedCashierAdminId && Number(terminal.assignedCashierAdminId) !== Number(adminId)) {
     const cashier = await db.getAdminById(terminal.assignedCashierAdminId);
     throw new TRPCError({
       code: "FORBIDDEN",
@@ -104,9 +104,9 @@ async function assertAssignedCashierAccess(
   }
   const admin = await db.getAdminById(adminId);
   if (!admin || admin.role === "superadmin") return;
-  const hasDirectTerminalAssignment = terminal.assignedCashierAdminId === adminId;
+  const hasDirectTerminalAssignment = terminal.assignedCashierAdminId != null && Number(terminal.assignedCashierAdminId) === Number(adminId);
   if (admin.posCashierBranchId) {
-    if (terminal.branchId !== admin.posCashierBranchId) {
+    if (Number(terminal.branchId) !== Number(admin.posCashierBranchId)) {
       throw new TRPCError({ code: "FORBIDDEN", message: "هذه المحطة خارج فرع نقطة البيع المعيّن لحساب الكاشير" });
     }
     return;
@@ -175,14 +175,14 @@ const posRouter = router({
     const visibleTerminals = ctx.admin.role === "superadmin"
       ? terminals
       : terminals.filter((terminal) => {
-          if (terminal.assignedCashierAdminId && terminal.assignedCashierAdminId !== ctx.admin.id) return false;
-          if (ctx.admin.posCashierBranchId) return terminal.branchId === ctx.admin.posCashierBranchId;
+          if (terminal.assignedCashierAdminId && Number(terminal.assignedCashierAdminId) !== Number(ctx.admin.id)) return false;
+          if (ctx.admin.posCashierBranchId) return Number(terminal.branchId) === Number(ctx.admin.posCashierBranchId);
           // assignedCashierAdminId الفارغ يعني أن المحطة متاحة للكاشير غير المرتبط بفرع.
-          return !terminal.assignedCashierAdminId || terminal.assignedCashierAdminId === ctx.admin.id;
+          return !terminal.assignedCashierAdminId || Number(terminal.assignedCashierAdminId) === Number(ctx.admin.id);
         });
     return Promise.all(visibleTerminals.map(async (terminal) => ({
       ...terminal,
-      canOperate: !terminal.assignedCashierAdminId || terminal.assignedCashierAdminId === ctx.admin.id,
+      canOperate: !terminal.assignedCashierAdminId || Number(terminal.assignedCashierAdminId) === Number(ctx.admin.id),
       hasOpenShift: Boolean(await db.getOpenPosCashRegisterShift(terminal.id)),
     })));
   }),
@@ -401,13 +401,42 @@ const posRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const terminal = await db.getPosTerminalById(input.terminalId);
+      // لا نعتمد على معرف قديم محفوظ في الرابط أو التخزين المحلي؛ نحسم محطة تشغيلية
+      // مرتبطة بحساب الكاشير ووردية مفتوحة، ثم نستخدم نفس المعرف في كامل العملية.
+      const requestedTerminal = await db.getPosTerminalById(input.terminalId);
+      const visibleTerminals = (await db.listPosTerminals()).filter((candidate) => {
+        if (!candidate.isActive) return false;
+        if (candidate.assignedCashierAdminId && Number(candidate.assignedCashierAdminId) !== Number(ctx.admin.id)) return false;
+        if (ctx.admin.role !== "superadmin" && ctx.admin.posCashierBranchId && Number(candidate.branchId) !== Number(ctx.admin.posCashierBranchId)) return false;
+        if (ctx.admin.role !== "superadmin" && !ctx.admin.posCashierBranchId && candidate.assignedCashierAdminId && Number(candidate.assignedCashierAdminId) !== Number(ctx.admin.id)) return false;
+        return true;
+      });
+      const orderedTerminals = [
+        ...(requestedTerminal ? [requestedTerminal] : []),
+        ...visibleTerminals.filter((candidate) => candidate.id !== requestedTerminal?.id),
+      ];
+      let terminal: NonNullable<typeof requestedTerminal> | null = null;
+      let openShift: NonNullable<Awaited<ReturnType<typeof db.getOpenPosCashRegisterShift>>> | null = null;
+      for (const candidate of orderedTerminals) {
+        if (!candidate.isActive) continue;
+        try {
+          await assertAssignedCashierAccess(candidate, ctx.admin.id);
+        } catch {
+          continue;
+        }
+        const shift = await db.getOpenPosCashRegisterShift(candidate.id);
+        if (shift) {
+          terminal = candidate;
+          openShift = shift;
+          break;
+        }
+      }
       if (!terminal || !terminal.isActive) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+        throw new TRPCError({ code: "NOT_FOUND", message: "لم يتم العثور على محطة كاشير نشطة مرتبطة بحسابك" });
       }
       await assertAssignedCashierAccess(terminal, ctx.admin.id);
-      const openShift = await db.getOpenPosCashRegisterShift(input.terminalId);
       if (!openShift) throw new TRPCError({ code: "BAD_REQUEST", message: "يجب فتح السجل النقدي قبل إتمام البيع" });
+      const resolvedTerminalId = terminal.id;
       if (input.fulfillmentType === "delivery" && !input.driverId) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "يرجى اختيار مندوب توصيل للطلب" });
       }
@@ -599,7 +628,7 @@ const posRouter = router({
       const changeAmount = 0;
       const salePayload = {
         invoiceNumber,
-        terminalId: input.terminalId,
+        terminalId: resolvedTerminalId,
         shiftId: openShift.id,
         cashierAdminId: ctx.admin.id,
         customerId: customer?.id ?? null,
@@ -748,7 +777,7 @@ const posRouter = router({
         db.getOpenPosCashRegisterShift(input.terminalId),
         db.listPosCashRegisterShifts(input.terminalId),
       ]);
-      return { terminal, openShift: openShift ?? null, shifts, canOperate: !terminal.assignedCashierAdminId || terminal.assignedCashierAdminId === ctx.admin.id };
+      return { terminal, openShift: openShift ?? null, shifts, canOperate: !terminal.assignedCashierAdminId || Number(terminal.assignedCashierAdminId) === Number(ctx.admin.id) };
     }),
   openCashRegister: adminSessionProcedure
     .input(z.object({ terminalId: z.number().int().positive(), openingBalance: cashBalanceSchema }))
@@ -6144,6 +6173,9 @@ const deliveryRouter = router({
       return { success: true };
     }),
   // ---------- مزودو المدفوعات الإلكترونية المباشرة ----------
+  tapFailuresAdmin: adminSessionProcedure.query(async () => {
+    return { failures: await db.listRecentTapPaymentFailures(12) };
+  }),
   electronicProvidersAdmin: adminSessionProcedure.query(async () => {
     return {
       providers: await readElectronicPaymentProvidersConfig(),

@@ -8,7 +8,8 @@ import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
 
 const MPOS_LOGO_URL = "/manus-storage/mpos-logo_95975785.png";
-const MPOS_CASHIER_STORAGE_KEY = "masdar-pos-cashier-id";
+const MPOS_TERMINAL_STORAGE_KEY = "masdar-pos-terminal-id";
+const MPOS_LEGACY_TERMINAL_STORAGE_KEY = "masdar-pos-cashier-id";
 
 function normalizeCashValue(value: string) {
   const numeric = Number(value.replace(",", "."));
@@ -22,8 +23,8 @@ export default function MasdarPosCashDrawer() {
   const [openingBalance, setOpeningBalance] = useState("0.000");
   const [terminalId, setTerminalId] = useState<number | null>(() => {
     if (typeof window === "undefined") return null;
-    const savedCashierId = Number(window.localStorage.getItem(MPOS_CASHIER_STORAGE_KEY));
-    return Number.isInteger(savedCashierId) && savedCashierId > 0 ? savedCashierId : null;
+    const savedTerminalId = Number(window.localStorage.getItem(MPOS_TERMINAL_STORAGE_KEY) ?? window.localStorage.getItem(MPOS_LEGACY_TERMINAL_STORAGE_KEY));
+    return Number.isInteger(savedTerminalId) && savedTerminalId > 0 ? savedTerminalId : null;
   });
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
@@ -43,9 +44,9 @@ export default function MasdarPosCashDrawer() {
   }, [isAuthenticated, loading, navigate]);
 
   useEffect(() => {
-    if (hasInitializedTerminal.current || terminals.length === 0) return;
-    hasInitializedTerminal.current = true;
-    if (openOperatingTerminal) {
+    if (terminals.length === 0) return;
+    // لا نحتفظ بمحطة قديمة نشطة لكنها بلا وردية إذا كانت هناك محطة تشغيلية مفتوحة.
+    if (openOperatingTerminal && (!selectedTerminal?.isActive || !selectedTerminal.canOperate || !selectedTerminal.hasOpenShift)) {
       setTerminalId(openOperatingTerminal.id);
       return;
     }
@@ -55,7 +56,11 @@ export default function MasdarPosCashDrawer() {
   }, [openOperatingTerminal, selectedTerminal, terminals]);
 
   useEffect(() => {
-    if (terminalId !== null) window.localStorage.setItem(MPOS_CASHIER_STORAGE_KEY, String(terminalId));
+    if (terminalId !== null) {
+      window.localStorage.setItem(MPOS_TERMINAL_STORAGE_KEY, String(terminalId));
+      // توافق رجعي مع نسخ MPos السابقة التي استخدمت اسم المفتاح القديم للمحطة.
+      window.localStorage.setItem(MPOS_LEGACY_TERMINAL_STORAGE_KEY, String(terminalId));
+    }
   }, [terminalId]);
 
   useEffect(() => {

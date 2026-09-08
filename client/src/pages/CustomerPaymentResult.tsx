@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCustomerAuth } from "@/hooks/useCustomerAuth";
 import { trpc } from "@/lib/trpc";
-import { AlertCircle, CheckCircle2, Clock3, Loader2, ShieldCheck } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock3, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { useMemo } from "react";
 import { useLocation } from "wouter";
 
@@ -34,6 +34,9 @@ export default function CustomerPaymentResult() {
     }
   );
 
+  const retryCheckout = trpc.delivery.tapCreateCheckout.useMutation({
+    onSuccess: ({ redirectUrl }) => { window.location.assign(redirectUrl); },
+  });
   const payment = statusQuery.data;
   const paymentVerified = payment?.webhookVerified === true && payment.status === "captured";
   const failed = FAILURE_STATUSES.has(payment?.status ?? "");
@@ -117,6 +120,16 @@ export default function CustomerPaymentResult() {
                   <div className="flex items-center justify-between gap-4"><span className="text-slate-500">{t("tapResultOrder")}</span><strong className="text-slate-800">#{payment?.orderNumber}</strong></div>
                   <div className="mt-2 flex items-center justify-between gap-4"><span className="text-slate-500">{t("tapResultAmount")}</span><strong className="text-slate-800" dir="ltr">{Number(payment?.expectedAmount ?? 0).toFixed(3)} BHD</strong></div>
                 </div>
+                {failed ? (
+                  <div className="space-y-2">
+                    <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold leading-6 text-rose-800">{isEnglish ? "Tap declined or cancelled this payment. No successful payment was recorded." : "تم رفض أو إلغاء عملية الدفع عبر Tap. لم يتم تسجيل دفعة ناجحة."}</p>
+                    <Button type="button" className="w-full bg-rose-600 hover:bg-rose-700" disabled={retryCheckout.isPending || !token || !orderId} onClick={() => retryCheckout.mutate({ token: token!, orderId: orderId! })}>
+                      {retryCheckout.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                      {isEnglish ? "Retry payment" : "إعادة محاولة الدفع"}
+                    </Button>
+                    {retryCheckout.error ? <p className="text-xs font-medium text-rose-700">{retryCheckout.error.message}</p> : null}
+                  </div>
+                ) : null}
                 {payment?.environment === "test" && (
                   <p className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700"><ShieldCheck className="h-3.5 w-3.5" />{t("tapResultTestMode")}</p>
                 )}

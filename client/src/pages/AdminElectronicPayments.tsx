@@ -7,7 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { CreditCard, KeyRound, Loader2, Save, ShieldCheck, WifiOff } from "lucide-react";
+import { AlertTriangle, CreditCard, KeyRound, Loader2, Save, ShieldCheck, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -46,6 +46,7 @@ export default function AdminElectronicPayments() {
   const { language, t } = useLanguage();
   const utils = trpc.useUtils();
   const providersQuery = trpc.delivery.electronicProvidersAdmin.useQuery();
+  const failuresQuery = trpc.delivery.tapFailuresAdmin.useQuery(undefined, { refetchInterval: 30000 });
   const [draft, setDraft] = useState<Provider[] | null>(null);
   const paymentConfig = providersQuery.data as ProvidersResponse | undefined;
   const configuredProviders = paymentConfig?.providers ?? [];
@@ -96,6 +97,21 @@ export default function AdminElectronicPayments() {
             </AlertDescription>
           </Alert>
         )}
+
+        <Alert className="border-[#f6d7a8] bg-[#fffaf0] text-[#7a4b08]">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle className="font-bold">{language === "ar" ? "تنبيهات عمليات الدفع الفاشلة" : "Failed payment alerts"}</AlertTitle>
+          <AlertDescription className="leading-6">
+            {failuresQuery.isLoading ? (language === "ar" ? "جارِ تحميل آخر التنبيهات…" : "Loading recent alerts…") : failuresQuery.isError ? (language === "ar" ? "تعذر تحميل تنبيهات الدفع حالياً. تحقق من سجل الخادم." : "Payment alerts could not be loaded. Check the server log.") : failuresQuery.data?.failures?.length ? (language === "ar" ? `يوجد ${failuresQuery.data.failures.length} محاولة دفع فاشلة أو ملغاة تحتاج متابعة.` : `${failuresQuery.data.failures.length} failed or cancelled payment attempts need review.`) : (language === "ar" ? "لا توجد عمليات فاشلة حديثة." : "No recent failed payments.")}
+          </AlertDescription>
+        </Alert>
+
+        {failuresQuery.data?.failures?.length ? (
+          <section className="overflow-hidden rounded-3xl border border-amber-200 bg-white shadow-sm">
+            <div className="flex items-center justify-between border-b border-amber-100 bg-amber-50 px-5 py-4"><h2 className="font-extrabold text-amber-900">{language === "ar" ? "آخر محاولات Tap الفاشلة" : "Recent Tap failures"}</h2><Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">{failuresQuery.data.failures.length}</Badge></div>
+            <div className="divide-y divide-slate-100">{failuresQuery.data.failures.map((failure) => <div key={failure.id} className="grid gap-2 px-5 py-3 text-sm md:grid-cols-[1fr_auto_auto] md:items-center"><div><p className="font-bold text-slate-800">{failure.orderNumber ? `#${failure.orderNumber}` : `#${failure.orderId}`}</p><p className="text-xs text-slate-500">{failure.failureMessage || (language === "ar" ? "رفض أو فشل غير مفصل من المزود" : "Provider failure without details")}</p></div><span className="font-mono text-xs text-slate-600" dir="ltr">{Number(failure.expectedAmount).toFixed(3)} {failure.currency}</span><span className="text-xs text-slate-500">{new Date(failure.createdAt).toLocaleString(language === "ar" ? "ar-BH" : "en-BH")}</span></div>)}</div>
+          </section>
+        ) : null}
 
         <Alert className="border-[#a8d1ec] bg-[#eff9ff] text-[#16486b]">
           <ShieldCheck className="h-4 w-4" />

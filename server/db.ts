@@ -4332,3 +4332,32 @@ export async function getApprovalAuditStats() {
   }
   return { approved, rejected };
 }
+
+
+/** يعيد أحدث محاولات Tap الفاشلة ببيانات تشغيلية منقّحة للوحة الإدارة فقط. */
+export async function listRecentTapPaymentFailures(limit = 10) {
+  const db = await getDb();
+  if (!db) return [];
+  const safeLimit = Math.min(50, Math.max(1, Math.floor(limit)));
+  return db
+    .select({
+      id: paymentTransactions.id,
+      orderId: paymentTransactions.orderId,
+      orderNumber: paymentTransactions.orderNumber,
+      environment: paymentTransactions.environment,
+      status: paymentTransactions.status,
+      expectedAmount: paymentTransactions.expectedAmount,
+      currency: paymentTransactions.currency,
+      failureCode: paymentTransactions.failureCode,
+      failureMessage: paymentTransactions.failureMessage,
+      createdAt: paymentTransactions.createdAt,
+      webhookReceivedAt: paymentTransactions.webhookReceivedAt,
+    })
+    .from(paymentTransactions)
+    .where(and(
+      eq(paymentTransactions.provider, "tap"),
+      inArray(paymentTransactions.status, ["failed", "cancelled", "expired"]),
+    ))
+    .orderBy(desc(paymentTransactions.createdAt))
+    .limit(safeLimit);
+}
