@@ -370,3 +370,19 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(paymentSource).toContain("fulfillmentType");
   });
 });
+
+
+describe("قراءة معاملات شاشة دفع MPos", () => {
+  const paymentSource = readFileSync(
+    resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"),
+    "utf8"
+  );
+
+  it("يستخدم query string المتصفح عند إعادة wouter المسار دون معاملات", () => {
+    expect(paymentSource).toContain('location.includes("?")');
+    expect(paymentSource).toContain('window.location.search.slice(1)');
+    expect(paymentSource).toContain("new URLSearchParams(inlineQuery || browserQuery)");
+    expect(paymentSource).toContain('search.get("total")');
+    expect(paymentSource).toContain('search.get("items")');
+  });
+});

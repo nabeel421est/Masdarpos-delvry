@@ -47,7 +47,11 @@ export default function MasdarPosPaymentSplit() {
   const { isAuthenticated, loading } = useAdminAuth();
   const [location, navigate] = useLocation();
   const isArabic = dir === "rtl";
-  const search = useMemo(() => new URLSearchParams(location.split("?")[1] ?? ""), [location]);
+  const search = useMemo(() => {
+    const inlineQuery = location.includes("?") ? location.slice(location.indexOf("?") + 1) : "";
+    const browserQuery = typeof window !== "undefined" ? window.location.search.slice(1) : "";
+    return new URLSearchParams(inlineQuery || browserQuery);
+  }, [location]);
   const routeTerminalId = Math.max(0, Number(search.get("terminalId") ?? 0) || 0);
   const total = Math.max(0, Number(search.get("total") ?? 0) || 0);
   const itemCount = Math.max(0, Number(search.get("items") ?? 0) || 0);
