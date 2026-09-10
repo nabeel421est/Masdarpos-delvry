@@ -11,6 +11,7 @@ describe("قائمة بوابة MPos للجوال", () => {
     resolve(process.cwd(), "client/src/i18n/translations.ts"),
     "utf8"
   );
+  const routersSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
 
   it("تعرض عناصر القائمة المرجعية كاملة بالعربية والإنجليزية", () => {
     const menuKeys = [
@@ -139,6 +140,19 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(paymentSource).toContain("terminal.canOperate && terminal.hasOpenShift");
     expect(paymentSource).toContain("requestedTerminalId");
     expect(paymentSource).toContain("effectiveTerminalId = currentTerminal?.id ?? (terminalsQuery.isLoading ? requestedTerminalId : 0)");
+  });
+
+  it("يحرس فصل الدفع الإلكتروني المحلي في MPos عن Tap Checkout المستضاف", () => {
+    const paymentSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"),
+      "utf8"
+    );
+
+    expect(paymentSource).toContain('method === "electronic" ? "benefit" : method');
+    expect(paymentSource).not.toContain("tapCreateCheckout.useMutation");
+    expect(routersSource).toContain("tapCreateCheckout: publicProcedure");
+    expect(routersSource).toContain('session.userType !== "customer"');
+    expect(routersSource).toContain('order.paymentMethod !== "card"');
   });
 
   it("يمنع متابعة الدفع عندما تكون فاتورة MPos فارغة", () => {
