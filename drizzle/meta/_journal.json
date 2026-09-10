@@ -393,6 +393,13 @@
       "when": 1788252192998,
       "tag": "0055_sour_luke_cage",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "5",
+      "when": 1789039451963,
+      "tag": "0056_red_valeria_richards",
+      "breakpoints": true
     }
   ]
 }

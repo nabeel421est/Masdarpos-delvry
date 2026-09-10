@@ -2,11 +2,13 @@ import {
   bigint,
   boolean,
   decimal,
+  index,
   int,
   mysqlEnum,
   mysqlTable,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
 
@@ -868,6 +870,258 @@ export const saleUsageLog = mysqlTable("sale_usage_log", {
 });
 export type SaleUsageLogRow = typeof saleUsageLog.$inferSelect;
 export type InsertSaleUsageLog = typeof saleUsageLog.$inferInsert;
+
+/** العملاء التجاريون الذين يمتلك كل منهم اشتراكاً ونسخة أو أكثر من نظام التوصيل. */
+export const subscriptionTenants = mysqlTable("subscription_tenants", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 200 }).notNull(),
+  slug: varchar("slug", { length: 100 }).notNull().unique(),
+  contactName: varchar("contactName", { length: 200 }),
+  contactEmail: varchar("contactEmail", { length: 320 }),
+  contactPhone: varchar("contactPhone", { length: 40 }),
+  status: mysqlEnum("status", ["active", "suspended", "archived"]).default("active").notNull(),
+  billingCurrency: varchar("billingCurrency", { length: 3 }).default("BHD").notNull(),
+  locale: varchar("locale", { length: 10 }).default("ar").notNull(),
+  notes: text("notes"),
+  createdByAdminId: int("createdByAdminId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  statusCreatedIdx: index("sub_tenants_status_created_idx").on(table.status, table.createdAt),
+}));
+export type SubscriptionTenant = typeof subscriptionTenants.$inferSelect;
+export type InsertSubscriptionTenant = typeof subscriptionTenants.$inferInsert;
+
+/** نسخة تشغيل مستقلة من النظام تخص عميلاً واحداً، ويمكن للعميل امتلاك أكثر من نسخة. */
+export const subscriptionInstances = mysqlTable("subscription_instances", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  instanceKey: varchar("instanceKey", { length: 100 }).notNull().unique(),
+  domain: varchar("domain", { length: 255 }),
+  status: mysqlEnum("status", ["provisioning", "active", "suspended", "archived"])
+    .default("provisioning")
+    .notNull(),
+  region: varchar("region", { length: 40 }),
+  metadataJson: text("metadataJson"),
+  createdByAdminId: int("createdByAdminId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  tenantStatusIdx: index("sub_instances_tenant_status_idx").on(table.tenantId, table.status),
+  tenantCreatedIdx: index("sub_instances_tenant_created_idx").on(table.tenantId, table.createdAt),
+}));
+export type SubscriptionInstance = typeof subscriptionInstances.$inferSelect;
+export type InsertSubscriptionInstance = typeof subscriptionInstances.$inferInsert;
+
+/** أقسام النظام العليا، مثل الطلبات والمخزون ونقاط البيع والتتبع. */
+export const subscriptionSections = mysqlTable("subscription_sections", {
+  id: int("id").autoincrement().primaryKey(),
+  code: varchar("code", { length: 80 }).notNull().unique(),
+  nameAr: varchar("nameAr", { length: 160 }).notNull(),
+  nameEn: varchar("nameEn", { length: 160 }),
+  description: text("description"),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type SubscriptionSection = typeof subscriptionSections.$inferSelect;
+export type InsertSubscriptionSection = typeof subscriptionSections.$inferInsert;
+
+/** الخدمات الدقيقة التي يمكن تضمينها في خطة أو تعطيلها مركزياً أو تخصيصها لكل نسخة. */
+export const subscriptionServices = mysqlTable("subscription_services", {
+  id: int("id").autoincrement().primaryKey(),
+  sectionId: int("sectionId").notNull(),
+  code: varchar("code", { length: 100 }).notNull().unique(),
+  nameAr: varchar("nameAr", { length: 160 }).notNull(),
+  nameEn: varchar("nameEn", { length: 160 }),
+  description: text("description"),
+  isActive: boolean("isActive").default(true).notNull(),
+  isGloballyEnabled: boolean("isGloballyEnabled").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  sectionAvailabilityIdx: index("sub_services_section_availability_idx").on(
+    table.sectionId,
+    table.isActive,
+    table.isGloballyEnabled,
+  ),
+}));
+export type SubscriptionService = typeof subscriptionServices.$inferSelect;
+export type InsertSubscriptionService = typeof subscriptionServices.$inferInsert;
+
+/** الخطط المجانية أو الشهرية أو السنوية؛ معرف سعر المزود ليس سراً ويُخزن للربط فقط. */
+export const subscriptionPlans = mysqlTable("subscription_plans", {
+  id: int("id").autoincrement().primaryKey(),
+  code: varchar("code", { length: 80 }).notNull().unique(),
+  nameAr: varchar("nameAr", { length: 160 }).notNull(),
+  nameEn: varchar("nameEn", { length: 160 }),
+  description: text("description"),
+  billingInterval: mysqlEnum("billingInterval", ["free", "month", "year"]).notNull(),
+  price: decimal("price", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  currency: varchar("currency", { length: 3 }).default("BHD").notNull(),
+  trialDays: int("trialDays").default(0).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  provider: mysqlEnum("provider", ["none", "stripe"]).default("none").notNull(),
+  providerPriceId: varchar("providerPriceId", { length: 191 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  activeIntervalIdx: index("sub_plans_active_interval_idx").on(table.isActive, table.billingInterval),
+  providerPriceIdx: index("sub_plans_provider_price_idx").on(table.provider, table.providerPriceId),
+}));
+export type SubscriptionPlan = typeof subscriptionPlans.$inferSelect;
+export type InsertSubscriptionPlan = typeof subscriptionPlans.$inferInsert;
+
+/** الخدمات المضمنة في كل خطة، مع حد استخدام اختياري للخدمات المقاسة. */
+export const subscriptionPlanServices = mysqlTable("subscription_plan_services", {
+  id: int("id").autoincrement().primaryKey(),
+  planId: int("planId").notNull(),
+  serviceId: int("serviceId").notNull(),
+  isIncluded: boolean("isIncluded").default(true).notNull(),
+  usageLimit: int("usageLimit"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  planServiceUnique: uniqueIndex("sub_plan_services_plan_service_uidx").on(table.planId, table.serviceId),
+  serviceIdx: index("sub_plan_services_service_idx").on(table.serviceId),
+}));
+export type SubscriptionPlanService = typeof subscriptionPlanServices.$inferSelect;
+export type InsertSubscriptionPlanService = typeof subscriptionPlanServices.$inferInsert;
+
+/** دورة حياة الاشتراك محلياً؛ لا تصبح الخطط المدفوعة نشطة إلا بعد Webhook موثق من المزود. */
+export const tenantSubscriptions = mysqlTable("tenant_subscriptions", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  instanceId: int("instanceId").notNull(),
+  planId: int("planId").notNull(),
+  status: mysqlEnum("status", [
+    "incomplete",
+    "trialing",
+    "active",
+    "past_due",
+    "grace",
+    "suspended",
+    "cancelled",
+  ])
+    .default("incomplete")
+    .notNull(),
+  billingInterval: mysqlEnum("billingInterval", ["free", "month", "year"]).notNull(),
+  unitAmount: decimal("unitAmount", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  currency: varchar("currency", { length: 3 }).default("BHD").notNull(),
+  provider: mysqlEnum("provider", ["none", "stripe"]).default("none").notNull(),
+  providerCustomerId: varchar("providerCustomerId", { length: 191 }),
+  providerSubscriptionId: varchar("providerSubscriptionId", { length: 191 }).unique(),
+  currentPeriodStart: timestamp("currentPeriodStart"),
+  currentPeriodEnd: timestamp("currentPeriodEnd"),
+  trialEndsAt: timestamp("trialEndsAt"),
+  graceEndsAt: timestamp("graceEndsAt"),
+  cancelAtPeriodEnd: boolean("cancelAtPeriodEnd").default(false).notNull(),
+  cancelledAt: timestamp("cancelledAt"),
+  lastPaymentAt: timestamp("lastPaymentAt"),
+  createdByAdminId: int("createdByAdminId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  tenantStatusIdx: index("tenant_subs_tenant_status_idx").on(table.tenantId, table.status),
+  instanceStatusIdx: index("tenant_subs_instance_status_idx").on(table.instanceId, table.status),
+  planStatusIdx: index("tenant_subs_plan_status_idx").on(table.planId, table.status),
+  periodEndIdx: index("tenant_subs_status_period_end_idx").on(table.status, table.currentPeriodEnd),
+}));
+export type TenantSubscription = typeof tenantSubscriptions.$inferSelect;
+export type InsertTenantSubscription = typeof tenantSubscriptions.$inferInsert;
+
+/** تخصيص خدمة لنسخة بعينها؛ التعطيل المركزي للخدمة يظل أعلى أولوية من هذا الاستثناء. */
+export const instanceServiceOverrides = mysqlTable("instance_service_overrides", {
+  id: int("id").autoincrement().primaryKey(),
+  instanceId: int("instanceId").notNull(),
+  serviceId: int("serviceId").notNull(),
+  isEnabled: boolean("isEnabled").notNull(),
+  reason: varchar("reason", { length: 500 }),
+  expiresAt: timestamp("expiresAt"),
+  setByAdminId: int("setByAdminId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  instanceServiceUnique: uniqueIndex("instance_service_override_uidx").on(table.instanceId, table.serviceId),
+  expiryIdx: index("instance_service_override_expiry_idx").on(table.instanceId, table.expiresAt),
+}));
+export type InstanceServiceOverride = typeof instanceServiceOverrides.$inferSelect;
+export type InsertInstanceServiceOverride = typeof instanceServiceOverrides.$inferInsert;
+
+/** فواتير الاشتراك المتكررة وحالات الفشل وإعادة المحاولة القادمة. */
+export const subscriptionInvoices = mysqlTable("subscription_invoices", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  subscriptionId: int("subscriptionId").notNull(),
+  provider: mysqlEnum("provider", ["stripe"]).default("stripe").notNull(),
+  providerInvoiceId: varchar("providerInvoiceId", { length: 191 }).notNull().unique(),
+  status: mysqlEnum("status", ["draft", "open", "paid", "failed", "void", "uncollectible"])
+    .default("draft")
+    .notNull(),
+  amountDue: decimal("amountDue", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  amountPaid: decimal("amountPaid", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  currency: varchar("currency", { length: 3 }).default("BHD").notNull(),
+  attemptCount: int("attemptCount").default(0).notNull(),
+  dueAt: timestamp("dueAt"),
+  nextPaymentAttemptAt: timestamp("nextPaymentAttemptAt"),
+  paidAt: timestamp("paidAt"),
+  hostedInvoiceUrl: varchar("hostedInvoiceUrl", { length: 500 }),
+  lastErrorCode: varchar("lastErrorCode", { length: 100 }),
+  lastErrorMessage: varchar("lastErrorMessage", { length: 500 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  subscriptionStatusIdx: index("sub_invoices_subscription_status_idx").on(table.subscriptionId, table.status),
+  tenantStatusIdx: index("sub_invoices_tenant_status_idx").on(table.tenantId, table.status),
+  retryIdx: index("sub_invoices_status_retry_idx").on(table.status, table.nextPaymentAttemptAt),
+}));
+export type SubscriptionInvoice = typeof subscriptionInvoices.$inferSelect;
+export type InsertSubscriptionInvoice = typeof subscriptionInvoices.$inferInsert;
+
+/** سجل مانع للتكرار لكل Webhook فوترة؛ نخزن البصمة والنتيجة لا الأسرار ولا بيانات البطاقة. */
+export const subscriptionWebhookEvents = mysqlTable("subscription_webhook_events", {
+  id: int("id").autoincrement().primaryKey(),
+  provider: mysqlEnum("provider", ["stripe"]).default("stripe").notNull(),
+  providerEventId: varchar("providerEventId", { length: 191 }).notNull().unique(),
+  eventType: varchar("eventType", { length: 160 }).notNull(),
+  status: mysqlEnum("status", ["received", "processed", "ignored", "failed"])
+    .default("received")
+    .notNull(),
+  payloadHash: varchar("payloadHash", { length: 64 }).notNull(),
+  tenantId: int("tenantId"),
+  subscriptionId: int("subscriptionId"),
+  errorMessage: varchar("errorMessage", { length: 500 }),
+  receivedAt: timestamp("receivedAt").defaultNow().notNull(),
+  processedAt: timestamp("processedAt"),
+}, table => ({
+  statusReceivedIdx: index("sub_webhooks_status_received_idx").on(table.status, table.receivedAt),
+  subscriptionIdx: index("sub_webhooks_subscription_idx").on(table.subscriptionId, table.receivedAt),
+}));
+export type SubscriptionWebhookEvent = typeof subscriptionWebhookEvents.$inferSelect;
+export type InsertSubscriptionWebhookEvent = typeof subscriptionWebhookEvents.$inferInsert;
+
+/** سجل تدقيق مركزي لتغييرات العملاء والخطط والخدمات والاشتراكات والنسخ. */
+export const subscriptionAuditLogs = mysqlTable("subscription_audit_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId"),
+  instanceId: int("instanceId"),
+  entityType: varchar("entityType", { length: 80 }).notNull(),
+  entityId: int("entityId"),
+  action: varchar("action", { length: 80 }).notNull(),
+  beforeJson: text("beforeJson"),
+  afterJson: text("afterJson"),
+  actorAdminId: int("actorAdminId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  tenantCreatedIdx: index("sub_audit_tenant_created_idx").on(table.tenantId, table.createdAt),
+  instanceCreatedIdx: index("sub_audit_instance_created_idx").on(table.instanceId, table.createdAt),
+  entityCreatedIdx: index("sub_audit_entity_created_idx").on(table.entityType, table.entityId, table.createdAt),
+}));
+export type SubscriptionAuditLog = typeof subscriptionAuditLogs.$inferSelect;
+export type InsertSubscriptionAuditLog = typeof subscriptionAuditLogs.$inferInsert;
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;

@@ -38,3 +38,11 @@ export const requireAdminSession = t.middleware(async ({ ctx, next }) => {
 });
 
 export const adminSessionProcedure = t.procedure.use(requireAdminSession);
+
+/** إجراء محصور بالمدير العام لإدارة الإعدادات المركزية متعددة العملاء. */
+export const superadminProcedure = adminSessionProcedure.use(({ ctx, next }) => {
+  if (ctx.admin.role !== "superadmin") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "هذه الصلاحية للمدير العام فقط" });
+  }
+  return next({ ctx });
+});

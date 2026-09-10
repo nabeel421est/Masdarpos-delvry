@@ -14,7 +14,8 @@ import * as push from "./push";
 import * as scheduled from "./scheduledBroadcasts";
 import { storagePut } from "./storage";
 import { storeRouter } from "./routers/store";
-import { adminSessionProcedure, getAdminTokenFromReq } from "./adminProcedures";
+import { subscriptionsRouter } from "./routers/subscriptions";
+import { adminSessionProcedure, getAdminTokenFromReq, superadminProcedure } from "./adminProcedures";
 import {
   getPortalSplash,
   setPortalSplash as savePortalSplash,
@@ -35,14 +36,6 @@ import {
 } from "./invoicePdf";
 import { getMposPrintBranding, MPOS_PRINT_BRANDING_SETTING_KEY, mposPrintBrandingSchema } from "./mposPrintBranding";
 import { createTapHostedCheckout, getTapSecretForEnvironment, TapPaymentError } from "./tapPayments";
-// إجراء خاص بالمدير العام فقط (superadmin) — لإدارة مستخدمي النظام والصلاحيات
-const superadminProcedure = adminSessionProcedure.use(({ ctx, next }) => {
-  if ((ctx as { admin: { role: string } }).admin.role !== "superadmin") {
-    throw new TRPCError({ code: "FORBIDDEN", message: "هذه الصلاحية للمدير العام فقط" });
-  }
-  return next({ ctx });
-});
-
 const posTerminalSettingsPayloadSchema = z.object({
   values: z
     .record(z.string(), z.string().max(500))
@@ -6442,6 +6435,7 @@ export const appRouter = router({
   chat: chatRouter,
   push: pushRouter,
   store: storeRouter,
+  subscriptions: subscriptionsRouter,
   coupons: couponsRouter,
   delivery: deliveryRouter,
   pos: posRouter,

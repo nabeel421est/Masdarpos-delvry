@@ -34,6 +34,7 @@ import {
   ShoppingBag,
   Smartphone,
   Star,
+  Layers3,
   Tag,
   TicketPercent,
   BellRing,
@@ -132,7 +133,7 @@ function useDelayedOrdersAlert(t: (k: TranslationKey) => string, navigate: (p: s
   }, [delayedData, t, navigate]);
 }
 
-const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: TranslationKey }[] = [
+const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: TranslationKey; superadminOnly?: boolean }[] = [
   { path: "/dashboard", icon: LayoutDashboard, labelKey: "dashboard" },
   { path: "/orders", icon: Package, labelKey: "orders" },
   { path: "/drivers", icon: Truck, labelKey: "drivers" },
@@ -142,6 +143,7 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/inventory", icon: Boxes, labelKey: "inventoryNav" },
   { path: "/delivery-payments", icon: Bike, labelKey: "deliveryPaymentsNav" },
   { path: "/electronic-payments", icon: CircleDollarSign, labelKey: "electronicPaymentsNav" },
+  { path: "/subscriptions", icon: Layers3, labelKey: "subscriptionsNav", superadminOnly: true },
   { path: "/supervision", icon: ShieldCheck, labelKey: "supervision" },
   { path: "/delivery-monitor", icon: Gauge, labelKey: "responseMonitoring" },
   { path: "/stats", icon: BarChart3, labelKey: "stats" },
@@ -445,12 +447,18 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const isSuperadmin = adminUser?.role === "superadmin";
   const allowedPerms = isSuperadmin ? null : (adminUser?.permissions ?? []);
   const visibleNavItems = navItems.filter(
-    (item) => isSuperadmin || (allowedPerms ?? []).includes(pathToPermission(item.path))
+    (item) => isSuperadmin || (!item.superadminOnly && (allowedPerms ?? []).includes(pathToPermission(item.path)))
   );
 
   // حماية الوصول المباشر عبر الرابط لقسم غير مسموح: توجيه لأول قسم مسموح
   useEffect(() => {
     if (!adminUser || isSuperadmin) return;
+    const activeItem = navItems.find((item) => item.path === location);
+    if (activeItem?.superadminOnly) {
+      toast.error(t("noAccessPermission"));
+      navigate(visibleNavItems[0]?.path ?? "/");
+      return;
+    }
     const perm = pathToPermission(location);
     const knownPerms = navItems.map((i) => pathToPermission(i.path));
     if (perm && knownPerms.includes(perm) && !(allowedPerms ?? []).includes(perm)) {
