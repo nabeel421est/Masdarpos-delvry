@@ -12,6 +12,7 @@ import { registerSplashRoutes } from "../portalSplash";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { tapWebhookHandler } from "../tapWebhook";
+import { stripeWebhookHandler } from "../stripeWebhook";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -51,6 +52,8 @@ async function startServer() {
 
   // Tap must receive a limited raw JSON body before the broader application parser.
   app.post("/api/tap/webhook", express.raw({ type: "application/json", limit: "32kb" }), tapWebhookHandler);
+  // Stripe requires the untouched request body for signature verification.
+  app.post("/api/stripe/webhook", express.raw({ type: "application/json", limit: "256kb" }), stripeWebhookHandler);
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));

@@ -21,7 +21,7 @@ import {
 import { getDb } from "../db";
 
 type AuditContext = {
-  actorAdminId: number;
+  actorAdminId?: number | null;
   tenantId?: number | null;
   instanceId?: number | null;
   entityType: string;
@@ -50,7 +50,7 @@ async function writeAudit(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, co
     action: context.action,
     beforeJson: auditJson(context.before),
     afterJson: auditJson(context.after),
-    actorAdminId: context.actorAdminId,
+    actorAdminId: context.actorAdminId ?? null,
   });
 }
 
@@ -518,6 +518,161 @@ export async function updateManualSubscriptionStatus(
   return after;
 }
 
+export async function createPendingStripeSubscription(
+  input: { tenantId: number; instanceId: number; planId: number },
+  actorAdminId: number,
+) {
+  const db = await requireDb();
+  const [tenant, instance, plan] = await Promise.all([
+    getSubscriptionTenantById(input.tenantId),
+    getSubscriptionInstanceById(input.instanceId),
+    getSubscriptionPlanById(input.planId),
+  ]);
+  if (!tenant || tenant.status !== "active") throw new Error("TENANT_NOT_AVAILABLE");
+  if (!instance || instance.tenantId !== input.tenantId || instance.status === "archived") throw new Error("INSTANCE_TENANT_MISMATCH");
+  if (!plan || !plan.isActive) throw new Error("PLAN_NOT_AVAILABLE");
+  if (plan.billingInterval === "free" || plan.provider !== "stripe" || !plan.providerPriceId) throw new Error("PAID_PLAN_REQUIRES_PROVIDER");
+  const existing = await db.select({ id: tenantSubscriptions.id }).from(tenantSubscriptions).where(and(eq(tenantSubscriptions.instanceId, input.instanceId), ne(tenantSubscriptions.status, "cancelled"))).limit(1);
+  if (existing[0]) throw new Error("INSTANCE_ALREADY_SUBSCRIBED");
+  const now = new Date();
+  const result = await db.insert(tenantSubscriptions).values({
+    ...input,
+    status: "incomplete",
+    billingInterval: plan.billingInterval,
+    unitAmount: plan.price,
+    currency: plan.currency,
+    provider: "stripe",
+    trialEndsAt: plan.trialDays > 0 ? new Date(now.getTime() + plan.trialDays * 86_400_000) : null,
+    createdByAdminId: actorAdminId,
+  });
+  const id = Number(result[0].insertId);
+  const created = await getTenantSubscriptionById(id);
+  await writeAudit(db, { actorAdminId, tenantId: input.tenantId, instanceId: input.instanceId, entityType: "subscription", entityId: id, action: "create_stripe_pending", after: created });
+  return { subscription: created!, providerPriceId: plan.providerPriceId };
+}
+
+function stripeSecondsDate(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) ? new Date(value * 1000) : null;
+}
+
+function stripeText(value: unknown, max = 500) {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  return normalized ? normalized.slice(0, max) : null;
+}
+
+function stripeId(value: unknown) {
+  return typeof value === "string" && value.length <= 191 ? value : null;
+}
+
+function stripeAmount(value: unknown, currency: string) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "0.000";
+  const decimals = ["BHD", "KWD", "OMR", "JOD"].includes(currency) ? 3 : 2;
+  return (value / 10 ** decimals).toFixed(3);
+}
+
+function stripeSubscriptionStatus(value: unknown): "incomplete" | "trialing" | "active" | "past_due" | "suspended" | "cancelled" {
+  switch (value) {
+    case "trialing": return "trialing";
+    case "active": return "active";
+    case "past_due": return "past_due";
+    case "unpaid":
+    case "paused": return "suspended";
+    case "canceled":
+    case "incomplete_expired": return "cancelled";
+    default: return "incomplete";
+  }
+}
+
+function stripeMetadataId(object: Record<string, unknown>, key: string) {
+  const metadata = object.metadata;
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
+  const id = Number((metadata as Record<string, unknown>)[key]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+export async function processStripeWebhookEvent(input: {
+  providerEventId: string;
+  eventType: string;
+  payloadHash: string;
+  object: Record<string, unknown>;
+}) {
+  const db = await requireDb();
+  const existing = await db.select().from(subscriptionWebhookEvents).where(eq(subscriptionWebhookEvents.providerEventId, input.providerEventId)).limit(1);
+  if (existing[0]) return { duplicate: true, status: existing[0].status };
+  const inserted = await db.insert(subscriptionWebhookEvents).values({ provider: "stripe", providerEventId: input.providerEventId, eventType: input.eventType, payloadHash: input.payloadHash, status: "received" });
+  const eventId = Number(inserted[0].insertId);
+  const object = input.object;
+  const objectSubscriptionId = stripeId(object.subscription) ?? (input.eventType.startsWith("customer.subscription") ? stripeId(object.id) : null);
+  const metadataSubscriptionId = stripeMetadataId(object, "subscriptionId");
+  const subscription = objectSubscriptionId
+    ? (await db.select().from(tenantSubscriptions).where(eq(tenantSubscriptions.providerSubscriptionId, objectSubscriptionId)).limit(1))[0]
+    : metadataSubscriptionId ? await getTenantSubscriptionById(metadataSubscriptionId) : undefined;
+  const checkoutEvent = input.eventType === "checkout.session.completed";
+  const subscriptionEvent = input.eventType.startsWith("customer.subscription.");
+  const invoiceEvent = input.eventType.startsWith("invoice.");
+  if (!subscription && (checkoutEvent || subscriptionEvent || invoiceEvent)) {
+    await db.update(subscriptionWebhookEvents).set({ status: "ignored", errorMessage: "لا يوجد اشتراك محلي مطابق", processedAt: new Date() }).where(eq(subscriptionWebhookEvents.id, eventId));
+    return { duplicate: false, status: "ignored" as const };
+  }
+  let eventStatus: "processed" | "ignored" = "ignored";
+  if (subscription && checkoutEvent) {
+    await db.update(tenantSubscriptions).set({
+      providerSubscriptionId: stripeId(object.subscription) ?? subscription.providerSubscriptionId,
+      providerCustomerId: stripeId(object.customer) ?? subscription.providerCustomerId,
+    }).where(eq(tenantSubscriptions.id, subscription.id));
+    eventStatus = "processed";
+  } else if (subscription && subscriptionEvent) {
+    await db.update(tenantSubscriptions).set({
+      status: input.eventType === "customer.subscription.deleted" ? "cancelled" : stripeSubscriptionStatus(object.status),
+      providerSubscriptionId: stripeId(object.id) ?? subscription.providerSubscriptionId,
+      providerCustomerId: stripeId(object.customer) ?? subscription.providerCustomerId,
+      currentPeriodStart: stripeSecondsDate(object.current_period_start),
+      currentPeriodEnd: stripeSecondsDate(object.current_period_end),
+      trialEndsAt: stripeSecondsDate(object.trial_end),
+      cancelAtPeriodEnd: object.cancel_at_period_end === true,
+      cancelledAt: input.eventType === "customer.subscription.deleted" ? (stripeSecondsDate(object.canceled_at) ?? new Date()) : stripeSecondsDate(object.canceled_at),
+    }).where(eq(tenantSubscriptions.id, subscription.id));
+    eventStatus = "processed";
+  } else if (subscription && invoiceEvent) {
+    const invoiceId = stripeId(object.id);
+    const currency = typeof object.currency === "string" ? object.currency.toUpperCase().slice(0, 3) : subscription.currency;
+    if (invoiceId && currency.length === 3) {
+      const invoiceStatus = input.eventType === "invoice.paid" ? "paid" : input.eventType === "invoice.payment_failed" ? "failed" : input.eventType === "invoice.finalized" ? "open" : input.eventType === "invoice.voided" ? "void" : input.eventType === "invoice.marked_uncollectible" ? "uncollectible" : "draft";
+      const errorObject = object.last_payment_error && typeof object.last_payment_error === "object" && !Array.isArray(object.last_payment_error) ? object.last_payment_error as Record<string, unknown> : null;
+      const statusTransitions = object.status_transitions && typeof object.status_transitions === "object" && !Array.isArray(object.status_transitions) ? object.status_transitions as Record<string, unknown> : null;
+      const invoiceValues = {
+        tenantId: subscription.tenantId,
+        subscriptionId: subscription.id,
+        provider: "stripe" as const,
+        providerInvoiceId: invoiceId,
+        status: invoiceStatus as "draft" | "open" | "paid" | "failed" | "void" | "uncollectible",
+        amountDue: stripeAmount(object.amount_due, currency),
+        amountPaid: stripeAmount(object.amount_paid, currency),
+        currency,
+        attemptCount: typeof object.attempt_count === "number" ? Math.max(0, Math.trunc(object.attempt_count)) : 0,
+        dueAt: stripeSecondsDate(object.due_date),
+        nextPaymentAttemptAt: stripeSecondsDate(object.next_payment_attempt),
+        paidAt: input.eventType === "invoice.paid" ? (stripeSecondsDate(statusTransitions?.paid_at) ?? new Date()) : null,
+        hostedInvoiceUrl: stripeText(object.hosted_invoice_url, 500),
+        lastErrorCode: errorObject ? stripeText(errorObject.code, 100) : null,
+        lastErrorMessage: errorObject ? stripeText(errorObject.message, 500) : null,
+      };
+      await db.insert(subscriptionInvoices).values(invoiceValues).onDuplicateKeyUpdate({ set: invoiceValues });
+      await db.update(tenantSubscriptions).set({
+        status: input.eventType === "invoice.paid" ? "active" : input.eventType === "invoice.payment_failed" ? "past_due" : subscription.status,
+        providerSubscriptionId: objectSubscriptionId ?? subscription.providerSubscriptionId,
+        providerCustomerId: stripeId(object.customer) ?? subscription.providerCustomerId,
+        lastPaymentAt: input.eventType === "invoice.paid" ? new Date() : subscription.lastPaymentAt,
+      }).where(eq(tenantSubscriptions.id, subscription.id));
+      eventStatus = "processed";
+    }
+  }
+  await db.update(subscriptionWebhookEvents).set({ status: eventStatus, tenantId: subscription?.tenantId ?? null, subscriptionId: subscription?.id ?? null, processedAt: new Date() }).where(eq(subscriptionWebhookEvents.id, eventId));
+  if (eventStatus === "processed") await writeAudit(db, { tenantId: subscription?.tenantId, instanceId: subscription?.instanceId, entityType: "stripe_webhook", entityId: subscription?.id, action: input.eventType, after: { providerEventId: input.providerEventId } });
+  return { duplicate: false, status: eventStatus };
+}
+
 export async function setInstanceServiceOverride(
   input: { instanceId: number; serviceId: number; isEnabled: boolean; reason?: string | null; expiresAt?: Date | null },
   actorAdminId: number,
@@ -655,6 +810,35 @@ export async function listSubscriptionInvoices(limit = 100) {
     .orderBy(desc(subscriptionInvoices.createdAt))
     .limit(limit)
     .then(rows => rows.map(row => ({ ...row.invoice, tenantName: row.tenantName, instanceName: row.instanceName })));
+}
+
+export async function getSubscriptionInvoiceById(id: number) {
+  const db = await requireDb();
+  return (await db.select().from(subscriptionInvoices).where(eq(subscriptionInvoices.id, id)).limit(1))[0];
+}
+
+export async function markInvoiceRetryRequested(id: number, actorAdminId: number) {
+  const db = await requireDb();
+  const before = await getSubscriptionInvoiceById(id);
+  if (!before) return undefined;
+  await db.update(subscriptionInvoices).set({
+    status: "open",
+    attemptCount: before.attemptCount + 1,
+    nextPaymentAttemptAt: null,
+    lastErrorCode: null,
+    lastErrorMessage: null,
+  }).where(eq(subscriptionInvoices.id, id));
+  const after = await getSubscriptionInvoiceById(id);
+  await writeAudit(db, {
+    actorAdminId,
+    tenantId: before.tenantId,
+    entityType: "invoice",
+    entityId: id,
+    action: "retry_requested",
+    before,
+    after,
+  });
+  return after;
 }
 
 export async function listSubscriptionAuditLogs(input: { tenantId?: number; limit?: number }) {

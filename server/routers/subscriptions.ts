@@ -4,6 +4,7 @@ import { router } from "../_core/trpc";
 import { superadminProcedure } from "../adminProcedures";
 import * as subscriptionsDb from "../db/subscriptions";
 import { resolveServiceEntitlement } from "../services/subscriptionEntitlements";
+import { createStripeCheckoutSession, getStripePublicAppUrl, getStripeReadiness, retryStripeInvoice, StripeBillingError } from "../stripeBilling";
 
 const tenantStatus = z.enum(["active", "suspended", "archived"]);
 const instanceStatus = z.enum(["provisioning", "active", "suspended", "archived"]);
@@ -28,7 +29,9 @@ function translateDomainError(error: unknown): never {
     DUPLICATE_SERVICE_MAPPING: { code: "CONFLICT", message: "لا يمكن تكرار الخدمة داخل الخطة" },
     INSTANCE_ALREADY_SUBSCRIBED: { code: "CONFLICT", message: "توجد لهذه النسخة دورة اشتراك غير ملغاة" },
     PAID_PLAN_REQUIRES_PROVIDER: { code: "PRECONDITION_FAILED", message: "الخطط المدفوعة تحتاج بدء دورة الفوترة الموثقة من مزود الدفع" },
-    PROVIDER_STATUS_REQUIRED: { code: "PRECONDITION_FAILED", message: "لا يمكن تنشيط اشتراك مدفوع يدوياً؛ يجب اعتماد حالة مزود الدفع الموقعة" },
+  PROVIDER_STATUS_REQUIRED: { code: "PRECONDITION_FAILED", message: "لا يمكن تنشيط اشتراك مدفوع يدوياً؛ يجب اعتماد حالة مزود الدفع الموقعة" },
+    STRIPE_CHECKOUT_NOT_READY: { code: "PRECONDITION_FAILED", message: "Checkout غير متاح حتى تكتمل إعدادات Stripe الآمنة" },
+    STRIPE_INVOICE_NOT_RETRYABLE: { code: "PRECONDITION_FAILED", message: "الفاتورة ليست في حالة تسمح بإعادة المحاولة" },
   };
   const mapped = known[message];
   if (mapped) throw new TRPCError(mapped);
@@ -108,24 +111,31 @@ export const subscriptionsRouter = router({
   summary: superadminProcedure.query(() => subscriptionsDb.getSubscriptionDashboardSummary()),
 
   billingReadiness: superadminProcedure.query(() => {
-    const secretKey = Boolean(process.env.STRIPE_SECRET_KEY);
-    const publishableKey = Boolean(process.env.VITE_STRIPE_PUBLISHABLE_KEY || process.env.STRIPE_PUBLISHABLE_KEY);
-    const webhookSecret = Boolean(process.env.STRIPE_WEBHOOK_SECRET);
-    const configured = secretKey && publishableKey && webhookSecret;
-    return {
-      provider: "stripe" as const,
-      configured,
-      checkoutEnabled: false,
-      webhookEnabled: false,
-      missing: {
-        secretKey: !secretKey,
-        publishableKey: !publishableKey,
-        webhookSecret: !webhookSecret,
-      },
-      message: configured
-        ? "المفاتيح متوفرة، لكن مسار التحصيل سيظل متوقفاً حتى اكتمال التحقق من Webhook ودورة الحياة."
-        : "التحصيل المتكرر غير مفعّل. أضف إعدادات Stripe من إعدادات الدفع قبل تشغيل الخطط المدفوعة.",
-    };
+    return getStripeReadiness();
+  }),
+
+  createCheckout: superadminProcedure.input(z.object({
+    tenantId: z.number().int().positive(),
+    instanceId: z.number().int().positive(),
+    planId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    if (!getStripeReadiness().configured) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Checkout غير متاح حتى تكتمل إعدادات Stripe الآمنة" });
+    try {
+      const pending = await subscriptionsDb.createPendingStripeSubscription(input, ctx.admin.id);
+      const baseUrl = getStripePublicAppUrl(ctx.req);
+      const checkout = await createStripeCheckoutSession({
+        providerPriceId: pending.providerPriceId,
+        subscriptionId: pending.subscription.id,
+        instanceId: pending.subscription.instanceId,
+        successUrl: `${baseUrl}/subscriptions?stripe=success&subscription=${pending.subscription.id}`,
+        cancelUrl: `${baseUrl}/subscriptions?stripe=cancelled&subscription=${pending.subscription.id}`,
+      });
+      return { subscriptionId: pending.subscription.id, checkoutUrl: checkout.url };
+    } catch (error) {
+      if (error instanceof TRPCError) throw error;
+      if (error instanceof StripeBillingError) throw new TRPCError({ code: error.kind === "configuration" ? "PRECONDITION_FAILED" : "BAD_GATEWAY", message: "تعذر بدء Checkout لدى Stripe" });
+      translateDomainError(error);
+    }
   }),
 
   tenants: router({
@@ -384,6 +394,19 @@ export const subscriptionsRouter = router({
   invoices: router({
     list: superadminProcedure.input(z.object({ limit: z.number().int().min(1).max(250).default(100) }).optional())
       .query(({ input }) => subscriptionsDb.listSubscriptionInvoices(input?.limit ?? 100)),
+    retryPayment: superadminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      const invoice = await subscriptionsDb.getSubscriptionInvoiceById(input.id);
+      if (!invoice || invoice.status !== "failed" || invoice.provider !== "stripe") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "الفاتورة ليست في حالة تسمح بإعادة المحاولة" });
+      if (!getStripeReadiness().configured) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "إعادة المحاولة متوقفة حتى تكتمل إعدادات Stripe" });
+      try {
+        const result = await retryStripeInvoice(invoice.providerInvoiceId);
+        await subscriptionsDb.markInvoiceRetryRequested(invoice.id, ctx.admin.id);
+        return result;
+      } catch (error) {
+        if (error instanceof StripeBillingError) throw new TRPCError({ code: "BAD_GATEWAY", message: "تعذر إعادة محاولة الفاتورة لدى Stripe" });
+        throw error;
+      }
+    }),
   }),
 
   audit: router({

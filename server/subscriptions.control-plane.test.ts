@@ -69,6 +69,7 @@ describe("حراس التحكم المركزي", () => {
   const routerSource = readFileSync(resolve(process.cwd(), "server/routers/subscriptions.ts"), "utf8");
   const dbSource = readFileSync(resolve(process.cwd(), "server/db/subscriptions.ts"), "utf8");
   const adminProcedureSource = readFileSync(resolve(process.cwd(), "server/adminProcedures.ts"), "utf8");
+  const serverSource = readFileSync(resolve(process.cwd(), "server/_core/index.ts"), "utf8");
 
   it("يفرض قيود التفرد على ربط الخطة بالخدمة واستثناء النسخة", () => {
     expect(schemaSource).toContain('uniqueIndex("sub_plan_services_plan_service_uidx")');
@@ -110,6 +111,15 @@ describe("حراس التحكم المركزي", () => {
     expect(dbSource).toContain("listSubscriptionWebhookEvents");
     expect(dbSource).toContain("errorMessage: subscriptionWebhookEvents.errorMessage");
     expect(dbSource).not.toContain("payload: subscriptionWebhookEvents");
+  });
+
+  it("يسجل Stripe قبل محلل JSON ويمنع Checkout وإعادة الدفع دون حارس الأسرار", () => {
+    expect(serverSource).toContain('app.post("/api/stripe/webhook", express.raw');
+    expect(routerSource).toContain("createCheckout: superadminProcedure");
+    expect(routerSource).toContain("retryPayment: superadminProcedure");
+    expect(routerSource).toContain("getStripeReadiness().configured");
+    expect(dbSource).toContain("createPendingStripeSubscription");
+    expect(dbSource).toContain("markInvoiceRetryRequested");
   });
 });
 
