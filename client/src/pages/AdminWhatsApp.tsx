@@ -38,7 +38,7 @@ import {
   Users,
   XCircle,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 
@@ -54,6 +54,8 @@ export default function AdminWhatsApp() {
   const [reminderMessage, setReminderMessage] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [sendToAll, setSendToAll] = useState(true);
+  const autoReconnectRef = useRef({ attempts: 0, lastAttemptAt: 0 });
+  const silentReconnectRef = useRef(false);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) navigate("/admin");
@@ -76,11 +78,18 @@ export default function AdminWhatsApp() {
 
   const connectMutation = trpc.whatsapp.connect.useMutation({
     onSuccess: () => {
-      toast.success(ar ? "جاري توليد رمز QR..." : "Generating QR code...");
+      if (!silentReconnectRef.current) {
+        toast.success(ar ? "جاري إعادة الاتصال..." : "Reconnecting...");
+      }
+      silentReconnectRef.current = false;
       utils.whatsapp.qr.invalidate();
       utils.whatsapp.status.invalidate();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => {
+      const silent = silentReconnectRef.current;
+      silentReconnectRef.current = false;
+      if (!silent) toast.error(e.message);
+    },
   });
   const disconnectMutation = trpc.whatsapp.disconnect.useMutation({
     onSuccess: () => {
@@ -121,6 +130,31 @@ export default function AdminWhatsApp() {
     },
     onError: (e) => toast.error(e.message),
   });
+
+  useEffect(() => {
+    if (status?.status === "connected") {
+      autoReconnectRef.current = { attempts: 0, lastAttemptAt: 0 };
+      return;
+    }
+    if (!status?.configured || status.status !== "disconnected" || connectMutation.isPending) return;
+    if (autoReconnectRef.current.attempts >= 3) return;
+    const elapsed = Date.now() - autoReconnectRef.current.lastAttemptAt;
+    const delay = Math.max(250, 30_000 - elapsed);
+    const timer = window.setTimeout(() => {
+      if (autoReconnectRef.current.attempts >= 3) return;
+      autoReconnectRef.current.attempts += 1;
+      autoReconnectRef.current.lastAttemptAt = Date.now();
+      silentReconnectRef.current = true;
+      connectMutation.mutate();
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [status?.configured, status?.status, connectMutation.isPending]);
+
+  const retryConnection = () => {
+    autoReconnectRef.current = { attempts: 0, lastAttemptAt: 0 };
+    silentReconnectRef.current = false;
+    connectMutation.mutate();
+  };
 
   // تنسيق وقت نسبي مختصر للمؤشرات
   const timeAgo = (ts: number | null | undefined) => {
@@ -246,7 +280,7 @@ export default function AdminWhatsApp() {
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {status?.error
-                      ? (ar ? "تعذر الوصول للخدمة: " : "Service error: ") + status.error
+                      ? status.error
                       : ar
                         ? "اضغط الزر لبدء الربط وتوليد رمز QR"
                         : "Click to start linking and generate a QR code"}
@@ -254,15 +288,24 @@ export default function AdminWhatsApp() {
                   <Button
                     className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                     disabled={connectMutation.isPending || status?.status === "connecting"}
-                    onClick={() => connectMutation.mutate()}
+                    onClick={retryConnection}
                   >
                     {connectMutation.isPending || status?.status === "connecting" ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
                       <Power className="h-4 w-4" />
                     )}
-                    {ar ? "بدء الربط" : "Start linking"}
+                    {ar ? "إعادة المحاولة" : "Retry connection"}
                   </Button>
+                  {autoReconnectRef.current.attempts > 0 && autoReconnectRef.current.attempts < 3 ? (
+                    <p className="text-xs text-sky-600">
+                      {ar ? `ستتم إعادة المحاولة تلقائياً (${autoReconnectRef.current.attempts}/3)` : `Automatic retry scheduled (${autoReconnectRef.current.attempts}/3)`}
+                    </p>
+                  ) : autoReconnectRef.current.attempts >= 3 ? (
+                    <p className="text-xs text-amber-600">
+                      {ar ? "توقفت المحاولات التلقائية مؤقتاً. اضغط لإعادة المحاولة." : "Automatic retries are paused. Press to retry."}
+                    </p>
+                  ) : null}
                 </div>
               )}
               <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">
