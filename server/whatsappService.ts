@@ -12,19 +12,25 @@ export type WhatsAppStatus = {
 
 async function waFetch(path: string, init?: RequestInit): Promise<Response> {
   if (!BASE_URL || !API_KEY) throw new Error("WhatsApp service not configured");
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": API_KEY,
-      ...(init?.headers || {}),
-    },
-    // مهلة أطول للطلبات العامة: مسار الخروج الشبكي من بيئة التشغيل قد يضيف
-    // تأخيراً ثابتاً (~5-6 ثوانٍ) قبل وصول الطلب إلى الحاسوب السحابي، ما كان
-    // يتسبب في انتهاء المهلة السابقة (5s) بشكل عابر.
-    signal: AbortSignal.timeout(path === "/send-document" ? 60000 : 15000),
-  });
-  return res;
+  try {
+    return await fetch(`${BASE_URL}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": API_KEY,
+        ...(init?.headers || {}),
+      },
+      // مهلة أطول للطلبات العامة: مسار الخروج الشبكي من بيئة التشغيل قد يضيف
+      // تأخيراً ثابتاً (~5-6 ثوانٍ) قبل وصول الطلب إلى الحاسوب السحابي، ما كان
+      // يتسبب في انتهاء المهلة السابقة (5s) بشكل عابر.
+      signal: AbortSignal.timeout(path === "/send-document" ? 60000 : 15000),
+    });
+  } catch (error) {
+    const reason = error instanceof DOMException && error.name === "TimeoutError"
+      ? "انتهت مهلة الاتصال"
+      : "تعذر إنشاء اتصال شبكي";
+    throw new Error(`تعذر الوصول إلى خدمة WhatsApp: ${reason}`);
+  }
 }
 
 export async function getWhatsAppStatus(): Promise<WhatsAppStatus> {
