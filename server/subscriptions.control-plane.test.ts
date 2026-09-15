@@ -87,12 +87,29 @@ describe("حراس التحكم المركزي", () => {
     expect(dbSource).toContain("PAID_PLAN_REQUIRES_PROVIDER");
   });
 
+  it("يربط النسخة بحساب إداري فريد مع دعم الإلغاء وسجل التدقيق", () => {
+    expect(schemaSource).toContain('ownerAdminId: int("ownerAdminId")');
+    expect(schemaSource).toContain('uniqueIndex("sub_instances_owner_admin_uidx")');
+    expect(routerSource).toContain("assignableAdmins: superadminProcedure");
+    expect(routerSource).toContain("ownerAdminId: z.number().int().positive().nullable().optional()");
+    expect(dbSource).toContain("ownerAdminId");
+    expect(dbSource).toContain("INSTANCE_ADMIN_ALREADY_ASSIGNED");
+  });
+
   it("يدعم استعراض استثناءات النسخة وإزالتها للعودة إلى سياسة الخطة مع سجل تدقيق", () => {
     expect(routerSource).toContain("listByInstance: superadminProcedure");
     expect(routerSource).toContain("clear: superadminProcedure");
     expect(dbSource).toContain("listInstanceServiceOverrides");
     expect(dbSource).toContain("clearInstanceServiceOverride");
     expect(dbSource).toContain('action: "clear"');
+  });
+
+  it("يعرض حالة Webhook التشغيلية دون إعادة الحمولة الخام", () => {
+    expect(routerSource).toContain("webhookEvents: router");
+    expect(routerSource).toContain("listSubscriptionWebhookEvents");
+    expect(dbSource).toContain("listSubscriptionWebhookEvents");
+    expect(dbSource).toContain("errorMessage: subscriptionWebhookEvents.errorMessage");
+    expect(dbSource).not.toContain("payload: subscriptionWebhookEvents");
   });
 });
 

@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import {
+  admins,
   instanceServiceOverrides,
   subscriptionAuditLogs,
   subscriptionInstances,
@@ -178,10 +179,56 @@ export async function getSubscriptionInstanceById(id: number) {
   return (await db.select().from(subscriptionInstances).where(eq(subscriptionInstances.id, id)).limit(1))[0];
 }
 
+export async function getSubscriptionInstanceByOwnerAdminId(ownerAdminId: number) {
+  const db = await requireDb();
+  return (await db
+    .select()
+    .from(subscriptionInstances)
+    .where(eq(subscriptionInstances.ownerAdminId, ownerAdminId))
+    .limit(1))[0];
+}
+
+export async function listAssignableSubscriptionAdmins() {
+  const db = await requireDb();
+  return db
+    .select({
+      id: admins.id,
+      name: admins.name,
+      username: admins.username,
+      role: admins.role,
+      instanceId: subscriptionInstances.id,
+      instanceName: subscriptionInstances.name,
+    })
+    .from(admins)
+    .leftJoin(subscriptionInstances, eq(subscriptionInstances.ownerAdminId, admins.id))
+    .where(and(eq(admins.isActive, true), ne(admins.role, "superadmin")))
+    .orderBy(asc(admins.name));
+}
+
+async function assertAssignableOwnerAdmin(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  ownerAdminId: number,
+  excludeInstanceId?: number,
+) {
+  const admin = (await db.select().from(admins).where(eq(admins.id, ownerAdminId)).limit(1))[0];
+  if (!admin || !admin.isActive || admin.role === "superadmin") {
+    throw new Error("INSTANCE_ADMIN_NOT_AVAILABLE");
+  }
+  const existing = (await db
+    .select({ id: subscriptionInstances.id })
+    .from(subscriptionInstances)
+    .where(eq(subscriptionInstances.ownerAdminId, ownerAdminId))
+    .limit(1))[0];
+  if (existing && existing.id !== excludeInstanceId) {
+    throw new Error("INSTANCE_ADMIN_ALREADY_ASSIGNED");
+  }
+}
+
 export async function createSubscriptionInstance(data: InsertSubscriptionInstance, actorAdminId: number) {
   const db = await requireDb();
   const tenant = await getSubscriptionTenantById(data.tenantId);
   if (!tenant || tenant.status === "archived") throw new Error("TENANT_NOT_AVAILABLE");
+  if (data.ownerAdminId) await assertAssignableOwnerAdmin(db, data.ownerAdminId);
   const result = await db.insert(subscriptionInstances).values(data);
   const id = Number(result[0].insertId);
   const created = await getSubscriptionInstanceById(id);
@@ -199,12 +246,13 @@ export async function createSubscriptionInstance(data: InsertSubscriptionInstanc
 
 export async function updateSubscriptionInstance(
   id: number,
-  data: Partial<Pick<InsertSubscriptionInstance, "name" | "instanceKey" | "domain" | "status" | "region" | "metadataJson">>,
+  data: Partial<Pick<InsertSubscriptionInstance, "ownerAdminId" | "name" | "instanceKey" | "domain" | "status" | "region" | "metadataJson">>,
   actorAdminId: number,
 ) {
   const db = await requireDb();
   const before = await getSubscriptionInstanceById(id);
   if (!before) return undefined;
+  if (data.ownerAdminId) await assertAssignableOwnerAdmin(db, data.ownerAdminId, id);
   await db.update(subscriptionInstances).set(data).where(eq(subscriptionInstances.id, id));
   const after = await getSubscriptionInstanceById(id);
   await writeAudit(db, {
@@ -266,6 +314,15 @@ export async function listSubscriptionServices() {
 export async function getSubscriptionServiceById(id: number) {
   const db = await requireDb();
   return (await db.select().from(subscriptionServices).where(eq(subscriptionServices.id, id)).limit(1))[0];
+}
+
+export async function getSubscriptionServiceByCode(code: string) {
+  const db = await requireDb();
+  return (await db
+    .select()
+    .from(subscriptionServices)
+    .where(eq(subscriptionServices.code, code))
+    .limit(1))[0];
 }
 
 export async function createSubscriptionService(data: InsertSubscriptionService, actorAdminId: number) {
@@ -606,4 +663,25 @@ export async function listSubscriptionAuditLogs(input: { tenantId?: number; limi
   return input.tenantId
     ? db.select().from(subscriptionAuditLogs).where(eq(subscriptionAuditLogs.tenantId, input.tenantId)).orderBy(desc(subscriptionAuditLogs.createdAt)).limit(limit)
     : db.select().from(subscriptionAuditLogs).orderBy(desc(subscriptionAuditLogs.createdAt)).limit(limit);
+}
+
+/** قائمة تشغيلية مختصرة؛ لا نعيد payload الخام أو أي أسرار. */
+export async function listSubscriptionWebhookEvents(limit = 100) {
+  const db = await requireDb();
+  return db
+    .select({
+      id: subscriptionWebhookEvents.id,
+      provider: subscriptionWebhookEvents.provider,
+      providerEventId: subscriptionWebhookEvents.providerEventId,
+      eventType: subscriptionWebhookEvents.eventType,
+      status: subscriptionWebhookEvents.status,
+      tenantId: subscriptionWebhookEvents.tenantId,
+      subscriptionId: subscriptionWebhookEvents.subscriptionId,
+      errorMessage: subscriptionWebhookEvents.errorMessage,
+      receivedAt: subscriptionWebhookEvents.receivedAt,
+      processedAt: subscriptionWebhookEvents.processedAt,
+    })
+    .from(subscriptionWebhookEvents)
+    .orderBy(desc(subscriptionWebhookEvents.receivedAt))
+    .limit(Math.min(Math.max(limit, 1), 250));
 }

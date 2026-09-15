@@ -896,6 +896,7 @@ export type InsertSubscriptionTenant = typeof subscriptionTenants.$inferInsert;
 export const subscriptionInstances = mysqlTable("subscription_instances", {
   id: int("id").autoincrement().primaryKey(),
   tenantId: int("tenantId").notNull(),
+  ownerAdminId: int("ownerAdminId"),
   name: varchar("name", { length: 200 }).notNull(),
   instanceKey: varchar("instanceKey", { length: 100 }).notNull().unique(),
   domain: varchar("domain", { length: 255 }),
@@ -910,6 +911,8 @@ export const subscriptionInstances = mysqlTable("subscription_instances", {
 }, table => ({
   tenantStatusIdx: index("sub_instances_tenant_status_idx").on(table.tenantId, table.status),
   tenantCreatedIdx: index("sub_instances_tenant_created_idx").on(table.tenantId, table.createdAt),
+  ownerAdminUnique: uniqueIndex("sub_instances_owner_admin_uidx").on(table.ownerAdminId),
+  domainUnique: uniqueIndex("sub_instances_domain_uidx").on(table.domain),
 }));
 export type SubscriptionInstance = typeof subscriptionInstances.$inferSelect;
 export type InsertSubscriptionInstance = typeof subscriptionInstances.$inferInsert;

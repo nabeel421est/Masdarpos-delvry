@@ -19,6 +19,8 @@ function translateDomainError(error: unknown): never {
     TENANT_NOT_AVAILABLE: { code: "BAD_REQUEST", message: "العميل غير موجود أو غير متاح" },
     INSTANCE_NOT_FOUND: { code: "NOT_FOUND", message: "نسخة النظام غير موجودة" },
     INSTANCE_TENANT_MISMATCH: { code: "BAD_REQUEST", message: "نسخة النظام لا تتبع العميل المحدد" },
+    INSTANCE_ADMIN_NOT_AVAILABLE: { code: "BAD_REQUEST", message: "حساب الإدارة المحدد غير موجود أو غير نشط أو لا يصلح لربط نسخة عميل" },
+    INSTANCE_ADMIN_ALREADY_ASSIGNED: { code: "CONFLICT", message: "حساب الإدارة المحدد مرتبط بنسخة نظام أخرى" },
     SECTION_NOT_FOUND: { code: "NOT_FOUND", message: "قسم النظام غير موجود" },
     SERVICE_NOT_FOUND: { code: "NOT_FOUND", message: "الخدمة غير موجودة" },
     PLAN_NOT_FOUND: { code: "NOT_FOUND", message: "الخطة غير موجودة" },
@@ -54,6 +56,7 @@ const tenantUpdateInput = tenantCreateInput.partial().extend({
 
 const instanceCreateInput = z.object({
   tenantId: z.number().int().positive(),
+  ownerAdminId: z.number().int().positive().nullable().optional(),
   name: z.string().trim().min(2).max(200),
   instanceKey: codeSchema.transform(value => value.toLowerCase()),
   domain: nullableText(255),
@@ -151,10 +154,12 @@ export const subscriptionsRouter = router({
     list: superadminProcedure
       .input(z.object({ tenantId: z.number().int().positive().optional() }).optional())
       .query(({ input }) => subscriptionsDb.listSubscriptionInstances(input?.tenantId)),
+    assignableAdmins: superadminProcedure.query(() => subscriptionsDb.listAssignableSubscriptionAdmins()),
     create: superadminProcedure.input(instanceCreateInput).mutation(async ({ ctx, input }) => {
       try {
         return await subscriptionsDb.createSubscriptionInstance({
           tenantId: input.tenantId,
+          ownerAdminId: input.ownerAdminId,
           name: input.name,
           instanceKey: input.instanceKey,
           domain: input.domain,
@@ -386,5 +391,10 @@ export const subscriptionsRouter = router({
       tenantId: z.number().int().positive().optional(),
       limit: z.number().int().min(1).max(250).default(100),
     }).optional()).query(({ input }) => subscriptionsDb.listSubscriptionAuditLogs(input ?? {})),
+  }),
+
+  webhookEvents: router({
+    list: superadminProcedure.input(z.object({ limit: z.number().int().min(1).max(250).default(100) }).optional())
+      .query(({ input }) => subscriptionsDb.listSubscriptionWebhookEvents(input?.limit ?? 100)),
   }),
 });
