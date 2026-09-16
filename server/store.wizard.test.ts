@@ -321,4 +321,12 @@ describe("معالج إضافة الصنف", () => {
       "invoicePreviewUnavailable",
     ].forEach((key) => expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2));
   });
+
+  it("يحمي نافذة تفاصيل الطلب من قيم storeItems النصية أو غير الصالحة", () => {
+    expect(adminOrders).toContain("const price = Number(item?.price);");
+    expect(adminOrders).toContain("const qty = Number(item?.qty);");
+    expect(adminOrders).toContain("Number.isFinite(price)");
+    expect(adminOrders).toContain("Number.isFinite(qty)");
+    expect(adminOrders).toContain(".filter((item): item is NonNullable<typeof item> => item !== null)");
+  });
 });

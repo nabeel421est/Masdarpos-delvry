@@ -657,7 +657,25 @@ export default function AdminOrders() {
                     if (selectedOrder.storeItems) {
                       try {
                         const parsed = JSON.parse(selectedOrder.storeItems);
-                        if (Array.isArray(parsed) && parsed.length > 0) storeItems = parsed;
+                        if (Array.isArray(parsed) && parsed.length > 0) {
+                          const normalized = parsed
+                            .map((item) => {
+                              const price = Number(item?.price);
+                              const qty = Number(item?.qty);
+                              const salePrice = item?.salePrice == null ? null : Number(item.salePrice);
+                              const lineTotal = item?.lineTotal == null ? undefined : Number(item.lineTotal);
+                              if (!Number.isFinite(price) || !Number.isFinite(qty)) return null;
+                              return {
+                                name: typeof item?.name === "string" && item.name.trim() ? item.name : "—",
+                                qty,
+                                price,
+                                salePrice: salePrice != null && Number.isFinite(salePrice) ? salePrice : null,
+                                lineTotal: lineTotal != null && Number.isFinite(lineTotal) ? lineTotal : undefined,
+                              };
+                            })
+                            .filter((item): item is NonNullable<typeof item> => item !== null);
+                          if (normalized.length > 0) storeItems = normalized;
+                        }
                       } catch {
                         // نص غير صالح — نعرض المنتجات كنص عادي
                       }
