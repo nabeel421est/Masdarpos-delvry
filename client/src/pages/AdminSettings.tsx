@@ -1703,6 +1703,10 @@ function DangerZoneCard() {
                   <p className="text-[11px] text-orange-700">{t("purgePreviewTestDrivers")}</p>
                   <p className="text-xl font-bold tabular-nums text-orange-800">{preview?.testDrivers ?? 0}</p>
                 </div>
+                <div className="rounded-lg border border-lime-200/70 bg-gradient-to-br from-lime-50 to-green-50 p-2.5">
+                  <p className="text-[11px] text-lime-700">{t("purgePreviewProtectedDrivers")}</p>
+                  <p className="text-xl font-bold tabular-nums text-lime-800">{preview?.protectedDrivers ?? 0}</p>
+                </div>
                 <div className="rounded-lg border border-fuchsia-200/70 bg-gradient-to-br from-fuchsia-50 to-pink-50 p-2.5">
                   <p className="text-[11px] text-fuchsia-700">{t("purgePreviewTestAdmins")}</p>
                   <p className="text-xl font-bold tabular-nums text-fuchsia-800">{preview?.testAdmins ?? 0}</p>
@@ -1731,6 +1735,32 @@ function DangerZoneCard() {
                         className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] text-emerald-700"
                       >
                         {c.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(preview?.sampleTestDrivers.length ?? 0) > 0 && (
+                <div className="rounded-lg border border-orange-100 bg-orange-50/50 p-2.5">
+                  <p className="text-[11px] font-medium text-orange-800">{t("purgePreviewSampleTestDrivers")}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {preview?.sampleTestDrivers.slice(0, 10).map((driver) => (
+                      <span key={driver.id} className="rounded-full border border-orange-200 bg-white px-2 py-0.5 text-[11px] text-orange-700">
+                        {driver.name} · {driver.username}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(preview?.sampleProtectedDrivers.length ?? 0) > 0 && (
+                <div className="rounded-lg border border-lime-100 bg-lime-50/50 p-2.5">
+                  <p className="text-[11px] font-medium text-lime-800">{t("purgePreviewSampleProtectedDrivers")}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {preview?.sampleProtectedDrivers.slice(0, 10).map((driver) => (
+                      <span key={driver.id} className="rounded-full border border-lime-200 bg-white px-2 py-0.5 text-[11px] text-lime-700">
+                        {driver.name} · {driver.username}
                       </span>
                     ))}
                   </div>

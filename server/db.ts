@@ -5,7 +5,7 @@ import {
   TEST_ORDER_PREFIX,
   TEST_STORE_ORDER_PREFIX,
 } from "./orderNumber";
-import { classifyCustomer, isTestAccount, isTestDriverName } from "./testDataCleanup";
+import { classifyCustomer, isTestAccount, isTestDriverName, isTestDriverUsername } from "./testDataCleanup";
 import {
   admins,
   appSettings,
@@ -2658,6 +2658,7 @@ export async function previewTestData() {
     testUsers: 0,
     protectedUsers: 0,
     sampleTestDrivers: [] as { id: number; name: string; username: string }[],
+    sampleProtectedDrivers: [] as { id: number; name: string; username: string }[],
     sampleTestAdmins: [] as { id: number; name: string; username: string }[],
     sampleTestUsers: [] as { id: number; name: string | null; email: string | null }[],
   };
@@ -2701,7 +2702,8 @@ export async function previewTestData() {
   }
 
   const driverRows = await db.select({ id: drivers.id, name: drivers.name, username: drivers.username }).from(drivers);
-  const testDrivers = driverRows.filter((d) => isTestDriverName(d.name) || isTestAccount(d.username));
+  const testDrivers = driverRows.filter((d) => isTestDriverName(d.name) || isTestDriverUsername(d.username) || isTestAccount(d.username));
+  const protectedDrivers = driverRows.filter((d) => !testDrivers.some((testDriver) => testDriver.id === d.id));
   const adminRows = await db.select({ id: admins.id, name: admins.name, username: admins.username }).from(admins);
   const testAdmins = adminRows.filter((a) => a.username.toLowerCase() !== "admin");
   const userRows = await db.select({ id: users.id, name: users.name, email: users.email, openId: users.openId }).from(users);
@@ -2723,6 +2725,7 @@ export async function previewTestData() {
     testUsers: testUsers.length,
     protectedUsers: userRows.length - testUsers.length,
     sampleTestDrivers: testDrivers.slice(0, 10),
+    sampleProtectedDrivers: protectedDrivers.slice(0, 10),
     sampleTestAdmins: testAdmins.slice(0, 10),
     sampleTestUsers: testUsers.slice(0, 10).map(({ id, name, email }) => ({ id, name, email })),
   };
@@ -2803,8 +2806,17 @@ export async function purgeTestDataOnly() {
   // 3) حذف المناديب التجريبيين فقط؛ المناديب الذين أضافهم المدير لا يطابقون هذه القواعد فيبقون.
   const driverRows = await db.select({ id: drivers.id, name: drivers.name, username: drivers.username }).from(drivers);
   const testDriverIds = driverRows
-    .filter((d) => isTestDriverName(d.name) || isTestAccount(d.username))
+    .filter((d) => isTestDriverName(d.name) || isTestDriverUsername(d.username) || isTestAccount(d.username))
     .map((d) => d.id);
+  if (testDriverIds.length > 0) {
+    const activeDriverOrders = await db
+      .select({ id: orders.id, orderNumber: orders.orderNumber, driverId: orders.driverId })
+      .from(orders)
+      .where(and(inArray(orders.driverId, testDriverIds), inArray(orders.status, ["accepted", "in_delivery"])));
+    if (activeDriverOrders.length > 0) {
+      throw new Error(`لا يمكن تنظيف المناديب التجريبيين حالياً؛ توجد ${activeDriverOrders.length} طلبات نشطة مرتبطة بهم.`);
+    }
+  }
   if (testDriverIds.length > 0) {
     const chunkSize = 300;
     for (let i = 0; i < testDriverIds.length; i += chunkSize) {

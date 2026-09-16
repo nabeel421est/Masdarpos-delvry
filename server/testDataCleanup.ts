@@ -32,6 +32,9 @@ const TEST_ACCOUNT_PATTERNS: RegExp[] = [
   /اختبار|تجريبي|تجربة|تجريبية/i,
 ];
 
+/** بادئة حسابات المناديب التي تنشئها بيانات الاختبار الآلية. */
+const TEST_DRIVER_USERNAME_PATTERNS: RegExp[] = [/^rsgdrva\d*$/i];
+
 /** هل اسم العميل يطابق نمط اختبار صريح؟ */
 export function isTestCustomerName(name: string): boolean {
   const trimmed = (name ?? "").trim();
@@ -50,6 +53,12 @@ export function isTestDriverName(name: string): boolean {
 export function isTestAccount(value: string): boolean {
   const trimmed = (value ?? "").trim();
   return Boolean(trimmed) && TEST_ACCOUNT_PATTERNS.some((re) => re.test(trimmed));
+}
+
+/** يميز حسابات المناديب التجريبية فقط؛ لا يشمل rsgdrvb الخاص بالطلبات الخارجية. */
+export function isTestDriverUsername(username: string): boolean {
+  const trimmed = (username ?? "").trim();
+  return Boolean(trimmed) && TEST_DRIVER_USERNAME_PATTERNS.some((re) => re.test(trimmed));
 }
 
 /**

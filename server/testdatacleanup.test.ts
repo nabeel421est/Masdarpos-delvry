@@ -4,8 +4,21 @@ import {
   isTestCustomerName,
   isTestAccount,
   isTestDriverName,
+  isTestDriverUsername,
   isTestPhone,
 } from "./testDataCleanup";
+
+describe("تصنيف أسماء مستخدمي المناديب", () => {
+  it("يصنّف rsgdrva كحساب تجريبي", () => {
+    expect(isTestDriverUsername("rsgdrva254113")).toBe(true);
+    expect(isTestDriverUsername("RSGDRVA123")).toBe(true);
+  });
+
+  it("يحمي rsgdrvb الخاص بمناديب الطلبات الخارجية", () => {
+    expect(isTestDriverUsername("rsgdrvb516571")).toBe(false);
+    expect(isTestDriverUsername("Nabeel421")).toBe(false);
+  });
+});
 
 describe("تصنيف أسماء العملاء التجريبيين", () => {
   it("يتعرّف على أسماء الاختبار العربية المولّدة", () => {
