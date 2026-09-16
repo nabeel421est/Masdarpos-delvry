@@ -5,7 +5,7 @@ import {
   TEST_ORDER_PREFIX,
   TEST_STORE_ORDER_PREFIX,
 } from "./orderNumber";
-import { classifyCustomer } from "./testDataCleanup";
+import { classifyCustomer, isTestAccount, isTestDriverName } from "./testDataCleanup";
 import {
   admins,
   appSettings,
@@ -2651,6 +2651,15 @@ export async function previewTestData() {
     totalCustomers: 0,
     sampleTestCustomers: [] as { id: number; name: string; phone: string; reason: string }[],
     sampleProtectedCustomers: [] as { id: number; name: string; phone: string }[],
+    testDrivers: 0,
+    protectedDrivers: 0,
+    testAdmins: 0,
+    protectedAdmins: 0,
+    testUsers: 0,
+    protectedUsers: 0,
+    sampleTestDrivers: [] as { id: number; name: string; username: string }[],
+    sampleTestAdmins: [] as { id: number; name: string; username: string }[],
+    sampleTestUsers: [] as { id: number; name: string | null; email: string | null }[],
   };
   if (!db) return empty;
 
@@ -2691,6 +2700,13 @@ export async function previewTestData() {
     else protectedList.push({ id: c.id, name: c.name, phone: c.phone });
   }
 
+  const driverRows = await db.select({ id: drivers.id, name: drivers.name, username: drivers.username }).from(drivers);
+  const testDrivers = driverRows.filter((d) => isTestDriverName(d.name) || isTestAccount(d.username));
+  const adminRows = await db.select({ id: admins.id, name: admins.name, username: admins.username }).from(admins);
+  const testAdmins = adminRows.filter((a) => a.username.toLowerCase() !== "admin");
+  const userRows = await db.select({ id: users.id, name: users.name, email: users.email, openId: users.openId }).from(users);
+  const testUsers = userRows.filter((u) => isTestAccount(u.name ?? "") || isTestAccount(u.email ?? "") || isTestAccount(u.openId));
+
   return {
     testOrders: Number(testOrdersRow?.c ?? 0),
     storeTestOrders: Number(storeTestOrdersRow?.c ?? 0),
@@ -2700,6 +2716,15 @@ export async function previewTestData() {
     totalCustomers: customerRows.length,
     sampleTestCustomers: testList.slice(0, 15),
     sampleProtectedCustomers: protectedList.slice(0, 15),
+    testDrivers: testDrivers.length,
+    protectedDrivers: driverRows.length - testDrivers.length,
+    testAdmins: testAdmins.length,
+    protectedAdmins: adminRows.length - testAdmins.length,
+    testUsers: testUsers.length,
+    protectedUsers: userRows.length - testUsers.length,
+    sampleTestDrivers: testDrivers.slice(0, 10),
+    sampleTestAdmins: testAdmins.slice(0, 10),
+    sampleTestUsers: testUsers.slice(0, 10).map(({ id, name, email }) => ({ id, name, email })),
   };
 }
 
@@ -2775,10 +2800,44 @@ export async function purgeTestDataOnly() {
     }
   }
 
+  // 3) حذف المناديب التجريبيين فقط؛ المناديب الذين أضافهم المدير لا يطابقون هذه القواعد فيبقون.
+  const driverRows = await db.select({ id: drivers.id, name: drivers.name, username: drivers.username }).from(drivers);
+  const testDriverIds = driverRows
+    .filter((d) => isTestDriverName(d.name) || isTestAccount(d.username))
+    .map((d) => d.id);
+  if (testDriverIds.length > 0) {
+    const chunkSize = 300;
+    for (let i = 0; i < testDriverIds.length; i += chunkSize) {
+      const chunk = testDriverIds.slice(i, i + chunkSize);
+      await db.delete(sessions).where(and(eq(sessions.userType, "driver"), inArray(sessions.userId, chunk)));
+      await db.delete(conversationMessages).where(inArray(conversationMessages.driverId, chunk));
+      await db.delete(driverLocationHistory).where(inArray(driverLocationHistory.driverId, chunk));
+      await db.delete(drivers).where(inArray(drivers.id, chunk));
+    }
+  }
+
+  // 4) حذف الحسابات التجريبية فقط مع حماية username=@admin صراحة.
+  const adminRows = await db.select({ id: admins.id, name: admins.name, username: admins.username }).from(admins);
+  const testAdminIds = adminRows
+    .filter((a) => a.username.toLowerCase() !== "admin")
+    .map((a) => a.id);
+  if (testAdminIds.length > 0) {
+    await db.delete(sessions).where(and(eq(sessions.userType, "admin"), inArray(sessions.userId, testAdminIds)));
+    await db.delete(admins).where(inArray(admins.id, testAdminIds));
+  }
+  const userRows = await db.select({ id: users.id, name: users.name, email: users.email, openId: users.openId }).from(users);
+  const testUserIds = userRows
+    .filter((u) => isTestAccount(u.name ?? "") || isTestAccount(u.email ?? "") || isTestAccount(u.openId))
+    .map((u) => u.id);
+  if (testUserIds.length > 0) await db.delete(users).where(inArray(users.id, testUserIds));
+
   return {
     deletedOrders: testOrderIds.length,
     deletedStoreOrders: storeTestCount,
     deletedCustomers,
+    deletedDrivers: testDriverIds.length,
+    deletedAdmins: testAdminIds.length,
+    deletedUsers: testUserIds.length,
   };
 }
 

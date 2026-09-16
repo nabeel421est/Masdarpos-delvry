@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyCustomer,
   isTestCustomerName,
+  isTestAccount,
   isTestDriverName,
   isTestPhone,
 } from "./testDataCleanup";
@@ -82,6 +83,15 @@ describe("تصنيف أسماء المناديب", () => {
   it("لا يصنّف أسماء المناديب الحقيقية", () => {
     expect(isTestDriverName("علي حسن")).toBe(false);
     expect(isTestDriverName("مندوب المنامة")).toBe(false);
+  });
+});
+
+describe("تصنيف الحسابات التجريبية", () => {
+  it("يتعرّف على الحسابات التجريبية ويحمي الحسابات البشرية", () => {
+    expect(isTestAccount("demo_cashier")).toBe(true);
+    expect(isTestAccount("مستخدم اختبار")).toBe(true);
+    expect(isTestAccount("admin")).toBe(false);
+    expect(isTestAccount("أحمد علي")).toBe(false);
   });
 });
 

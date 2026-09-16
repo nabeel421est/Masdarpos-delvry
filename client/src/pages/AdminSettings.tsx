@@ -1622,7 +1622,9 @@ function DangerZoneCard() {
       toast.success(
         t("purgeTestOnlySuccess")
           .replace("{orders}", String(res.deletedOrders))
-          .replace("{customers}", String(res.deletedCustomers)),
+          .replace("{customers}", String(res.deletedCustomers))
+          .replace("{drivers}", String(res.deletedDrivers ?? 0))
+          .replace("{accounts}", String((res.deletedAdmins ?? 0) + (res.deletedUsers ?? 0))),
       );
       setTestConfirmOpen(false);
       setTestPassword("");
@@ -1650,7 +1652,12 @@ function DangerZoneCard() {
   };
 
   const nothingToPurge =
-    !previewLoading && (preview?.testOrders ?? 0) === 0 && (preview?.testCustomers ?? 0) === 0;
+    !previewLoading &&
+    (preview?.testOrders ?? 0) === 0 &&
+    (preview?.testCustomers ?? 0) === 0 &&
+    (preview?.testDrivers ?? 0) === 0 &&
+    (preview?.testAdmins ?? 0) === 0 &&
+    (preview?.testUsers ?? 0) === 0;
 
   return (
     <Card className="border-red-200 bg-red-50/40">
@@ -1677,7 +1684,7 @@ function DangerZoneCard() {
           ) : (
             <>
               <p className="text-xs font-medium text-slate-600">{t("purgePreviewTitle")}</p>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 lg:grid-cols-7 gap-2">
                 <div className="rounded-lg border border-amber-200/70 bg-gradient-to-br from-amber-50 to-yellow-50 p-2.5">
                   <p className="text-[11px] text-amber-700">{t("purgePreviewTestOrders")}</p>
                   <p className="text-xl font-bold tabular-nums text-amber-800">{preview?.testOrders ?? 0}</p>
@@ -1691,6 +1698,18 @@ function DangerZoneCard() {
                 <div className="rounded-lg border border-red-200/70 bg-gradient-to-br from-red-50 to-rose-50 p-2.5">
                   <p className="text-[11px] text-red-700">{t("purgePreviewTestCustomers")}</p>
                   <p className="text-xl font-bold tabular-nums text-red-800">{preview?.testCustomers ?? 0}</p>
+                </div>
+                <div className="rounded-lg border border-orange-200/70 bg-gradient-to-br from-orange-50 to-amber-50 p-2.5">
+                  <p className="text-[11px] text-orange-700">{t("purgePreviewTestDrivers")}</p>
+                  <p className="text-xl font-bold tabular-nums text-orange-800">{preview?.testDrivers ?? 0}</p>
+                </div>
+                <div className="rounded-lg border border-fuchsia-200/70 bg-gradient-to-br from-fuchsia-50 to-pink-50 p-2.5">
+                  <p className="text-[11px] text-fuchsia-700">{t("purgePreviewTestAdmins")}</p>
+                  <p className="text-xl font-bold tabular-nums text-fuchsia-800">{preview?.testAdmins ?? 0}</p>
+                </div>
+                <div className="rounded-lg border border-sky-200/70 bg-gradient-to-br from-sky-50 to-cyan-50 p-2.5">
+                  <p className="text-[11px] text-sky-700">{t("purgePreviewTestUsers")}</p>
+                  <p className="text-xl font-bold tabular-nums text-sky-800">{preview?.testUsers ?? 0}</p>
                 </div>
                 <div className="rounded-lg border border-emerald-200/70 bg-gradient-to-br from-emerald-50 to-teal-50 p-2.5">
                   <p className="text-[11px] text-emerald-700">{t("purgePreviewProtected")}</p>

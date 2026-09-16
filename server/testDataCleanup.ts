@@ -21,9 +21,15 @@ const TEST_NAME_PATTERNS: RegExp[] = [
 
 /** أنماط أسماء المناديب التجريبيين */
 const TEST_DRIVER_NAME_PATTERNS: RegExp[] = [
-  /^مندوب\s+(اختبار|تجريبي|إلغاء|الغاء|آخر|اخر|تقييم|مؤقت|موقع|مراحل)/,
-  /^(test|tst|e2e|qa|demo|dummy|sample|seed|fixture)[\s_-]/i,
+  /^مندوب\s+(اختبار|تجريبي|إلغاء|الغاء|آخر|اخر|تقييم|مؤقت|موقع|مراحل|أرشيف|ارشيف|فرع|فاتورة|توفر|تحويل|محادثة|قراءة|رد|إشعار|اشعار|طلب|متجر|مخزون|شراء|استلام|مسافة|مسار|توصيل|إعادة|اعادة)/,
+  /^(test|tst|e2e|qa|demo|dummy|sample|seed|fixture|extras|rate|arch|avl|br|inv|path|dist|chat|notif|order|store|stock)[\s_-]/i,
   /^(test|tst|e2e|qa|demo|dummy|sample)$/i,
+];
+
+const TEST_ACCOUNT_PATTERNS: RegExp[] = [
+  /^(test|tst|e2e|qa|demo|dummy|sample|seed|fixture|preview)[\s_-]/i,
+  /^(test|tst|e2e|qa|demo|dummy|sample)$/i,
+  /اختبار|تجريبي|تجربة|تجريبية/i,
 ];
 
 /** هل اسم العميل يطابق نمط اختبار صريح؟ */
@@ -38,6 +44,12 @@ export function isTestDriverName(name: string): boolean {
   const trimmed = (name ?? "").trim();
   if (!trimmed) return false;
   return TEST_DRIVER_NAME_PATTERNS.some((re) => re.test(trimmed));
+}
+
+/** هل الحساب الإداري/المستخدم يبدو حساباً تجريبياً صريحاً؟ */
+export function isTestAccount(value: string): boolean {
+  const trimmed = (value ?? "").trim();
+  return Boolean(trimmed) && TEST_ACCOUNT_PATTERNS.some((re) => re.test(trimmed));
 }
 
 /**
