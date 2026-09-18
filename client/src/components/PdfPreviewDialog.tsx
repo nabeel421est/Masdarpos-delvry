@@ -25,6 +25,8 @@ type PdfPreviewDialogProps = {
   directShareLabel?: string;
   messagePreviewTitle?: string;
   messagePreviewEditLabel?: string;
+  messagePreviewSaveTemplateLabel?: string;
+  messagePreviewTemplateSavedLabel?: string;
   messagePreviewConfirmLabel?: string;
   messagePreviewCancelLabel?: string;
   sharingLabel: string;
@@ -54,6 +56,8 @@ export function PdfPreviewDialog({
   directShareLabel,
   messagePreviewTitle = "WhatsApp message preview",
   messagePreviewEditLabel = "Message text",
+  messagePreviewSaveTemplateLabel = "Save as default template",
+  messagePreviewTemplateSavedLabel = "Default template saved",
   messagePreviewConfirmLabel = "Open WhatsApp",
   messagePreviewCancelLabel = "Cancel",
   sharingLabel,
@@ -70,6 +74,7 @@ export function PdfPreviewDialog({
   const [sharing, setSharing] = useState(false);
   const [messagePreviewOpen, setMessagePreviewOpen] = useState(false);
   const [editableWhatsAppMessage, setEditableWhatsAppMessage] = useState("");
+  const [saveAsDefaultTemplate, setSaveAsDefaultTemplate] = useState(false);
 
   useEffect(() => {
     setFrameLoading(Boolean(open && url));
@@ -80,6 +85,15 @@ export function PdfPreviewDialog({
     ? buildWhatsAppUrl(whatsappPhone, shareMessage)
     : buildWhatsAppShareUrl(shareMessage);
   const directWhatsAppMessage = url ? `${shareMessage}\n${url}` : shareMessage;
+  const getDefaultMessage = () => {
+    if (typeof window === "undefined") return directWhatsAppMessage;
+    try {
+      const template = window.localStorage.getItem("masdarpos-whatsapp-invoice-template");
+      return template ? template.replaceAll("{{invoiceUrl}}", url ?? "") : directWhatsAppMessage;
+    } catch {
+      return directWhatsAppMessage;
+    }
+  };
   const directWhatsAppUrl = whatsappPhone
     ? buildWhatsAppUrl(whatsappPhone, editableWhatsAppMessage || directWhatsAppMessage)
     : buildWhatsAppShareUrl(editableWhatsAppMessage || directWhatsAppMessage);
@@ -193,7 +207,7 @@ export function PdfPreviewDialog({
             {sharing ? sharingLabel : shareLabel}
           </Button>
           {directShareLabel && (
-            <Button type="button" onClick={() => { setEditableWhatsAppMessage(directWhatsAppMessage); setMessagePreviewOpen(true); }} className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]">
+            <Button type="button" onClick={() => { setEditableWhatsAppMessage(getDefaultMessage()); setSaveAsDefaultTemplate(false); setMessagePreviewOpen(true); }} className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]">
               <MessageCircle className="h-4 w-4" />
               {directShareLabel}
             </Button>
@@ -222,9 +236,10 @@ export function PdfPreviewDialog({
           </div>
           <label htmlFor="whatsapp-message-preview" className="mt-4 block text-sm font-semibold text-slate-700">{messagePreviewEditLabel}</label>
           <Textarea id="whatsapp-message-preview" value={editableWhatsAppMessage} onChange={(event) => setEditableWhatsAppMessage(event.target.value)} className="mt-2 min-h-32 resize-y border-emerald-200 bg-emerald-50/60 text-sm leading-6 focus-visible:ring-emerald-500" />
+          <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={saveAsDefaultTemplate} onChange={(event) => setSaveAsDefaultTemplate(event.target.checked)} className="h-4 w-4 accent-emerald-600" />{messagePreviewSaveTemplateLabel}</label>
           <div className="mt-4 flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setMessagePreviewOpen(false)}>{messagePreviewCancelLabel}</Button>
-            <Button type="button" onClick={() => { setMessagePreviewOpen(false); window.location.assign(directWhatsAppUrl); }} className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]"><MessageCircle className="h-4 w-4" />{messagePreviewConfirmLabel}</Button>
+            <Button type="button" onClick={() => { if (saveAsDefaultTemplate) { try { window.localStorage.setItem("masdarpos-whatsapp-invoice-template", editableWhatsAppMessage.replace(url ?? "", "{{invoiceUrl}}")); } catch { /* التخزين المحلي اختياري */ } } setMessagePreviewOpen(false); window.location.assign(directWhatsAppUrl); }} className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]"><MessageCircle className="h-4 w-4" />{messagePreviewConfirmLabel}</Button>
           </div>
         </div>
       </div>
