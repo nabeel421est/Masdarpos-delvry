@@ -142,6 +142,20 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(paymentSource).toContain("effectiveTerminalId = currentTerminal?.id ?? (terminalsQuery.isLoading ? requestedTerminalId : 0)");
   });
 
+  it("يعرض فاتورة العميل مباشرة بعد نجاح الدفع مع الطباعة وواتساب", () => {
+    const paymentSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"),
+      "utf8",
+    );
+
+    expect(paymentSource).toContain('import { PdfPreviewDialog } from "@/components/PdfPreviewDialog"');
+    expect(paymentSource).toContain("setCompletedInvoice");
+    expect(paymentSource).toContain("result.invoiceUrl");
+    expect(paymentSource).toContain("printLabel={isArabic ? \"طباعة الفاتورة\" : \"Print invoice\"}");
+    expect(paymentSource).toContain("shareLabel={isArabic ? \"إرسال عبر واتساب\" : \"Send via WhatsApp\"}");
+    expect(paymentSource).not.toContain("window.setTimeout(() => navigate(saleUrl), 1100)");
+  });
+
   it("يحرس فصل الدفع الإلكتروني المحلي في MPos عن Tap Checkout المستضاف", () => {
     const paymentSource = readFileSync(
       resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"),

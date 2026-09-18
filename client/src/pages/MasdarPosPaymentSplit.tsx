@@ -6,8 +6,14 @@ import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
+import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 
 type PaymentContext = { terminalId?: number | null; customerId?: number | null; items: Array<{ productId: number; quantity: number }>; discount?: number; couponCode?: string };
+type CompletedInvoice = {
+  invoiceNumber: string;
+  invoiceUrl: string | null;
+  customerPhone: string | null;
+};
 const MPOS_TERMINAL_STORAGE_KEY = "masdar-pos-terminal-id";
 const MPOS_LEGACY_TERMINAL_STORAGE_KEY = "masdar-pos-cashier-id";
 
@@ -66,6 +72,7 @@ export default function MasdarPosPaymentSplit() {
   const [driverId, setDriverId] = useState<number | null>(null);
   const [notes, setNotes] = useState("");
   const [paymentCompleted, setPaymentCompleted] = useState(false);
+  const [completedInvoice, setCompletedInvoice] = useState<CompletedInvoice | null>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
   // استخدم نفس قائمة المحطات التشغيلية التي تعتمدها شاشة البيع، لا قائمة الإدارة الشاملة.
@@ -131,8 +138,12 @@ export default function MasdarPosPaymentSplit() {
     onSuccess: (result) => {
       try { sessionStorage.removeItem("masdarpos-payment-context"); sessionStorage.removeItem("masdarpos-sale-return"); } catch {}
       setPaymentCompleted(true);
+      setCompletedInvoice({
+        invoiceNumber: result.invoiceNumber,
+        invoiceUrl: result.invoiceUrl ?? null,
+        customerPhone: selectedCustomer?.phone ?? null,
+      });
       toast.success(isArabic ? `تم إتمام الفاتورة ${result.invoiceNumber} بنجاح` : `Invoice ${result.invoiceNumber} completed successfully`);
-      window.setTimeout(() => navigate(saleUrl), 1100);
     },
     onError: (error) => toast.error(error.message || (isArabic ? "تعذر إتمام عملية الدفع" : "Payment could not be completed")),
   });
@@ -168,5 +179,24 @@ export default function MasdarPosPaymentSplit() {
       <footer className="p-4 pt-5"><button type="button" onClick={completeTransaction} disabled={completeSaleMutation.isPending || paymentCompleted} className={`flex h-[68px] w-full items-center justify-center gap-2 rounded-md text-[17px] font-semibold text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] transition-all duration-200 disabled:cursor-wait disabled:opacity-65 ${paymentCompleted ? "bg-gradient-to-l from-emerald-600 to-emerald-500 ring-4 ring-emerald-200" : "bg-gradient-to-l from-[#5eaf69] to-[#86cc8e]"}`}><CheckCircle2 className={`h-5 w-5 ${paymentCompleted ? "animate-pulse" : ""}`} />{paymentCompleted ? (isArabic ? "تم الدفع بنجاح" : "Payment completed successfully") : completeSaleMutation.isPending ? (isArabic ? "جارِ إتمام العملية…" : "Completing transaction…") : (isArabic ? "إتمام العملية" : "Complete transaction")}</button></footer>
     </main>
     {authLine ? <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-5"><div role="dialog" aria-modal="true" aria-labelledby="payment-auth-title" className="w-full max-w-sm rounded-xl bg-white p-5 shadow-2xl"><div className="flex items-start justify-between gap-3"><div><h2 id="payment-auth-title" className="text-base font-bold text-[#173c5c]">{isArabic ? `رقم تفويض ${methodLabel(authLine.method, true)}` : `${methodLabel(authLine.method, false)} authorization reference`}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{isArabic ? `سيُحفظ هذا الرقم أسفل الفاتورة مع دفعة ${money(authLine.amount)} د.ب.` : `This reference will be saved on the invoice with the ${money(authLine.amount)} BHD payment.`}</p></div><button type="button" onClick={() => { setAuthLineId(null); setAuthValue(""); }} className="grid h-8 w-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button></div><input autoFocus value={authValue} onChange={(event) => setAuthValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") saveAuthReference(); }} inputMode="numeric" placeholder={isArabic ? "أدخل رقم التفويض" : "Enter authorization reference"} className="mt-4 h-11 w-full rounded-md border border-[#9fc5de] bg-sky-50 px-3 text-center font-mono text-base font-semibold text-[#173c5c] outline-none" /><div className="mt-4 grid grid-cols-2 gap-2"><button type="button" onClick={() => { setAuthLineId(null); setAuthValue(""); }} className="h-10 rounded-md border border-slate-200 text-sm font-semibold text-slate-600">{isArabic ? "إلغاء" : "Cancel"}</button><button type="button" onClick={saveAuthReference} className="h-10 rounded-md bg-[#216596] text-sm font-semibold text-white">{isArabic ? "حفظ التفويض" : "Save reference"}</button></div></div></div> : null}
+    <PdfPreviewDialog
+      open={Boolean(completedInvoice)}
+      url={completedInvoice?.invoiceUrl ?? null}
+      title={isArabic ? "فاتورة العميل" : "Customer invoice"}
+      description={completedInvoice ? (isArabic ? `الفاتورة ${completedInvoice.invoiceNumber} جاهزة للطباعة أو الإرسال للعميل عبر واتساب.` : `Invoice ${completedInvoice.invoiceNumber} is ready to print or send to the customer via WhatsApp.`) : ""}
+      loadingLabel={isArabic ? "جارٍ تجهيز فاتورة العميل…" : "Preparing customer invoice…"}
+      displayLoadingLabel={isArabic ? "جارٍ عرض الفاتورة…" : "Displaying invoice…"}
+      printLabel={isArabic ? "طباعة الفاتورة" : "Print invoice"}
+      downloadLabel={isArabic ? "تنزيل PDF" : "Download PDF"}
+      shareLabel={isArabic ? "إرسال عبر واتساب" : "Send via WhatsApp"}
+      sharingLabel={isArabic ? "جارٍ الإرسال…" : "Sending…"}
+      shareMessage={completedInvoice ? (isArabic ? `فاتورة نقطة البيع ${completedInvoice.invoiceNumber}` : `POS invoice ${completedInvoice.invoiceNumber}`) : ""}
+      whatsappPhone={completedInvoice?.customerPhone ?? null}
+      fileName={`${completedInvoice?.invoiceNumber ?? "pos-invoice"}.pdf`}
+      closeLabel={isArabic ? "إغلاق" : "Close"}
+      unavailableLabel={isArabic ? "تعذر تحميل ملف الفاتورة. يمكنك إغلاق النافذة والمحاولة لاحقاً." : "The invoice PDF could not be loaded. Close the dialog and try again later."}
+      dir={dir}
+      onClose={() => { setCompletedInvoice(null); navigate(saleUrl); }}
+    />
   </div>;
 }
