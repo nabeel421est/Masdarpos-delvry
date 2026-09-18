@@ -153,6 +153,7 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(paymentSource).toContain("result.invoiceUrl");
     expect(paymentSource).toContain("printLabel={isArabic ? \"طباعة الفاتورة\" : \"Print invoice\"}");
     expect(paymentSource).toContain("shareLabel={isArabic ? \"إرسال عبر واتساب\" : \"Send via WhatsApp\"}");
+    expect(paymentSource).toContain("directShareLabel={isArabic ? \"فتح واتساب مباشرة\" : \"Open WhatsApp directly\"}");
     expect(paymentSource).not.toContain("window.setTimeout(() => navigate(saleUrl), 1100)");
   });
 

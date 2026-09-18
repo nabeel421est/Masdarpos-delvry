@@ -7,7 +7,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { buildWhatsAppShareUrl, buildWhatsAppUrl } from "@/lib/whatsapp";
-import { Download, FileText, Loader2, Printer, Share2, X } from "lucide-react";
+import { Download, FileText, Loader2, MessageCircle, Printer, Share2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 type PdfPreviewDialogProps = {
@@ -21,6 +21,7 @@ type PdfPreviewDialogProps = {
   printLabel: string;
   downloadLabel: string;
   shareLabel: string;
+  directShareLabel?: string;
   sharingLabel: string;
   shareMessage: string;
   whatsappPhone?: string | null;
@@ -45,6 +46,7 @@ export function PdfPreviewDialog({
   printLabel,
   downloadLabel,
   shareLabel,
+  directShareLabel,
   sharingLabel,
   shareMessage,
   whatsappPhone,
@@ -66,6 +68,9 @@ export function PdfPreviewDialog({
   const whatsappUrl = whatsappPhone
     ? buildWhatsAppUrl(whatsappPhone, shareMessage)
     : buildWhatsAppShareUrl(shareMessage);
+  const directWhatsAppUrl = whatsappPhone
+    ? buildWhatsAppUrl(whatsappPhone, url ? `${shareMessage}\n${url}` : shareMessage)
+    : whatsappUrl;
 
   const printPreview = () => {
     const frameWindow = frameRef.current?.contentWindow;
@@ -174,6 +179,14 @@ export function PdfPreviewDialog({
             {sharing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
             {sharing ? sharingLabel : shareLabel}
           </Button>
+          {directShareLabel && (
+            <Button asChild type="button" className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]">
+              <a href={directWhatsAppUrl} target="_blank" rel="noreferrer">
+                <MessageCircle className="h-4 w-4" />
+                {directShareLabel}
+              </a>
+            </Button>
+          )}
           {url && (
             <Button asChild type="button" variant="outline" className="gap-1.5 border-sky-200 text-sky-700 hover:bg-sky-50 hover:text-sky-800">
               <a href={url} download={fileName}>
