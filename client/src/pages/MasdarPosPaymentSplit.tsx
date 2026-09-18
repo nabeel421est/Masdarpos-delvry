@@ -191,6 +191,7 @@ export default function MasdarPosPaymentSplit() {
       shareLabel={isArabic ? "إرسال عبر واتساب" : "Send via WhatsApp"}
       directShareLabel={isArabic ? "فتح واتساب مباشرة" : "Open WhatsApp directly"}
       messagePreviewTitle={isArabic ? "معاينة رسالة واتساب" : "WhatsApp message preview"}
+      messagePreviewEditLabel={isArabic ? "نص الرسالة قابل للتعديل" : "Editable message text"}
       messagePreviewConfirmLabel={isArabic ? "تأكيد وفتح واتساب" : "Confirm and open WhatsApp"}
       messagePreviewCancelLabel={isArabic ? "إلغاء" : "Cancel"}
       sharingLabel={isArabic ? "جارٍ الإرسال…" : "Sending…"}

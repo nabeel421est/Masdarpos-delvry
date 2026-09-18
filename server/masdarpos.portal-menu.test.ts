@@ -155,6 +155,7 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(paymentSource).toContain("shareLabel={isArabic ? \"إرسال عبر واتساب\" : \"Send via WhatsApp\"}");
     expect(paymentSource).toContain("directShareLabel={isArabic ? \"فتح واتساب مباشرة\" : \"Open WhatsApp directly\"}");
     expect(paymentSource).toContain("messagePreviewTitle={isArabic ? \"معاينة رسالة واتساب\" : \"WhatsApp message preview\"}");
+    expect(paymentSource).toContain("messagePreviewEditLabel={isArabic ? \"نص الرسالة قابل للتعديل\" : \"Editable message text\"}");
     expect(paymentSource).toContain("messagePreviewConfirmLabel={isArabic ? \"تأكيد وفتح واتساب\" : \"Confirm and open WhatsApp\"}");
     expect(paymentSource).not.toContain("window.setTimeout(() => navigate(saleUrl), 1100)");
   });

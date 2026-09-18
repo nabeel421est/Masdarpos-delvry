@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -23,6 +24,7 @@ type PdfPreviewDialogProps = {
   shareLabel: string;
   directShareLabel?: string;
   messagePreviewTitle?: string;
+  messagePreviewEditLabel?: string;
   messagePreviewConfirmLabel?: string;
   messagePreviewCancelLabel?: string;
   sharingLabel: string;
@@ -51,6 +53,7 @@ export function PdfPreviewDialog({
   shareLabel,
   directShareLabel,
   messagePreviewTitle = "WhatsApp message preview",
+  messagePreviewEditLabel = "Message text",
   messagePreviewConfirmLabel = "Open WhatsApp",
   messagePreviewCancelLabel = "Cancel",
   sharingLabel,
@@ -66,6 +69,7 @@ export function PdfPreviewDialog({
   const [frameLoading, setFrameLoading] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [messagePreviewOpen, setMessagePreviewOpen] = useState(false);
+  const [editableWhatsAppMessage, setEditableWhatsAppMessage] = useState("");
 
   useEffect(() => {
     setFrameLoading(Boolean(open && url));
@@ -75,10 +79,10 @@ export function PdfPreviewDialog({
   const whatsappUrl = whatsappPhone
     ? buildWhatsAppUrl(whatsappPhone, shareMessage)
     : buildWhatsAppShareUrl(shareMessage);
-  const directWhatsAppUrl = whatsappPhone
-    ? buildWhatsAppUrl(whatsappPhone, url ? `${shareMessage}\n${url}` : shareMessage)
-    : whatsappUrl;
   const directWhatsAppMessage = url ? `${shareMessage}\n${url}` : shareMessage;
+  const directWhatsAppUrl = whatsappPhone
+    ? buildWhatsAppUrl(whatsappPhone, editableWhatsAppMessage || directWhatsAppMessage)
+    : buildWhatsAppShareUrl(editableWhatsAppMessage || directWhatsAppMessage);
 
   const printPreview = () => {
     const frameWindow = frameRef.current?.contentWindow;
@@ -189,7 +193,7 @@ export function PdfPreviewDialog({
             {sharing ? sharingLabel : shareLabel}
           </Button>
           {directShareLabel && (
-            <Button type="button" onClick={() => setMessagePreviewOpen(true)} className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]">
+            <Button type="button" onClick={() => { setEditableWhatsAppMessage(directWhatsAppMessage); setMessagePreviewOpen(true); }} className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]">
               <MessageCircle className="h-4 w-4" />
               {directShareLabel}
             </Button>
@@ -216,7 +220,8 @@ export function PdfPreviewDialog({
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700"><MessageCircle className="h-5 w-5" /></span>
             <div><h2 id="whatsapp-preview-title" className="text-base font-bold text-slate-900">{messagePreviewTitle}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{whatsappPhone || "WhatsApp"}</p></div>
           </div>
-          <div className="mt-4 max-h-52 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 text-sm leading-6 text-slate-700">{directWhatsAppMessage}</div>
+          <label htmlFor="whatsapp-message-preview" className="mt-4 block text-sm font-semibold text-slate-700">{messagePreviewEditLabel}</label>
+          <Textarea id="whatsapp-message-preview" value={editableWhatsAppMessage} onChange={(event) => setEditableWhatsAppMessage(event.target.value)} className="mt-2 min-h-32 resize-y border-emerald-200 bg-emerald-50/60 text-sm leading-6 focus-visible:ring-emerald-500" />
           <div className="mt-4 flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setMessagePreviewOpen(false)}>{messagePreviewCancelLabel}</Button>
             <Button type="button" onClick={() => { setMessagePreviewOpen(false); window.location.assign(directWhatsAppUrl); }} className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]"><MessageCircle className="h-4 w-4" />{messagePreviewConfirmLabel}</Button>
