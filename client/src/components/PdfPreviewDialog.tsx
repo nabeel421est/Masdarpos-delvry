@@ -22,6 +22,9 @@ type PdfPreviewDialogProps = {
   downloadLabel: string;
   shareLabel: string;
   directShareLabel?: string;
+  messagePreviewTitle?: string;
+  messagePreviewConfirmLabel?: string;
+  messagePreviewCancelLabel?: string;
   sharingLabel: string;
   shareMessage: string;
   whatsappPhone?: string | null;
@@ -47,6 +50,9 @@ export function PdfPreviewDialog({
   downloadLabel,
   shareLabel,
   directShareLabel,
+  messagePreviewTitle = "WhatsApp message preview",
+  messagePreviewConfirmLabel = "Open WhatsApp",
+  messagePreviewCancelLabel = "Cancel",
   sharingLabel,
   shareMessage,
   whatsappPhone,
@@ -59,6 +65,7 @@ export function PdfPreviewDialog({
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [frameLoading, setFrameLoading] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [messagePreviewOpen, setMessagePreviewOpen] = useState(false);
 
   useEffect(() => {
     setFrameLoading(Boolean(open && url));
@@ -71,6 +78,7 @@ export function PdfPreviewDialog({
   const directWhatsAppUrl = whatsappPhone
     ? buildWhatsAppUrl(whatsappPhone, url ? `${shareMessage}\n${url}` : shareMessage)
     : whatsappUrl;
+  const directWhatsAppMessage = url ? `${shareMessage}\n${url}` : shareMessage;
 
   const printPreview = () => {
     const frameWindow = frameRef.current?.contentWindow;
@@ -111,7 +119,8 @@ export function PdfPreviewDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+    <>
+      <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
       <DialogContent
         className="flex h-[92dvh] max-h-[92dvh] w-[calc(100%-1rem)] max-w-5xl flex-col gap-0 overflow-hidden rounded-2xl border-sky-100 bg-slate-50 p-0 shadow-2xl"
         dir={dir}
@@ -180,11 +189,9 @@ export function PdfPreviewDialog({
             {sharing ? sharingLabel : shareLabel}
           </Button>
           {directShareLabel && (
-            <Button asChild type="button" className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]">
-              <a href={directWhatsAppUrl} target="_blank" rel="noreferrer">
-                <MessageCircle className="h-4 w-4" />
-                {directShareLabel}
-              </a>
+            <Button type="button" onClick={() => setMessagePreviewOpen(true)} className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]">
+              <MessageCircle className="h-4 w-4" />
+              {directShareLabel}
             </Button>
           )}
           {url && (
@@ -201,6 +208,22 @@ export function PdfPreviewDialog({
           </Button>
         </div>
       </DialogContent>
-    </Dialog>
+      </Dialog>
+      {messagePreviewOpen && (
+      <div className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/45 px-4" role="dialog" aria-modal="true" aria-labelledby="whatsapp-preview-title" dir={dir}>
+        <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
+          <div className="flex items-start gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700"><MessageCircle className="h-5 w-5" /></span>
+            <div><h2 id="whatsapp-preview-title" className="text-base font-bold text-slate-900">{messagePreviewTitle}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{whatsappPhone || "WhatsApp"}</p></div>
+          </div>
+          <div className="mt-4 max-h-52 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 text-sm leading-6 text-slate-700">{directWhatsAppMessage}</div>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setMessagePreviewOpen(false)}>{messagePreviewCancelLabel}</Button>
+            <Button type="button" onClick={() => { setMessagePreviewOpen(false); window.location.assign(directWhatsAppUrl); }} className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]"><MessageCircle className="h-4 w-4" />{messagePreviewConfirmLabel}</Button>
+          </div>
+        </div>
+      </div>
+      )}
+    </>
   );
 }

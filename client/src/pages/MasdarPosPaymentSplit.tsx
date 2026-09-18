@@ -190,6 +190,9 @@ export default function MasdarPosPaymentSplit() {
       downloadLabel={isArabic ? "تنزيل PDF" : "Download PDF"}
       shareLabel={isArabic ? "إرسال عبر واتساب" : "Send via WhatsApp"}
       directShareLabel={isArabic ? "فتح واتساب مباشرة" : "Open WhatsApp directly"}
+      messagePreviewTitle={isArabic ? "معاينة رسالة واتساب" : "WhatsApp message preview"}
+      messagePreviewConfirmLabel={isArabic ? "تأكيد وفتح واتساب" : "Confirm and open WhatsApp"}
+      messagePreviewCancelLabel={isArabic ? "إلغاء" : "Cancel"}
       sharingLabel={isArabic ? "جارٍ الإرسال…" : "Sending…"}
       shareMessage={completedInvoice ? (isArabic ? `فاتورة نقطة البيع ${completedInvoice.invoiceNumber}` : `POS invoice ${completedInvoice.invoiceNumber}`) : ""}
       whatsappPhone={completedInvoice?.customerPhone ?? null}
