@@ -96,6 +96,7 @@ export type InvoiceData = {
   storeName: string;
   storePhone?: string | null;
   storeAddress?: string | null;
+  taxNumber?: string | null;
   logoBase64?: string | null;
   customerName: string;
   customerPhone: string;
@@ -235,7 +236,8 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
           [
             { text: rtl(data.storeName), fontSize: 18, bold: true, color: BRAND.primaryDark, alignment: "right" as const },
             data.storeAddress ? { text: rtl(data.storeAddress), fontSize: 9, color: BRAND.muted, alignment: "right" as const } : "",
-            data.storePhone ? { text: rtl(`هاتف: ${data.storePhone}`), fontSize: 9, color: BRAND.muted, alignment: "right" as const } : "",
+            { text: rtl(`هاتف التواصل: ${data.storePhone || "غير محدد"}`), fontSize: 9, color: BRAND.muted, alignment: "right" as const },
+            { text: rtl(`الرقم الضريبي: ${data.taxNumber || "غير محدد"}`), fontSize: 10, bold: true, color: BRAND.primaryDark, alignment: "right" as const },
           ],
         ],
         margin: [0, 0, 0, 12],

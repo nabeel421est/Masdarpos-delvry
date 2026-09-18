@@ -1,0 +1,19 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+describe("هوية قالب فاتورة العميل", () => {
+  it("يعرض شعار الشركة ورقم التواصل والرقم الضريبي بوضوح", () => {
+    const invoiceSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+
+    expect(invoiceSource).toContain("logoBase64");
+    expect(invoiceSource).toContain("data.storePhone");
+    expect(invoiceSource).toContain("الرقم الضريبي");
+    expect(invoiceSource).toContain("data.taxNumber");
+    expect(routerSource).toContain('db.getAppSetting("tax_number")');
+    expect(routerSource).toContain("social.supportPhone");
+    expect(routerSource).toContain("taxNumber");
+  });
+});
+

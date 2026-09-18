@@ -940,27 +940,43 @@ type InvoiceJob = {
   notes: string | null;
 };
 
-/** جلب بيانات المتجر (اسم/عنوان/هاتف) وشعاره من الإعدادات — تُستخدم للفاتورة الفعلية والمعاينة */
+/** جلب بيانات المتجر (اسم/عنوان/هاتف/رقم ضريبي) وشعاره من الإعدادات — تُستخدم للفاتورة الفعلية والمعاينة */
 async function buildInvoiceStoreMeta(): Promise<{
   storeName: string;
   storePhone: string | null;
   storeAddress: string | null;
+  taxNumber: string | null;
   logoBase64: string | null;
 }> {
   let storeName = "المتجر";
   let storePhone: string | null = null;
   let storeAddress: string | null = null;
+  let taxNumber: string | null = null;
   try {
     const raw = await db.getAppSetting("store_info");
     if (raw) {
-      const s = JSON.parse(raw) as { name?: string; address?: string; phone?: string };
+      const s = JSON.parse(raw) as { name?: string; address?: string; phone?: string; taxNumber?: string; tax_number?: string };
       if (s.name) storeName = s.name;
       if (s.address) storeAddress = s.address;
       if (s.phone) storePhone = s.phone;
+      if (s.taxNumber || s.tax_number) taxNumber = String(s.taxNumber || s.tax_number).trim() || null;
     }
   } catch {
     // تجاهل
   }
+  if (!storePhone || !taxNumber) {
+    try {
+      const socialRaw = await db.getAppSetting("social_links");
+      if (socialRaw) {
+        const social = JSON.parse(socialRaw) as { supportPhone?: string; taxNumber?: string; tax_number?: string };
+        if (!storePhone && social.supportPhone) storePhone = social.supportPhone;
+        if (!taxNumber && (social.taxNumber || social.tax_number)) taxNumber = String(social.taxNumber || social.tax_number).trim() || null;
+      }
+    } catch {
+      // الفاتورة تستمر دون بيانات التواصل الإضافية
+    }
+  }
+  if (!taxNumber) taxNumber = (await db.getAppSetting("tax_number"))?.trim() || null;
   let logoBase64: string | null = null;
   try {
     const logoUrl = await db.getAppSetting("app_logo_url");
@@ -968,7 +984,7 @@ async function buildInvoiceStoreMeta(): Promise<{
   } catch {
     // الفاتورة تعمل دون شعار
   }
-  return { storeName, storePhone, storeAddress, logoBase64 };
+  return { storeName, storePhone, storeAddress, taxNumber, logoBase64 };
 }
 
 /** توليد فاتورة PDF لطلب متجر، رفعها إلى S3، وإرسالها للعميل عبر واتساب */
