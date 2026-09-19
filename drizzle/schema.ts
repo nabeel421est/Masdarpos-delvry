@@ -482,6 +482,9 @@ export const posSales = mysqlTable("posSales", {
   invoicePdfUrl: varchar("invoicePdfUrl", { length: 1024 }),
   invoiceSentAt: timestamp("invoiceSentAt"),
   thermalPrintedAt: timestamp("thermalPrintedAt"),
+  // تُملأ عند إغلاق الوردية لاعتماد فواتيرها ضمن النظام الرئيسي.
+  postedAt: timestamp("postedAt"),
+  postedByAdminId: int("postedByAdminId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 

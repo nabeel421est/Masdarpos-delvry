@@ -668,7 +668,7 @@ export default function AdminPOSRegister() {
   });
 
   const closeCashRegisterMutation = trpc.pos.closeCashRegister.useMutation({
-    onSuccess: async () => {
+    onSuccess: async (result) => {
       await Promise.all([
         utils.pos.cashRegister.invalidate({ terminalId }),
         utils.pos.deliveryOrders.invalidate({ terminalId }),
@@ -679,7 +679,7 @@ export default function AdminPOSRegister() {
       setEndShiftDialogOpen(false);
       setClosingBalance("");
       setClosingNote("");
-      toast.success(tr("تم إنهاء الوردية وتوثيق الرصيد الختامي.", "The shift was closed and its final balance recorded."));
+      toast.success(tr(`تم إنهاء الوردية وترحيل ${result.postedSalesCount} فاتورة إلى النظام الرئيسي.`, `The shift was closed and ${result.postedSalesCount} invoice(s) were posted to the main system.`));
       navigate("/point-of-sale/terminals");
     },
     onError: (error) => {

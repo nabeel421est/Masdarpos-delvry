@@ -278,6 +278,15 @@ const posRouter = router({
       const shift = await db.getOpenPosCashRegisterShift(input.terminalId);
       return shift ? { shift, summary: await db.getShiftSalesSummary(shift.id) } : null;
     }),
+  shiftSales: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive(), limit: z.number().int().min(1).max(250).optional() }))
+    .query(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      const shift = await db.getOpenPosCashRegisterShift(input.terminalId);
+      return shift ? { shift, sales: await db.listPosSalesForShift({ terminalId: input.terminalId, shiftId: shift.id, limit: input.limit }) } : { shift: null, sales: [] };
+    }),
   shiftDailyReportPdf: adminSessionProcedure
     .input(
       z.object({
@@ -805,14 +814,14 @@ const posRouter = router({
       await assertAssignedCashierAccess(terminal, ctx.admin.id);
       const openShift = await db.getOpenPosCashRegisterShift(input.terminalId);
       if (!openShift) throw new TRPCError({ code: "NOT_FOUND", message: "لا يوجد سجل نقدي مفتوح لهذه المحطة" });
-      await db.closePosCashRegisterShift({
+      const closeResult = await db.closePosCashRegisterShift({
         shiftId: openShift.id,
         terminalId: input.terminalId,
         closedByAdminId: ctx.admin.id,
         closingBalance: input.closingBalance,
         closingNote: input.closingNote,
       });
-      return { success: true, terminalId: input.terminalId, shiftId: openShift.id };
+      return { success: true, terminalId: input.terminalId, shiftId: openShift.id, postedSalesCount: closeResult.postedSalesCount };
     }),
   shiftCloseoutReport: adminSessionProcedure
     .input(z.object({ terminalId: z.number().int().positive(), shiftId: z.number().int().positive() }))

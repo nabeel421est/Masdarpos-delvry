@@ -952,6 +952,40 @@ export async function getPosQuantityTierSalesReport() {
     .sort((a, b) => b.revenue - a.revenue);
 }
 
+/** يعرض فواتير الوردية الحالية للكاشير مع حالة ترحيلها للنظام الرئيسي. */
+export async function listPosSalesForShift(input: { terminalId: number; shiftId: number; limit?: number }) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: posSales.id,
+      invoiceNumber: posSales.invoiceNumber,
+      terminalId: posSales.terminalId,
+      shiftId: posSales.shiftId,
+      customerId: posSales.customerId,
+      customerName: customers.name,
+      customerPhone: customers.phone,
+      paymentMethod: posSales.paymentMethod,
+      paymentLinesJson: posSales.paymentLinesJson,
+      subtotal: posSales.subtotal,
+      discount: posSales.discount,
+      total: posSales.total,
+      paidAmount: posSales.paidAmount,
+      changeAmount: posSales.changeAmount,
+      deferredAmount: posSales.deferredAmount,
+      itemsJson: posSales.itemsJson,
+      invoicePdfUrl: posSales.invoicePdfUrl,
+      postedAt: posSales.postedAt,
+      postedByAdminId: posSales.postedByAdminId,
+      createdAt: posSales.createdAt,
+    })
+    .from(posSales)
+    .leftJoin(customers, eq(posSales.customerId, customers.id))
+    .where(and(eq(posSales.terminalId, input.terminalId), eq(posSales.shiftId, input.shiftId)))
+    .orderBy(desc(posSales.createdAt), desc(posSales.id))
+    .limit(Math.min(Math.max(input.limit ?? 100, 1), 250));
+}
+
 export async function setPosSaleInvoiceDocument(input: {
   saleId: number;
   invoicePdfUrl?: string | null;
@@ -2265,27 +2299,36 @@ export async function closePosCashRegisterShift(input: {
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db
-    .update(posCashRegisterShifts)
-    .set({
-      status: "closed",
-      closedByAdminId: input.closedByAdminId,
-      closingBalance: input.closingBalance,
-      closingNote: input.closingNote ?? null,
-      closedAt: new Date(),
-      approvalStatus: "pending",
-      reviewedByAdminId: null,
-      reviewedAt: null,
-      reviewNote: null,
-    })
-    .where(
-      and(
-        eq(posCashRegisterShifts.id, input.shiftId),
-        eq(posCashRegisterShifts.terminalId, input.terminalId),
-        eq(posCashRegisterShifts.status, "open"),
-      ),
-    );
-  return getOpenPosCashRegisterShift(input.terminalId);
+  const postedSalesCount = await db.transaction(async (tx) => {
+    const closedAt = new Date();
+    const shiftResult = await tx
+      .update(posCashRegisterShifts)
+      .set({
+        status: "closed",
+        closedByAdminId: input.closedByAdminId,
+        closingBalance: input.closingBalance,
+        closingNote: input.closingNote ?? null,
+        closedAt,
+        approvalStatus: "pending",
+        reviewedByAdminId: null,
+        reviewedAt: null,
+        reviewNote: null,
+      })
+      .where(
+        and(
+          eq(posCashRegisterShifts.id, input.shiftId),
+          eq(posCashRegisterShifts.terminalId, input.terminalId),
+          eq(posCashRegisterShifts.status, "open"),
+        ),
+      );
+    if (Number(shiftResult[0].affectedRows ?? 0) !== 1) throw new Error("وردية نقاط البيع غير مفتوحة أو تم إغلاقها مسبقاً");
+    const salesResult = await tx
+      .update(posSales)
+      .set({ postedAt: closedAt, postedByAdminId: input.closedByAdminId })
+      .where(and(eq(posSales.terminalId, input.terminalId), eq(posSales.shiftId, input.shiftId), isNull(posSales.postedAt)));
+    return Number(salesResult[0].affectedRows ?? 0);
+  });
+  return { openShift: await getOpenPosCashRegisterShift(input.terminalId), postedSalesCount };
 }
 
 export async function listPosCashRegisterShifts(terminalId: number, limit = 12) {
