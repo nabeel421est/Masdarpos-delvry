@@ -1,5 +1,5 @@
 import { Banknote, Bike, CheckCircle2, CircleDollarSign, CreditCard, LoaderCircle, Minus, Plus, ReceiptText, Sparkles, Trash2, Truck, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -48,6 +48,29 @@ const money = (value: number) => Math.max(0, value).toFixed(3);
 const makeLine = (amount: number): PaymentLine => ({ id: `payment-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, method: "cash", amount: Math.max(0, amount) });
 const methodLabel = (method: PaymentMethod, arabic: boolean) => arabic ? paymentMethods.find((item) => item.id === method)?.label ?? method : method === "electronic" ? "Electronic payment" : method;
 
+function playMposTone(frequency: number, duration: number, volume: number) {
+  if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  try {
+    const AudioContextClass = window.AudioContext ?? (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextClass) return;
+    const audioContext = new AudioContextClass();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(volume, audioContext.currentTime + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + duration);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + duration + 0.025);
+    oscillator.addEventListener("ended", () => void audioContext.close());
+  } catch {
+    // الصوت تحسين اختياري؛ لا ينبغي أن يمنع إتمام البيع في المتصفحات المقيدة بالصوت.
+  }
+}
+
 export default function MasdarPosPaymentSplit() {
   const { dir } = useLanguage();
   const { isAuthenticated, loading } = useAdminAuth();
@@ -74,6 +97,7 @@ export default function MasdarPosPaymentSplit() {
   const [paymentCompleted, setPaymentCompleted] = useState(false);
   const [successVisible, setSuccessVisible] = useState(false);
   const [completedInvoice, setCompletedInvoice] = useState<CompletedInvoice | null>(null);
+  const invoiceSoundTimerRef = useRef<number | null>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
   // استخدم نفس قائمة المحطات التشغيلية التي تعتمدها شاشة البيع، لا قائمة الإدارة الشاملة.
@@ -110,6 +134,9 @@ export default function MasdarPosPaymentSplit() {
     setPaymentLines(([line]) => line ? [{ ...line, amount: total }] : [makeLine(total)]);
   }, [paymentLines, total]);
   useEffect(() => { if (!activeLineId && paymentLines[0]) setActiveLineId(paymentLines[0].id); }, [activeLineId, paymentLines]);
+  useEffect(() => () => {
+    if (invoiceSoundTimerRef.current) window.clearTimeout(invoiceSoundTimerRef.current);
+  }, []);
 
   const updateLine = (lineId: string, next: Partial<Omit<PaymentLine, "id">>) => setPaymentLines((lines) => lines.map((line) => line.id === lineId ? { ...line, ...next } : line));
   const activateLine = (lineId: string) => setActiveLineId(lineId);
@@ -139,9 +166,12 @@ export default function MasdarPosPaymentSplit() {
     onSuccess: (result) => {
       try { sessionStorage.removeItem("masdarpos-payment-context"); sessionStorage.removeItem("masdarpos-sale-return"); } catch {}
       setPaymentCompleted(true);
+      playMposTone(659.25, 0.16, 0.035);
+      window.setTimeout(() => playMposTone(783.99, 0.2, 0.03), 105);
       setSuccessVisible(true);
-      window.setTimeout(() => {
+      invoiceSoundTimerRef.current = window.setTimeout(() => {
         setSuccessVisible(false);
+        playMposTone(523.25, 0.14, 0.02);
         setCompletedInvoice({
           invoiceNumber: result.invoiceNumber,
           invoiceUrl: result.invoiceUrl ?? null,

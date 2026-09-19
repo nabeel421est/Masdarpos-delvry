@@ -186,6 +186,17 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(stylesSource).toContain("prefers-reduced-motion: reduce");
   });
 
+  it("يضيف نغمات نجاح خفيفة دون الاعتماد على ملفات صوتية خارجية", () => {
+    const paymentSource = readFileSync(resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"), "utf8");
+    expect(paymentSource).toContain("function playMposTone");
+    expect(paymentSource).toContain("AudioContext");
+    expect(paymentSource).toContain("playMposTone(659.25");
+    expect(paymentSource).toContain("playMposTone(783.99");
+    expect(paymentSource).toContain("playMposTone(523.25");
+    expect(paymentSource).toContain("prefers-reduced-motion");
+    expect(paymentSource).toContain("لا ينبغي أن يمنع إتمام البيع");
+  });
+
   it("يتيح البحث والتصفية الزمنية في سجل فواتير واتساب", () => {
     const paymentSource = readFileSync(resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"), "utf8");
     const stylesSource = readFileSync(resolve(process.cwd(), "client/src/index.css"), "utf8");
