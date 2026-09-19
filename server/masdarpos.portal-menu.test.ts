@@ -166,6 +166,15 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(paymentSource).not.toContain("window.setTimeout(() => navigate(saleUrl), 1100)");
   });
 
+  it("يستخدم نموذج الفاتورة هوية النجاح الحديثة وشارة الحفظ", () => {
+    const invoiceSource = readFileSync(resolve(process.cwd(), "client/src/components/PdfPreviewDialog.tsx"), "utf8");
+    expect(invoiceSource).toContain("CheckCircle2");
+    expect(invoiceSource).toContain("تم الحفظ");
+    expect(invoiceSource).toContain("bg-gradient-to-l from-[#164d75]");
+    expect(invoiceSource).toContain("invoiceNumber ?");
+    expect(invoiceSource).toContain("rounded-xl bg-[#25D366]");
+  });
+
   it("يتيح البحث والتصفية الزمنية في سجل فواتير واتساب", () => {
     const paymentSource = readFileSync(resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"), "utf8");
     const stylesSource = readFileSync(resolve(process.cwd(), "client/src/index.css"), "utf8");

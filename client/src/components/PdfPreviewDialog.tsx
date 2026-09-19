@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { buildWhatsAppShareUrl, buildWhatsAppUrl } from "@/lib/whatsapp";
-import { Download, FileText, Loader2, MessageCircle, Printer, Share2, X } from "lucide-react";
+import { CheckCircle2, Download, FileText, Loader2, MessageCircle, Printer, Share2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 type PdfPreviewDialogProps = {
@@ -150,16 +150,20 @@ export function PdfPreviewDialog({
         className="flex h-[92dvh] max-h-[92dvh] w-[calc(100%-1rem)] max-w-5xl flex-col gap-0 overflow-hidden rounded-2xl border-sky-100 bg-slate-50 p-0 shadow-2xl"
         dir={dir}
       >
-        <DialogHeader className="shrink-0 border-b border-sky-100 bg-gradient-to-l from-sky-700 via-sky-600 to-cyan-500 px-4 py-3 text-white sm:px-6">
-          <DialogTitle className="flex items-center gap-2 text-base text-white sm:text-lg">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/15">
-              <FileText className="h-4 w-4" />
+        <DialogHeader className="relative shrink-0 overflow-hidden border-b border-sky-100 bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc] px-4 py-4 text-white sm:px-6">
+          <span className="pointer-events-none absolute -start-8 -top-12 h-32 w-32 rounded-full bg-white/10" />
+          <span className="pointer-events-none absolute -end-10 bottom-[-46px] h-32 w-32 rounded-full bg-emerald-300/15" />
+          <DialogTitle className="relative flex items-center gap-2 text-base text-white sm:text-lg">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-white/15 shadow-inner shadow-white/20">
+              <FileText className="h-4.5 w-4.5" />
             </span>
-            {title}
+            <span>{title}</span>
+            <span className="ms-auto inline-flex items-center gap-1 rounded-full bg-emerald-400/20 px-2 py-1 text-[10px] font-bold text-emerald-50"><CheckCircle2 className="h-3.5 w-3.5" />{dir === "rtl" ? "تم الحفظ" : "Saved"}</span>
           </DialogTitle>
-          <DialogDescription className="text-xs leading-5 text-sky-50 sm:text-sm">
+          <DialogDescription className="relative text-xs leading-5 text-sky-50 sm:text-sm">
             {description}
           </DialogDescription>
+          {invoiceNumber ? <div className="relative mt-2 inline-flex w-fit items-center rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 font-mono text-[11px] font-bold tracking-wide text-white/95" dir="ltr">{invoiceNumber}</div> : null}
         </DialogHeader>
 
         <div className="relative min-h-0 flex-1 bg-slate-200 p-2 sm:p-3">
@@ -199,7 +203,7 @@ export function PdfPreviewDialog({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:px-6">
-          <Button type="button" variant="outline" onClick={printPreview} disabled={!url || isPreparing} className="gap-1.5">
+          <Button type="button" variant="outline" onClick={printPreview} disabled={!url || isPreparing} className="gap-1.5 rounded-xl border-sky-200 text-[#216596] hover:bg-sky-50">
             <Printer className="h-4 w-4" />
             {printLabel}
           </Button>
@@ -208,19 +212,19 @@ export function PdfPreviewDialog({
             variant="outline"
             onClick={sharePdfOnWhatsApp}
             disabled={!url || isPreparing || sharing}
-            className="gap-1.5 border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800"
+            className="gap-1.5 rounded-xl border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800"
           >
             {sharing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
             {sharing ? sharingLabel : shareLabel}
           </Button>
           {directShareLabel && (
-            <Button type="button" onClick={() => { setEditableWhatsAppMessage(getDefaultMessage()); setSaveAsDefaultTemplate(false); setMessagePreviewOpen(true); }} className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]">
+            <Button type="button" onClick={() => { setEditableWhatsAppMessage(getDefaultMessage()); setSaveAsDefaultTemplate(false); setMessagePreviewOpen(true); }} className="gap-1.5 rounded-xl bg-[#25D366] text-white shadow-[0_5px_14px_rgba(37,211,102,0.22)] hover:bg-[#1fba59]">
               <MessageCircle className="h-4 w-4" />
               {directShareLabel}
             </Button>
           )}
           {url && (
-            <Button asChild type="button" variant="outline" className="gap-1.5 border-sky-200 text-sky-700 hover:bg-sky-50 hover:text-sky-800">
+            <Button asChild type="button" variant="outline" className="gap-1.5 rounded-xl border-sky-200 text-sky-700 hover:bg-sky-50 hover:text-sky-800">
               <a href={url} download={fileName}>
                 <Download className="h-4 w-4" />
                 {downloadLabel}
