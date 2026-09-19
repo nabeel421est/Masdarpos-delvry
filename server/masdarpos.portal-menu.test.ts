@@ -217,6 +217,18 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain('aria-label={isArabic ? `زيادة كمية ${item.name}`');
   });
 
+  it("يضيف حركات دخول ونبض وخروج سلسة لأصناف سلة MPos", () => {
+    const saleSource = readFileSync(resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"), "utf8");
+    const stylesSource = readFileSync(resolve(process.cwd(), "client/src/index.css"), "utf8");
+    expect(saleSource).toContain("mpos-cart-line-enter");
+    expect(saleSource).toContain("mpos-cart-line-exit");
+    expect(saleSource).toContain("exitingProductIds");
+    expect(stylesSource).toContain("@keyframes mpos-cart-line-enter");
+    expect(stylesSource).toContain("@keyframes mpos-cart-line-bump");
+    expect(stylesSource).toContain("@keyframes mpos-cart-line-exit");
+    expect(stylesSource).toContain("prefers-reduced-motion: reduce");
+  });
+
   it("يدعم بحث MPos باسم المنتج أو باركوده ويضيف النتيجة المختارة إلى الفاتورة", () => {
     const saleSource = readFileSync(
       resolve(process.cwd(), "client/src/pages/MasdarPosSale.tsx"),

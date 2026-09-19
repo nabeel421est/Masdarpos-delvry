@@ -194,6 +194,44 @@
 }
 
 @layer components {
+  /* حركات سلة MPos: قصيرة وناعمة، وتتعطل تلقائياً مع تفضيل تقليل الحركة. */
+  .mpos-cart-line-enter {
+    animation: mpos-cart-line-enter 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+
+  .mpos-cart-line-bump {
+    animation: mpos-cart-line-bump 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+
+  .mpos-cart-line-exit {
+    pointer-events: none;
+    animation: mpos-cart-line-exit 180ms cubic-bezier(0.77, 0, 0.175, 1) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mpos-cart-line-enter,
+    .mpos-cart-line-bump,
+    .mpos-cart-line-exit {
+      animation-duration: 1ms;
+    }
+  }
+
+  @keyframes mpos-cart-line-enter {
+    from { opacity: 0; transform: translateY(-8px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes mpos-cart-line-bump {
+    0% { background-color: rgb(239 249 255); transform: scale(1); }
+    45% { background-color: rgb(220 244 255); transform: scale(1.012); }
+    100% { background-color: transparent; transform: scale(1); }
+  }
+
+  @keyframes mpos-cart-line-exit {
+    from { opacity: 1; transform: translateX(0) scale(1); max-height: 48px; }
+    to { opacity: 0; transform: translateX(18px) scale(0.98); max-height: 0; min-height: 0; padding-block: 0; border-color: transparent; }
+  }
+
   /**
    * Custom container utility that centers content and adds responsive padding.
    *

@@ -151,6 +151,8 @@ export default function MasdarPosSale() {
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancellationPin, setCancellationPin] = useState("");
   const [cancellationAuditOpen, setCancellationAuditOpen] = useState(false);
+  const [animatedProductId, setAnimatedProductId] = useState<number | null>(null);
+  const [exitingProductIds, setExitingProductIds] = useState<Set<number>>(() => new Set());
   const searchInputRef = useRef<HTMLInputElement>(null);
   const customerPickerRef = useRef<HTMLDivElement>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
@@ -319,12 +321,20 @@ export default function MasdarPosSale() {
   });
 
   const addProduct = (product: PosSearchProduct) => {
+    setExitingProductIds((current) => {
+      if (!current.has(product.id)) return current;
+      const next = new Set(current);
+      next.delete(product.id);
+      return next;
+    });
     setCart((current) => {
       const existing = current.find((item) => item.id === product.id);
       return existing
         ? current.map((item) => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item)
         : [...current, { ...product, quantity: 1, selectedUnit: getProductUnits(product)[0] ?? "" }];
     });
+    setAnimatedProductId(product.id);
+    window.setTimeout(() => setAnimatedProductId((current) => current === product.id ? null : current), 260);
     setSearch("");
     window.setTimeout(() => searchInputRef.current?.focus(), 0);
   };
@@ -333,10 +343,22 @@ export default function MasdarPosSale() {
     setCart((current) => current
       .map((item) => item.id === productId ? { ...item, quantity: item.quantity + change } : item)
       .filter((item) => item.quantity > 0));
+    if (change > 0) {
+      setAnimatedProductId(productId);
+      window.setTimeout(() => setAnimatedProductId((current) => current === productId ? null : current), 260);
+    }
   };
 
   const removeProduct = (productId: number) => {
-    setCart((current) => current.filter((item) => item.id !== productId));
+    setExitingProductIds((current) => new Set(current).add(productId));
+    window.setTimeout(() => {
+      setCart((current) => current.filter((item) => item.id !== productId));
+      setExitingProductIds((current) => {
+        const next = new Set(current);
+        next.delete(productId);
+        return next;
+      });
+    }, 180);
   };
 
   const updateProductUnit = (productId: number, selectedUnit: string) => {
@@ -715,7 +737,7 @@ export default function MasdarPosSale() {
             return (
               <div
                 key={item.id}
-                className="grid min-h-[34px] w-full grid-cols-[1.65fr_1fr_1fr] border-b border-slate-100 text-[8px] text-slate-800 hover:bg-sky-50"
+                className={`mpos-cart-line grid min-h-[34px] w-full grid-cols-[1.65fr_1fr_1fr] border-b border-slate-100 text-[8px] text-slate-800 hover:bg-sky-50 ${exitingProductIds.has(item.id) ? "mpos-cart-line-exit" : animatedProductId === item.id ? "mpos-cart-line-bump" : "mpos-cart-line-enter"}`}
               >
                 <div className="flex min-w-0 items-center justify-center gap-1 px-1">
                   <div className="min-w-0 flex-1 text-center">
