@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArchiveRestore, Barcode, ClipboardList, Gauge, KeyRound, Menu, Plus, ReceiptText, ShieldCheck, Trash2 } from "lucide-react";
+import { ArchiveRestore, Barcode, ClipboardList, Gauge, KeyRound, Menu, Plus, ReceiptText, ShieldCheck, ShoppingCart, Trash2, Wifi } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -565,9 +565,9 @@ export default function MasdarPosSale() {
       };
 
   return (
-    <div className="min-h-[100dvh] bg-black text-slate-950" dir={dir}>
-      <main className="relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[520px] flex-col overflow-hidden bg-white shadow-[0_0_34px_rgba(0,0,0,0.34)]">
-        <header className="grid h-[28px] shrink-0 grid-cols-3 border-b border-[#1d5f8e] bg-[#216596]" dir="ltr" aria-label="MPos sale toolbar">
+    <div className="min-h-[100dvh] bg-[#071b2a] text-slate-950" dir={dir}>
+      <main className="relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[520px] flex-col overflow-hidden bg-white shadow-[0_0_42px_rgba(0,0,0,0.42)]">
+        <header className="grid h-[34px] shrink-0 grid-cols-3 border-b border-[#1d5f8e] bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc]" dir="ltr" aria-label="MPos sale toolbar">
           <button
             type="button"
             onClick={() => navigate("/masdar-pos")}
@@ -604,6 +604,12 @@ export default function MasdarPosSale() {
             </button>
           </div>
         </header>
+
+        <section className="flex h-[30px] shrink-0 items-center justify-between gap-2 border-b border-sky-100 bg-gradient-to-r from-slate-50 to-sky-50 px-3 text-[9px] font-semibold text-[#245b7f]" dir={dir} aria-label={isArabic ? "حالة شاشة البيع" : "Sale screen status"}>
+          <span className="flex min-w-0 items-center gap-1.5 truncate"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" /><span className="truncate">{activeTerminal ? `${activeTerminal.name}${activeTerminal.code ? ` · ${activeTerminal.code}` : ""}` : (isArabic ? "جارِ التحقق من الكاشير" : "Verifying cashier")}</span></span>
+          <span className="flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 shadow-sm"><Wifi className="h-3 w-3 text-emerald-600" />{isArabic ? "متصل" : "Online"}</span>
+          <span className="flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 shadow-sm"><ShoppingCart className="h-3 w-3 text-[#216596]" />{cart.reduce((sum, item) => sum + item.quantity, 0)}</span>
+        </section>
 
         <section className="grid h-[22px] shrink-0 grid-cols-[27px_1fr] border-b border-slate-100" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
           <button type="button" onClick={notifyFutureStep} className="grid place-items-center border-e border-slate-100 text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "إضافة" : "Add"}>
@@ -692,7 +698,14 @@ export default function MasdarPosSale() {
         </section>
 
         <section className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white" aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"}>
-          {cart.map((item) => {
+          {!cart.length ? (
+            <button type="button" onClick={() => searchInputRef.current?.focus()} className="flex h-full min-h-[180px] w-full flex-col items-center justify-center gap-2 bg-[radial-gradient(circle_at_top,#eff9ff,transparent_60%)] px-8 text-center transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]">
+              <span className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-[#dff3ff] to-[#effcf4] text-[#2774a9] shadow-[0_10px_24px_rgba(39,116,169,0.16)]"><ShoppingCart className="h-7 w-7" /></span>
+              <span className="text-[13px] font-bold text-[#235f8b]">{isArabic ? "الفاتورة جاهزة للبدء" : "Invoice ready to start"}</span>
+              <span className="text-[10px] leading-5 text-slate-400">{isArabic ? "ابحث باسم الصنف أو امسح الباركود لإضافة المنتجات بسرعة" : "Search by product name or scan a barcode to add items quickly"}</span>
+              <span className="rounded-full bg-[#216596] px-3 py-1 text-[10px] font-bold text-white shadow-sm">{isArabic ? "ابدأ بإضافة صنف" : "Add your first item"}</span>
+            </button>
+          ) : cart.map((item) => {
             const linePricing = getLinePricing(item);
             const appliedTierLabel = linePricing.tier
               ? (linePricing.tier.maxQty == null

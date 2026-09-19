@@ -84,7 +84,7 @@ describe("قائمة بوابة MPos للجوال", () => {
 
     expect(appSource).toContain('path="/masdar-pos/sale" component={MasdarPosSale}');
     expect(saleSource).toContain('navigate("/masdar-pos/login")');
-    expect(saleSource).toContain('grid h-[28px] shrink-0 grid-cols-3');
+    expect(saleSource).toContain('grid h-[34px] shrink-0 grid-cols-3');
     expect(saleSource).toContain('Gauge className');
     expect(saleSource).toContain('grid h-[22px] shrink-0 grid-cols-[27px_1fr]');
     expect(saleSource).toContain('grid h-[17px] shrink-0 grid-cols-[1.65fr_1fr_1fr]');

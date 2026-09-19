@@ -76,8 +76,8 @@ export default function MasdarPosPortal() {
 
   return (
     <div className="min-h-[100dvh] bg-white text-slate-800" dir={dir}>
-      <div className="mx-auto flex min-h-[100dvh] w-full max-w-[520px] flex-col overflow-hidden bg-white shadow-[0_0_38px_rgba(15,23,42,0.08)]">
-        <header className="flex h-[76px] shrink-0 flex-row-reverse items-center justify-between border-b border-sky-800/20 bg-[#216596] px-4 shadow-[0_3px_0_rgba(11,77,120,0.12)]">
+      <div className="mx-auto flex min-h-[100dvh] w-full max-w-[520px] flex-col overflow-hidden bg-white shadow-[0_0_42px_rgba(15,23,42,0.14)]">
+        <header className="flex h-[82px] shrink-0 flex-row-reverse items-center justify-between border-b border-sky-800/20 bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc] px-4 shadow-[0_4px_14px_rgba(11,77,120,0.18)]">
           <button
             type="button"
             onClick={() => navigate("/masdar-pos/cash-drawer")}
@@ -104,6 +104,10 @@ export default function MasdarPosPortal() {
             <Menu className="h-9 w-9" strokeWidth={2.7} />
           </button>
         </header>
+        <section className="flex items-center justify-between gap-2 border-b border-sky-100 bg-gradient-to-r from-slate-50 to-sky-50 px-4 py-2 text-[11px] font-semibold text-[#245b7f]" dir={dir} aria-label={dir === "rtl" ? "حالة البوابة" : "Portal status"}>
+          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.13)]" />{dir === "rtl" ? "النظام جاهز للبيع" : "Ready to sell"}</span>
+          <span className="rounded-full bg-white px-2.5 py-1 text-[10px] shadow-sm">{admin?.name || (dir === "rtl" ? "كاشير مصدر" : "Masdar cashier")}</span>
+        </section>
 
         <main className="flex flex-1 flex-col">
           <section className="relative min-h-[150px] overflow-hidden bg-[#f3f4f4]" aria-label={t("posPortalSlides")}>
