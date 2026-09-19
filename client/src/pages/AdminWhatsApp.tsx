@@ -27,6 +27,7 @@ import {
   AlertTriangle,
   Paintbrush,
   CheckCircle2,
+  FileText,
   Loader2,
   MessageCircle,
   Power,
@@ -72,6 +73,7 @@ export default function AdminWhatsApp() {
     enabled: !!status && !connected,
   });
   const { data: log } = trpc.whatsapp.log.useQuery(undefined, { refetchInterval: 15000 });
+  const { data: invoiceSendLogs } = trpc.whatsapp.invoiceSendLogs.useQuery(undefined, { refetchInterval: 15000 });
   const { data: customers } = trpc.customers.list.useQuery();
   const { data: healthData } = trpc.whatsapp.health.useQuery(undefined, { refetchInterval: 15000 });
   const health = healthData?.available ? healthData.health : null;
@@ -622,6 +624,33 @@ export default function AdminWhatsApp() {
                         minute: "2-digit",
                       })}
                     </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="border-0 shadow-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between text-base">
+              <span className="flex items-center gap-2"><FileText className="h-5 w-5 text-sky-600" />{ar ? "سجل فواتير واتساب" : "WhatsApp invoice log"}</span>
+              <Badge variant="outline">{invoiceSendLogs?.length ?? 0}</Badge>
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">{ar ? "يعرض تاريخ ووقت بدء مشاركة كل فاتورة عبر واتساب." : "Shows the date and time each invoice share was initiated."}</p>
+          </CardHeader>
+          <CardContent>
+            {!invoiceSendLogs?.length ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">{ar ? "لا توجد فواتير مرسلة بعد" : "No invoice sends yet"}</p>
+            ) : (
+              <div className="max-h-80 space-y-2 overflow-y-auto">
+                {invoiceSendLogs.map((entry) => (
+                  <div key={entry.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5 text-sm">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" />
+                    <span className="font-semibold">{entry.invoiceNumber}</span>
+                    <span className="text-muted-foreground">{entry.customerName || entry.customerPhone || (ar ? "عميل غير محدد" : "Unknown customer")}</span>
+                    <Badge variant="outline" className="text-[10px]">{entry.channel === "direct_link" ? (ar ? "فتح واتساب" : "WhatsApp link") : (ar ? "مشاركة ملف" : "File share")}</Badge>
+                    <span className="ms-auto text-[11px] text-muted-foreground" dir="ltr">{new Date(entry.sentAt).toLocaleString(ar ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" })}</span>
                   </div>
                 ))}
               </div>

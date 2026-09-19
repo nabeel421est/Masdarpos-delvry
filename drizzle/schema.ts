@@ -485,6 +485,20 @@ export const posSales = mysqlTable("posSales", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+// سجل كل عملية مشاركة فاتورة عبر واتساب مع وقت البدء والنتيجة المحلية.
+export const whatsappInvoiceSendLogs = mysqlTable("whatsappInvoiceSendLogs", {
+  id: int("id").autoincrement().primaryKey(),
+  invoiceNumber: varchar("invoiceNumber", { length: 32 }).notNull(),
+  invoiceUrl: varchar("invoiceUrl", { length: 1024 }),
+  customerName: varchar("customerName", { length: 255 }),
+  customerPhone: varchar("customerPhone", { length: 64 }),
+  messageText: text("messageText").notNull(),
+  channel: mysqlEnum("channel", ["direct_link", "file_share"]).notNull(),
+  status: mysqlEnum("status", ["initiated", "opened", "cancelled"]).default("initiated").notNull(),
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+  adminId: int("adminId"),
+});
+
 // مسودات نقطة البيع: تبقى محفوظة بعد تحديث الصفحة ولا تظهر إلا للكاشير صاحبها.
 export const posSaleDrafts = mysqlTable("posSaleDrafts", {
   id: int("id").autoincrement().primaryKey(),

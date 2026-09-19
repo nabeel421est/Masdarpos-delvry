@@ -147,6 +147,10 @@ export default function MasdarPosPaymentSplit() {
     },
     onError: (error) => toast.error(error.message || (isArabic ? "تعذر إتمام عملية الدفع" : "Payment could not be completed")),
   });
+  const invoiceSendLogMutation = trpc.whatsapp.invoiceSendLog.useMutation();
+  const logInvoiceWhatsAppSend = async (data: { invoiceNumber: string; invoiceUrl: string | null; customerPhone: string | null; messageText: string; channel: "direct_link" | "file_share" }) => {
+    await invoiceSendLogMutation.mutateAsync({ ...data, customerName: selectedCustomer?.name ?? null });
+  };
   const completeTransaction = () => {
     if (!context?.items?.length) { toast.error(isArabic ? "تعذر العثور على أصناف الفاتورة. ارجع إلى شاشة البيع ثم أعد المحاولة." : "Invoice items are unavailable. Return to sale and try again."); return; }
     if (!effectiveTerminalId) { toast.error(isArabic ? "لم يتم العثور على محطة كاشير نشطة ذات وردية مفتوحة. ارجع إلى شاشة فتح السجل وافتح الوردية ثم أعد المحاولة." : "No active cashier terminal with an open shift was found. Return to the cash drawer, open the shift, and try again."); return; }
@@ -197,7 +201,9 @@ export default function MasdarPosPaymentSplit() {
       messagePreviewCancelLabel={isArabic ? "إلغاء" : "Cancel"}
       sharingLabel={isArabic ? "جارٍ الإرسال…" : "Sending…"}
       shareMessage={completedInvoice ? (isArabic ? `فاتورة نقطة البيع ${completedInvoice.invoiceNumber}` : `POS invoice ${completedInvoice.invoiceNumber}`) : ""}
-      whatsappPhone={completedInvoice?.customerPhone ?? null}
+        whatsappPhone={completedInvoice?.customerPhone ?? null}
+        invoiceNumber={completedInvoice?.invoiceNumber ?? null}
+        onWhatsAppSend={logInvoiceWhatsAppSend}
       fileName={`${completedInvoice?.invoiceNumber ?? "pos-invoice"}.pdf`}
       closeLabel={isArabic ? "إغلاق" : "Close"}
       unavailableLabel={isArabic ? "تعذر تحميل ملف الفاتورة. يمكنك إغلاق النافذة والمحاولة لاحقاً." : "The invoice PDF could not be loaded. Close the dialog and try again later."}

@@ -5478,6 +5478,20 @@ const whatsappRouter = router({
       return [];
     }
   }),
+  invoiceSendLog: adminSessionProcedure
+    .input(z.object({
+      invoiceNumber: z.string().trim().min(1).max(32),
+      invoiceUrl: z.string().trim().url().max(1024).nullable().optional(),
+      customerName: z.string().trim().max(255).nullable().optional(),
+      customerPhone: z.string().trim().max(64).nullable().optional(),
+      messageText: z.string().max(5000),
+      channel: z.enum(["direct_link", "file_share"]),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const id = await db.createWhatsappInvoiceSendLog({ ...input, adminId: ctx.admin.id, status: "initiated" });
+      return { success: true, id };
+    }),
+  invoiceSendLogs: adminSessionProcedure.query(async () => db.listWhatsappInvoiceSendLogs(200)),
   // مؤشر صحة الإرسال الشامل (للوحة الإدارة)
   health: adminSessionProcedure.query(async () => {
     if (!wa.isWhatsAppConfigured()) return { available: false as const, health: null };

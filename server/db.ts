@@ -58,6 +58,7 @@ import {
   customerAccountEntries,
   driverDelayWhatsAppAlerts,
   whatsappMessageTemplates,
+  whatsappInvoiceSendLogs,
   paymentTransactions,
   type PaymentTransaction,
   type InsertPosSale,
@@ -3229,6 +3230,39 @@ export async function getDriverDelayWhatsAppAlertById(id: number) {
     .where(eq(driverDelayWhatsAppAlerts.id, id))
     .limit(1);
   return rows[0];
+}
+
+export async function createWhatsappInvoiceSendLog(data: {
+  invoiceNumber: string;
+  invoiceUrl?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  messageText: string;
+  channel: "direct_link" | "file_share";
+  status?: "initiated" | "opened" | "cancelled";
+  adminId?: number | null;
+}) {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db.insert(whatsappInvoiceSendLogs).values({
+    ...data,
+    invoiceUrl: data.invoiceUrl ?? null,
+    customerName: data.customerName ?? null,
+    customerPhone: data.customerPhone ?? null,
+    status: data.status ?? "initiated",
+    adminId: data.adminId ?? null,
+  });
+  return Number(result[0].insertId);
+}
+
+export async function listWhatsappInvoiceSendLogs(limit = 100) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(whatsappInvoiceSendLogs)
+    .orderBy(desc(whatsappInvoiceSendLogs.sentAt))
+    .limit(Math.max(1, Math.min(limit, 500)));
 }
 
 export async function listWhatsappMessageTemplates() {

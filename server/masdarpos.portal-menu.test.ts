@@ -157,6 +157,10 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(paymentSource).toContain("messagePreviewTitle={isArabic ? \"معاينة رسالة واتساب\" : \"WhatsApp message preview\"}");
     expect(paymentSource).toContain("messagePreviewEditLabel={isArabic ? \"نص الرسالة قابل للتعديل\" : \"Editable message text\"}");
     expect(paymentSource).toContain("messagePreviewSaveTemplateLabel={isArabic ? \"حفظ كنص افتراضي للفواتير القادمة\" : \"Save as default for future invoices\"}");
+    expect(paymentSource).toContain("onWhatsAppSend={logInvoiceWhatsAppSend}");
+    expect(paymentSource).toContain("trpc.whatsapp.invoiceSendLog.useMutation");
+    expect(routersSource).toContain("invoiceSendLogs: adminSessionProcedure.query");
+    expect(routersSource).toContain("createWhatsappInvoiceSendLog");
     expect(paymentSource).toContain("messagePreviewConfirmLabel={isArabic ? \"تأكيد وفتح واتساب\" : \"Confirm and open WhatsApp\"}");
     expect(paymentSource).not.toContain("window.setTimeout(() => navigate(saleUrl), 1100)");
   });

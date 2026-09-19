@@ -32,6 +32,8 @@ type PdfPreviewDialogProps = {
   sharingLabel: string;
   shareMessage: string;
   whatsappPhone?: string | null;
+  invoiceNumber?: string | null;
+  onWhatsAppSend?: (data: { invoiceNumber: string; invoiceUrl: string | null; customerPhone: string | null; messageText: string; channel: "direct_link" | "file_share" }) => Promise<void> | void;
   fileName?: string;
   closeLabel: string;
   unavailableLabel: string;
@@ -63,6 +65,8 @@ export function PdfPreviewDialog({
   sharingLabel,
   shareMessage,
   whatsappPhone,
+  invoiceNumber,
+  onWhatsAppSend,
   fileName = "invoice.pdf",
   closeLabel,
   unavailableLabel,
@@ -110,6 +114,9 @@ export function PdfPreviewDialog({
     setSharing(true);
 
     try {
+      if (invoiceNumber && onWhatsAppSend) {
+        await onWhatsAppSend({ invoiceNumber, invoiceUrl: url, customerPhone: whatsappPhone ?? null, messageText: directWhatsAppMessage, channel: "file_share" });
+      }
       const response = await fetch(url);
       const pdfBlob = await response.blob();
       const pdfFile = new File([pdfBlob], fileName, { type: "application/pdf" });
@@ -239,7 +246,7 @@ export function PdfPreviewDialog({
           <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={saveAsDefaultTemplate} onChange={(event) => setSaveAsDefaultTemplate(event.target.checked)} className="h-4 w-4 accent-emerald-600" />{messagePreviewSaveTemplateLabel}</label>
           <div className="mt-4 flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setMessagePreviewOpen(false)}>{messagePreviewCancelLabel}</Button>
-            <Button type="button" onClick={() => { if (saveAsDefaultTemplate) { try { window.localStorage.setItem("masdarpos-whatsapp-invoice-template", editableWhatsAppMessage.replace(url ?? "", "{{invoiceUrl}}")); } catch { /* التخزين المحلي اختياري */ } } setMessagePreviewOpen(false); window.location.assign(directWhatsAppUrl); }} className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]"><MessageCircle className="h-4 w-4" />{messagePreviewConfirmLabel}</Button>
+            <Button type="button" onClick={async () => { if (saveAsDefaultTemplate) { try { window.localStorage.setItem("masdarpos-whatsapp-invoice-template", editableWhatsAppMessage.replace(url ?? "", "{{invoiceUrl}}")); } catch { /* التخزين المحلي اختياري */ } } if (invoiceNumber && onWhatsAppSend) await onWhatsAppSend({ invoiceNumber, invoiceUrl: url, customerPhone: whatsappPhone ?? null, messageText: editableWhatsAppMessage || directWhatsAppMessage, channel: "direct_link" }); setMessagePreviewOpen(false); window.location.assign(directWhatsAppUrl); }} className="gap-1.5 bg-[#25D366] text-white hover:bg-[#1fba59]"><MessageCircle className="h-4 w-4" />{messagePreviewConfirmLabel}</Button>
           </div>
         </div>
       </div>
