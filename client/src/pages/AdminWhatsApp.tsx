@@ -55,6 +55,9 @@ export default function AdminWhatsApp() {
   const [reminderMessage, setReminderMessage] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [sendToAll, setSendToAll] = useState(true);
+  const [invoiceLogSearch, setInvoiceLogSearch] = useState("");
+  const [invoiceLogFrom, setInvoiceLogFrom] = useState("");
+  const [invoiceLogTo, setInvoiceLogTo] = useState("");
   const autoReconnectRef = useRef({ attempts: 0, lastAttemptAt: 0 });
   const silentReconnectRef = useRef(false);
 
@@ -77,6 +80,12 @@ export default function AdminWhatsApp() {
   const { data: customers } = trpc.customers.list.useQuery();
   const { data: healthData } = trpc.whatsapp.health.useQuery(undefined, { refetchInterval: 15000 });
   const health = healthData?.available ? healthData.health : null;
+  const filteredInvoiceSendLogs = (invoiceSendLogs ?? []).filter((entry) => {
+    const searchTerm = invoiceLogSearch.trim().toLocaleLowerCase();
+    const matchesText = !searchTerm || entry.invoiceNumber.toLocaleLowerCase().includes(searchTerm) || (entry.customerName ?? "").toLocaleLowerCase().includes(searchTerm);
+    const date = new Date(entry.sentAt).toISOString().slice(0, 10);
+    return matchesText && (!invoiceLogFrom || date >= invoiceLogFrom) && (!invoiceLogTo || date <= invoiceLogTo);
+  });
 
   const connectMutation = trpc.whatsapp.connect.useMutation({
     onSuccess: () => {
@@ -635,16 +644,35 @@ export default function AdminWhatsApp() {
           <CardHeader>
             <CardTitle className="flex items-center justify-between text-base">
               <span className="flex items-center gap-2"><FileText className="h-5 w-5 text-sky-600" />{ar ? "سجل فواتير واتساب" : "WhatsApp invoice log"}</span>
-              <Badge variant="outline">{invoiceSendLogs?.length ?? 0}</Badge>
+              <Badge variant="outline">{filteredInvoiceSendLogs.length}/{invoiceSendLogs?.length ?? 0}</Badge>
             </CardTitle>
             <p className="text-xs text-muted-foreground">{ar ? "يعرض تاريخ ووقت بدء مشاركة كل فاتورة عبر واتساب." : "Shows the date and time each invoice share was initiated."}</p>
           </CardHeader>
           <CardContent>
+            <div className="mb-4 grid gap-3 rounded-xl border border-sky-100 bg-sky-50/50 p-3 md:grid-cols-[1.4fr_1fr_1fr_auto] md:items-end">
+              <div className="space-y-1.5">
+                <Label htmlFor="invoice-log-search">{ar ? "بحث برقم الفاتورة أو اسم العميل" : "Search invoice number or customer"}</Label>
+                <Input id="invoice-log-search" value={invoiceLogSearch} onChange={(event) => setInvoiceLogSearch(event.target.value)} placeholder={ar ? "مثال: POS-0001 أو أحمد" : "e.g. POS-0001 or Ahmed"} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="invoice-log-from">{ar ? "من تاريخ" : "From date"}</Label>
+                <Input id="invoice-log-from" type="date" value={invoiceLogFrom} onChange={(event) => setInvoiceLogFrom(event.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="invoice-log-to">{ar ? "إلى تاريخ" : "To date"}</Label>
+                <Input id="invoice-log-to" type="date" value={invoiceLogTo} onChange={(event) => setInvoiceLogTo(event.target.value)} />
+              </div>
+              <Button type="button" variant="outline" onClick={() => { setInvoiceLogSearch(""); setInvoiceLogFrom(""); setInvoiceLogTo(""); }}>
+                {ar ? "مسح التصفية" : "Clear filters"}
+              </Button>
+            </div>
             {!invoiceSendLogs?.length ? (
               <p className="py-6 text-center text-sm text-muted-foreground">{ar ? "لا توجد فواتير مرسلة بعد" : "No invoice sends yet"}</p>
+            ) : !filteredInvoiceSendLogs.length ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">{ar ? "لا توجد نتائج مطابقة" : "No matching invoices"}</p>
             ) : (
               <div className="max-h-80 space-y-2 overflow-y-auto">
-                {invoiceSendLogs.map((entry) => (
+                {filteredInvoiceSendLogs.map((entry) => (
                   <div key={entry.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5 text-sm">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" />
                     <span className="font-semibold">{entry.invoiceNumber}</span>

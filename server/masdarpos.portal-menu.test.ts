@@ -12,6 +12,7 @@ describe("قائمة بوابة MPos للجوال", () => {
     "utf8"
   );
   const routersSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+  const adminWhatsAppSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminWhatsApp.tsx"), "utf8");
 
   it("تعرض عناصر القائمة المرجعية كاملة بالعربية والإنجليزية", () => {
     const menuKeys = [
@@ -163,6 +164,15 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(routersSource).toContain("createWhatsappInvoiceSendLog");
     expect(paymentSource).toContain("messagePreviewConfirmLabel={isArabic ? \"تأكيد وفتح واتساب\" : \"Confirm and open WhatsApp\"}");
     expect(paymentSource).not.toContain("window.setTimeout(() => navigate(saleUrl), 1100)");
+  });
+
+  it("يتيح البحث والتصفية الزمنية في سجل فواتير واتساب", () => {
+    expect(adminWhatsAppSource).toContain("invoiceLogSearch");
+    expect(adminWhatsAppSource).toContain("invoiceLogFrom");
+    expect(adminWhatsAppSource).toContain("invoiceLogTo");
+    expect(adminWhatsAppSource).toContain("filteredInvoiceSendLogs");
+    expect(adminWhatsAppSource).toContain('type="date"');
+    expect(adminWhatsAppSource).toContain("لا توجد نتائج مطابقة");
   });
 
   it("يحرس فصل الدفع الإلكتروني المحلي في MPos عن Tap Checkout المستضاف", () => {
