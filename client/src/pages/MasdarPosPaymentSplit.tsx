@@ -1,4 +1,4 @@
-import { Banknote, Bike, CheckCircle2, CircleDollarSign, CreditCard, Minus, Plus, ReceiptText, Trash2, Truck, X } from "lucide-react";
+import { Banknote, Bike, CheckCircle2, CircleDollarSign, CreditCard, LoaderCircle, Minus, Plus, ReceiptText, Sparkles, Trash2, Truck, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -72,6 +72,7 @@ export default function MasdarPosPaymentSplit() {
   const [driverId, setDriverId] = useState<number | null>(null);
   const [notes, setNotes] = useState("");
   const [paymentCompleted, setPaymentCompleted] = useState(false);
+  const [successVisible, setSuccessVisible] = useState(false);
   const [completedInvoice, setCompletedInvoice] = useState<CompletedInvoice | null>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
@@ -138,14 +139,18 @@ export default function MasdarPosPaymentSplit() {
     onSuccess: (result) => {
       try { sessionStorage.removeItem("masdarpos-payment-context"); sessionStorage.removeItem("masdarpos-sale-return"); } catch {}
       setPaymentCompleted(true);
-      setCompletedInvoice({
-        invoiceNumber: result.invoiceNumber,
-        invoiceUrl: result.invoiceUrl ?? null,
-        customerPhone: selectedCustomer?.phone ?? null,
-      });
+      setSuccessVisible(true);
+      window.setTimeout(() => {
+        setSuccessVisible(false);
+        setCompletedInvoice({
+          invoiceNumber: result.invoiceNumber,
+          invoiceUrl: result.invoiceUrl ?? null,
+          customerPhone: selectedCustomer?.phone ?? null,
+        });
+      }, 900);
       toast.success(isArabic ? `تم إتمام الفاتورة ${result.invoiceNumber} بنجاح` : `Invoice ${result.invoiceNumber} completed successfully`);
     },
-    onError: (error) => toast.error(error.message || (isArabic ? "تعذر إتمام عملية الدفع" : "Payment could not be completed")),
+    onError: (error) => { setSuccessVisible(false); toast.error(error.message || (isArabic ? "تعذر إتمام عملية الدفع" : "Payment could not be completed")); },
   });
   const invoiceSendLogMutation = trpc.whatsapp.invoiceSendLog.useMutation();
   const logInvoiceWhatsAppSend = async (data: { invoiceNumber: string; invoiceUrl: string | null; customerPhone: string | null; messageText: string; channel: "direct_link" | "file_share" }) => {
@@ -183,6 +188,8 @@ export default function MasdarPosPaymentSplit() {
       <footer className="p-4 pt-5"><button type="button" onClick={completeTransaction} disabled={completeSaleMutation.isPending || paymentCompleted} className={`flex h-[68px] w-full items-center justify-center gap-2 rounded-md text-[17px] font-semibold text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] transition-all duration-200 disabled:cursor-wait disabled:opacity-65 ${paymentCompleted ? "bg-gradient-to-l from-emerald-600 to-emerald-500 ring-4 ring-emerald-200" : "bg-gradient-to-l from-[#5eaf69] to-[#86cc8e]"}`}><CheckCircle2 className={`h-5 w-5 ${paymentCompleted ? "animate-pulse" : ""}`} />{paymentCompleted ? (isArabic ? "تم الدفع بنجاح" : "Payment completed successfully") : completeSaleMutation.isPending ? (isArabic ? "جارِ إتمام العملية…" : "Completing transaction…") : (isArabic ? "إتمام العملية" : "Complete transaction")}</button></footer>
     </main>
     {authLine ? <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-5"><div role="dialog" aria-modal="true" aria-labelledby="payment-auth-title" className="w-full max-w-sm rounded-xl bg-white p-5 shadow-2xl"><div className="flex items-start justify-between gap-3"><div><h2 id="payment-auth-title" className="text-base font-bold text-[#173c5c]">{isArabic ? `رقم تفويض ${methodLabel(authLine.method, true)}` : `${methodLabel(authLine.method, false)} authorization reference`}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{isArabic ? `سيُحفظ هذا الرقم أسفل الفاتورة مع دفعة ${money(authLine.amount)} د.ب.` : `This reference will be saved on the invoice with the ${money(authLine.amount)} BHD payment.`}</p></div><button type="button" onClick={() => { setAuthLineId(null); setAuthValue(""); }} className="grid h-8 w-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button></div><input autoFocus value={authValue} onChange={(event) => setAuthValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") saveAuthReference(); }} inputMode="numeric" placeholder={isArabic ? "أدخل رقم التفويض" : "Enter authorization reference"} className="mt-4 h-11 w-full rounded-md border border-[#9fc5de] bg-sky-50 px-3 text-center font-mono text-base font-semibold text-[#173c5c] outline-none" /><div className="mt-4 grid grid-cols-2 gap-2"><button type="button" onClick={() => { setAuthLineId(null); setAuthValue(""); }} className="h-10 rounded-md border border-slate-200 text-sm font-semibold text-slate-600">{isArabic ? "إلغاء" : "Cancel"}</button><button type="button" onClick={saveAuthReference} className="h-10 rounded-md bg-[#216596] text-sm font-semibold text-white">{isArabic ? "حفظ التفويض" : "Save reference"}</button></div></div></div> : null}
+    {completeSaleMutation.isPending ? <div className="fixed inset-0 z-[60] grid place-items-center bg-[#082238]/55 px-5 backdrop-blur-[3px]" role="status" aria-live="polite"><div className="mpos-payment-loading w-full max-w-xs rounded-2xl border border-white/40 bg-white/95 p-6 text-center shadow-2xl"><span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-gradient-to-br from-[#dff4ff] to-[#e7fff0] text-[#216596]"><LoaderCircle className="h-9 w-9 animate-spin" strokeWidth={2.2} /></span><p className="mt-4 text-base font-extrabold text-[#173c5c]">{isArabic ? "جارٍ تأكيد عملية الدفع" : "Confirming payment"}</p><p className="mt-1 text-xs leading-5 text-slate-500">{isArabic ? "يرجى الانتظار، لا تغلق الشاشة أو تضغط مرة أخرى." : "Please wait. Do not close the screen or press again."}</p><div className="mx-auto mt-4 h-1.5 w-40 overflow-hidden rounded-full bg-sky-100"><span className="mpos-payment-progress block h-full w-1/2 rounded-full bg-gradient-to-r from-[#216596] to-[#6cc48a]" /></div></div></div> : null}
+    {successVisible && completedInvoice === null ? <div className="fixed inset-0 z-[55] grid place-items-center bg-[#07304b]/45 px-5 backdrop-blur-[3px]" role="status" aria-live="assertive"><div className="mpos-payment-success relative w-full max-w-sm overflow-hidden rounded-3xl border border-white/60 bg-white p-7 text-center shadow-2xl"><span className="pointer-events-none absolute -end-8 -top-10 h-28 w-28 rounded-full bg-emerald-100/70" /><span className="pointer-events-none absolute -start-8 bottom-0 h-20 w-20 rounded-full bg-sky-100/70" /><span className="relative mx-auto grid h-20 w-20 place-items-center rounded-full bg-gradient-to-br from-[#4fbf78] to-[#1d9c68] text-white shadow-[0_12px_28px_rgba(36,167,103,0.32)]"><CheckCircle2 className="h-11 w-11" strokeWidth={2.4} /></span><Sparkles className="absolute end-10 top-9 h-5 w-5 text-amber-400" /><p className="relative mt-5 text-xl font-black text-[#173c5c]">{isArabic ? "تمت العملية بنجاح" : "Payment completed"}</p><p className="relative mt-2 text-sm text-slate-500">{isArabic ? "تم حفظ الفاتورة بنجاح، جارٍ تجهيز نموذج فاتورة العميل." : "The invoice was saved successfully. Preparing the customer invoice."}</p><div className="relative mt-5 rounded-xl bg-gradient-to-r from-sky-50 to-emerald-50 px-4 py-3 text-sm font-bold text-[#216596]">{isArabic ? `إجمالي العملية: ${money(total)} د.ب` : `Transaction total: ${money(total)} BHD`}</div></div></div> : null}
     <PdfPreviewDialog
       open={Boolean(completedInvoice)}
       url={completedInvoice?.invoiceUrl ?? null}

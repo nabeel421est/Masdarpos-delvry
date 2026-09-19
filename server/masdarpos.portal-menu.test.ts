@@ -167,6 +167,15 @@ describe("قائمة بوابة MPos للجوال", () => {
   });
 
   it("يتيح البحث والتصفية الزمنية في سجل فواتير واتساب", () => {
+    const paymentSource = readFileSync(resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"), "utf8");
+    const stylesSource = readFileSync(resolve(process.cwd(), "client/src/index.css"), "utf8");
+    expect(paymentSource).toContain("mpos-payment-loading");
+    expect(paymentSource).toContain("mpos-payment-success");
+    expect(paymentSource).toContain("setSuccessVisible(true)");
+    expect(paymentSource).toContain("Confirming payment");
+    expect(paymentSource).toContain("Payment completed");
+    expect(stylesSource).toContain("@keyframes mpos-payment-success-in");
+    expect(stylesSource).toContain("@keyframes mpos-payment-progress");
     expect(adminWhatsAppSource).toContain("invoiceLogSearch");
     expect(adminWhatsAppSource).toContain("invoiceLogFrom");
     expect(adminWhatsAppSource).toContain("invoiceLogTo");
