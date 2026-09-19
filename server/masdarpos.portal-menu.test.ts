@@ -175,6 +175,17 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(invoiceSource).toContain("rounded-xl bg-[#25D366]");
   });
 
+  it("ينفذ إغلاقاً متدرجاً قبل العودة إلى شاشة البيع", () => {
+    const invoiceSource = readFileSync(resolve(process.cwd(), "client/src/components/PdfPreviewDialog.tsx"), "utf8");
+    const stylesSource = readFileSync(resolve(process.cwd(), "client/src/index.css"), "utf8");
+    expect(invoiceSource).toContain("const [closing, setClosing] = useState(false)");
+    expect(invoiceSource).toContain("const requestClose = () =>");
+    expect(invoiceSource).toContain("window.setTimeout");
+    expect(invoiceSource).toContain("invoice-dialog-closing");
+    expect(stylesSource).toContain("@keyframes invoice-dialog-close");
+    expect(stylesSource).toContain("prefers-reduced-motion: reduce");
+  });
+
   it("يتيح البحث والتصفية الزمنية في سجل فواتير واتساب", () => {
     const paymentSource = readFileSync(resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"), "utf8");
     const stylesSource = readFileSync(resolve(process.cwd(), "client/src/index.css"), "utf8");

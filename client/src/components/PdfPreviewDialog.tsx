@@ -74,15 +74,31 @@ export function PdfPreviewDialog({
   onClose,
 }: PdfPreviewDialogProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const [frameLoading, setFrameLoading] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [messagePreviewOpen, setMessagePreviewOpen] = useState(false);
   const [editableWhatsAppMessage, setEditableWhatsAppMessage] = useState("");
   const [saveAsDefaultTemplate, setSaveAsDefaultTemplate] = useState(false);
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     setFrameLoading(Boolean(open && url));
+    if (open) setClosing(false);
   }, [open, url]);
+
+  useEffect(() => () => {
+    if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+  }, []);
+
+  const requestClose = () => {
+    if (closing) return;
+    setClosing(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      onClose();
+    }, 220);
+  };
 
   const isPreparing = loading || frameLoading;
   const whatsappUrl = whatsappPhone
@@ -145,9 +161,9 @@ export function PdfPreviewDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+      <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && requestClose()}>
       <DialogContent
-        className="flex h-[92dvh] max-h-[92dvh] w-[calc(100%-1rem)] max-w-5xl flex-col gap-0 overflow-hidden rounded-2xl border-sky-100 bg-slate-50 p-0 shadow-2xl"
+        className={`flex h-[92dvh] max-h-[92dvh] w-[calc(100%-1rem)] max-w-5xl flex-col gap-0 overflow-hidden rounded-2xl border-sky-100 bg-slate-50 p-0 shadow-2xl ${closing ? "invoice-dialog-closing" : ""}`}
         dir={dir}
       >
         <DialogHeader className="relative shrink-0 overflow-hidden border-b border-sky-100 bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc] px-4 py-4 text-white sm:px-6">
@@ -231,7 +247,7 @@ export function PdfPreviewDialog({
               </a>
             </Button>
           )}
-          <Button type="button" variant="ghost" onClick={onClose} className="gap-1.5">
+          <Button type="button" variant="ghost" onClick={requestClose} disabled={closing} className="gap-1.5">
             <X className="h-4 w-4" />
             {closeLabel}
           </Button>
