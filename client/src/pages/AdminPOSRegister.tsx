@@ -299,6 +299,19 @@ export default function AdminPOSRegister() {
   const currentTerminalName = isArabic ? terminal?.name : terminal?.nameEn || terminal?.name;
   const configuredReportManagerPhone = terminalSettingsQuery.data?.values?.reportManagerPhone?.trim() ?? "";
   const mposPrintBranding = mposPrintBrandingQuery.data ?? { size: 44, position: "left" as const };
+  const shiftPaymentSummary = useMemo(() => {
+    const summary = shiftSummaryQuery.data?.summary;
+    const rows = [
+      { key: "cash", label: tr("نقدي", "Cash"), value: Number(summary?.cashTotal ?? 0), color: "#2f89c2", track: "#e7f3fa" },
+      { key: "benefit", label: tr("بنفت", "Benefit"), value: Number(summary?.benefitTotal ?? 0), color: "#18a477", track: "#e5f7f0" },
+      { key: "card", label: tr("بطاقات", "Cards"), value: Number(summary?.cardTotal ?? 0), color: "#7c5ce5", track: "#eeeaff" },
+      { key: "transfer", label: tr("تحويل", "Transfer"), value: Number(summary?.transferTotal ?? 0), color: "#df8a2e", track: "#fff3df" },
+      { key: "gift", label: tr("قسائم", "Gift"), value: Number(summary?.giftTotal ?? 0), color: "#d4517b", track: "#fce8f0" },
+      { key: "deferred", label: tr("آجل", "Deferred"), value: Number(summary?.deferredTotal ?? 0), color: "#687781", track: "#edf1f3" },
+    ].filter((row) => row.value > 0);
+    const total = rows.reduce((sum, row) => sum + row.value, 0);
+    return { rows: rows.map((row) => ({ ...row, percent: total > 0 ? (row.value / total) * 100 : 0 })), total };
+  }, [shiftSummaryQuery.data?.summary, tr]);
   const persistentHeldInvoices = useMemo<HeldInvoice[]>(() => (draftsQuery.data ?? []).flatMap((draft) => {
     try {
       const payload = JSON.parse(draft.draftJson) as Omit<HeldInvoice, "id" | "createdAt">;
@@ -1454,6 +1467,35 @@ export default function AdminPOSRegister() {
               <span className="text-xs text-[#607581]">{tr("شركة مصدر للتجارة العامة — تقرير سجل يومية نقطة البيع", "Masdar General Trading — Point of Sale Daily Ledger")}</span>
               <span className="mt-1 text-sm font-bold text-[#1e6c9c]">{tr(`رقم السجل: SHIFT-${String(openShift?.id ?? 0).padStart(8, "0")}`, `Report: SHIFT-${String(openShift?.id ?? 0).padStart(8, "0")}`)}</span>
             </div>
+
+            <section className="rounded-xl border border-[#c9dce6] bg-gradient-to-br from-[#f4fbfe] via-white to-[#f8fbfc] p-4 shadow-sm" aria-label={tr("ملخص المبيعات وطرق الدفع", "Sales and payment summary")}>
+              <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#6d8793]">{tr("ملخص الوردية", "Shift overview")}</p>
+                  <h3 className="mt-1 text-lg font-black text-[#1e3b49]">{tr("إجمالي المبيعات", "Total sales")}</h3>
+                </div>
+                <div className="rounded-lg bg-[#1e6c9c] px-4 py-2 text-end text-white shadow-sm">
+                  <span className="block text-[10px] font-medium text-[#d8effa]">{shiftSummaryQuery.data?.summary.salesCount ?? 0} {tr("فاتورة", "invoices")}</span>
+                  <strong dir="ltr" className="block text-xl font-black">{money(Number(shiftSummaryQuery.data?.summary.total ?? 0))}</strong>
+                </div>
+              </div>
+              <div className="mb-4 h-3 overflow-hidden rounded-full bg-[#e8eff2]" aria-label={tr("شريط توزيع طرق الدفع", "Payment method distribution bar")}>
+                {shiftPaymentSummary.rows.map((row) => <span key={row.key} className="inline-block h-full transition-all duration-500" style={{ width: `${row.percent}%`, backgroundColor: row.color }} title={`${row.label}: ${row.percent.toFixed(1)}%`} />)}
+              </div>
+              {shiftPaymentSummary.rows.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {shiftPaymentSummary.rows.map((row) => <div key={row.key} className="rounded-lg border border-white bg-white/90 p-2.5 shadow-sm">
+                  <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-1.5 font-bold text-[#405965]"><i className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: row.color }} />{row.label}</span>
+                    <b dir="ltr" className="text-[#203f4f]">{row.percent.toFixed(1)}%</b>
+                  </div>
+                  <div className="mb-1.5 h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: row.track }}><span className="block h-full rounded-full transition-all duration-500" style={{ width: `${row.percent}%`, backgroundColor: row.color }} /></div>
+                  <strong dir="ltr" className="block text-sm text-[#243f4d]">{money(row.value)}</strong>
+                </div>)}
+              </div> : <div className="rounded-lg border border-dashed border-[#b9d0db] bg-white/70 px-3 py-5 text-center text-xs text-[#71858f]">{tr("لا توجد مبيعات مسجلة في هذه الوردية بعد.", "No sales have been recorded for this shift yet.")}</div>}
+              <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[#dbe8ed] pt-3 text-xs text-[#5e747f]">
+                <span>{tr("إجمالي المدفوعات", "Total paid")}</span><b dir="ltr" className="text-[#1e6c9c]">{money(Number(shiftSummaryQuery.data?.summary.paidTotal ?? shiftPaymentSummary.total))}</b>
+              </div>
+            </section>
 
             <div className="overflow-hidden border border-[#d6dee3] bg-white text-xs">
               {[
