@@ -70,7 +70,7 @@ import {
   type InsertPosSaleCancellationAudit,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
-import { calculateTax, formatTaxAmount, normalizeTaxRate } from "./services/taxEngine";
+import { calculateClassifiedTax, calculateTax, formatTaxAmount, normalizeTaxRate, type TaxBreakdown } from "./services/taxEngine";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -2197,15 +2197,16 @@ export async function getTaxReport(input: { from: Date; to: Date }) {
   const to = parseTaxDate(input.to);
   if (!db) return buildEmptyTaxReport(settings, from, to);
 
-  const [posRows, orderRows, purchaseRows, purchaseItemRows, paymentRows, declarationRows] = await Promise.all([
-    db.select({ id: posSales.id, orderId: posSales.orderId, total: posSales.total, createdAt: posSales.createdAt })
+  const [posRows, orderRows, purchaseRows, purchaseItemRows, productRows, paymentRows, declarationRows] = await Promise.all([
+    db.select({ id: posSales.id, orderId: posSales.orderId, total: posSales.total, itemsJson: posSales.itemsJson, createdAt: posSales.createdAt })
       .from(posSales).where(and(gte(posSales.createdAt, from), lte(posSales.createdAt, to))),
     db.select({ id: orders.id, grandTotal: orders.grandTotal, subtotal: orders.subtotal, createdAt: orders.createdAt, storeItems: orders.storeItems, status: orders.status })
       .from(orders).where(and(isNotNull(orders.storeItems), ne(orders.status, "cancelled"), gte(orders.createdAt, from), lte(orders.createdAt, to))),
     db.select({ id: purchaseOrders.id, reference: purchaseOrders.reference, status: purchaseOrders.status, createdAt: purchaseOrders.createdAt, receivedAt: purchaseOrders.receivedAt, supplierName: purchaseOrders.supplierName })
       .from(purchaseOrders).where(and(eq(purchaseOrders.status, "received"), gte(purchaseOrders.createdAt, from), lte(purchaseOrders.createdAt, to))),
-    db.select({ purchaseOrderId: purchaseOrderItems.purchaseOrderId, quantity: purchaseOrderItems.receivedQuantity, unitCost: purchaseOrderItems.unitCost })
+    db.select({ purchaseOrderId: purchaseOrderItems.purchaseOrderId, productId: purchaseOrderItems.productId, quantity: purchaseOrderItems.receivedQuantity, unitCost: purchaseOrderItems.unitCost })
       .from(purchaseOrderItems),
+    db.select({ id: storeProducts.id, taxCategory: storeProducts.taxCategory, taxType: storeProducts.taxType }).from(storeProducts),
     db.select().from(taxPayments).where(and(lte(taxPayments.periodStart, to), gte(taxPayments.periodEnd, from))),
     db.select().from(taxDeclarations).orderBy(desc(taxDeclarations.createdAt)).limit(50),
   ]);
@@ -2215,10 +2216,57 @@ export async function getTaxReport(input: { from: Date; to: Date }) {
   const salesBase = posSalesTotal + orderSales;
   const purchaseIds = new Set(purchaseRows.map((row) => row.id));
   const purchasesBase = purchaseItemRows.filter((row) => purchaseIds.has(row.purchaseOrderId)).reduce((sum, row) => sum + Number(row.unitCost ?? 0) * Number(row.quantity ?? 0), 0);
-  const vatSales = calculateTax(salesBase, { enabled: settings.vatEnabled, rate: Number(settings.vatRate), pricesInclusive: settings.vatPricesInclusive });
-  const vatPurchases = calculateTax(purchasesBase, { enabled: settings.vatEnabled, rate: Number(settings.vatRate), pricesInclusive: settings.vatPricesInclusive });
-  const exciseSales = calculateTax(salesBase, { enabled: settings.exciseEnabled, rate: Number(settings.exciseRate), pricesInclusive: settings.excisePricesInclusive });
-  const excisePurchases = calculateTax(purchasesBase, { enabled: settings.exciseEnabled, rate: Number(settings.exciseRate), pricesInclusive: settings.excisePricesInclusive });
+  const modes = {
+    vat: { enabled: settings.vatEnabled, rate: Number(settings.vatRate), pricesInclusive: settings.vatPricesInclusive },
+    excise: { enabled: settings.exciseEnabled, rate: Number(settings.exciseRate), pricesInclusive: settings.excisePricesInclusive },
+  };
+  type SnapshotItem = { lineTotal?: number | string; price?: number | string; qty?: number | string; quantity?: number | string; taxCategory?: "vat" | "excise" | "exempt"; taxType?: "inclusive" | "exclusive" | "exempt" };
+  const parseSnapshotItems = (raw: string | null | undefined): SnapshotItem[] => {
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? parsed.filter((item): item is SnapshotItem => typeof item === "object" && item !== null) : [];
+    } catch {
+      return [];
+    }
+  };
+  const salesItems: SnapshotItem[] = [];
+  let legacySalesBase = 0;
+  for (const row of posRows) {
+    const items = parseSnapshotItems(row.itemsJson);
+    if (items.some((item) => item.taxCategory || item.taxType)) salesItems.push(...items);
+    else legacySalesBase += Number(row.total ?? 0);
+  }
+  for (const row of orderRows) {
+    if (posOrderIds.has(row.id)) continue;
+    const items = parseSnapshotItems(row.storeItems);
+    if (items.some((item) => item.taxCategory || item.taxType)) salesItems.push(...items);
+    else legacySalesBase += Number(row.grandTotal ?? row.subtotal ?? 0);
+  }
+  const classifiedSales = calculateClassifiedTax(salesItems.map((item) => ({
+    amount: Number(item.lineTotal ?? (Number(item.price ?? 0) * Number(item.quantity ?? item.qty ?? 0))),
+    taxCategory: item.taxCategory,
+    taxType: item.taxType,
+  })), modes);
+  const purchaseProductMap = new Map(productRows.map((product) => [product.id, product]));
+  const purchaseItems = purchaseItemRows.filter((row) => purchaseIds.has(row.purchaseOrderId));
+  const classifiedPurchases = calculateClassifiedTax(purchaseItems.filter((row) => purchaseProductMap.has(row.productId)).map((row) => {
+    const product = purchaseProductMap.get(row.productId)!;
+    return { amount: Number(row.unitCost ?? 0) * Number(row.quantity ?? 0), taxCategory: product.taxCategory, taxType: product.taxType };
+  }), modes);
+  const legacyPurchasesBase = purchaseItems.filter((row) => !purchaseProductMap.has(row.productId)).reduce((sum, row) => sum + Number(row.unitCost ?? 0) * Number(row.quantity ?? 0), 0);
+  const addBreakdown = (classified: TaxBreakdown, legacyBase: number, mode: { enabled: boolean; rate: number; pricesInclusive: boolean }): TaxBreakdown => {
+    const fallback = calculateTax(legacyBase, mode);
+    return {
+      baseAmount: classified.baseAmount + fallback.baseAmount,
+      taxAmount: classified.taxAmount + fallback.taxAmount,
+      grossAmount: classified.grossAmount + fallback.grossAmount,
+    };
+  };
+  const vatSales = addBreakdown(classifiedSales.vat, legacySalesBase, modes.vat);
+  const vatPurchases = addBreakdown(classifiedPurchases.vat, legacyPurchasesBase, modes.vat);
+  const exciseSales = addBreakdown(classifiedSales.excise, legacySalesBase, modes.excise);
+  const excisePurchases = addBreakdown(classifiedPurchases.excise, legacyPurchasesBase, modes.excise);
   const paymentSummary = (taxType: "vat" | "excise", netTax: number) => {
     const rows = paymentRows.filter((row) => row.taxType === taxType);
     const paid = rows.filter((row) => row.status === "paid").reduce((sum, row) => sum + Number(row.amount), 0);

@@ -84,6 +84,8 @@ type ProductRow = {
   nameEn: string | null;
   productCode: string | null;
   productType: ProductType;
+  taxCategory: "vat" | "excise" | "exempt";
+  taxType: "inclusive" | "exclusive" | "exempt";
   rawMaterialWarehouse: string | null;
   description: string | null;
   price: string;
@@ -129,6 +131,8 @@ const emptyForm = {
   nameEn: "",
   productCode: "",
   productType: "standard" as ProductType,
+  taxCategory: "vat" as "vat" | "excise" | "exempt",
+  taxType: "inclusive" as "inclusive" | "exclusive" | "exempt",
   rawMaterialWarehouse: "main",
   description: "",
   price: "",
@@ -364,6 +368,8 @@ export default function AdminStore() {
       nameEn: p.nameEn ?? "",
       productCode: p.productCode ?? "",
       productType: p.productType ?? "standard",
+      taxCategory: p.taxCategory ?? "vat",
+      taxType: p.taxType ?? "inclusive",
       rawMaterialWarehouse: p.rawMaterialWarehouse ?? "main",
       description: p.description ?? "",
       price: String(Number(p.price)),
@@ -736,6 +742,8 @@ export default function AdminStore() {
       nameEn: form.nameEn.trim() || null,
       productCode: form.productCode.trim() || null,
       productType: form.productType,
+      taxCategory: form.taxCategory,
+      taxType: form.taxType,
       rawMaterialWarehouse: usesRawMaterials(form.productType) ? form.rawMaterialWarehouse : null,
       description: form.description.trim() || null,
       price,
@@ -1041,6 +1049,28 @@ export default function AdminStore() {
                           </SelectContent>
                         </Select>
                         {(!categories || categories.length === 0) && <p className="text-[11px] text-muted-foreground">{t("storeNoCategoriesHint")}</p>}
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>{language === "ar" ? "الفئة الضريبية" : "Tax category"}</Label>
+                        <Select value={form.taxCategory} onValueChange={(value) => setForm((current) => ({ ...current, taxCategory: value as typeof current.taxCategory }))}>
+                          <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="vat">{language === "ar" ? "ضريبة القيمة المضافة" : "VAT"}</SelectItem>
+                            <SelectItem value="excise">{language === "ar" ? "الضريبة الانتقائية" : "Excise tax"}</SelectItem>
+                            <SelectItem value="exempt">{language === "ar" ? "معفى من الضريبة" : "Tax exempt"}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>{language === "ar" ? "نوع الضريبة" : "Tax treatment"}</Label>
+                        <Select value={form.taxType} onValueChange={(value) => setForm((current) => ({ ...current, taxType: value as typeof current.taxType }))}>
+                          <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="inclusive">{language === "ar" ? "شامل" : "Inclusive"}</SelectItem>
+                            <SelectItem value="exclusive">{language === "ar" ? "باستثناء" : "Exclusive"}</SelectItem>
+                            <SelectItem value="exempt">{language === "ar" ? "معفي" : "Exempt"}</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                       <div className="space-y-1.5">
                         <Label>{t("storeDescription")}</Label>
@@ -1507,6 +1537,12 @@ export default function AdminStore() {
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               {p.nameEn && <span className="max-w-36 truncate text-[11px] text-muted-foreground" dir="ltr">{p.nameEn}</span>}
                               {p.category && <Badge variant="outline" className="h-5 border-sky-100 bg-sky-50 px-1.5 text-[10px] text-sky-700">{p.category}</Badge>}
+                              <Badge variant="outline" className="h-5 border-amber-200 bg-amber-50 px-1.5 text-[10px] text-amber-700">
+                                {p.taxCategory === "excise" ? (language === "ar" ? "انتقائية" : "Excise") : p.taxCategory === "exempt" ? (language === "ar" ? "معفى" : "Exempt") : "VAT"}
+                              </Badge>
+                              <Badge variant="outline" className="h-5 border-indigo-200 bg-indigo-50 px-1.5 text-[10px] text-indigo-700">
+                                {p.taxType === "exclusive" ? (language === "ar" ? "باستثناء" : "Exclusive") : p.taxType === "exempt" ? (language === "ar" ? "معفي" : "Exempt") : (language === "ar" ? "شامل" : "Inclusive")}
+                              </Badge>
                             </div>
                           </TableCell>
                           <TableCell className="py-3"><span dir="ltr" className="inline-flex items-center gap-1 font-mono text-xs text-slate-600"><Barcode className="h-3.5 w-3.5 text-sky-500" />{p.barcode ?? t("storeNoBarcode")}</span></TableCell>

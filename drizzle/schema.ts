@@ -761,6 +761,10 @@ export const storeProducts = mysqlTable("store_products", {
   productCode: varchar("productCode", { length: 100 }).unique(),
   /** طبيعة الصنف: معياري أو تجميعي أو تصنيعي أو رقمي أو خدمي */
   productType: mysqlEnum("productType", ["standard", "bundle", "manufactured", "digital", "service"]).default("standard").notNull(),
+  /** فئة الضريبة التي ينتمي إليها الصنف لتحديد VAT أو الانتقائية أو الإعفاء */
+  taxCategory: mysqlEnum("taxCategory", ["vat", "excise", "exempt"]).default("vat").notNull(),
+  /** طريقة عرض سعر الصنف: شامل الضريبة أو باستثنائها أو معفي */
+  taxType: mysqlEnum("taxType", ["inclusive", "exclusive", "exempt"]).default("inclusive").notNull(),
   /** موقع مخزن المواد الخام المستخدم لإعداد الأصناف التجميعية */
   rawMaterialWarehouse: varchar("rawMaterialWarehouse", { length: 100 }),
   /** وصف مختصر اختياري */

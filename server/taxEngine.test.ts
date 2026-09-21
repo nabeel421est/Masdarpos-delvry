@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateTax, normalizeTaxRate } from "./services/taxEngine";
+import { calculateClassifiedTax, calculateTax, normalizeTaxRate } from "./services/taxEngine";
 
 describe("tax engine", () => {
   it("يفكك السعر الشامل إلى صافي وضريبة", () => {
@@ -18,5 +18,18 @@ describe("tax engine", () => {
   it("يقيد النسبة ضمن المجال الآمن", () => {
     expect(normalizeTaxRate(-4)).toBe(0);
     expect(normalizeTaxRate(150)).toBe(100);
+  });
+
+  it("يفصل بين VAT والانتقائية ويتجاهل الصنف المعفى", () => {
+    const result = calculateClassifiedTax([
+      { amount: 110, taxCategory: "vat", taxType: "inclusive" },
+      { amount: 100, taxCategory: "excise", taxType: "exclusive" },
+      { amount: 50, taxCategory: "exempt", taxType: "exempt" },
+    ], {
+      vat: { enabled: true, rate: 10, pricesInclusive: true },
+      excise: { enabled: true, rate: 20, pricesInclusive: true },
+    });
+    expect(result.vat.taxAmount).toBe(10);
+    expect(result.excise.taxAmount).toBe(20);
   });
 });

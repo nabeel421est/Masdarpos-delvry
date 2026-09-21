@@ -490,6 +490,8 @@ const posRouter = router({
             pricingType: tierPricing.tier ? "tiers" : offerActive ? "sale" : "base",
             appliedTier: tierPricing.tier,
             appliedTierLabel,
+            taxCategory: product.taxCategory ?? "vat",
+            taxType: product.taxType ?? "inclusive",
           };
         }),
       );
@@ -3145,6 +3147,8 @@ const ordersRouter = router({
               price: basePrice,
               salePrice: avgUnit !== basePrice ? avgUnit : null,
               lineTotal,
+              taxCategory: product.taxCategory ?? "vat",
+              taxType: product.taxType ?? "inclusive",
             };
           })
         );
