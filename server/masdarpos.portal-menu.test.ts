@@ -318,10 +318,10 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("const manualDiscount");
     expect(saleSource).toContain("const usableCouponDiscount");
     expect(saleSource).toContain("const taxAmount");
-    expect(saleSource).toContain("const cartTotal = round3(taxableAmount + taxAmount)");
+    expect(saleSource).toContain("const cartTotal = round3(taxableAmount + addedTaxAmount)");
     expect(saleSource).toContain('aria-label={isArabic ? "رمز كوبون الخصم"');
     expect(saleSource).toContain('aria-label={isArabic ? "قيمة خصم الفاتورة"');
-    expect(saleSource).toContain('aria-label={isArabic ? "نسبة الضريبة المئوية"');
+    expect(saleSource).toContain("إجمالي الضريبة المحسوبة حسب تصنيف كل صنف");
   });
 
   it("يدعم وحدات الصنف وسجل المبيعات ونافذة الكوبون وتسعير الكميات في شاشة البيع", () => {

@@ -35,6 +35,7 @@ import {
   type InvoiceItem,
 } from "./invoicePdf";
 import { getMposPrintBranding, MPOS_PRINT_BRANDING_SETTING_KEY, mposPrintBrandingSchema } from "./mposPrintBranding";
+import { calculateClassifiedTax } from "./services/taxEngine";
 import { createTapHostedCheckout, getTapSecretForEnvironment, TapPaymentError } from "./tapPayments";
 const posTerminalSettingsPayloadSchema = z.object({
   values: z
@@ -507,7 +508,25 @@ const posRouter = router({
         couponDiscount = Math.min(couponValidation.discount, Math.max(0, subtotal - manualDiscount));
       }
       const discount = Number((manualDiscount + couponDiscount).toFixed(3));
-      const total = Number((subtotal - discount).toFixed(3));
+      const taxSettings = await db.getTaxSettings();
+      const taxBreakdown = calculateClassifiedTax(verifiedItems.map((item) => ({
+        amount: item.lineTotal,
+        taxCategory: item.taxCategory,
+        taxType: item.taxType,
+      })), {
+        vat: { enabled: taxSettings.vatEnabled, rate: Number(taxSettings.vatRate), pricesInclusive: taxSettings.vatPricesInclusive },
+        excise: { enabled: taxSettings.exciseEnabled, rate: Number(taxSettings.exciseRate), pricesInclusive: taxSettings.excisePricesInclusive },
+      });
+      const taxAmount = Number((taxBreakdown.vat.taxAmount + taxBreakdown.excise.taxAmount).toFixed(3));
+      const exclusiveTaxAmount = Number(verifiedItems.reduce((sum, item) => {
+        if (item.taxType !== "exclusive") return sum;
+        const lineBreakdown = calculateClassifiedTax([{ amount: item.lineTotal, taxCategory: item.taxCategory, taxType: item.taxType }], {
+          vat: { enabled: taxSettings.vatEnabled, rate: Number(taxSettings.vatRate), pricesInclusive: taxSettings.vatPricesInclusive },
+          excise: { enabled: taxSettings.exciseEnabled, rate: Number(taxSettings.exciseRate), pricesInclusive: taxSettings.excisePricesInclusive },
+        });
+        return sum + (item.taxCategory === "excise" ? lineBreakdown.excise.taxAmount : lineBreakdown.vat.taxAmount);
+      }, 0).toFixed(3));
+      const total = Number((subtotal - discount + exclusiveTaxAmount).toFixed(3));
       const paymentLines = input.paymentLines?.length
         ? input.paymentLines.map((line) => ({
             method: line.method,
@@ -1054,7 +1073,7 @@ async function generatePosSaleInvoice(input: {
   paymentMethod: string;
   paymentLines?: Array<{ method: string; amount: number; authRef?: string }>;
   fulfillmentType: "instant" | "delivery";
-  items: Array<{ name: string; quantity: number; unitPrice: number; lineTotal: number; savedAmount?: number; appliedTierLabel?: string | null }>;
+  items: Array<{ name: string; quantity: number; unitPrice: number; lineTotal: number; savedAmount?: number; appliedTierLabel?: string | null; taxCategory?: "vat" | "excise" | "exempt" | null; taxType?: "inclusive" | "exclusive" | "exempt" | null }>;
   subtotal: number;
   discount: number;
   total: number;
@@ -1062,6 +1081,17 @@ async function generatePosSaleInvoice(input: {
 }) {
   try {
     const meta = await buildInvoiceStoreMeta();
+    const taxSettings = await db.getTaxSettings();
+    const taxModes = {
+      vat: { enabled: taxSettings.vatEnabled, rate: Number(taxSettings.vatRate), pricesInclusive: taxSettings.vatPricesInclusive },
+      excise: { enabled: taxSettings.exciseEnabled, rate: Number(taxSettings.exciseRate), pricesInclusive: taxSettings.excisePricesInclusive },
+    };
+    const invoiceItems = input.items.map((item) => {
+      const breakdown = calculateClassifiedTax([{ amount: item.lineTotal, taxCategory: item.taxCategory, taxType: item.taxType }], taxModes);
+      const taxAmount = item.taxCategory === "excise" ? breakdown.excise.taxAmount : breakdown.vat.taxAmount;
+      return { ...item, taxAmount };
+    });
+    const invoiceTaxAmount = invoiceItems.reduce((sum, item) => sum + (item.taxAmount ?? 0), 0);
     const pdf = await generateInvoicePdf({
       orderNumber: input.invoiceNumber,
       createdAt: new Date(),
@@ -1071,17 +1101,19 @@ async function generatePosSaleInvoice(input: {
       fulfillmentType: input.fulfillmentType === "delivery" ? "delivery" : "pickup",
       paymentMethod: input.paymentMethod,
       paymentLines: input.paymentLines,
-      items: input.items.map((item) => ({
+      items: invoiceItems.map((item) => ({
         name: item.name,
         qty: item.quantity,
         unitPrice: item.unitPrice,
         lineTotal: item.lineTotal,
+        taxAmount: item.taxAmount,
         savedAmount: item.savedAmount,
         appliedTierLabel: item.appliedTierLabel,
       })),
       subtotal: input.subtotal,
       deliveryFee: 0,
       couponDiscount: input.discount,
+      taxAmount: invoiceTaxAmount,
       grandTotal: input.total,
       notes: input.notes ?? null,
     });

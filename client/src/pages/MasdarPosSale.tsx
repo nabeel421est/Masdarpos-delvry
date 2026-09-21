@@ -23,6 +23,8 @@ type PosSearchProduct = {
   availableUnits?: string[] | null;
   tierPrices: string | null;
   stockQuantity: number | null;
+  taxCategory?: "vat" | "excise" | "exempt" | null;
+  taxType?: "inclusive" | "exclusive" | "exempt" | null;
 };
 
 type SaleLine = PosSearchProduct & { quantity: number; selectedUnit: string };
@@ -56,6 +58,17 @@ function toMoney(value: number) {
 
 function round3(value: number) {
   return Number(value.toFixed(3));
+}
+
+function calculateLineTax(amount: number, category: PosSearchProduct["taxCategory"], type: PosSearchProduct["taxType"], settings: { vatEnabled: boolean; vatRate: string | number; vatPricesInclusive: boolean; exciseEnabled: boolean; exciseRate: string | number; excisePricesInclusive: boolean } | null | undefined) {
+  if (!settings || category === "exempt" || type === "exempt") return { taxAmount: 0, addedAmount: 0 };
+  const mode = category === "excise"
+    ? { enabled: settings.exciseEnabled, rate: Number(settings.exciseRate), pricesInclusive: settings.excisePricesInclusive }
+    : { enabled: settings.vatEnabled, rate: Number(settings.vatRate), pricesInclusive: settings.vatPricesInclusive };
+  if (!mode.enabled || mode.rate <= 0) return { taxAmount: 0, addedAmount: 0 };
+  const rate = mode.rate / 100;
+  const taxAmount = mode.pricesInclusive ? amount - amount / (1 + rate) : amount * rate;
+  return { taxAmount: round3(taxAmount), addedAmount: type === "exclusive" ? round3(taxAmount) : 0 };
 }
 
 function parseUnitConversions(raw: string | null | undefined): UnitConversion[] {
@@ -160,6 +173,7 @@ export default function MasdarPosSale() {
   const productsQuery = trpc.store.listAll.useQuery(undefined, { enabled: isAuthenticated });
   const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated });
   const cashiersQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
+  const taxSettingsQuery = trpc.taxes.settings.useQuery(undefined, { enabled: isAuthenticated });
   const products = (productsQuery.data ?? []) as PosSearchProduct[];
   const customers = (customersQuery.data ?? []) as PosCustomer[];
   const requestedTerminalId = useMemo(() => {
@@ -264,10 +278,14 @@ export default function MasdarPosSale() {
   );
   const manualDiscount = Math.min(subtotal, Math.max(0, Number(discountInput) || 0));
   const usableCouponDiscount = Math.min(Math.max(0, subtotal - manualDiscount), couponDiscount);
-  const taxRate = Math.min(100, Math.max(0, Number(taxRateInput) || 0));
+  const lineTaxDetails = useMemo(() => cart.map((item) => {
+    const lineTotal = getLinePricing(item).total;
+    return { item, lineTotal, ...calculateLineTax(lineTotal, item.taxCategory, item.taxType, taxSettingsQuery.data) };
+  }), [cart, taxSettingsQuery.data]);
   const taxableAmount = Math.max(0, subtotal - manualDiscount - usableCouponDiscount);
-  const taxAmount = round3((taxableAmount * taxRate) / 100);
-  const cartTotal = round3(taxableAmount + taxAmount);
+  const taxAmount = round3(lineTaxDetails.reduce((sum, line) => sum + line.taxAmount, 0));
+  const addedTaxAmount = round3(lineTaxDetails.reduce((sum, line) => sum + line.addedAmount, 0));
+  const cartTotal = round3(taxableAmount + addedTaxAmount);
 
   const validateCouponMutation = trpc.pos.validateCoupon.useMutation({
     onSuccess: (result) => {
@@ -748,6 +766,10 @@ export default function MasdarPosSale() {
                       </span>
                     ) : null}
                     {linePricing.conversionFactor > 1 ? <span className="mt-0.5 block text-[6px] text-slate-500">{isArabic ? `${item.quantity} ${item.selectedUnit} = ${linePricing.baseQuantity} ${item.unitLabel || "وحدة"}` : `${item.quantity} ${item.selectedUnit} = ${linePricing.baseQuantity} ${item.unitLabel || "base units"}`}</span> : null}
+                    {(() => {
+                      const tax = lineTaxDetails.find((line) => line.item.id === item.id)?.taxAmount ?? 0;
+                      return tax > 0 ? <span className="mt-0.5 inline-flex rounded-sm bg-emerald-50 px-1 py-px text-[6px] font-semibold text-emerald-700" title={isArabic ? `ضريبة الصنف: ${toMoney(tax)}` : `Item tax: ${toMoney(tax)}`}>{isArabic ? `ضريبة ${toMoney(tax)}` : `Tax ${toMoney(tax)}`}</span> : null;
+                    })()}
                   </div>
                   {getProductUnits(item).length ? (
                     <select
@@ -819,18 +841,10 @@ export default function MasdarPosSale() {
                 aria-label={isArabic ? "قيمة خصم الفاتورة" : "Invoice discount amount"}
               />
             </label>
-            <label className="flex h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 bg-[#f4f6f6]">
+            <div className="flex h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 bg-[#f4f6f6]" title={isArabic ? "إجمالي الضريبة المحسوبة حسب تصنيف كل صنف" : "Tax calculated from each product tax classification"}>
               <span className="text-[14px] font-medium text-slate-900">{labels.tax}</span>
-              <input
-                value={taxRateInput}
-                onChange={(event) => setTaxRateInput(event.target.value)}
-                onBlur={() => setTaxRateInput(toMoney(taxRate))}
-                inputMode="decimal"
-                className="h-5 w-full min-w-0 bg-transparent px-1 text-center font-mono text-[17px] tracking-wide text-slate-900 outline-none focus:bg-sky-100"
-                aria-label={isArabic ? "نسبة الضريبة المئوية" : "Tax rate percentage"}
-                title={isArabic ? `قيمة الضريبة المحسوبة: ${toMoney(taxAmount)}` : `Calculated tax amount: ${toMoney(taxAmount)}`}
-              />
-            </label>
+              <span className="h-5 w-full min-w-0 px-1 text-center font-mono text-[17px] tracking-wide text-slate-900">{toMoney(taxAmount)}</span>
+            </div>
             <div className="flex h-[48px] flex-col items-center justify-center gap-0.5 bg-white">
               <span className="text-[14px] font-medium text-slate-900">{labels.delivery}</span>
               <span className="font-mono text-[17px] tracking-wide text-slate-900">0.000</span>

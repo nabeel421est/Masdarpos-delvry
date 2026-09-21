@@ -86,6 +86,7 @@ export type InvoiceItem = {
   qty: number;
   unitPrice: number;
   lineTotal: number;
+  taxAmount?: number;
   savedAmount?: number;
   appliedTierLabel?: string | null;
 };
@@ -109,6 +110,7 @@ export type InvoiceData = {
   deliveryFee: number;
   couponCode?: string | null;
   couponDiscount: number;
+  taxAmount?: number;
   grandTotal: number;
   notes?: string | null;
 };
@@ -166,6 +168,7 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
 
   const itemRows = data.items.map((it) => [
     { text: fmt(it.lineTotal), alignment: "center" as const },
+    { text: fmt(it.taxAmount ?? 0), alignment: "center" as const },
     { text: fmt(it.unitPrice), alignment: "center" as const },
     { text: String(it.qty), alignment: "center" as const },
     {
@@ -198,6 +201,9 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
         { color: BRAND.success }
       )
     );
+  }
+  if ((data.taxAmount ?? 0) > 0) {
+    totalsRows.push(totalLine(rtl("إجمالي الضريبة"), fmt(data.taxAmount ?? 0), { color: BRAND.primary }));
   }
   totalsRows.push({ canvas: [{ type: "line", x1: 0, y1: 4, x2: 200, y2: 4, lineWidth: 1, lineColor: BRAND.border }], alignment: "left" });
   totalsRows.push(totalLine(rtl("الإجمالي المستحق"), fmt(data.grandTotal), { bold: true, color: BRAND.primaryDark }));
@@ -298,10 +304,11 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
       {
         table: {
           headerRows: 1,
-          widths: [80, 80, 45, "*"],
+          widths: [72, 62, 72, 45, "*"],
           body: [
             [
               { text: rtl("الإجمالي"), bold: true, alignment: "center" as const, fillColor: BRAND.primary, color: "#ffffff" },
+              { text: rtl("الضريبة"), bold: true, alignment: "center" as const, fillColor: BRAND.primary, color: "#ffffff" },
               { text: rtl("سعر الوحدة"), bold: true, alignment: "center" as const, fillColor: BRAND.primary, color: "#ffffff" },
               { text: rtl("الكمية"), bold: true, alignment: "center" as const, fillColor: BRAND.primary, color: "#ffffff" },
               { text: rtl("الصنف"), bold: true, alignment: "right" as const, fillColor: BRAND.primary, color: "#ffffff" },
