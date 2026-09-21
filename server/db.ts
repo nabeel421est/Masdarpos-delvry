@@ -61,11 +61,16 @@ import {
   whatsappInvoiceSendLogs,
   paymentTransactions,
   type PaymentTransaction,
+  taxSettings,
+  taxPayments,
+  taxDeclarations,
+  type TaxSettings,
   type InsertPosSale,
   type InsertPosSaleDraft,
   type InsertPosSaleCancellationAudit,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { calculateTax, formatTaxAmount, normalizeTaxRate } from "./services/taxEngine";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -2115,6 +2120,156 @@ export async function setAppSetting(key: string, value: string) {
     .insert(appSettings)
     .values({ settingKey: key, settingValue: value })
     .onDuplicateKeyUpdate({ set: { settingValue: value } });
+}
+
+// ==================== TAX CONTROL PLANE ====================
+const DEFAULT_TAX_SETTINGS = {
+  id: 0,
+  legalName: null,
+  taxRegistrationNumber: null,
+  currency: "BHD",
+  vatEnabled: false,
+  vatRate: "10.000",
+  vatPricesInclusive: true,
+  vatFilingFrequency: "quarterly" as const,
+  exciseEnabled: false,
+  exciseRate: "0.000",
+  excisePricesInclusive: true,
+  updatedByAdminId: null,
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+};
+
+export async function getTaxSettings() {
+  const db = await getDb();
+  if (!db) return DEFAULT_TAX_SETTINGS;
+  const [row] = await db.select().from(taxSettings).limit(1);
+  return row ?? DEFAULT_TAX_SETTINGS;
+}
+
+export async function saveTaxSettings(input: {
+  legalName?: string | null;
+  taxRegistrationNumber?: string | null;
+  currency?: string;
+  vatEnabled: boolean;
+  vatRate: number;
+  vatPricesInclusive: boolean;
+  vatFilingFrequency: "monthly" | "quarterly" | "yearly";
+  exciseEnabled: boolean;
+  exciseRate: number;
+  excisePricesInclusive: boolean;
+  updatedByAdminId?: number | null;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const values = {
+    legalName: input.legalName?.trim() || null,
+    taxRegistrationNumber: input.taxRegistrationNumber?.trim() || null,
+    currency: (input.currency?.trim().toUpperCase() || "BHD").slice(0, 3),
+    vatEnabled: input.vatEnabled,
+    vatRate: normalizeTaxRate(input.vatRate).toFixed(3),
+    vatPricesInclusive: input.vatPricesInclusive,
+    vatFilingFrequency: input.vatFilingFrequency,
+    exciseEnabled: input.exciseEnabled,
+    exciseRate: normalizeTaxRate(input.exciseRate).toFixed(3),
+    excisePricesInclusive: input.excisePricesInclusive,
+    updatedByAdminId: input.updatedByAdminId ?? null,
+  };
+  const [existing] = await db.select({ id: taxSettings.id }).from(taxSettings).limit(1);
+  if (existing) {
+    await db.update(taxSettings).set(values).where(eq(taxSettings.id, existing.id));
+    return existing.id;
+  }
+  const result = await db.insert(taxSettings).values(values);
+  return Number(result[0].insertId);
+}
+
+function parseTaxDate(value: Date | string) {
+  const parsed = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(parsed.getTime())) throw new Error("نطاق التاريخ الضريبي غير صالح");
+  return parsed;
+}
+
+export async function getTaxReport(input: { from: Date; to: Date }) {
+  const db = await getDb();
+  const settings = await getTaxSettings();
+  const from = parseTaxDate(input.from);
+  const to = parseTaxDate(input.to);
+  if (!db) return buildEmptyTaxReport(settings, from, to);
+
+  const [posRows, orderRows, purchaseRows, purchaseItemRows, paymentRows, declarationRows] = await Promise.all([
+    db.select({ id: posSales.id, orderId: posSales.orderId, total: posSales.total, createdAt: posSales.createdAt })
+      .from(posSales).where(and(gte(posSales.createdAt, from), lte(posSales.createdAt, to))),
+    db.select({ id: orders.id, grandTotal: orders.grandTotal, subtotal: orders.subtotal, createdAt: orders.createdAt, storeItems: orders.storeItems, status: orders.status })
+      .from(orders).where(and(isNotNull(orders.storeItems), ne(orders.status, "cancelled"), gte(orders.createdAt, from), lte(orders.createdAt, to))),
+    db.select({ id: purchaseOrders.id, reference: purchaseOrders.reference, status: purchaseOrders.status, createdAt: purchaseOrders.createdAt, receivedAt: purchaseOrders.receivedAt, supplierName: purchaseOrders.supplierName })
+      .from(purchaseOrders).where(and(eq(purchaseOrders.status, "received"), gte(purchaseOrders.createdAt, from), lte(purchaseOrders.createdAt, to))),
+    db.select({ purchaseOrderId: purchaseOrderItems.purchaseOrderId, quantity: purchaseOrderItems.receivedQuantity, unitCost: purchaseOrderItems.unitCost })
+      .from(purchaseOrderItems),
+    db.select().from(taxPayments).where(and(lte(taxPayments.periodStart, to), gte(taxPayments.periodEnd, from))),
+    db.select().from(taxDeclarations).orderBy(desc(taxDeclarations.createdAt)).limit(50),
+  ]);
+  const posOrderIds = new Set(posRows.map((row) => row.orderId).filter((id): id is number => id != null));
+  const orderSales = orderRows.filter((row) => !posOrderIds.has(row.id)).reduce((sum, row) => sum + Number(row.grandTotal ?? row.subtotal ?? 0), 0);
+  const posSalesTotal = posRows.reduce((sum, row) => sum + Number(row.total ?? 0), 0);
+  const salesBase = posSalesTotal + orderSales;
+  const purchaseIds = new Set(purchaseRows.map((row) => row.id));
+  const purchasesBase = purchaseItemRows.filter((row) => purchaseIds.has(row.purchaseOrderId)).reduce((sum, row) => sum + Number(row.unitCost ?? 0) * Number(row.quantity ?? 0), 0);
+  const vatSales = calculateTax(salesBase, { enabled: settings.vatEnabled, rate: Number(settings.vatRate), pricesInclusive: settings.vatPricesInclusive });
+  const vatPurchases = calculateTax(purchasesBase, { enabled: settings.vatEnabled, rate: Number(settings.vatRate), pricesInclusive: settings.vatPricesInclusive });
+  const exciseSales = calculateTax(salesBase, { enabled: settings.exciseEnabled, rate: Number(settings.exciseRate), pricesInclusive: settings.excisePricesInclusive });
+  const excisePurchases = calculateTax(purchasesBase, { enabled: settings.exciseEnabled, rate: Number(settings.exciseRate), pricesInclusive: settings.excisePricesInclusive });
+  const paymentSummary = (taxType: "vat" | "excise", netTax: number) => {
+    const rows = paymentRows.filter((row) => row.taxType === taxType);
+    const paid = rows.filter((row) => row.status === "paid").reduce((sum, row) => sum + Number(row.amount), 0);
+    const unpaid = rows.filter((row) => row.status === "unpaid").reduce((sum, row) => sum + Number(row.amount), 0);
+    return { paid: formatTaxAmount(paid), unpaid: formatTaxAmount(unpaid), outstanding: formatTaxAmount(Math.max(0, netTax - paid)), records: rows };
+  };
+  return {
+    settings,
+    period: { from, to },
+    sales: { documents: posRows.length + orderRows.filter((row) => !posOrderIds.has(row.id)).length, gross: formatTaxAmount(salesBase), posGross: formatTaxAmount(posSalesTotal), onlineGross: formatTaxAmount(orderSales) },
+    purchases: { documents: purchaseRows.length, gross: formatTaxAmount(purchasesBase), suppliers: purchaseRows.map((row) => row.supplierName || row.reference) },
+    vat: { outputTax: formatTaxAmount(vatSales.taxAmount), inputTax: formatTaxAmount(vatPurchases.taxAmount), netTax: formatTaxAmount(vatSales.taxAmount - vatPurchases.taxAmount), payments: paymentSummary("vat", vatSales.taxAmount - vatPurchases.taxAmount) },
+    excise: { outputTax: formatTaxAmount(exciseSales.taxAmount), inputTax: formatTaxAmount(excisePurchases.taxAmount), netTax: formatTaxAmount(exciseSales.taxAmount - excisePurchases.taxAmount), payments: paymentSummary("excise", exciseSales.taxAmount - excisePurchases.taxAmount) },
+    declarations: declarationRows,
+  };
+}
+
+function buildEmptyTaxReport(settings: TaxSettings | typeof DEFAULT_TAX_SETTINGS, from: Date, to: Date) {
+  const zero = { outputTax: "0.000", inputTax: "0.000", netTax: "0.000", payments: { paid: "0.000", unpaid: "0.000", outstanding: "0.000", records: [] } };
+  return { settings, period: { from, to }, sales: { documents: 0, gross: "0.000", posGross: "0.000", onlineGross: "0.000" }, purchases: { documents: 0, gross: "0.000", suppliers: [] as string[] }, vat: zero, excise: zero, declarations: [] };
+}
+
+export async function listTaxPayments(limit = 100) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(taxPayments).orderBy(desc(taxPayments.periodEnd), desc(taxPayments.id)).limit(limit);
+}
+
+export async function createTaxPayment(input: {
+  taxType: "vat" | "excise"; periodStart: Date; periodEnd: Date; amount: string; status: "paid" | "unpaid"; paymentReference?: string | null; paidAt?: Date | null; notes?: string | null; createdByAdminId?: number | null;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(taxPayments).values({ ...input, paymentReference: input.paymentReference?.trim() || null, notes: input.notes?.trim() || null });
+  return Number(result[0].insertId);
+}
+
+export async function createTaxDeclaration(input: {
+  taxType: "vat" | "excise"; periodStart: Date; periodEnd: Date; outputTax: string; inputTax: string; netTax: string; reference?: string | null; createdByAdminId?: number | null;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(taxDeclarations).values({ ...input, reference: input.reference?.trim() || null });
+  return Number(result[0].insertId);
+}
+
+export async function updateTaxDeclarationStatus(id: number, status: "draft" | "submitted" | "accepted" | "rejected", reference?: string | null) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(taxDeclarations).set({ status, reference: reference?.trim() || undefined, submittedAt: status === "submitted" ? new Date() : undefined }).where(eq(taxDeclarations.id, id));
+  return { success: true };
 }
 
 // ==================== POS TERMINAL SETTINGS ====================

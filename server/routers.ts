@@ -6458,6 +6458,33 @@ const deliveryRouter = router({
     }),
 });
 
+const taxRouter = router({
+  settings: adminSessionProcedure.query(() => db.getTaxSettings()),
+  saveSettings: adminSessionProcedure.input(z.object({
+    legalName: z.string().trim().max(255).nullable().optional(),
+    taxRegistrationNumber: z.string().trim().max(100).nullable().optional(),
+    currency: z.string().trim().length(3).optional(),
+    vatEnabled: z.boolean(),
+    vatRate: z.coerce.number().min(0).max(100),
+    vatPricesInclusive: z.boolean(),
+    vatFilingFrequency: z.enum(["monthly", "quarterly", "yearly"]),
+    exciseEnabled: z.boolean(),
+    exciseRate: z.coerce.number().min(0).max(100),
+    excisePricesInclusive: z.boolean(),
+  })).mutation(({ input, ctx }) => db.saveTaxSettings({ ...input, updatedByAdminId: ctx.admin.id })),
+  report: adminSessionProcedure.input(z.object({ from: z.coerce.date(), to: z.coerce.date() })).query(({ input }) => db.getTaxReport(input)),
+  payments: adminSessionProcedure.input(z.object({ limit: z.number().int().min(1).max(500).optional() }).optional()).query(({ input }) => db.listTaxPayments(input?.limit ?? 100)),
+  recordPayment: adminSessionProcedure.input(z.object({
+    taxType: z.enum(["vat", "excise"]), periodStart: z.coerce.date(), periodEnd: z.coerce.date(), amount: z.coerce.number().positive().max(999999999).transform((value) => value.toFixed(3)), status: z.enum(["paid", "unpaid"]), paymentReference: z.string().trim().max(160).nullable().optional(), paidAt: z.coerce.date().nullable().optional(), notes: z.string().trim().max(500).nullable().optional(),
+  })).mutation(({ input, ctx }) => db.createTaxPayment({ ...input, createdByAdminId: ctx.admin.id })),
+  createDeclaration: adminSessionProcedure.input(z.object({ taxType: z.enum(["vat", "excise"]), periodStart: z.coerce.date(), periodEnd: z.coerce.date(), reference: z.string().trim().max(160).nullable().optional() })).mutation(async ({ input, ctx }) => {
+    const report = await db.getTaxReport({ from: input.periodStart, to: input.periodEnd });
+    const source = report[input.taxType];
+    return db.createTaxDeclaration({ taxType: input.taxType, periodStart: input.periodStart, periodEnd: input.periodEnd, outputTax: source.outputTax, inputTax: source.inputTax, netTax: source.netTax, reference: input.reference, createdByAdminId: ctx.admin.id });
+  }),
+  updateDeclarationStatus: adminSessionProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["draft", "submitted", "accepted", "rejected"]), reference: z.string().trim().max(160).nullable().optional() })).mutation(({ input }) => db.updateTaxDeclarationStatus(input.id, input.status, input.reference)),
+});
+
 export const appRouter = router({
   system: systemRouter,
   auth: authRouter,
@@ -6478,5 +6505,6 @@ export const appRouter = router({
   coupons: couponsRouter,
   delivery: deliveryRouter,
   pos: posRouter,
+  taxes: taxRouter,
 });
 export type AppRouter = typeof appRouter;

@@ -143,6 +143,7 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/inventory", icon: Boxes, labelKey: "inventoryNav" },
   { path: "/delivery-payments", icon: Bike, labelKey: "deliveryPaymentsNav" },
   { path: "/electronic-payments", icon: CircleDollarSign, labelKey: "electronicPaymentsNav" },
+  { path: "/taxes", icon: Landmark, labelKey: "taxesNav" },
   { path: "/subscriptions", icon: Layers3, labelKey: "subscriptionsNav", superadminOnly: true },
   { path: "/supervision", icon: ShieldCheck, labelKey: "supervision" },
   { path: "/delivery-monitor", icon: Gauge, labelKey: "responseMonitoring" },

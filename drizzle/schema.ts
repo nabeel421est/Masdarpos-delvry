@@ -407,6 +407,63 @@ export const appSettings = mysqlTable("appSettings", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
+/** إعدادات الضرائب المركزية — القيم قابلة للتعديل ولا تفترض نسبة قانونية ثابتة. */
+export const taxSettings = mysqlTable("tax_settings", {
+  id: int("id").autoincrement().primaryKey(),
+  legalName: varchar("legalName", { length: 255 }),
+  taxRegistrationNumber: varchar("taxRegistrationNumber", { length: 100 }),
+  currency: varchar("currency", { length: 3 }).default("BHD").notNull(),
+  vatEnabled: boolean("vatEnabled").default(false).notNull(),
+  vatRate: decimal("vatRate", { precision: 6, scale: 3 }).default("10.000").notNull(),
+  vatPricesInclusive: boolean("vatPricesInclusive").default(true).notNull(),
+  vatFilingFrequency: mysqlEnum("vatFilingFrequency", ["monthly", "quarterly", "yearly"]).default("quarterly").notNull(),
+  exciseEnabled: boolean("exciseEnabled").default(false).notNull(),
+  exciseRate: decimal("exciseRate", { precision: 6, scale: 3 }).default("0.000").notNull(),
+  excisePricesInclusive: boolean("excisePricesInclusive").default(true).notNull(),
+  updatedByAdminId: int("updatedByAdminId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type TaxSettings = typeof taxSettings.$inferSelect;
+
+/** مدفوعات الضريبة اليدوية أو المسجلة لدى الجهة المختصة. */
+export const taxPayments = mysqlTable("tax_payments", {
+  id: int("id").autoincrement().primaryKey(),
+  taxType: mysqlEnum("taxType", ["vat", "excise"]).notNull(),
+  periodStart: timestamp("periodStart").notNull(),
+  periodEnd: timestamp("periodEnd").notNull(),
+  amount: decimal("amount", { precision: 12, scale: 3 }).notNull(),
+  status: mysqlEnum("status", ["paid", "unpaid"]).default("unpaid").notNull(),
+  paymentReference: varchar("paymentReference", { length: 160 }),
+  paidAt: timestamp("paidAt"),
+  notes: varchar("notes", { length: 500 }),
+  createdByAdminId: int("createdByAdminId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  taxPeriodIdx: index("tax_payments_period_idx").on(table.taxType, table.periodStart, table.periodEnd),
+}));
+export type TaxPayment = typeof taxPayments.$inferSelect;
+
+/** مسودات وإقرارات الضرائب المقدمة للمراجعة أو الاعتماد. */
+export const taxDeclarations = mysqlTable("tax_declarations", {
+  id: int("id").autoincrement().primaryKey(),
+  taxType: mysqlEnum("taxType", ["vat", "excise"]).notNull(),
+  periodStart: timestamp("periodStart").notNull(),
+  periodEnd: timestamp("periodEnd").notNull(),
+  outputTax: decimal("outputTax", { precision: 12, scale: 3 }).notNull(),
+  inputTax: decimal("inputTax", { precision: 12, scale: 3 }).notNull(),
+  netTax: decimal("netTax", { precision: 12, scale: 3 }).notNull(),
+  status: mysqlEnum("status", ["draft", "submitted", "accepted", "rejected"]).default("draft").notNull(),
+  reference: varchar("reference", { length: 160 }),
+  submittedAt: timestamp("submittedAt"),
+  createdByAdminId: int("createdByAdminId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  declarationPeriodIdx: index("tax_declarations_period_idx").on(table.taxType, table.periodStart, table.periodEnd),
+}));
+export type TaxDeclaration = typeof taxDeclarations.$inferSelect;
+
 // محطات نقاط البيع: تُعرّف كل جهاز/كاونتر بصورة مستقلة حتى لا تتداخل الإعدادات بين المحطات.
 export const posTerminals = mysqlTable("posTerminals", {
   id: int("id").autoincrement().primaryKey(),
