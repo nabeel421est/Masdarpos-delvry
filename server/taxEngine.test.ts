@@ -32,4 +32,13 @@ describe("tax engine", () => {
     expect(result.vat.taxAmount).toBe(10);
     expect(result.excise.taxAmount).toBe(20);
   });
+
+  it("يُدخل الضريبة غير الشاملة في الإجمالي ويُبقي الشاملة ضمن سعر الصنف", () => {
+    const result = calculateClassifiedTax([
+      { amount: 100, taxCategory: "vat", taxType: "exclusive" },
+      { amount: 110, taxCategory: "vat", taxType: "inclusive" },
+    ], { vat: { enabled: true, rate: 10, pricesInclusive: true }, excise: { enabled: false, rate: 0, pricesInclusive: true } });
+    expect(result.vat.taxAmount).toBe(20);
+    expect(result.vat.grossAmount).toBe(220);
+  });
 });

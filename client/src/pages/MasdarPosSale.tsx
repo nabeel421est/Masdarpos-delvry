@@ -67,7 +67,8 @@ function calculateLineTax(amount: number, category: PosSearchProduct["taxCategor
     : { enabled: settings.vatEnabled, rate: Number(settings.vatRate), pricesInclusive: settings.vatPricesInclusive };
   if (!mode.enabled || mode.rate <= 0) return { taxAmount: 0, addedAmount: 0 };
   const rate = mode.rate / 100;
-  const taxAmount = mode.pricesInclusive ? amount - amount / (1 + rate) : amount * rate;
+  const pricesInclusive = type ? type === "inclusive" : mode.pricesInclusive;
+  const taxAmount = pricesInclusive ? amount - amount / (1 + rate) : amount * rate;
   return { taxAmount: round3(taxAmount), addedAmount: type === "exclusive" ? round3(taxAmount) : 0 };
 }
 

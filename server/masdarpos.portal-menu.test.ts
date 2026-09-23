@@ -322,6 +322,15 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain('aria-label={isArabic ? "رمز كوبون الخصم"');
     expect(saleSource).toContain('aria-label={isArabic ? "قيمة خصم الفاتورة"');
     expect(saleSource).toContain("إجمالي الضريبة المحسوبة حسب تصنيف كل صنف");
+    expect(saleSource).toContain("ضريبة الصنف:");
+  });
+
+  it("يعرض تقرير الضرائب التفصيلي حسب الصنف والفئة والمعاملة", () => {
+    const taxSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminTaxes.tsx"), "utf8");
+    const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+    expect(taxSource).toContain("ProductTaxDetailTable");
+    expect(taxSource).toContain("تفاصيل الضريبة حسب الصنف والفئة");
+    expect(dbSource).toContain("productDetails: Array.from(detailMap.values())");
   });
 
   it("يدعم وحدات الصنف وسجل المبيعات ونافذة الكوبون وتسعير الكميات في شاشة البيع", () => {

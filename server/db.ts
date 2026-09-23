@@ -2206,7 +2206,7 @@ export async function getTaxReport(input: { from: Date; to: Date }) {
       .from(purchaseOrders).where(and(eq(purchaseOrders.status, "received"), gte(purchaseOrders.createdAt, from), lte(purchaseOrders.createdAt, to))),
     db.select({ purchaseOrderId: purchaseOrderItems.purchaseOrderId, productId: purchaseOrderItems.productId, quantity: purchaseOrderItems.receivedQuantity, unitCost: purchaseOrderItems.unitCost })
       .from(purchaseOrderItems),
-    db.select({ id: storeProducts.id, taxCategory: storeProducts.taxCategory, taxType: storeProducts.taxType }).from(storeProducts),
+    db.select({ id: storeProducts.id, name: storeProducts.name, taxCategory: storeProducts.taxCategory, taxType: storeProducts.taxType }).from(storeProducts),
     db.select().from(taxPayments).where(and(lte(taxPayments.periodStart, to), gte(taxPayments.periodEnd, from))),
     db.select().from(taxDeclarations).orderBy(desc(taxDeclarations.createdAt)).limit(50),
   ]);
@@ -2220,7 +2220,7 @@ export async function getTaxReport(input: { from: Date; to: Date }) {
     vat: { enabled: settings.vatEnabled, rate: Number(settings.vatRate), pricesInclusive: settings.vatPricesInclusive },
     excise: { enabled: settings.exciseEnabled, rate: Number(settings.exciseRate), pricesInclusive: settings.excisePricesInclusive },
   };
-  type SnapshotItem = { lineTotal?: number | string; price?: number | string; qty?: number | string; quantity?: number | string; taxCategory?: "vat" | "excise" | "exempt"; taxType?: "inclusive" | "exclusive" | "exempt" };
+  type SnapshotItem = { name?: string; productName?: string; lineTotal?: number | string; price?: number | string; qty?: number | string; quantity?: number | string; taxCategory?: "vat" | "excise" | "exempt"; taxType?: "inclusive" | "exclusive" | "exempt" };
   const parseSnapshotItems = (raw: string | null | undefined): SnapshotItem[] => {
     if (!raw) return [];
     try {
@@ -2248,8 +2248,26 @@ export async function getTaxReport(input: { from: Date; to: Date }) {
     taxCategory: item.taxCategory,
     taxType: item.taxType,
   })), modes);
+  type ProductTaxDetail = { name: string; category: "vat" | "excise" | "exempt" | "unclassified"; treatment: "inclusive" | "exclusive" | "exempt" | "unclassified"; quantity: number; baseAmount: string; vatAmount: string; exciseAmount: string; totalTax: string };
+  const detailMap = new Map<string, ProductTaxDetail>();
+  const addProductDetail = (item: { name?: string; productName?: string; quantity?: number | string; qty?: number | string; amount: number; taxCategory?: "vat" | "excise" | "exempt"; taxType?: "inclusive" | "exclusive" | "exempt" }) => {
+    const category = item.taxCategory ?? "unclassified";
+    const treatment = item.taxType ?? "unclassified";
+    const key = `${item.name ?? item.productName ?? "صنف غير مسمى"}|${category}|${treatment}`;
+    const breakdown = calculateClassifiedTax([{ amount: item.amount, taxCategory: item.taxCategory, taxType: item.taxType }], modes);
+    const previous = detailMap.get(key) ?? { name: item.name ?? item.productName ?? "صنف غير مسمى", category, treatment, quantity: 0, baseAmount: "0.000", vatAmount: "0.000", exciseAmount: "0.000", totalTax: "0.000" };
+    const vat = Number(previous.vatAmount) + breakdown.vat.taxAmount;
+    const excise = Number(previous.exciseAmount) + breakdown.excise.taxAmount;
+    const base = Number(previous.baseAmount) + breakdown.vat.baseAmount + breakdown.excise.baseAmount;
+    detailMap.set(key, { ...previous, quantity: previous.quantity + Number(item.quantity ?? item.qty ?? 0), baseAmount: formatTaxAmount(base), vatAmount: formatTaxAmount(vat), exciseAmount: formatTaxAmount(excise), totalTax: formatTaxAmount(vat + excise) });
+  };
+  for (const item of salesItems) addProductDetail({ ...item, amount: Number(item.lineTotal ?? (Number(item.price ?? 0) * Number(item.quantity ?? item.qty ?? 0))) });
   const purchaseProductMap = new Map(productRows.map((product) => [product.id, product]));
   const purchaseItems = purchaseItemRows.filter((row) => purchaseIds.has(row.purchaseOrderId));
+  for (const row of purchaseItems) {
+    const product = purchaseProductMap.get(row.productId);
+    if (product) addProductDetail({ name: product.name || `شراء #${row.productId}`, quantity: row.quantity, amount: Number(row.unitCost ?? 0) * Number(row.quantity ?? 0), taxCategory: product.taxCategory ?? undefined, taxType: product.taxType ?? undefined });
+  }
   const classifiedPurchases = calculateClassifiedTax(purchaseItems.filter((row) => purchaseProductMap.has(row.productId)).map((row) => {
     const product = purchaseProductMap.get(row.productId)!;
     return { amount: Number(row.unitCost ?? 0) * Number(row.quantity ?? 0), taxCategory: product.taxCategory, taxType: product.taxType };
@@ -2281,12 +2299,13 @@ export async function getTaxReport(input: { from: Date; to: Date }) {
     vat: { outputTax: formatTaxAmount(vatSales.taxAmount), inputTax: formatTaxAmount(vatPurchases.taxAmount), netTax: formatTaxAmount(vatSales.taxAmount - vatPurchases.taxAmount), payments: paymentSummary("vat", vatSales.taxAmount - vatPurchases.taxAmount) },
     excise: { outputTax: formatTaxAmount(exciseSales.taxAmount), inputTax: formatTaxAmount(excisePurchases.taxAmount), netTax: formatTaxAmount(exciseSales.taxAmount - excisePurchases.taxAmount), payments: paymentSummary("excise", exciseSales.taxAmount - excisePurchases.taxAmount) },
     declarations: declarationRows,
+    productDetails: Array.from(detailMap.values()).sort((a, b) => Number(b.totalTax) - Number(a.totalTax)),
   };
 }
 
 function buildEmptyTaxReport(settings: TaxSettings | typeof DEFAULT_TAX_SETTINGS, from: Date, to: Date) {
   const zero = { outputTax: "0.000", inputTax: "0.000", netTax: "0.000", payments: { paid: "0.000", unpaid: "0.000", outstanding: "0.000", records: [] } };
-  return { settings, period: { from, to }, sales: { documents: 0, gross: "0.000", posGross: "0.000", onlineGross: "0.000" }, purchases: { documents: 0, gross: "0.000", suppliers: [] as string[] }, vat: zero, excise: zero, declarations: [] };
+  return { settings, period: { from, to }, sales: { documents: 0, gross: "0.000", posGross: "0.000", onlineGross: "0.000" }, purchases: { documents: 0, gross: "0.000", suppliers: [] as string[] }, vat: zero, excise: zero, declarations: [], productDetails: [] };
 }
 
 export async function listTaxPayments(limit = 100) {
