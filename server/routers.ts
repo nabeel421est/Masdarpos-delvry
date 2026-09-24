@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { createHash } from "node:crypto";
 import * as bcrypt from "bcryptjs";
 import { parse as parseCookies } from "cookie";
 import { nanoid } from "nanoid";
@@ -36,7 +37,7 @@ import {
 } from "./invoicePdf";
 import { getMposPrintBranding, MPOS_PRINT_BRANDING_SETTING_KEY, mposPrintBrandingSchema } from "./mposPrintBranding";
 import { calculateClassifiedTax } from "./services/taxEngine";
-import { createTapHostedCheckout, getTapSecretForEnvironment, TapPaymentError } from "./tapPayments";
+import { createTapApplePayCharge, createTapHostedCheckout, getTapSecretForEnvironment, TapPaymentError } from "./tapPayments";
 const posTerminalSettingsPayloadSchema = z.object({
   values: z
     .record(z.string(), z.string().max(500))
@@ -377,6 +378,14 @@ const posRouter = router({
     .mutation(async ({ ctx, input }) =>
       db.adjustDeferredAccountBalance({ customerId: input.customerId, targetBalance: input.targetBalance.toFixed(3), note: input.note, adminId: ctx.admin.id }),
     ),
+  applePayConfig: adminSessionProcedure.query(async () => {
+    try {
+      const configuration = getTapApplePayConfiguration(await readElectronicPaymentProvidersConfig());
+      return { available: true as const, environment: configuration.environment, merchantId: configuration.merchantId, publicKey: configuration.publicKey, domain: configuration.domain };
+    } catch {
+      return { available: false as const, environment: null, merchantId: null, publicKey: null, domain: null };
+    }
+  }),
   completeSale: adminSessionProcedure
     .input(
       z.object({
@@ -385,11 +394,12 @@ const posRouter = router({
         fulfillmentType: z.enum(["instant", "delivery"]).default("instant"),
         driverId: z.number().int().positive().optional(),
         // الحقول المفردة تبقى اختيارية لتوافق الفواتير القديمة، وتستبدلها الواجهة الجديدة بسطور الدفع.
-        paymentMethod: z.enum(["cash", "benefit", "atm", "visa", "mastercard", "transfer", "gift", "deferred"]).optional(),
+        paymentMethod: z.enum(["cash", "benefit", "atm", "visa", "mastercard", "transfer", "gift", "apple_pay", "deferred"]).optional(),
         paidAmount: z.number().min(0).max(1_000_000).optional(),
+        applePayToken: z.string().regex(/^tok_[A-Za-z0-9_-]+$/).max(300).optional(),
         paymentLines: z.array(
           z.object({
-            method: z.enum(["cash", "benefit", "atm", "visa", "mastercard", "transfer", "gift", "deferred"]),
+            method: z.enum(["cash", "benefit", "atm", "visa", "mastercard", "transfer", "gift", "apple_pay", "deferred"]),
             amount: z.number().positive().max(1_000_000),
             authRef: z.string().trim().min(1).max(80).optional(),
           }),
@@ -527,7 +537,7 @@ const posRouter = router({
         return sum + (item.taxCategory === "excise" ? lineBreakdown.excise.taxAmount : lineBreakdown.vat.taxAmount);
       }, 0).toFixed(3));
       const total = Number((subtotal - discount + exclusiveTaxAmount).toFixed(3));
-      const paymentLines = input.paymentLines?.length
+      let paymentLines = input.paymentLines?.length
         ? input.paymentLines.map((line) => ({
             method: line.method,
             amount: Number(line.amount.toFixed(3)),
@@ -568,6 +578,34 @@ const posRouter = router({
       const currentDeferredBalance = Number(customer?.deferredBalance ?? 0);
       if (isDeferred && creditLimit > 0 && currentDeferredBalance + total > creditLimit + 0.0005) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "تتجاوز الفاتورة الحد الائتماني المعتمد للعميل" });
+      }
+      const applePayLine = paymentLines.find((line) => line.method === "apple_pay");
+      if (applePayLine) {
+        if (paymentLines.length !== 1 || Math.abs(applePayLine.amount - total) > 0.0005 || !input.applePayToken) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "يجب تأكيد Apple Pay على كامل قيمة الفاتورة قبل إتمام البيع." });
+        }
+        const configuration = getTapApplePayConfiguration(await readElectronicPaymentProvidersConfig());
+        const reference = `mpos-apple-pay-${ctx.admin.id}-${nanoid(12)}`;
+        const idempotencyKey = `mpos-apple-pay:${createHash("sha256").update(input.applePayToken).digest("hex").slice(0, 32)}`;
+        try {
+          const charge = await createTapApplePayCharge({
+            secret: configuration.secret,
+            amount: total.toFixed(3),
+            currency: "BHD",
+            token: input.applePayToken,
+            merchantId: configuration.merchantId,
+            orderNumber: `POS-${Date.now()}`,
+            transactionReference: reference,
+            idempotencyKey,
+            customer: customer ? { name: customer.name, phone: customer.phone } : undefined,
+          });
+          paymentLines = paymentLines.map((line) => line.method === "apple_pay" ? { ...line, authRef: charge.chargeId } : line);
+        } catch (error) {
+          if (error instanceof TapPaymentError) {
+            throw new TRPCError({ code: error.reason === "validation" ? "PRECONDITION_FAILED" : "BAD_GATEWAY", message: error.message });
+          }
+          throw new TRPCError({ code: "BAD_GATEWAY", message: "تعذر تأكيد عملية Apple Pay عبر Tap." });
+        }
       }
       const paymentMethod = paymentLines.length === 1 ? paymentLines[0].method : "mixed";
 
@@ -6087,6 +6125,21 @@ function getTapCheckoutConfiguration(providers: ElectronicPaymentProviderConfig[
   }
   const redirectUrl = new URL("/customer/payment-result", webhookUrl.origin);
   return { environment: tap.mode, merchantId, secret, webhookUrl: webhookUrl.toString(), redirectUrl: redirectUrl.toString() };
+}
+
+function getTapApplePayConfiguration(providers: ElectronicPaymentProviderConfig[]) {
+  const tap = providers.find((provider) => provider.code === "tap");
+  if (!tap?.enabled) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "الدفع عبر Tap غير مفعّل حالياً." });
+  const merchantId = tap.merchantId.trim();
+  const publicKey = tap.publicKey.trim();
+  const secret = getTapSecretForEnvironment(tap.mode);
+  if (!merchantId || !publicKey || !secret) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "يلزم تفعيل Apple Pay وإضافة المفتاح العام والسري ومعرّف تاجر Tap." });
+  let domain = process.env.TAP_APPLE_PAY_DOMAIN?.trim() ?? "";
+  if (!domain) {
+    try { domain = new URL(tap.callbackUrl).hostname; } catch { domain = ""; }
+  }
+  if (!domain || domain === "localhost" || domain === "127.0.0.1") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "يلزم تسجيل نطاق Apple Pay العام لدى Tap." });
+  return { environment: tap.mode === "test" ? "sandbox" as const : "production" as const, merchantId, publicKey, domain, secret };
 }
 
 /** لا يعرض سوى حالة الجاهزية والوضع؛ لا تمر المفاتيح أو المعرفات إلى المتصفح. */

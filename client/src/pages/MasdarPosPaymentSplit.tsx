@@ -1,4 +1,19 @@
-import { Banknote, Bike, CheckCircle2, CircleDollarSign, CreditCard, LoaderCircle, Minus, Plus, ReceiptText, Sparkles, Trash2, Truck, X } from "lucide-react";
+import {
+  Banknote,
+  Bike,
+  CheckCircle2,
+  CircleDollarSign,
+  CreditCard,
+  LoaderCircle,
+  Minus,
+  Plus,
+  ReceiptText,
+  Sparkles,
+  Trash2,
+  Truck,
+  X,
+} from "lucide-react";
+import { ApplePayButton } from "@tap-payments/apple-pay-button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -8,7 +23,13 @@ import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 
-type PaymentContext = { terminalId?: number | null; customerId?: number | null; items: Array<{ productId: number; quantity: number }>; discount?: number; couponCode?: string };
+type PaymentContext = {
+  terminalId?: number | null;
+  customerId?: number | null;
+  items: Array<{ productId: number; quantity: number }>;
+  discount?: number;
+  couponCode?: string;
+};
 type CompletedInvoice = {
   invoiceNumber: string;
   invoiceUrl: string | null;
@@ -31,27 +52,63 @@ function readStoredPaymentContext(): PaymentContext | null {
 
 function readStoredTerminalId() {
   if (typeof window === "undefined") return 0;
-  const parsed = Number(window.localStorage.getItem(MPOS_TERMINAL_STORAGE_KEY) ?? window.localStorage.getItem(MPOS_LEGACY_TERMINAL_STORAGE_KEY));
+  const parsed = Number(
+    window.localStorage.getItem(MPOS_TERMINAL_STORAGE_KEY) ??
+      window.localStorage.getItem(MPOS_LEGACY_TERMINAL_STORAGE_KEY)
+  );
   return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
 }
 const paymentMethods = [
-  { id: "cash", label: "نقداً", icon: Banknote }, { id: "benefit", label: "بنفت", icon: CreditCard }, { id: "atm", label: "شبكة", icon: CircleDollarSign },
-  { id: "visa", label: "فيزا", icon: CreditCard }, { id: "mastercard", label: "ماستر", icon: CreditCard }, { id: "transfer", label: "تحويل", icon: CircleDollarSign }, { id: "gift", label: "هدية", icon: CreditCard }, { id: "electronic", label: "دفع إلكتروني", icon: CreditCard },
+  { id: "cash", label: "نقداً", icon: Banknote },
+  { id: "benefit", label: "بنفت", icon: CreditCard },
+  { id: "atm", label: "شبكة", icon: CircleDollarSign },
+  { id: "visa", label: "فيزا", icon: CreditCard },
+  { id: "mastercard", label: "ماستر", icon: CreditCard },
+  { id: "transfer", label: "تحويل", icon: CircleDollarSign },
+  { id: "gift", label: "هدية", icon: CreditCard },
+  { id: "apple_pay", label: "Apple Pay", icon: CreditCard },
+  { id: "electronic", label: "دفع إلكتروني", icon: CreditCard },
 ] as const;
 type PaymentMethod = (typeof paymentMethods)[number]["id"];
 type BackendPaymentMethod = Exclude<PaymentMethod, "electronic">;
-type PaymentLine = { id: string; method: PaymentMethod; amount: number; authRef?: string };
+type PaymentLine = {
+  id: string;
+  method: PaymentMethod;
+  amount: number;
+  authRef?: string;
+};
 // يبقى خيار الدفع الإلكتروني مفهوماً في الواجهة، ثم يُرسل كـ Benefit المقبول في عقد الخادم.
-const toBackendPaymentMethod = (method: PaymentMethod): BackendPaymentMethod => method === "electronic" ? "benefit" : method;
-const cardPaymentMethods = new Set<PaymentMethod>(["atm", "visa", "mastercard"]);
+const toBackendPaymentMethod = (method: PaymentMethod): BackendPaymentMethod =>
+  method === "electronic" ? "benefit" : method;
+const cardPaymentMethods = new Set<PaymentMethod>([
+  "atm",
+  "visa",
+  "mastercard",
+]);
 const money = (value: number) => Math.max(0, value).toFixed(3);
-const makeLine = (amount: number): PaymentLine => ({ id: `payment-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, method: "cash", amount: Math.max(0, amount) });
-const methodLabel = (method: PaymentMethod, arabic: boolean) => arabic ? paymentMethods.find((item) => item.id === method)?.label ?? method : method === "electronic" ? "Electronic payment" : method;
+const makeLine = (amount: number): PaymentLine => ({
+  id: `payment-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  method: "cash",
+  amount: Math.max(0, amount),
+});
+const methodLabel = (method: PaymentMethod, arabic: boolean) =>
+  arabic
+    ? (paymentMethods.find(item => item.id === method)?.label ?? method)
+    : method === "electronic"
+      ? "Electronic payment"
+      : method;
 
 function playMposTone(frequency: number, duration: number, volume: number) {
-  if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  if (
+    typeof window === "undefined" ||
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
   try {
-    const AudioContextClass = window.AudioContext ?? (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const AudioContextClass =
+      window.AudioContext ??
+      (window as typeof window & { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
     if (!AudioContextClass) return;
     const audioContext = new AudioContextClass();
     const oscillator = audioContext.createOscillator();
@@ -59,8 +116,14 @@ function playMposTone(frequency: number, duration: number, volume: number) {
     oscillator.type = "sine";
     oscillator.frequency.value = frequency;
     gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
-    gain.gain.exponentialRampToValueAtTime(volume, audioContext.currentTime + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + duration);
+    gain.gain.exponentialRampToValueAtTime(
+      volume,
+      audioContext.currentTime + 0.015
+    );
+    gain.gain.exponentialRampToValueAtTime(
+      0.0001,
+      audioContext.currentTime + duration
+    );
     oscillator.connect(gain);
     gain.connect(audioContext.destination);
     oscillator.start();
@@ -76,105 +139,258 @@ export default function MasdarPosPaymentSplit() {
   const { isAuthenticated, loading } = useAdminAuth();
   const [location, navigate] = useLocation();
   const isArabic = dir === "rtl";
-  const browserSearch = typeof window !== "undefined" ? window.location.search : "";
+  const browserSearch =
+    typeof window !== "undefined" ? window.location.search : "";
   const search = useMemo(() => {
-    const inlineQuery = location.includes("?") ? location.slice(location.indexOf("?") + 1) : "";
+    const inlineQuery = location.includes("?")
+      ? location.slice(location.indexOf("?") + 1)
+      : "";
     return new URLSearchParams(inlineQuery || browserSearch.slice(1));
   }, [location, browserSearch]);
-  const routeTerminalId = Math.max(0, Number(search.get("terminalId") ?? 0) || 0);
+  const routeTerminalId = Math.max(
+    0,
+    Number(search.get("terminalId") ?? 0) || 0
+  );
   const total = Math.max(0, Number(search.get("total") ?? 0) || 0);
   const itemCount = Math.max(0, Number(search.get("items") ?? 0) || 0);
-  const routeCustomerId = Math.max(0, Number(search.get("customerId") ?? 0) || 0);
-  const [context, setContext] = useState<PaymentContext | null>(() => readStoredPaymentContext());
-  const [paymentLines, setPaymentLines] = useState<PaymentLine[]>(() => [makeLine(total)]);
+  const routeCustomerId = Math.max(
+    0,
+    Number(search.get("customerId") ?? 0) || 0
+  );
+  const [context, setContext] = useState<PaymentContext | null>(() =>
+    readStoredPaymentContext()
+  );
+  const [paymentLines, setPaymentLines] = useState<PaymentLine[]>(() => [
+    makeLine(total),
+  ]);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [authLineId, setAuthLineId] = useState<string | null>(null);
   const [authValue, setAuthValue] = useState("");
   const [isDeferred, setIsDeferred] = useState(false);
-  const [fulfillmentType, setFulfillmentType] = useState<"instant" | "delivery">("instant");
+  const [fulfillmentType, setFulfillmentType] = useState<
+    "instant" | "delivery"
+  >("instant");
   const [driverId, setDriverId] = useState<number | null>(null);
   const [notes, setNotes] = useState("");
   const [paymentCompleted, setPaymentCompleted] = useState(false);
   const [successVisible, setSuccessVisible] = useState(false);
-  const [completedInvoice, setCompletedInvoice] = useState<CompletedInvoice | null>(null);
+  const [completedInvoice, setCompletedInvoice] =
+    useState<CompletedInvoice | null>(null);
   const invoiceSoundTimerRef = useRef<number | null>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
   // استخدم نفس قائمة المحطات التشغيلية التي تعتمدها شاشة البيع، لا قائمة الإدارة الشاملة.
-  const terminalsQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
-  const driversQuery = trpc.drivers.list.useQuery(undefined, { enabled: isAuthenticated && fulfillmentType === "delivery" });
-  const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated });
+  const terminalsQuery = trpc.pos.terminals.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
+  const applePayConfigQuery = trpc.pos.applePayConfig.useQuery(undefined, {
+    enabled: isAuthenticated,
+    staleTime: 60_000,
+  });
+  const driversQuery = trpc.drivers.list.useQuery(undefined, {
+    enabled: isAuthenticated && fulfillmentType === "delivery",
+  });
+  const customersQuery = trpc.customers.list.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
   // قد يعود المسار من جهاز أو متصفح بمعرف قديم؛ بعد تحميل القائمة نعيد ربط الفاتورة بالمحطة التشغيلية ذات الوردية المفتوحة.
-  const requestedTerminalId = routeTerminalId || context?.terminalId || readStoredTerminalId() || 0;
+  const requestedTerminalId =
+    routeTerminalId || context?.terminalId || readStoredTerminalId() || 0;
   const currentTerminal = useMemo(() => {
     const terminals = terminalsQuery.data ?? [];
-    if (terminalsQuery.isLoading) return terminals.find((terminal) => terminal.id === requestedTerminalId && terminal.isActive) ?? null;
-    return terminals.find((terminal) => terminal.id === requestedTerminalId && terminal.isActive && terminal.canOperate && terminal.hasOpenShift)
-      ?? terminals.find((terminal) => terminal.isActive && terminal.canOperate && terminal.hasOpenShift)
-      ?? null;
+    if (terminalsQuery.isLoading)
+      return (
+        terminals.find(
+          terminal => terminal.id === requestedTerminalId && terminal.isActive
+        ) ?? null
+      );
+    return (
+      terminals.find(
+        terminal =>
+          terminal.id === requestedTerminalId &&
+          terminal.isActive &&
+          terminal.canOperate &&
+          terminal.hasOpenShift
+      ) ??
+      terminals.find(
+        terminal =>
+          terminal.isActive && terminal.canOperate && terminal.hasOpenShift
+      ) ??
+      null
+    );
   }, [requestedTerminalId, terminalsQuery.data, terminalsQuery.isLoading]);
-  const effectiveTerminalId = currentTerminal?.id ?? (terminalsQuery.isLoading ? requestedTerminalId : 0);
+  const effectiveTerminalId =
+    currentTerminal?.id ?? (terminalsQuery.isLoading ? requestedTerminalId : 0);
   // يحتفظ هذا المرجع باسم واضح للاختبارات ولعرض هوية الكاشير بعد حسم المعرف التشغيلي؛ المحطة الحالية تُحسم من الوردية المفتوحة.
-  const activeDrivers = useMemo(() => (driversQuery.data ?? []).filter((driver) => driver.isActive && driver.isOnline), [driversQuery.data]);
+  const activeDrivers = useMemo(
+    () =>
+      (driversQuery.data ?? []).filter(
+        driver => driver.isActive && driver.isOnline
+      ),
+    [driversQuery.data]
+  );
   const customerId = (context?.customerId ?? routeCustomerId) || undefined;
-  const selectedCustomer = useMemo(() => (customersQuery.data ?? []).find((customer) => customer.id === customerId), [customerId, customersQuery.data]);
-  const paidTotal = useMemo(() => Number(paymentLines.reduce((sum, line) => sum + line.amount, 0).toFixed(3)), [paymentLines]);
+  const selectedCustomer = useMemo(
+    () =>
+      (customersQuery.data ?? []).find(customer => customer.id === customerId),
+    [customerId, customersQuery.data]
+  );
+  const paidTotal = useMemo(
+    () =>
+      Number(
+        paymentLines.reduce((sum, line) => sum + line.amount, 0).toFixed(3)
+      ),
+    [paymentLines]
+  );
   const remaining = Math.max(0, Number((total - paidTotal).toFixed(3)));
-  const cashTendered = useMemo(() => Number(paymentLines.filter((line) => line.method === "cash").reduce((sum, line) => sum + line.amount, 0).toFixed(3)), [paymentLines]);
-  const nonCashPaid = useMemo(() => Number(paymentLines.filter((line) => line.method !== "cash").reduce((sum, line) => sum + line.amount, 0).toFixed(3)), [paymentLines]);
-  const changeAmount = Math.max(0, Number((cashTendered - Math.max(0, total - nonCashPaid)).toFixed(3)));
-  const activeLine = paymentLines.find((line) => line.id === activeLineId) ?? paymentLines[0] ?? null;
-  const authLine = paymentLines.find((line) => line.id === authLineId) ?? null;
+  const cashTendered = useMemo(
+    () =>
+      Number(
+        paymentLines
+          .filter(line => line.method === "cash")
+          .reduce((sum, line) => sum + line.amount, 0)
+          .toFixed(3)
+      ),
+    [paymentLines]
+  );
+  const nonCashPaid = useMemo(
+    () =>
+      Number(
+        paymentLines
+          .filter(line => line.method !== "cash")
+          .reduce((sum, line) => sum + line.amount, 0)
+          .toFixed(3)
+      ),
+    [paymentLines]
+  );
+  const changeAmount = Math.max(
+    0,
+    Number((cashTendered - Math.max(0, total - nonCashPaid)).toFixed(3))
+  );
+  const activeLine =
+    paymentLines.find(line => line.id === activeLineId) ??
+    paymentLines[0] ??
+    null;
+  const authLine = paymentLines.find(line => line.id === authLineId) ?? null;
   const saleUrl = `/masdar-pos/sale${effectiveTerminalId ? `?terminalId=${effectiveTerminalId}` : ""}`;
 
-  useEffect(() => { if (!loading && !isAuthenticated) navigate("/masdar-pos/login"); }, [isAuthenticated, loading, navigate]);
+  useEffect(() => {
+    if (!loading && !isAuthenticated) navigate("/masdar-pos/login");
+  }, [isAuthenticated, loading, navigate]);
   useEffect(() => {
     const stored = readStoredPaymentContext();
     if (stored) setContext(stored);
   }, []);
   useEffect(() => {
-    if (!total || paymentLines.length !== 1 || paymentLines[0].amount !== 0) return;
-    setPaymentLines(([line]) => line ? [{ ...line, amount: total }] : [makeLine(total)]);
+    if (!total || paymentLines.length !== 1 || paymentLines[0].amount !== 0)
+      return;
+    setPaymentLines(([line]) =>
+      line ? [{ ...line, amount: total }] : [makeLine(total)]
+    );
   }, [paymentLines, total]);
-  useEffect(() => { if (!activeLineId && paymentLines[0]) setActiveLineId(paymentLines[0].id); }, [activeLineId, paymentLines]);
-  useEffect(() => () => {
-    if (invoiceSoundTimerRef.current) window.clearTimeout(invoiceSoundTimerRef.current);
-  }, []);
+  useEffect(() => {
+    if (!activeLineId && paymentLines[0]) setActiveLineId(paymentLines[0].id);
+  }, [activeLineId, paymentLines]);
+  useEffect(
+    () => () => {
+      if (invoiceSoundTimerRef.current)
+        window.clearTimeout(invoiceSoundTimerRef.current);
+    },
+    []
+  );
 
-  const updateLine = (lineId: string, next: Partial<Omit<PaymentLine, "id">>) => setPaymentLines((lines) => lines.map((line) => line.id === lineId ? { ...line, ...next } : line));
+  const updateLine = (lineId: string, next: Partial<Omit<PaymentLine, "id">>) =>
+    setPaymentLines(lines =>
+      lines.map(line => (line.id === lineId ? { ...line, ...next } : line))
+    );
   const activateLine = (lineId: string) => setActiveLineId(lineId);
-  const allocateRemainingToLine = (lineId: string) => setPaymentLines((lines) => {
-    if (lines.length < 2 || !lines.some((line) => line.id === lineId)) return lines;
-    const otherTotal = lines.reduce((sum, line) => line.id === lineId ? sum : sum + line.amount, 0);
-    const remainingForLine = Math.max(0, Number((total - otherTotal).toFixed(3)));
-    return lines.map((line) => line.id === lineId ? { ...line, amount: remainingForLine } : line);
-  });
+  const allocateRemainingToLine = (lineId: string) =>
+    setPaymentLines(lines => {
+      if (lines.length < 2 || !lines.some(line => line.id === lineId))
+        return lines;
+      const otherTotal = lines.reduce(
+        (sum, line) => (line.id === lineId ? sum : sum + line.amount),
+        0
+      );
+      const remainingForLine = Math.max(
+        0,
+        Number((total - otherTotal).toFixed(3))
+      );
+      return lines.map(line =>
+        line.id === lineId ? { ...line, amount: remainingForLine } : line
+      );
+    });
   const selectMethod = (lineId: string, method: PaymentMethod) => {
-    const existing = paymentLines.find((line) => line.id === lineId);
-    updateLine(lineId, { method, authRef: cardPaymentMethods.has(method) ? existing?.authRef : undefined });
-    if (paymentLines.length > 1 && paymentLines[0]?.id !== lineId) allocateRemainingToLine(lineId);
+    const existing = paymentLines.find(line => line.id === lineId);
+    updateLine(lineId, {
+      method,
+      authRef: cardPaymentMethods.has(method) ? existing?.authRef : undefined,
+    });
+    if (paymentLines.length > 1 && paymentLines[0]?.id !== lineId)
+      allocateRemainingToLine(lineId);
     activateLine(lineId);
-    if (cardPaymentMethods.has(method)) { setAuthValue(existing?.authRef ?? ""); setAuthLineId(lineId); }
+    if (cardPaymentMethods.has(method)) {
+      setAuthValue(existing?.authRef ?? "");
+      setAuthLineId(lineId);
+    }
   };
-  const updateActiveAmount = (amount: number) => { if (activeLine && !isDeferred) updateLine(activeLine.id, { amount: Math.max(0, Number.isFinite(amount) ? amount : 0) }); };
-  const addPaymentLine = () => { const line = makeLine(remaining); setPaymentLines((lines) => [...lines, line]); setActiveLineId(line.id); };
+  const updateActiveAmount = (amount: number) => {
+    if (activeLine && !isDeferred)
+      updateLine(activeLine.id, {
+        amount: Math.max(0, Number.isFinite(amount) ? amount : 0),
+      });
+  };
+  const addPaymentLine = () => {
+    const line = makeLine(remaining);
+    setPaymentLines(lines => [...lines, line]);
+    setActiveLineId(line.id);
+  };
   const removePaymentLine = (lineId: string) => {
-    if (paymentLines.length === 1) { toast.error(isArabic ? "يجب الإبقاء على وسيلة دفع واحدة على الأقل." : "Keep at least one payment method."); return; }
-    const rest = paymentLines.filter((line) => line.id !== lineId); setPaymentLines(rest); if (activeLineId === lineId) setActiveLineId(rest[0]?.id ?? null);
+    if (paymentLines.length === 1) {
+      toast.error(
+        isArabic
+          ? "يجب الإبقاء على وسيلة دفع واحدة على الأقل."
+          : "Keep at least one payment method."
+      );
+      return;
+    }
+    const rest = paymentLines.filter(line => line.id !== lineId);
+    setPaymentLines(rest);
+    if (activeLineId === lineId) setActiveLineId(rest[0]?.id ?? null);
   };
-  const toggleDeferred = () => setIsDeferred((current) => {
-    const next = !current;
-    if (next) { setPaymentLines([]); setActiveLineId(null); } else { const line = makeLine(total); setPaymentLines([line]); setActiveLineId(line.id); }
-    return next;
-  });
+  const toggleDeferred = () =>
+    setIsDeferred(current => {
+      const next = !current;
+      if (next) {
+        setPaymentLines([]);
+        setActiveLineId(null);
+      } else {
+        const line = makeLine(total);
+        setPaymentLines([line]);
+        setActiveLineId(line.id);
+      }
+      return next;
+    });
   const saveAuthReference = () => {
-    if (!authLine || !authValue.trim()) { toast.error(isArabic ? "أدخل رقم التفويض قبل المتابعة." : "Enter the authorization reference before continuing."); return; }
-    updateLine(authLine.id, { authRef: authValue.trim() }); setAuthLineId(null); setAuthValue("");
+    if (!authLine || !authValue.trim()) {
+      toast.error(
+        isArabic
+          ? "أدخل رقم التفويض قبل المتابعة."
+          : "Enter the authorization reference before continuing."
+      );
+      return;
+    }
+    updateLine(authLine.id, { authRef: authValue.trim() });
+    setAuthLineId(null);
+    setAuthValue("");
   };
 
   const completeSaleMutation = trpc.pos.completeSale.useMutation({
-    onSuccess: (result) => {
-      try { sessionStorage.removeItem("masdarpos-payment-context"); sessionStorage.removeItem("masdarpos-sale-return"); } catch {}
+    onSuccess: result => {
+      try {
+        sessionStorage.removeItem("masdarpos-payment-context");
+        sessionStorage.removeItem("masdarpos-sale-return");
+      } catch {}
       setPaymentCompleted(true);
       playMposTone(659.25, 0.16, 0.035);
       window.setTimeout(() => playMposTone(783.99, 0.2, 0.03), 105);
@@ -188,74 +404,847 @@ export default function MasdarPosPaymentSplit() {
           customerPhone: selectedCustomer?.phone ?? null,
         });
       }, 900);
-      toast.success(isArabic ? `تم إتمام الفاتورة ${result.invoiceNumber} بنجاح` : `Invoice ${result.invoiceNumber} completed successfully`);
+      toast.success(
+        isArabic
+          ? `تم إتمام الفاتورة ${result.invoiceNumber} بنجاح`
+          : `Invoice ${result.invoiceNumber} completed successfully`
+      );
     },
-    onError: (error) => { setSuccessVisible(false); toast.error(error.message || (isArabic ? "تعذر إتمام عملية الدفع" : "Payment could not be completed")); },
+    onError: error => {
+      setSuccessVisible(false);
+      toast.error(
+        error.message ||
+          (isArabic
+            ? "تعذر إتمام عملية الدفع"
+            : "Payment could not be completed")
+      );
+    },
   });
   const invoiceSendLogMutation = trpc.whatsapp.invoiceSendLog.useMutation();
-  const logInvoiceWhatsAppSend = async (data: { invoiceNumber: string; invoiceUrl: string | null; customerPhone: string | null; messageText: string; channel: "direct_link" | "file_share" }) => {
-    await invoiceSendLogMutation.mutateAsync({ ...data, customerName: selectedCustomer?.name ?? null });
+  const logInvoiceWhatsAppSend = async (data: {
+    invoiceNumber: string;
+    invoiceUrl: string | null;
+    customerPhone: string | null;
+    messageText: string;
+    channel: "direct_link" | "file_share";
+  }) => {
+    await invoiceSendLogMutation.mutateAsync({
+      ...data,
+      customerName: selectedCustomer?.name ?? null,
+    });
   };
-  const completeTransaction = () => {
-    if (!context?.items?.length) { toast.error(isArabic ? "تعذر العثور على أصناف الفاتورة. ارجع إلى شاشة البيع ثم أعد المحاولة." : "Invoice items are unavailable. Return to sale and try again."); return; }
-    if (!effectiveTerminalId) { toast.error(isArabic ? "لم يتم العثور على محطة كاشير نشطة ذات وردية مفتوحة. ارجع إلى شاشة فتح السجل وافتح الوردية ثم أعد المحاولة." : "No active cashier terminal with an open shift was found. Return to the cash drawer, open the shift, and try again."); return; }
-    if (terminalsQuery.isLoading) { toast.info(isArabic ? "جارِ التحقق من الكاشير، أعد الضغط بعد لحظة." : "The cashier is still being verified. Try again in a moment."); return; }
-    if (isDeferred && (!selectedCustomer || !selectedCustomer.hasDeferredAccount)) { toast.error(isArabic ? "الدفع الآجل يتطلب عميلاً بحساب آجل مفعّل." : "Deferred payment requires a customer with an enabled deferred account."); return; }
-    if (isDeferred && Number(selectedCustomer?.deferredCreditLimit ?? 0) > 0 && Number(selectedCustomer?.deferredBalance ?? 0) + total > Number(selectedCustomer?.deferredCreditLimit ?? 0)) { toast.error(isArabic ? "إجمالي البيع يتجاوز الحد الائتماني الممنوح للعميل." : "This sale exceeds the customer's approved credit limit."); return; }
-    if (!isDeferred) {
-      if (!paymentLines.length || paymentLines.some((line) => line.amount <= 0)) { toast.error(isArabic ? "أدخل مبلغاً صحيحاً لكل سطر دفع." : "Enter a valid amount for every payment line."); return; }
-      if (paidTotal < total - 0.0005 || (paidTotal > total + 0.0005 && changeAmount <= 0)) { toast.error(isArabic ? `يجب أن يغطي إجمالي الدفعات ${money(total)} د.ب، ولا يُسمح بالزيادة إلا نقداً.` : `Payments must cover ${money(total)} BHD; overpayment is allowed only in cash.`); return; }
-      const missingAuth = paymentLines.find((line) => cardPaymentMethods.has(line.method) && !line.authRef?.trim());
-      if (missingAuth) { activateLine(missingAuth.id); setAuthValue(""); setAuthLineId(missingAuth.id); toast.error(isArabic ? "رقم التفويض مطلوب لدفعات البطاقات." : "An authorization reference is required for card payments."); return; }
+  const completeTransaction = (
+    submittedLines = paymentLines,
+    applePayToken?: string
+  ) => {
+    if (!context?.items?.length) {
+      toast.error(
+        isArabic
+          ? "تعذر العثور على أصناف الفاتورة. ارجع إلى شاشة البيع ثم أعد المحاولة."
+          : "Invoice items are unavailable. Return to sale and try again."
+      );
+      return;
     }
-    if (fulfillmentType === "delivery" && !driverId) { toast.error(isArabic ? "اختر مندوب توصيل متصلاً ونشطاً للطلب." : "Choose an online, active delivery driver."); return; }
-    completeSaleMutation.mutate({ terminalId: effectiveTerminalId, customerId, fulfillmentType, driverId: fulfillmentType === "delivery" ? driverId ?? undefined : undefined, paymentLines: isDeferred ? [{ method: "deferred", amount: total }] : paymentLines.map(({ method, amount, authRef }) => ({ method: toBackendPaymentMethod(method), amount, authRef: authRef?.trim() || undefined })), discount: context.discount ?? 0, couponCode: context.couponCode, notes: notes.trim() || undefined, items: context.items });
+    if (!effectiveTerminalId) {
+      toast.error(
+        isArabic
+          ? "لم يتم العثور على محطة كاشير نشطة ذات وردية مفتوحة. ارجع إلى شاشة فتح السجل وافتح الوردية ثم أعد المحاولة."
+          : "No active cashier terminal with an open shift was found. Return to the cash drawer, open the shift, and try again."
+      );
+      return;
+    }
+    if (terminalsQuery.isLoading) {
+      toast.info(
+        isArabic
+          ? "جارِ التحقق من الكاشير، أعد الضغط بعد لحظة."
+          : "The cashier is still being verified. Try again in a moment."
+      );
+      return;
+    }
+    if (
+      isDeferred &&
+      (!selectedCustomer || !selectedCustomer.hasDeferredAccount)
+    ) {
+      toast.error(
+        isArabic
+          ? "الدفع الآجل يتطلب عميلاً بحساب آجل مفعّل."
+          : "Deferred payment requires a customer with an enabled deferred account."
+      );
+      return;
+    }
+    if (
+      isDeferred &&
+      Number(selectedCustomer?.deferredCreditLimit ?? 0) > 0 &&
+      Number(selectedCustomer?.deferredBalance ?? 0) + total >
+        Number(selectedCustomer?.deferredCreditLimit ?? 0)
+    ) {
+      toast.error(
+        isArabic
+          ? "إجمالي البيع يتجاوز الحد الائتماني الممنوح للعميل."
+          : "This sale exceeds the customer's approved credit limit."
+      );
+      return;
+    }
+    if (!isDeferred) {
+      const submittedPaidTotal = Number(
+        submittedLines.reduce((sum, line) => sum + line.amount, 0).toFixed(3)
+      );
+      const submittedCashTendered = Number(
+        submittedLines
+          .filter(line => line.method === "cash")
+          .reduce((sum, line) => sum + line.amount, 0)
+          .toFixed(3)
+      );
+      const submittedNonCashPaid = Number(
+        submittedLines
+          .filter(line => line.method !== "cash")
+          .reduce((sum, line) => sum + line.amount, 0)
+          .toFixed(3)
+      );
+      const submittedChangeAmount = Math.max(
+        0,
+        Number(
+          (
+            submittedCashTendered - Math.max(0, total - submittedNonCashPaid)
+          ).toFixed(3)
+        )
+      );
+      if (
+        !submittedLines.length ||
+        submittedLines.some(line => line.amount <= 0)
+      ) {
+        toast.error(
+          isArabic
+            ? "أدخل مبلغاً صحيحاً لكل سطر دفع."
+            : "Enter a valid amount for every payment line."
+        );
+        return;
+      }
+      if (
+        submittedPaidTotal < total - 0.0005 ||
+        (submittedPaidTotal > total + 0.0005 && submittedChangeAmount <= 0)
+      ) {
+        toast.error(
+          isArabic
+            ? `يجب أن يغطي إجمالي الدفعات ${money(total)} د.ب، ولا يُسمح بالزيادة إلا نقداً.`
+            : `Payments must cover ${money(total)} BHD; overpayment is allowed only in cash.`
+        );
+        return;
+      }
+      const missingAuth = submittedLines.find(
+        line => cardPaymentMethods.has(line.method) && !line.authRef?.trim()
+      );
+      if (missingAuth) {
+        activateLine(missingAuth.id);
+        setAuthValue("");
+        setAuthLineId(missingAuth.id);
+        toast.error(
+          isArabic
+            ? "رقم التفويض مطلوب لدفعات البطاقات."
+            : "An authorization reference is required for card payments."
+        );
+        return;
+      }
+    }
+    if (fulfillmentType === "delivery" && !driverId) {
+      toast.error(
+        isArabic
+          ? "اختر مندوب توصيل متصلاً ونشطاً للطلب."
+          : "Choose an online, active delivery driver."
+      );
+      return;
+    }
+    completeSaleMutation.mutate({
+      terminalId: effectiveTerminalId,
+      customerId,
+      fulfillmentType,
+      driverId:
+        fulfillmentType === "delivery" ? (driverId ?? undefined) : undefined,
+      paymentLines: isDeferred
+        ? [{ method: "deferred", amount: total }]
+        : submittedLines.map(({ method, amount, authRef }) => ({
+            method: toBackendPaymentMethod(method),
+            amount,
+            authRef: authRef?.trim() || undefined,
+          })),
+      applePayToken,
+      discount: context.discount ?? 0,
+      couponCode: context.couponCode,
+      notes: notes.trim() || undefined,
+      items: context.items,
+    });
   };
-  if (loading || !isAuthenticated) return <div className="min-h-screen bg-white" />;
+  if (loading || !isAuthenticated)
+    return <div className="min-h-screen bg-white" />;
 
-  return <div className="min-h-[100svh] bg-white font-sans text-[#17212a]" dir={dir}>
-    <main className="mx-auto flex min-h-[100svh] w-full max-w-[660px] flex-col overflow-hidden bg-white" aria-label={isArabic ? "دفع فاتورة البيع" : "Sale invoice payment"}>
-      <header className="grid h-[42px] shrink-0 grid-cols-[1fr_1.9fr] bg-gradient-to-l from-[#216596] to-[#348dcc] text-white"><button type="button" onClick={() => navigate(saleUrl)} className="flex items-center justify-center gap-1 bg-[#e91d68] text-[15px] font-semibold transition-colors hover:bg-[#d9165c]"><X className="h-4 w-4" strokeWidth={2.4} />{isArabic ? "إغلاق" : "Close"}</button><h1 className="flex items-center justify-center px-3 text-[15px] font-semibold">{isArabic ? "دفع فاتورة البيع" : "Sale invoice payment"}</h1></header>
-      <section className="space-y-3 px-4 py-3"><div className="grid grid-cols-[auto_1fr] items-center gap-4 text-[15px] font-semibold"><span>{isArabic ? "اختيار محطة" : "Select terminal"}</span><span className="flex h-[32px] items-center justify-between border border-[#8ab8d8] bg-sky-50 px-2 text-[14px] font-medium text-[#15496e]">{currentTerminal ? `${currentTerminal.name}${currentTerminal.code ? ` (${currentTerminal.code})` : ""}` : (isArabic ? "جارِ تحميل المحطة…" : "Loading terminal…")}<ReceiptText className="h-4 w-4 text-[#216596]" /></span></div><div className="grid grid-cols-[auto_1fr] items-center gap-4 text-[15px] font-semibold"><span>{isArabic ? "قالب الفاتورة" : "Invoice template"}</span><span className="flex h-[32px] items-center justify-between border border-[#8ab8d8] bg-white px-2 text-[14px] font-medium text-[#235f8b]">{isArabic ? "فاتورة ضريبية مبسطة مع الشعار" : "Simplified tax invoice with logo"}<CheckCircle2 className="h-4 w-4 text-[#62a96c]" /></span></div></section>
-      <section className="mx-4 flex flex-1 flex-col rounded-sm border border-slate-100 bg-[#f5f8fa] px-4 py-3"><div className="flex items-center justify-between gap-3"><p className="text-[13px] font-bold text-[#235f8b]">{isArabic ? "قيمة الدفعة المحددة" : "Selected payment amount"}</p><span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-[#216596]">{isArabic ? `إجمالي الفاتورة ${money(total)} د.ب` : `Invoice total ${money(total)} BHD`}</span></div><div className="mt-2 grid h-[50px] grid-cols-[1fr_3fr_1fr] overflow-hidden rounded-md border border-[#9fc5de] bg-white shadow-sm" dir="ltr"><button type="button" onClick={() => updateActiveAmount((activeLine?.amount ?? 0) - 0.1)} disabled={isDeferred || !activeLine} className="flex items-center justify-center border-r border-[#d5e4ee] text-[#216596] disabled:text-slate-300"><Minus className="h-4 w-4" strokeWidth={3} /></button><input value={activeLine ? money(activeLine.amount) : ""} onChange={(event) => updateActiveAmount(Number(event.target.value) || 0)} disabled={isDeferred || !activeLine} inputMode="decimal" className="min-w-0 bg-white text-center font-mono text-[27px] font-semibold text-[#173c5c] outline-none focus:bg-sky-50 disabled:text-slate-400" aria-label={isArabic ? "مبلغ الدفعة المحددة؛ يبدأ بإجمالي الفاتورة" : "Selected payment amount; starts with the invoice total"} /><button type="button" onClick={() => updateActiveAmount((activeLine?.amount ?? 0) + 0.1)} disabled={isDeferred || !activeLine} className="flex items-center justify-center border-l border-[#d5e4ee] text-[#216596] disabled:text-slate-300"><Plus className="h-5 w-5" strokeWidth={3} /></button></div><p className="mt-2 text-center text-[12px] font-semibold text-[#216596]">{isArabic ? `يظهر هنا إجمالي قيمة الفاتورة عند الفتح، ويمكن تعديله لحساب المتبقي: ${money(isDeferred ? total : remaining)} د.ب` : `The field starts with the invoice total and can be edited to calculate the remaining: ${money(isDeferred ? total : remaining)} BHD`}</p>
-        <div className="mt-3 flex flex-wrap justify-center gap-2">{paymentMethods.map((method) => { const Icon = method.icon; const active = !isDeferred && activeLine?.method === method.id; return <button key={method.id} type="button" onClick={() => activeLine && selectMethod(activeLine.id, method.id)} disabled={isDeferred || !activeLine} className={`flex h-[36px] items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold shadow-sm disabled:opacity-45 ${active ? "border-[#216596] bg-[#216596] text-white" : "border-white bg-white text-[#34556d]"}`}><Icon className="h-3.5 w-3.5" />{method.label}</button>; })}</div>
-        {!isDeferred ? <div className="mt-3 rounded-lg border border-[#c9deed] bg-white p-2"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-[12px] font-bold text-[#235f8b]">{isArabic ? "تقسيم الدفع على وسائل متعددة" : "Split payment methods"}</p><div className="flex items-center gap-1.5"><button type="button" onClick={addPaymentLine} className="inline-flex h-7 items-center gap-1 rounded-md bg-[#216596] px-2 text-[12px] font-bold text-white"><Plus className="h-3.5 w-3.5" />{isArabic ? "إضافة دفعة" : "Add payment"}</button>{paymentLines.length > 1 ? <button type="button" onClick={() => allocateRemainingToLine(activeLine?.id ?? paymentLines[paymentLines.length - 1].id)} className="inline-flex h-7 items-center gap-1 rounded-md border border-[#8ab8d8] bg-sky-50 px-2 text-[11px] font-bold text-[#216596]" aria-label={isArabic ? "توزيع المبلغ المتبقي تلقائياً" : "Automatically allocate remaining amount"}>{isArabic ? "توزيع المتبقي" : "Auto-allocate"}</button> : null}</div></div><div className="space-y-1.5">{paymentLines.map((line, index) => <div key={line.id} className={`grid grid-cols-[minmax(0,1fr)_82px_auto_auto] items-center gap-1.5 rounded-md border p-1.5 ${line.id === activeLine?.id ? "border-[#6da8ce] bg-sky-50" : "border-slate-100 bg-white"}`}><select value={line.method} onChange={(event) => selectMethod(line.id, event.target.value as PaymentMethod)} onFocus={() => activateLine(line.id)} className="min-w-0 bg-transparent px-1 text-[12px] font-semibold text-[#294f69] outline-none">{paymentMethods.map((method) => <option key={method.id} value={method.id}>{isArabic ? method.label : method.id}</option>)}</select><input value={money(line.amount)} onFocus={() => activateLine(line.id)} onChange={(event) => updateLine(line.id, { amount: Math.max(0, Number(event.target.value) || 0) })} inputMode="decimal" className="min-w-0 rounded border border-slate-200 bg-white px-1 py-1 text-center font-mono text-[12px] font-bold text-[#1d557e] outline-none" aria-label={isArabic ? `مبلغ الدفعة ${index + 1}` : `Payment line ${index + 1} amount`} />{cardPaymentMethods.has(line.method) ? <button type="button" onClick={() => { activateLine(line.id); setAuthValue(line.authRef ?? ""); setAuthLineId(line.id); }} className={`h-7 rounded px-1.5 text-[10px] font-bold ${line.authRef ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{line.authRef ? (isArabic ? "تم التفويض" : "Authorized") : (isArabic ? "تفويض" : "Auth")}</button> : <span className="text-center text-[10px] text-slate-400">{methodLabel(line.method, isArabic)}</span>}<button type="button" onClick={() => removePaymentLine(line.id)} className="grid h-7 w-7 place-items-center rounded text-rose-500" aria-label={isArabic ? `حذف الدفعة ${index + 1}` : `Delete payment ${index + 1}`}><Trash2 className="h-3.5 w-3.5" /></button></div>)}</div></div> : null}
-      </section>
-      <section className="px-4 pt-3"><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => { setFulfillmentType("instant"); setDriverId(null); }} className={`flex h-11 items-center justify-center gap-2 rounded-md border text-[14px] font-semibold ${fulfillmentType === "instant" ? "border-[#216596] bg-sky-50 text-[#216596]" : "border-slate-200 bg-white text-slate-500"}`}><Banknote className="h-4 w-4" />{isArabic ? "فوراً" : "Instant"}</button><button type="button" onClick={() => setFulfillmentType("delivery")} className={`flex h-11 items-center justify-center gap-2 rounded-md border text-[14px] font-semibold ${fulfillmentType === "delivery" ? "border-[#216596] bg-sky-50 text-[#216596]" : "border-slate-200 bg-white text-slate-500"}`}><Truck className="h-4 w-4" />{isArabic ? "طلبات التوصيل" : "Delivery orders"}</button></div>{fulfillmentType === "delivery" ? <label className="mt-2 flex items-center gap-2 rounded-md border border-[#b7d4e9] bg-sky-50 p-2 text-[13px] font-semibold text-[#235f8b]"><Bike className="h-4 w-4" /><select value={driverId ?? ""} onChange={(event) => setDriverId(Number(event.target.value) || null)} className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"><option value="">{isArabic ? "اختر مندوب توصيل متصلاً ونشطاً" : "Choose an online, active driver"}</option>{activeDrivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.name} · {driver.phone}</option>)}</select></label> : null}{fulfillmentType === "delivery" && !driversQuery.isLoading && activeDrivers.length === 0 ? <p className="mt-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[11px] font-medium text-amber-700">{isArabic ? "لا يوجد مندوب متصل ونشط حالياً." : "No online, active delivery driver is currently available."}</p> : null}
-        <button type="button" onClick={toggleDeferred} className={`mt-3 flex h-[34px] w-full items-center justify-between rounded-md border px-3 ${isDeferred ? "border-[#216596] bg-[#216596] text-white" : "border-slate-200 bg-white text-slate-700"}`}><span className="text-[14px] font-semibold">{isArabic ? "بيع آجل — قيد على حساب العميل" : "Deferred sale — charge customer account"}</span><span className={`grid h-5 w-5 place-items-center rounded border ${isDeferred ? "border-white bg-white text-[#216596]" : "border-slate-400 bg-white text-transparent"}`}><CheckCircle2 className="h-4 w-4" /></span></button>
-        {isDeferred ? <div className={`mt-1.5 rounded-md px-2 py-2 text-[11px] font-medium ${selectedCustomer?.hasDeferredAccount ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{selectedCustomer?.hasDeferredAccount ? <><p className="font-bold">{selectedCustomer.name}</p><p className="mt-0.5">{isArabic ? `رصيد الحساب السابق: ${money(Number(selectedCustomer.deferredBalance ?? 0))} د.ب · الحد الائتماني: ${Number(selectedCustomer.deferredCreditLimit ?? 0) > 0 ? `${money(Number(selectedCustomer.deferredCreditLimit))} د.ب` : "غير محدد"}` : `Previous balance: ${money(Number(selectedCustomer.deferredBalance ?? 0))} BHD · Credit limit: ${Number(selectedCustomer.deferredCreditLimit ?? 0) > 0 ? `${money(Number(selectedCustomer.deferredCreditLimit))} BHD` : "Not set"}`}</p><p className="mt-0.5">{isArabic ? `سيُقيّد ${money(total)} د.ب على الحساب.` : `${money(total)} BHD will be charged to the account.`}</p></> : (isArabic ? "اختر من شاشة البيع عميلاً بحساب آجل مفعّل لإتمام البيع الآجل." : "Select a customer with an enabled deferred account from the sale screen.")}</div> : null}
-        <div className="mt-2 grid overflow-hidden rounded-md border border-[#d5e1e8] text-[15px]">{[[isArabic ? "عدد الأصناف" : "Items", String(itemCount)], [isArabic ? "إجمالي المستحق" : "Amount due", money(total)], [isArabic ? "إجمالي المدفوع" : "Total paid", money(isDeferred ? 0 : paidTotal)], [isArabic ? "المبلغ المتبقي" : "Remaining", money(isDeferred ? total : remaining)]].map(([label, value]) => <div key={label} className="grid h-[36px] grid-cols-2 border-b border-[#d5e1e8] last:border-b-0"><span className="flex items-center justify-center bg-[#f2f7fa] text-[13px] font-semibold text-[#34556d]">{label}</span><span className="flex items-center justify-center bg-white font-mono text-[18px] font-semibold text-[#1d557e]">{value}</span></div>)}{!isDeferred && changeAmount > 0 ? <div className="grid h-[44px] grid-cols-2 bg-emerald-50"><span className="flex items-center justify-center text-[13px] font-bold text-emerald-800">{isArabic ? "الباقي للعميل" : "Change due"}</span><span className="flex items-center justify-center font-mono text-[21px] font-extrabold text-emerald-700">{money(changeAmount)} د.ب</span></div> : null}</div><label className="mt-3 block text-end text-[13px] font-semibold text-[#34556d]">{isArabic ? "ملاحظة البيع" : "Sale note"}<textarea value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 h-[64px] w-full resize-none rounded-md border border-slate-100 bg-[#f6f8f9] p-2 text-sm font-normal outline-none focus:ring-2 focus:ring-[#348dcc]/30" /></label></section>
-      <footer className="p-4 pt-5"><button type="button" onClick={completeTransaction} disabled={completeSaleMutation.isPending || paymentCompleted} className={`flex h-[68px] w-full items-center justify-center gap-2 rounded-md text-[17px] font-semibold text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] transition-all duration-200 disabled:cursor-wait disabled:opacity-65 ${paymentCompleted ? "bg-gradient-to-l from-emerald-600 to-emerald-500 ring-4 ring-emerald-200" : "bg-gradient-to-l from-[#5eaf69] to-[#86cc8e]"}`}><CheckCircle2 className={`h-5 w-5 ${paymentCompleted ? "animate-pulse" : ""}`} />{paymentCompleted ? (isArabic ? "تم الدفع بنجاح" : "Payment completed successfully") : completeSaleMutation.isPending ? (isArabic ? "جارِ إتمام العملية…" : "Completing transaction…") : (isArabic ? "إتمام العملية" : "Complete transaction")}</button></footer>
-    </main>
-    {authLine ? <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-5"><div role="dialog" aria-modal="true" aria-labelledby="payment-auth-title" className="w-full max-w-sm rounded-xl bg-white p-5 shadow-2xl"><div className="flex items-start justify-between gap-3"><div><h2 id="payment-auth-title" className="text-base font-bold text-[#173c5c]">{isArabic ? `رقم تفويض ${methodLabel(authLine.method, true)}` : `${methodLabel(authLine.method, false)} authorization reference`}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{isArabic ? `سيُحفظ هذا الرقم أسفل الفاتورة مع دفعة ${money(authLine.amount)} د.ب.` : `This reference will be saved on the invoice with the ${money(authLine.amount)} BHD payment.`}</p></div><button type="button" onClick={() => { setAuthLineId(null); setAuthValue(""); }} className="grid h-8 w-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button></div><input autoFocus value={authValue} onChange={(event) => setAuthValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") saveAuthReference(); }} inputMode="numeric" placeholder={isArabic ? "أدخل رقم التفويض" : "Enter authorization reference"} className="mt-4 h-11 w-full rounded-md border border-[#9fc5de] bg-sky-50 px-3 text-center font-mono text-base font-semibold text-[#173c5c] outline-none" /><div className="mt-4 grid grid-cols-2 gap-2"><button type="button" onClick={() => { setAuthLineId(null); setAuthValue(""); }} className="h-10 rounded-md border border-slate-200 text-sm font-semibold text-slate-600">{isArabic ? "إلغاء" : "Cancel"}</button><button type="button" onClick={saveAuthReference} className="h-10 rounded-md bg-[#216596] text-sm font-semibold text-white">{isArabic ? "حفظ التفويض" : "Save reference"}</button></div></div></div> : null}
-    {completeSaleMutation.isPending ? <div className="fixed inset-0 z-[60] grid place-items-center bg-[#082238]/55 px-5 backdrop-blur-[3px]" role="status" aria-live="polite"><div className="mpos-payment-loading w-full max-w-xs rounded-2xl border border-white/40 bg-white/95 p-6 text-center shadow-2xl"><span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-gradient-to-br from-[#dff4ff] to-[#e7fff0] text-[#216596]"><LoaderCircle className="h-9 w-9 animate-spin" strokeWidth={2.2} /></span><p className="mt-4 text-base font-extrabold text-[#173c5c]">{isArabic ? "جارٍ تأكيد عملية الدفع" : "Confirming payment"}</p><p className="mt-1 text-xs leading-5 text-slate-500">{isArabic ? "يرجى الانتظار، لا تغلق الشاشة أو تضغط مرة أخرى." : "Please wait. Do not close the screen or press again."}</p><div className="mx-auto mt-4 h-1.5 w-40 overflow-hidden rounded-full bg-sky-100"><span className="mpos-payment-progress block h-full w-1/2 rounded-full bg-gradient-to-r from-[#216596] to-[#6cc48a]" /></div></div></div> : null}
-    {successVisible && completedInvoice === null ? <div className="fixed inset-0 z-[55] grid place-items-center bg-[#07304b]/45 px-5 backdrop-blur-[3px]" role="status" aria-live="assertive"><div className="mpos-payment-success relative w-full max-w-sm overflow-hidden rounded-3xl border border-white/60 bg-white p-7 text-center shadow-2xl"><span className="pointer-events-none absolute -end-8 -top-10 h-28 w-28 rounded-full bg-emerald-100/70" /><span className="pointer-events-none absolute -start-8 bottom-0 h-20 w-20 rounded-full bg-sky-100/70" /><span className="relative mx-auto grid h-20 w-20 place-items-center rounded-full bg-gradient-to-br from-[#4fbf78] to-[#1d9c68] text-white shadow-[0_12px_28px_rgba(36,167,103,0.32)]"><CheckCircle2 className="h-11 w-11" strokeWidth={2.4} /></span><Sparkles className="absolute end-10 top-9 h-5 w-5 text-amber-400" /><p className="relative mt-5 text-xl font-black text-[#173c5c]">{isArabic ? "تمت العملية بنجاح" : "Payment completed"}</p><p className="relative mt-2 text-sm text-slate-500">{isArabic ? "تم حفظ الفاتورة بنجاح، جارٍ تجهيز نموذج فاتورة العميل." : "The invoice was saved successfully. Preparing the customer invoice."}</p><div className="relative mt-5 rounded-xl bg-gradient-to-r from-sky-50 to-emerald-50 px-4 py-3 text-sm font-bold text-[#216596]">{isArabic ? `إجمالي العملية: ${money(total)} د.ب` : `Transaction total: ${money(total)} BHD`}</div></div></div> : null}
-    <PdfPreviewDialog
-      open={Boolean(completedInvoice)}
-      url={completedInvoice?.invoiceUrl ?? null}
-      title={isArabic ? "فاتورة العميل" : "Customer invoice"}
-      description={completedInvoice ? (isArabic ? `الفاتورة ${completedInvoice.invoiceNumber} جاهزة للطباعة أو الإرسال للعميل عبر واتساب.` : `Invoice ${completedInvoice.invoiceNumber} is ready to print or send to the customer via WhatsApp.`) : ""}
-      loadingLabel={isArabic ? "جارٍ تجهيز فاتورة العميل…" : "Preparing customer invoice…"}
-      displayLoadingLabel={isArabic ? "جارٍ عرض الفاتورة…" : "Displaying invoice…"}
-      printLabel={isArabic ? "طباعة الفاتورة" : "Print invoice"}
-      downloadLabel={isArabic ? "تنزيل PDF" : "Download PDF"}
-      shareLabel={isArabic ? "إرسال عبر واتساب" : "Send via WhatsApp"}
-      directShareLabel={isArabic ? "فتح واتساب مباشرة" : "Open WhatsApp directly"}
-      messagePreviewTitle={isArabic ? "معاينة رسالة واتساب" : "WhatsApp message preview"}
-      messagePreviewEditLabel={isArabic ? "نص الرسالة قابل للتعديل" : "Editable message text"}
-      messagePreviewSaveTemplateLabel={isArabic ? "حفظ كنص افتراضي للفواتير القادمة" : "Save as default for future invoices"}
-      messagePreviewConfirmLabel={isArabic ? "تأكيد وفتح واتساب" : "Confirm and open WhatsApp"}
-      messagePreviewCancelLabel={isArabic ? "إلغاء" : "Cancel"}
-      sharingLabel={isArabic ? "جارٍ الإرسال…" : "Sending…"}
-      shareMessage={completedInvoice ? (isArabic ? `فاتورة نقطة البيع ${completedInvoice.invoiceNumber}` : `POS invoice ${completedInvoice.invoiceNumber}`) : ""}
+  return (
+    <div className="min-h-[100svh] bg-white font-sans text-[#17212a]" dir={dir}>
+      <main
+        className="mx-auto flex min-h-[100svh] w-full max-w-[660px] flex-col overflow-hidden bg-white"
+        aria-label={isArabic ? "دفع فاتورة البيع" : "Sale invoice payment"}
+      >
+        <header className="grid h-[42px] shrink-0 grid-cols-[1fr_1.9fr] bg-gradient-to-l from-[#216596] to-[#348dcc] text-white">
+          <button
+            type="button"
+            onClick={() => navigate(saleUrl)}
+            className="flex items-center justify-center gap-1 bg-[#e91d68] text-[15px] font-semibold transition-colors hover:bg-[#d9165c]"
+          >
+            <X className="h-4 w-4" strokeWidth={2.4} />
+            {isArabic ? "إغلاق" : "Close"}
+          </button>
+          <h1 className="flex items-center justify-center px-3 text-[15px] font-semibold">
+            {isArabic ? "دفع فاتورة البيع" : "Sale invoice payment"}
+          </h1>
+        </header>
+        <section className="space-y-3 px-4 py-3">
+          <div className="grid grid-cols-[auto_1fr] items-center gap-4 text-[15px] font-semibold">
+            <span>{isArabic ? "اختيار محطة" : "Select terminal"}</span>
+            <span className="flex h-[32px] items-center justify-between border border-[#8ab8d8] bg-sky-50 px-2 text-[14px] font-medium text-[#15496e]">
+              {currentTerminal
+                ? `${currentTerminal.name}${currentTerminal.code ? ` (${currentTerminal.code})` : ""}`
+                : isArabic
+                  ? "جارِ تحميل المحطة…"
+                  : "Loading terminal…"}
+              <ReceiptText className="h-4 w-4 text-[#216596]" />
+            </span>
+          </div>
+          <div className="grid grid-cols-[auto_1fr] items-center gap-4 text-[15px] font-semibold">
+            <span>{isArabic ? "قالب الفاتورة" : "Invoice template"}</span>
+            <span className="flex h-[32px] items-center justify-between border border-[#8ab8d8] bg-white px-2 text-[14px] font-medium text-[#235f8b]">
+              {isArabic
+                ? "فاتورة ضريبية مبسطة مع الشعار"
+                : "Simplified tax invoice with logo"}
+              <CheckCircle2 className="h-4 w-4 text-[#62a96c]" />
+            </span>
+          </div>
+        </section>
+        <section className="mx-4 flex flex-1 flex-col rounded-sm border border-slate-100 bg-[#f5f8fa] px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[13px] font-bold text-[#235f8b]">
+              {isArabic ? "قيمة الدفعة المحددة" : "Selected payment amount"}
+            </p>
+            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-[#216596]">
+              {isArabic
+                ? `إجمالي الفاتورة ${money(total)} د.ب`
+                : `Invoice total ${money(total)} BHD`}
+            </span>
+          </div>
+          <div
+            className="mt-2 grid h-[50px] grid-cols-[1fr_3fr_1fr] overflow-hidden rounded-md border border-[#9fc5de] bg-white shadow-sm"
+            dir="ltr"
+          >
+            <button
+              type="button"
+              onClick={() =>
+                updateActiveAmount((activeLine?.amount ?? 0) - 0.1)
+              }
+              disabled={isDeferred || !activeLine}
+              className="flex items-center justify-center border-r border-[#d5e4ee] text-[#216596] disabled:text-slate-300"
+            >
+              <Minus className="h-4 w-4" strokeWidth={3} />
+            </button>
+            <input
+              value={activeLine ? money(activeLine.amount) : ""}
+              onChange={event =>
+                updateActiveAmount(Number(event.target.value) || 0)
+              }
+              disabled={isDeferred || !activeLine}
+              inputMode="decimal"
+              className="min-w-0 bg-white text-center font-mono text-[27px] font-semibold text-[#173c5c] outline-none focus:bg-sky-50 disabled:text-slate-400"
+              aria-label={
+                isArabic
+                  ? "مبلغ الدفعة المحددة؛ يبدأ بإجمالي الفاتورة"
+                  : "Selected payment amount; starts with the invoice total"
+              }
+            />
+            <button
+              type="button"
+              onClick={() =>
+                updateActiveAmount((activeLine?.amount ?? 0) + 0.1)
+              }
+              disabled={isDeferred || !activeLine}
+              className="flex items-center justify-center border-l border-[#d5e4ee] text-[#216596] disabled:text-slate-300"
+            >
+              <Plus className="h-5 w-5" strokeWidth={3} />
+            </button>
+          </div>
+          <p className="mt-2 text-center text-[12px] font-semibold text-[#216596]">
+            {isArabic
+              ? `يظهر هنا إجمالي قيمة الفاتورة عند الفتح، ويمكن تعديله لحساب المتبقي: ${money(isDeferred ? total : remaining)} د.ب`
+              : `The field starts with the invoice total and can be edited to calculate the remaining: ${money(isDeferred ? total : remaining)} BHD`}
+          </p>
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
+            {paymentMethods
+              .filter(method => method.id !== "apple_pay")
+              .map(method => {
+                const Icon = method.icon;
+                const active = !isDeferred && activeLine?.method === method.id;
+                return (
+                  <button
+                    key={method.id}
+                    type="button"
+                    onClick={() =>
+                      activeLine && selectMethod(activeLine.id, method.id)
+                    }
+                    disabled={isDeferred || !activeLine}
+                    className={`flex h-[36px] items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold shadow-sm disabled:opacity-45 ${active ? "border-[#216596] bg-[#216596] text-white" : "border-white bg-white text-[#34556d]"}`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {method.label}
+                  </button>
+                );
+              })}
+          </div>
+          {applePayConfigQuery.data?.available && !isDeferred ? (
+            <div className="mt-3 rounded-lg border border-[#d8c28e] bg-[#fffaf0] p-2">
+              <p className="mb-2 text-center text-[11px] font-bold text-[#80611d]">
+                {isArabic
+                  ? "الدفع الآمن عبر Apple Pay — سيُحفظ البيع بعد تأكيد Tap فقط"
+                  : "Secure Apple Pay — the sale is saved only after Tap confirms it"}
+              </p>
+              <div className="mx-auto max-w-[320px] overflow-hidden rounded-lg">
+                <ApplePayButton
+                  scope="TapToken"
+                  publicKey={applePayConfigQuery.data.publicKey}
+                  environment={applePayConfigQuery.data.environment}
+                  merchant={{
+                    id: applePayConfigQuery.data.merchantId,
+                    domain: applePayConfigQuery.data.domain,
+                  }}
+                  acceptance={{
+                    supportedBrands: ["mada", "masterCard", "visa"],
+                  }}
+                  features={{ supportsCouponCode: false }}
+                  transaction={{ currency: "BHD", amount: total.toFixed(3) }}
+                  interface={{
+                    locale: isArabic ? "ar" : "en",
+                    theme: "dark",
+                    type: "pay",
+                    edges: "curved",
+                  }}
+                  onSuccess={async data => {
+                    const token =
+                      typeof data?.id === "string"
+                        ? data.id
+                        : typeof data?.token === "string"
+                          ? data.token
+                          : typeof data?.tokenId === "string"
+                            ? data.tokenId
+                            : "";
+                    if (!/^tok_[A-Za-z0-9_-]+$/.test(token)) {
+                      toast.error(
+                        isArabic
+                          ? "لم يُرجع Apple Pay رمزاً صالحاً من Tap."
+                          : "Apple Pay did not return a valid Tap token."
+                      );
+                      return;
+                    }
+                    if (!effectiveTerminalId || terminalsQuery.isLoading) {
+                      toast.error(
+                        isArabic
+                          ? "لم يتم التحقق من محطة الكاشير بعد."
+                          : "The cashier terminal is not ready yet."
+                      );
+                      return;
+                    }
+                    const line: PaymentLine = {
+                      ...makeLine(total),
+                      method: "apple_pay",
+                    };
+                    setPaymentLines([line]);
+                    setActiveLineId(line.id);
+                    completeTransaction([line], token);
+                  }}
+                  onCancel={() =>
+                    toast.info(
+                      isArabic
+                        ? "تم إلغاء Apple Pay."
+                        : "Apple Pay was cancelled."
+                    )
+                  }
+                  onError={() =>
+                    toast.error(
+                      isArabic
+                        ? "تعذر بدء جلسة Apple Pay."
+                        : "Apple Pay could not start."
+                    )
+                  }
+                />
+              </div>
+            </div>
+          ) : null}
+          {!isDeferred ? (
+            <div className="mt-3 rounded-lg border border-[#c9deed] bg-white p-2">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[12px] font-bold text-[#235f8b]">
+                  {isArabic
+                    ? "تقسيم الدفع على وسائل متعددة"
+                    : "Split payment methods"}
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={addPaymentLine}
+                    className="inline-flex h-7 items-center gap-1 rounded-md bg-[#216596] px-2 text-[12px] font-bold text-white"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {isArabic ? "إضافة دفعة" : "Add payment"}
+                  </button>
+                  {paymentLines.length > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        allocateRemainingToLine(
+                          activeLine?.id ??
+                            paymentLines[paymentLines.length - 1].id
+                        )
+                      }
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-[#8ab8d8] bg-sky-50 px-2 text-[11px] font-bold text-[#216596]"
+                      aria-label={
+                        isArabic
+                          ? "توزيع المبلغ المتبقي تلقائياً"
+                          : "Automatically allocate remaining amount"
+                      }
+                    >
+                      {isArabic ? "توزيع المتبقي" : "Auto-allocate"}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                {paymentLines.map((line, index) => (
+                  <div
+                    key={line.id}
+                    className={`grid grid-cols-[minmax(0,1fr)_82px_auto_auto] items-center gap-1.5 rounded-md border p-1.5 ${line.id === activeLine?.id ? "border-[#6da8ce] bg-sky-50" : "border-slate-100 bg-white"}`}
+                  >
+                    <select
+                      value={line.method}
+                      onChange={event =>
+                        selectMethod(
+                          line.id,
+                          event.target.value as PaymentMethod
+                        )
+                      }
+                      onFocus={() => activateLine(line.id)}
+                      className="min-w-0 bg-transparent px-1 text-[12px] font-semibold text-[#294f69] outline-none"
+                    >
+                      {paymentMethods
+                        .filter(method => method.id !== "apple_pay")
+                        .map(method => (
+                          <option key={method.id} value={method.id}>
+                            {isArabic ? method.label : method.id}
+                          </option>
+                        ))}
+                    </select>
+                    <input
+                      value={money(line.amount)}
+                      onFocus={() => activateLine(line.id)}
+                      onChange={event =>
+                        updateLine(line.id, {
+                          amount: Math.max(0, Number(event.target.value) || 0),
+                        })
+                      }
+                      inputMode="decimal"
+                      className="min-w-0 rounded border border-slate-200 bg-white px-1 py-1 text-center font-mono text-[12px] font-bold text-[#1d557e] outline-none"
+                      aria-label={
+                        isArabic
+                          ? `مبلغ الدفعة ${index + 1}`
+                          : `Payment line ${index + 1} amount`
+                      }
+                    />
+                    {cardPaymentMethods.has(line.method) ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          activateLine(line.id);
+                          setAuthValue(line.authRef ?? "");
+                          setAuthLineId(line.id);
+                        }}
+                        className={`h-7 rounded px-1.5 text-[10px] font-bold ${line.authRef ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}
+                      >
+                        {line.authRef
+                          ? isArabic
+                            ? "تم التفويض"
+                            : "Authorized"
+                          : isArabic
+                            ? "تفويض"
+                            : "Auth"}
+                      </button>
+                    ) : (
+                      <span className="text-center text-[10px] text-slate-400">
+                        {methodLabel(line.method, isArabic)}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removePaymentLine(line.id)}
+                      className="grid h-7 w-7 place-items-center rounded text-rose-500"
+                      aria-label={
+                        isArabic
+                          ? `حذف الدفعة ${index + 1}`
+                          : `Delete payment ${index + 1}`
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </section>
+        <section className="px-4 pt-3">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setFulfillmentType("instant");
+                setDriverId(null);
+              }}
+              className={`flex h-11 items-center justify-center gap-2 rounded-md border text-[14px] font-semibold ${fulfillmentType === "instant" ? "border-[#216596] bg-sky-50 text-[#216596]" : "border-slate-200 bg-white text-slate-500"}`}
+            >
+              <Banknote className="h-4 w-4" />
+              {isArabic ? "فوراً" : "Instant"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setFulfillmentType("delivery")}
+              className={`flex h-11 items-center justify-center gap-2 rounded-md border text-[14px] font-semibold ${fulfillmentType === "delivery" ? "border-[#216596] bg-sky-50 text-[#216596]" : "border-slate-200 bg-white text-slate-500"}`}
+            >
+              <Truck className="h-4 w-4" />
+              {isArabic ? "طلبات التوصيل" : "Delivery orders"}
+            </button>
+          </div>
+          {fulfillmentType === "delivery" ? (
+            <label className="mt-2 flex items-center gap-2 rounded-md border border-[#b7d4e9] bg-sky-50 p-2 text-[13px] font-semibold text-[#235f8b]">
+              <Bike className="h-4 w-4" />
+              <select
+                value={driverId ?? ""}
+                onChange={event =>
+                  setDriverId(Number(event.target.value) || null)
+                }
+                className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+              >
+                <option value="">
+                  {isArabic
+                    ? "اختر مندوب توصيل متصلاً ونشطاً"
+                    : "Choose an online, active driver"}
+                </option>
+                {activeDrivers.map(driver => (
+                  <option key={driver.id} value={driver.id}>
+                    {driver.name} · {driver.phone}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {fulfillmentType === "delivery" &&
+          !driversQuery.isLoading &&
+          activeDrivers.length === 0 ? (
+            <p className="mt-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[11px] font-medium text-amber-700">
+              {isArabic
+                ? "لا يوجد مندوب متصل ونشط حالياً."
+                : "No online, active delivery driver is currently available."}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={toggleDeferred}
+            className={`mt-3 flex h-[34px] w-full items-center justify-between rounded-md border px-3 ${isDeferred ? "border-[#216596] bg-[#216596] text-white" : "border-slate-200 bg-white text-slate-700"}`}
+          >
+            <span className="text-[14px] font-semibold">
+              {isArabic
+                ? "بيع آجل — قيد على حساب العميل"
+                : "Deferred sale — charge customer account"}
+            </span>
+            <span
+              className={`grid h-5 w-5 place-items-center rounded border ${isDeferred ? "border-white bg-white text-[#216596]" : "border-slate-400 bg-white text-transparent"}`}
+            >
+              <CheckCircle2 className="h-4 w-4" />
+            </span>
+          </button>
+          {isDeferred ? (
+            <div
+              className={`mt-1.5 rounded-md px-2 py-2 text-[11px] font-medium ${selectedCustomer?.hasDeferredAccount ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}
+            >
+              {selectedCustomer?.hasDeferredAccount ? (
+                <>
+                  <p className="font-bold">{selectedCustomer.name}</p>
+                  <p className="mt-0.5">
+                    {isArabic
+                      ? `رصيد الحساب السابق: ${money(Number(selectedCustomer.deferredBalance ?? 0))} د.ب · الحد الائتماني: ${Number(selectedCustomer.deferredCreditLimit ?? 0) > 0 ? `${money(Number(selectedCustomer.deferredCreditLimit))} د.ب` : "غير محدد"}`
+                      : `Previous balance: ${money(Number(selectedCustomer.deferredBalance ?? 0))} BHD · Credit limit: ${Number(selectedCustomer.deferredCreditLimit ?? 0) > 0 ? `${money(Number(selectedCustomer.deferredCreditLimit))} BHD` : "Not set"}`}
+                  </p>
+                  <p className="mt-0.5">
+                    {isArabic
+                      ? `سيُقيّد ${money(total)} د.ب على الحساب.`
+                      : `${money(total)} BHD will be charged to the account.`}
+                  </p>
+                </>
+              ) : isArabic ? (
+                "اختر من شاشة البيع عميلاً بحساب آجل مفعّل لإتمام البيع الآجل."
+              ) : (
+                "Select a customer with an enabled deferred account from the sale screen."
+              )}
+            </div>
+          ) : null}
+          <div className="mt-2 grid overflow-hidden rounded-md border border-[#d5e1e8] text-[15px]">
+            {[
+              [isArabic ? "عدد الأصناف" : "Items", String(itemCount)],
+              [isArabic ? "إجمالي المستحق" : "Amount due", money(total)],
+              [
+                isArabic ? "إجمالي المدفوع" : "Total paid",
+                money(isDeferred ? 0 : paidTotal),
+              ],
+              [
+                isArabic ? "المبلغ المتبقي" : "Remaining",
+                money(isDeferred ? total : remaining),
+              ],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className="grid h-[36px] grid-cols-2 border-b border-[#d5e1e8] last:border-b-0"
+              >
+                <span className="flex items-center justify-center bg-[#f2f7fa] text-[13px] font-semibold text-[#34556d]">
+                  {label}
+                </span>
+                <span className="flex items-center justify-center bg-white font-mono text-[18px] font-semibold text-[#1d557e]">
+                  {value}
+                </span>
+              </div>
+            ))}
+            {!isDeferred && changeAmount > 0 ? (
+              <div className="grid h-[44px] grid-cols-2 bg-emerald-50">
+                <span className="flex items-center justify-center text-[13px] font-bold text-emerald-800">
+                  {isArabic ? "الباقي للعميل" : "Change due"}
+                </span>
+                <span className="flex items-center justify-center font-mono text-[21px] font-extrabold text-emerald-700">
+                  {money(changeAmount)} د.ب
+                </span>
+              </div>
+            ) : null}
+          </div>
+          <label className="mt-3 block text-end text-[13px] font-semibold text-[#34556d]">
+            {isArabic ? "ملاحظة البيع" : "Sale note"}
+            <textarea
+              value={notes}
+              onChange={event => setNotes(event.target.value)}
+              className="mt-1 h-[64px] w-full resize-none rounded-md border border-slate-100 bg-[#f6f8f9] p-2 text-sm font-normal outline-none focus:ring-2 focus:ring-[#348dcc]/30"
+            />
+          </label>
+        </section>
+        <footer className="p-4 pt-5">
+          <button
+            type="button"
+            onClick={() => completeTransaction()}
+            disabled={completeSaleMutation.isPending || paymentCompleted}
+            className={`flex h-[68px] w-full items-center justify-center gap-2 rounded-md text-[17px] font-semibold text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] transition-all duration-200 disabled:cursor-wait disabled:opacity-65 ${paymentCompleted ? "bg-gradient-to-l from-emerald-600 to-emerald-500 ring-4 ring-emerald-200" : "bg-gradient-to-l from-[#5eaf69] to-[#86cc8e]"}`}
+          >
+            <CheckCircle2
+              className={`h-5 w-5 ${paymentCompleted ? "animate-pulse" : ""}`}
+            />
+            {paymentCompleted
+              ? isArabic
+                ? "تم الدفع بنجاح"
+                : "Payment completed successfully"
+              : completeSaleMutation.isPending
+                ? isArabic
+                  ? "جارِ إتمام العملية…"
+                  : "Completing transaction…"
+                : isArabic
+                  ? "إتمام العملية"
+                  : "Complete transaction"}
+          </button>
+        </footer>
+      </main>
+      {authLine ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-5">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="payment-auth-title"
+            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="payment-auth-title"
+                  className="text-base font-bold text-[#173c5c]"
+                >
+                  {isArabic
+                    ? `رقم تفويض ${methodLabel(authLine.method, true)}`
+                    : `${methodLabel(authLine.method, false)} authorization reference`}
+                </h2>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  {isArabic
+                    ? `سيُحفظ هذا الرقم أسفل الفاتورة مع دفعة ${money(authLine.amount)} د.ب.`
+                    : `This reference will be saved on the invoice with the ${money(authLine.amount)} BHD payment.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthLineId(null);
+                  setAuthValue("");
+                }}
+                className="grid h-8 w-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <input
+              autoFocus
+              value={authValue}
+              onChange={event => setAuthValue(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === "Enter") saveAuthReference();
+              }}
+              inputMode="numeric"
+              placeholder={
+                isArabic ? "أدخل رقم التفويض" : "Enter authorization reference"
+              }
+              className="mt-4 h-11 w-full rounded-md border border-[#9fc5de] bg-sky-50 px-3 text-center font-mono text-base font-semibold text-[#173c5c] outline-none"
+            />
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthLineId(null);
+                  setAuthValue("");
+                }}
+                className="h-10 rounded-md border border-slate-200 text-sm font-semibold text-slate-600"
+              >
+                {isArabic ? "إلغاء" : "Cancel"}
+              </button>
+              <button
+                type="button"
+                onClick={saveAuthReference}
+                className="h-10 rounded-md bg-[#216596] text-sm font-semibold text-white"
+              >
+                {isArabic ? "حفظ التفويض" : "Save reference"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {completeSaleMutation.isPending ? (
+        <div
+          className="fixed inset-0 z-[60] grid place-items-center bg-[#082238]/55 px-5 backdrop-blur-[3px]"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="mpos-payment-loading w-full max-w-xs rounded-2xl border border-white/40 bg-white/95 p-6 text-center shadow-2xl">
+            <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-gradient-to-br from-[#dff4ff] to-[#e7fff0] text-[#216596]">
+              <LoaderCircle
+                className="h-9 w-9 animate-spin"
+                strokeWidth={2.2}
+              />
+            </span>
+            <p className="mt-4 text-base font-extrabold text-[#173c5c]">
+              {isArabic ? "جارٍ تأكيد عملية الدفع" : "Confirming payment"}
+            </p>
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              {isArabic
+                ? "يرجى الانتظار، لا تغلق الشاشة أو تضغط مرة أخرى."
+                : "Please wait. Do not close the screen or press again."}
+            </p>
+            <div className="mx-auto mt-4 h-1.5 w-40 overflow-hidden rounded-full bg-sky-100">
+              <span className="mpos-payment-progress block h-full w-1/2 rounded-full bg-gradient-to-r from-[#216596] to-[#6cc48a]" />
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {successVisible && completedInvoice === null ? (
+        <div
+          className="fixed inset-0 z-[55] grid place-items-center bg-[#07304b]/45 px-5 backdrop-blur-[3px]"
+          role="status"
+          aria-live="assertive"
+        >
+          <div className="mpos-payment-success relative w-full max-w-sm overflow-hidden rounded-3xl border border-white/60 bg-white p-7 text-center shadow-2xl">
+            <span className="pointer-events-none absolute -end-8 -top-10 h-28 w-28 rounded-full bg-emerald-100/70" />
+            <span className="pointer-events-none absolute -start-8 bottom-0 h-20 w-20 rounded-full bg-sky-100/70" />
+            <span className="relative mx-auto grid h-20 w-20 place-items-center rounded-full bg-gradient-to-br from-[#4fbf78] to-[#1d9c68] text-white shadow-[0_12px_28px_rgba(36,167,103,0.32)]">
+              <CheckCircle2 className="h-11 w-11" strokeWidth={2.4} />
+            </span>
+            <Sparkles className="absolute end-10 top-9 h-5 w-5 text-amber-400" />
+            <p className="relative mt-5 text-xl font-black text-[#173c5c]">
+              {isArabic ? "تمت العملية بنجاح" : "Payment completed"}
+            </p>
+            <p className="relative mt-2 text-sm text-slate-500">
+              {isArabic
+                ? "تم حفظ الفاتورة بنجاح، جارٍ تجهيز نموذج فاتورة العميل."
+                : "The invoice was saved successfully. Preparing the customer invoice."}
+            </p>
+            <div className="relative mt-5 rounded-xl bg-gradient-to-r from-sky-50 to-emerald-50 px-4 py-3 text-sm font-bold text-[#216596]">
+              {isArabic
+                ? `إجمالي العملية: ${money(total)} د.ب`
+                : `Transaction total: ${money(total)} BHD`}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <PdfPreviewDialog
+        open={Boolean(completedInvoice)}
+        url={completedInvoice?.invoiceUrl ?? null}
+        title={isArabic ? "فاتورة العميل" : "Customer invoice"}
+        description={
+          completedInvoice
+            ? isArabic
+              ? `الفاتورة ${completedInvoice.invoiceNumber} جاهزة للطباعة أو الإرسال للعميل عبر واتساب.`
+              : `Invoice ${completedInvoice.invoiceNumber} is ready to print or send to the customer via WhatsApp.`
+            : ""
+        }
+        loadingLabel={
+          isArabic ? "جارٍ تجهيز فاتورة العميل…" : "Preparing customer invoice…"
+        }
+        displayLoadingLabel={
+          isArabic ? "جارٍ عرض الفاتورة…" : "Displaying invoice…"
+        }
+        printLabel={isArabic ? "طباعة الفاتورة" : "Print invoice"}
+        downloadLabel={isArabic ? "تنزيل PDF" : "Download PDF"}
+        shareLabel={isArabic ? "إرسال عبر واتساب" : "Send via WhatsApp"}
+        directShareLabel={
+          isArabic ? "فتح واتساب مباشرة" : "Open WhatsApp directly"
+        }
+        messagePreviewTitle={
+          isArabic ? "معاينة رسالة واتساب" : "WhatsApp message preview"
+        }
+        messagePreviewEditLabel={
+          isArabic ? "نص الرسالة قابل للتعديل" : "Editable message text"
+        }
+        messagePreviewSaveTemplateLabel={
+          isArabic
+            ? "حفظ كنص افتراضي للفواتير القادمة"
+            : "Save as default for future invoices"
+        }
+        messagePreviewConfirmLabel={
+          isArabic ? "تأكيد وفتح واتساب" : "Confirm and open WhatsApp"
+        }
+        messagePreviewCancelLabel={isArabic ? "إلغاء" : "Cancel"}
+        sharingLabel={isArabic ? "جارٍ الإرسال…" : "Sending…"}
+        shareMessage={
+          completedInvoice
+            ? isArabic
+              ? `فاتورة نقطة البيع ${completedInvoice.invoiceNumber}`
+              : `POS invoice ${completedInvoice.invoiceNumber}`
+            : ""
+        }
         whatsappPhone={completedInvoice?.customerPhone ?? null}
         invoiceNumber={completedInvoice?.invoiceNumber ?? null}
         onWhatsAppSend={logInvoiceWhatsAppSend}
-      fileName={`${completedInvoice?.invoiceNumber ?? "pos-invoice"}.pdf`}
-      closeLabel={isArabic ? "إغلاق" : "Close"}
-      unavailableLabel={isArabic ? "تعذر تحميل ملف الفاتورة. يمكنك إغلاق النافذة والمحاولة لاحقاً." : "The invoice PDF could not be loaded. Close the dialog and try again later."}
-      dir={dir}
-      onClose={() => { setCompletedInvoice(null); navigate(saleUrl); }}
-    />
-  </div>;
+        fileName={`${completedInvoice?.invoiceNumber ?? "pos-invoice"}.pdf`}
+        closeLabel={isArabic ? "إغلاق" : "Close"}
+        unavailableLabel={
+          isArabic
+            ? "تعذر تحميل ملف الفاتورة. يمكنك إغلاق النافذة والمحاولة لاحقاً."
+            : "The invoice PDF could not be loaded. Close the dialog and try again later."
+        }
+        dir={dir}
+        onClose={() => {
+          setCompletedInvoice(null);
+          navigate(saleUrl);
+        }}
+      />
+    </div>
+  );
 }

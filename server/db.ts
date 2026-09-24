@@ -847,7 +847,7 @@ export async function getShiftSalesSummary(shiftId: number) {
   const addPayment = (method: string, amount: number) => {
     if (method === "cash") amounts.cashTotal += amount;
     else if (method === "benefit") amounts.benefitTotal += amount;
-    else if (["atm", "visa", "mastercard"].includes(method)) amounts.cardTotal += amount;
+    else if (["atm", "visa", "mastercard", "apple_pay"].includes(method)) amounts.cardTotal += amount;
     else if (method === "transfer") amounts.transferTotal += amount;
     else if (method === "gift") amounts.giftTotal += amount;
     else if (method === "deferred") amounts.deferredTotal += amount;

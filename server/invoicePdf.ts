@@ -160,6 +160,7 @@ const PAYMENT_LABELS: Record<string, string> = {
   atm: "شبكة",
   visa: "فيزا",
   mastercard: "ماستر",
+  apple_pay: "Apple Pay",
   transfer: "تحويل بنكي",
   gift: "بطاقة هدية",
   deferred: "دفع آجل",
