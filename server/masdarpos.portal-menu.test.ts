@@ -470,6 +470,9 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(paymentSource).toContain("deferredCreditLimit");
     expect(paymentSource).toContain("رقم تفويض");
     expect(paymentSource).toContain("تقسيم الدفع على وسائل متعددة");
+    expect(paymentSource).toContain("const line = makeLine(remaining)");
+    expect(paymentSource).toContain("paymentLines.map(({ method, amount, authRef })");
+    expect(paymentSource).toContain("cardPaymentMethods.has(line.method)");
     expect(routerSource).toContain("paymentLines: z.array");
     expect(routerSource).toContain("paymentLinesJson: JSON.stringify(paymentLines)");
     expect(routerSource).toContain("مجموع الدفعات إجمالي الفاتورة");
