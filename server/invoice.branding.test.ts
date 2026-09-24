@@ -15,5 +15,14 @@ describe("هوية قالب فاتورة العميل", () => {
     expect(routerSource).toContain("social.supportPhone");
     expect(routerSource).toContain("taxNumber");
   });
-});
 
+  it("يطبع كل وسيلة دفع ومبلغها ورقم التفويض عند وجوده", () => {
+    const invoiceSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
+    expect(invoiceSource).toContain("printablePaymentLines");
+    expect(invoiceSource).toContain("المبلغ المدفوع");
+    expect(invoiceSource).toContain("رقم التفويض");
+    expect(invoiceSource).toContain("إجمالي الدفعات");
+    expect(invoiceSource).toContain("mastercard: \"ماستر\"");
+    expect(invoiceSource).toContain("line.authRef");
+  });
+});

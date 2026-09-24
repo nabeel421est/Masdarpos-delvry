@@ -156,6 +156,11 @@ const PAYMENT_LABELS: Record<string, string> = {
   cash: "نقداً عند الاستلام",
   card: "بطاقة (شبكة)",
   benefit: "بنفت",
+  atm: "شبكة",
+  visa: "فيزا",
+  mastercard: "ماستر",
+  transfer: "تحويل بنكي",
+  gift: "بطاقة هدية",
   deferred: "دفع آجل",
 };
 
@@ -177,6 +182,15 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
         it.appliedTierLabel ? { text: rtl(`شريحة الكمية: ${it.appliedTierLabel} | سعر الوحدة: ${fmt(it.unitPrice)}${it.savedAmount && it.savedAmount > 0 ? ` | التوفير: ${fmt(it.savedAmount)}` : ""}`), fontSize: 7, color: BRAND.muted, alignment: "right" as const } : "",
       ],
     },
+  ]);
+
+  const printablePaymentLines = data.paymentLines?.length
+    ? data.paymentLines
+    : [{ method: data.paymentMethod, amount: data.grandTotal }];
+  const paymentRows = printablePaymentLines.map((line) => [
+    { text: line.authRef ? rtl(`تفويض: ${line.authRef}`) : rtl("—"), alignment: "center" as const, color: BRAND.mutedDark },
+    { text: fmt(line.amount), alignment: "center" as const, bold: true },
+    { text: rtl(PAYMENT_LABELS[line.method] || line.method), alignment: "right" as const },
   ]);
 
   const totalsRows: Content[] = [];
@@ -287,9 +301,6 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
                         : rtl(`عنوان التوصيل: ${data.deliveryAddress || "-"}`),
                   },
                   { text: rtl(`وسيلة الدفع: ${PAYMENT_LABELS[data.paymentMethod] || data.paymentMethod}`) },
-                  ...(data.paymentLines?.length
-                    ? data.paymentLines.map((line) => ({ text: rtl(paymentLineLabel(line)), margin: [0, 2, 0, 0] as [number, number, number, number], color: BRAND.mutedDark }))
-                    : []),
                 ],
                 fillColor: BRAND.light,
                 margin: [10, 8, 10, 8] as [number, number, number, number],
@@ -298,6 +309,35 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
           ],
         },
         layout: "noBorders",
+        margin: [0, 0, 0, 14],
+      },
+      // تفاصيل وسائل الدفع: يظهر كل سطر بمبلغ مستقل ورقم التفويض عند وجوده.
+      {
+        table: {
+          headerRows: 1,
+          widths: [150, 105, "*"],
+          body: [
+            [
+              { text: rtl("رقم التفويض"), bold: true, alignment: "center" as const, fillColor: BRAND.primary, color: "#ffffff" },
+              { text: rtl("المبلغ المدفوع"), bold: true, alignment: "center" as const, fillColor: BRAND.primary, color: "#ffffff" },
+              { text: rtl("وسيلة الدفع"), bold: true, alignment: "right" as const, fillColor: BRAND.primary, color: "#ffffff" },
+            ],
+            ...paymentRows,
+            [
+              { text: "", alignment: "center" as const },
+              { text: fmt(printablePaymentLines.reduce((sum, line) => sum + line.amount, 0)), alignment: "center" as const, bold: true, color: BRAND.primaryDark },
+              { text: rtl("إجمالي الدفعات"), alignment: "right" as const, bold: true, color: BRAND.primaryDark },
+            ],
+          ],
+        },
+        layout: {
+          hLineWidth: () => 0.5,
+          vLineWidth: () => 0.5,
+          hLineColor: () => BRAND.border,
+          vLineColor: () => BRAND.border,
+          paddingTop: () => 5,
+          paddingBottom: () => 5,
+        },
         margin: [0, 0, 0, 14],
       },
       // جدول الأصناف
