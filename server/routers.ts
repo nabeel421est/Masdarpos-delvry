@@ -545,13 +545,17 @@ const posRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "رقم التفويض مطلوب لوسائل الدفع بالبطاقات" });
       }
       const paymentTotal = Number(paymentLines.reduce((sum, line) => sum + line.amount, 0).toFixed(3));
+      const cashTendered = Number(paymentLines.filter((line) => line.method === "cash").reduce((sum, line) => sum + line.amount, 0).toFixed(3));
+      const nonCashPaid = Number(paymentLines.filter((line) => line.method !== "cash").reduce((sum, line) => sum + line.amount, 0).toFixed(3));
+      const requiredCash = Math.max(0, Number((total - nonCashPaid).toFixed(3)));
+      const changeAmount = Number(Math.max(0, cashTendered - requiredCash).toFixed(3));
       const hasDeferredLine = paymentLines.some((line) => line.method === "deferred");
       if (hasDeferredLine && paymentLines.length > 1) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن دمج البيع الآجل مع وسيلة دفع أخرى في الفاتورة نفسها" });
       }
       const isDeferred = hasDeferredLine;
-      if (!isDeferred && Math.abs(paymentTotal - total) > 0.0005) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "يجب أن يساوي مجموع الدفعات إجمالي الفاتورة" });
+      if (!isDeferred && (paymentTotal < total - 0.0005 || (paymentTotal > total + 0.0005 && changeAmount <= 0))) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "يجب أن يغطي مجموع الدفعات إجمالي الفاتورة، ولا يُسمح بالزيادة إلا نقداً" });
       }
       const invoiceNumber = await generatePosInvoiceNumber();
       if (isDeferred && (!customer || !customer.hasDeferredAccount)) {
@@ -647,8 +651,7 @@ const posRouter = router({
         }).catch(() => {});
       }
 
-      const paidAmount = isDeferred ? 0 : paymentTotal;
-      const changeAmount = 0;
+      const paidAmount = isDeferred ? 0 : total;
       const salePayload = {
         invoiceNumber,
         terminalId: resolvedTerminalId,
@@ -695,6 +698,7 @@ const posRouter = router({
         subtotal,
         discount,
         total,
+        changeAmount,
         notes: input.notes ?? null,
       });
       return {
@@ -1077,6 +1081,7 @@ async function generatePosSaleInvoice(input: {
   subtotal: number;
   discount: number;
   total: number;
+  changeAmount?: number;
   notes?: string | null;
 }) {
   try {
@@ -1115,6 +1120,7 @@ async function generatePosSaleInvoice(input: {
       couponDiscount: input.discount,
       taxAmount: invoiceTaxAmount,
       grandTotal: input.total,
+      changeAmount: input.changeAmount ?? 0,
       notes: input.notes ?? null,
     });
     const { url } = await uploadInvoicePdf(input.invoiceNumber, pdf);

@@ -25,4 +25,16 @@ describe("هوية قالب فاتورة العميل", () => {
     expect(invoiceSource).toContain("mastercard: \"ماستر\"");
     expect(invoiceSource).toContain("line.authRef");
   });
+
+  it("يعرض الباقي للعميل عند الدفع النقدي الزائد", () => {
+    const invoiceSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
+    const paymentSource = readFileSync(resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    expect(invoiceSource).toContain("الباقي للعميل");
+    expect(invoiceSource).toContain("data.changeAmount");
+    expect(paymentSource).toContain("const changeAmount");
+    expect(paymentSource).toContain("Change due");
+    expect(routerSource).toContain("const cashTendered");
+    expect(routerSource).toContain("ولا يُسمح بالزيادة إلا نقداً");
+  });
 });

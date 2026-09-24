@@ -112,6 +112,7 @@ export type InvoiceData = {
   couponDiscount: number;
   taxAmount?: number;
   grandTotal: number;
+  changeAmount?: number;
   notes?: string | null;
 };
 
@@ -221,6 +222,9 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
   }
   totalsRows.push({ canvas: [{ type: "line", x1: 0, y1: 4, x2: 200, y2: 4, lineWidth: 1, lineColor: BRAND.border }], alignment: "left" });
   totalsRows.push(totalLine(rtl("الإجمالي المستحق"), fmt(data.grandTotal), { bold: true, color: BRAND.primaryDark }));
+  if ((data.changeAmount ?? 0) > 0) {
+    totalsRows.push(totalLine(rtl("الباقي للعميل"), fmt(data.changeAmount ?? 0), { bold: true, color: BRAND.success }));
+  }
 
   // تنسيق التاريخ يدوياً بأرقام لاتينية لتفادي مشاكل الاتجاه
   const bh = new Date(data.createdAt.toLocaleString("en-US", { timeZone: "Asia/Bahrain" }));
