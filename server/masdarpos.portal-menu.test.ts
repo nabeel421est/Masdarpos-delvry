@@ -471,6 +471,9 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(paymentSource).toContain("رقم تفويض");
     expect(paymentSource).toContain("تقسيم الدفع على وسائل متعددة");
     expect(paymentSource).toContain("const line = makeLine(remaining)");
+    expect(paymentSource).toContain("allocateRemainingToLine");
+    expect(paymentSource).toContain("توزيع المبلغ المتبقي تلقائياً");
+    expect(paymentSource).toContain("paymentLines.length > 1 && paymentLines[0]?.id !== lineId");
     expect(paymentSource).toContain("paymentLines.map(({ method, amount, authRef })");
     expect(paymentSource).toContain("cardPaymentMethods.has(line.method)");
     expect(routerSource).toContain("paymentLines: z.array");
