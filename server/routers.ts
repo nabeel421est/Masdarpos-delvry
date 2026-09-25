@@ -381,9 +381,9 @@ const posRouter = router({
   applePayConfig: adminSessionProcedure.query(async () => {
     try {
       const configuration = getTapApplePayConfiguration(await readElectronicPaymentProvidersConfig());
-      return { available: true as const, environment: configuration.environment, merchantId: configuration.merchantId, publicKey: configuration.publicKey, domain: configuration.domain };
-    } catch {
-      return { available: false as const, environment: null, merchantId: null, publicKey: null, domain: null };
+      return { available: true as const, reason: null, environment: configuration.environment, merchantId: configuration.merchantId, publicKey: configuration.publicKey, domain: configuration.domain };
+    } catch (error) {
+      return { available: false as const, reason: error instanceof TRPCError ? error.message : "Apple Pay غير جاهز حالياً.", environment: null, merchantId: null, publicKey: null, domain: null };
     }
   }),
   completeSale: adminSessionProcedure
@@ -6133,7 +6133,9 @@ function getTapApplePayConfiguration(providers: ElectronicPaymentProviderConfig[
   const merchantId = tap.merchantId.trim();
   const publicKey = tap.publicKey.trim();
   const secret = getTapSecretForEnvironment(tap.mode);
+  const expectedPublicKeyPrefix = tap.mode === "test" ? "pk_test_" : "pk_live_";
   if (!merchantId || !publicKey || !secret) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "يلزم تفعيل Apple Pay وإضافة المفتاح العام والسري ومعرّف تاجر Tap." });
+  if (!publicKey.startsWith(expectedPublicKeyPrefix)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `مفتاح Apple Pay العام غير صالح. استخدم مفتاح Tap العام الذي يبدأ بـ ${expectedPublicKeyPrefix}، ولا تستخدم المفتاح السري هنا.` });
   let domain = process.env.TAP_APPLE_PAY_DOMAIN?.trim() ?? "";
   if (!domain) {
     try { domain = new URL(tap.callbackUrl).hostname; } catch { domain = ""; }

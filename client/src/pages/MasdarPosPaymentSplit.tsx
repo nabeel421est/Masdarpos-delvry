@@ -711,6 +711,28 @@ export default function MasdarPosPaymentSplit() {
                     id: applePayConfigQuery.data.merchantId,
                     domain: applePayConfigQuery.data.domain,
                   }}
+                  customer={{
+                    name: [
+                      {
+                        lang: isArabic ? "ar" : "en",
+                        first:
+                          selectedCustomer?.name?.trim().split(/\s+/)[0] || "POS",
+                        last:
+                          selectedCustomer?.name?.trim().split(/\s+/).slice(1).join(" ") ||
+                          "Customer",
+                      },
+                    ],
+                    ...(selectedCustomer?.phone
+                      ? {
+                          contact: {
+                            phone: {
+                              countryCode: "+973",
+                              number: selectedCustomer.phone.replace(/\D/g, "").replace(/^973/, ""),
+                            },
+                          },
+                        }
+                      : {}),
+                  }}
                   acceptance={{
                     supportedBrands: ["mada", "masterCard", "visa"],
                   }}
@@ -762,16 +784,24 @@ export default function MasdarPosPaymentSplit() {
                         : "Apple Pay was cancelled."
                     )
                   }
-                  onError={() =>
+                  onError={error =>
                     toast.error(
-                      isArabic
-                        ? "تعذر بدء جلسة Apple Pay."
-                        : "Apple Pay could not start."
+                      `${isArabic ? "تعذر بدء جلسة Apple Pay." : "Apple Pay could not start."}${error?.message ? ` ${error.message}` : ""}`
                     )
                   }
                 />
               </div>
             </div>
+          ) : null}
+          {!applePayConfigQuery.isLoading &&
+          applePayConfigQuery.data &&
+          !applePayConfigQuery.data.available &&
+          !isDeferred ? (
+            <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-center text-[11px] font-semibold text-amber-800">
+              {isArabic
+                ? `Apple Pay غير جاهز: ${applePayConfigQuery.data.reason}`
+                : `Apple Pay is not ready: ${applePayConfigQuery.data.reason}`}
+            </p>
           ) : null}
           {!isDeferred ? (
             <div className="mt-3 rounded-lg border border-[#c9deed] bg-white p-2">
