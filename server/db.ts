@@ -3070,13 +3070,11 @@ export async function createTaxPayment(input: {
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db
-    .insert(taxPayments)
-    .values({
-      ...input,
-      paymentReference: input.paymentReference?.trim() || null,
-      notes: input.notes?.trim() || null,
-    });
+  const result = await db.insert(taxPayments).values({
+    ...input,
+    paymentReference: input.paymentReference?.trim() || null,
+    notes: input.notes?.trim() || null,
+  });
   return Number(result[0].insertId);
 }
 
@@ -6039,11 +6037,45 @@ export async function listRecentTapPaymentFailures(limit = 10) {
     .limit(safeLimit);
 }
 
-/** يعيد أحدث محاولات Tap بكل الحالات للمتابعة التشغيلية، دون أسرار أو بيانات بطاقة. */
-export async function listRecentTapPaymentTransactions(limit = 25) {
+/** يعيد أحدث محاولات Tap مع فلاتر تشغيلية، دون أسرار أو بيانات بطاقة. */
+export async function listRecentTapPaymentTransactions(
+  options: {
+    limit?: number;
+    status?:
+      | "all"
+      | "pending"
+      | "initiated"
+      | "authorized"
+      | "captured"
+      | "failed"
+      | "cancelled"
+      | "expired";
+    environment?: "all" | "test" | "live";
+    search?: string;
+  } = {}
+) {
   const db = await getDb();
   if (!db) return [];
-  const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+  const safeLimit = Math.min(100, Math.max(1, Math.floor(options.limit ?? 25)));
+  const conditions = [eq(paymentTransactions.provider, "tap")];
+  if (options.status && options.status !== "all") {
+    conditions.push(eq(paymentTransactions.status, options.status));
+  }
+  if (options.environment && options.environment !== "all") {
+    conditions.push(eq(paymentTransactions.environment, options.environment));
+  }
+  const search = options.search?.trim();
+  if (search) {
+    const term = `%${search.slice(0, 100)}%`;
+    conditions.push(
+      or(
+        like(paymentTransactions.orderNumber, term),
+        like(paymentTransactions.providerChargeId, term),
+        like(paymentTransactions.failureCode, term),
+        like(paymentTransactions.failureMessage, term)
+      )!
+    );
+  }
   return db
     .select({
       id: paymentTransactions.id,
@@ -6063,7 +6095,7 @@ export async function listRecentTapPaymentTransactions(limit = 25) {
       webhookReceivedAt: paymentTransactions.webhookReceivedAt,
     })
     .from(paymentTransactions)
-    .where(eq(paymentTransactions.provider, "tap"))
+    .where(and(...conditions))
     .orderBy(desc(paymentTransactions.createdAt))
     .limit(safeLimit);
 }

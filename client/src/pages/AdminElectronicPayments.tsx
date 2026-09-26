@@ -3,6 +3,15 @@ import AdminLayout from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -46,6 +55,16 @@ type ProvidersResponse = {
 };
 
 type TapConnectionTest = { mode: "test" | "live"; ok: boolean; at: number };
+type TapLogStatus =
+  | "all"
+  | "pending"
+  | "initiated"
+  | "authorized"
+  | "captured"
+  | "failed"
+  | "cancelled"
+  | "expired";
+type TapLogEnvironment = "all" | "test" | "live";
 
 const providerHelp: Record<Provider["code"], string> = {
   benefit_gateway: "تحتاج بيانات التاجر الرسمية من Benefit Payment Gateway.",
@@ -104,9 +123,29 @@ export default function AdminElectronicPayments() {
   const failuresQuery = trpc.delivery.tapFailuresAdmin.useQuery(undefined, {
     refetchInterval: 30000,
   });
-  const tapLogsQuery = trpc.delivery.tapPaymentLogsAdmin.useQuery(undefined, {
+  const [logStatus, setLogStatus] = useState<TapLogStatus>("all");
+  const [logEnvironment, setLogEnvironment] =
+    useState<TapLogEnvironment>("all");
+  const [logSearch, setLogSearch] = useState("");
+  const [domainContent, setDomainContent] = useState("");
+  const [domainEditorOpen, setDomainEditorOpen] = useState(false);
+  const [tapError, setTapError] = useState<{
+    message: string;
+    code?: string;
+    httpStatus?: number;
+  } | null>(null);
+  const tapLogInput = useMemo(
+    () => ({
+      status: logStatus,
+      environment: logEnvironment,
+      search: logSearch,
+    }),
+    [logStatus, logEnvironment, logSearch]
+  );
+  const tapLogsQuery = trpc.delivery.tapPaymentLogsAdmin.useQuery(tapLogInput, {
     refetchInterval: 15000,
   });
+  const domainQuery = trpc.delivery.tapDomainAssociationAdmin.useQuery();
   const [draft, setDraft] = useState<Provider[] | null>(null);
   const [lastConnectionTest, setLastConnectionTest] =
     useState<TapConnectionTest | null>(null);
@@ -144,8 +183,24 @@ export default function AdminElectronicPayments() {
       setLastConnectionTest(previous =>
         previous ? { ...previous, ok: false, at: Date.now() } : null
       );
-      toast.error(error.message);
+      setTapError({
+        message: error.message,
+        code: error.data?.code,
+        httpStatus: error.data?.httpStatus,
+      });
     },
+  });
+  const domainMutation = trpc.delivery.setTapDomainAssociation.useMutation({
+    onSuccess: async () => {
+      await utils.delivery.tapDomainAssociationAdmin.invalidate();
+      setDomainEditorOpen(false);
+      toast.success(
+        language === "ar"
+          ? "تم حفظ ملف تحقق نطاق Apple Pay"
+          : "Apple Pay domain association saved"
+      );
+    },
+    onError: error => toast.error(error.message),
   });
 
   const enabledCount = useMemo(
@@ -321,6 +376,76 @@ export default function AdminElectronicPayments() {
               {tapLogsQuery.data?.transactions?.length ?? 0}
             </Badge>
           </div>
+          <div className="grid gap-3 border-b border-slate-100 bg-white px-5 py-4 md:grid-cols-[1.4fr_1fr_1fr_auto]">
+            <Input
+              value={logSearch}
+              onChange={event => setLogSearch(event.target.value)}
+              placeholder={
+                language === "ar"
+                  ? "بحث برقم الطلب أو Charge أو رمز الخطأ"
+                  : "Search order, Charge, or error code"
+              }
+            />
+            <Select
+              value={logStatus}
+              onValueChange={(value: TapLogStatus) => setLogStatus(value)}
+            >
+              <SelectTrigger>
+                <SelectValue
+                  placeholder={language === "ar" ? "الحالة" : "Status"}
+                />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">
+                  {language === "ar" ? "كل الحالات" : "All statuses"}
+                </SelectItem>
+                <SelectItem value="captured">
+                  {language === "ar"
+                    ? "ناجحة / مكتملة"
+                    : "Successful / captured"}
+                </SelectItem>
+                <SelectItem value="failed">
+                  {language === "ar" ? "فاشلة" : "Failed"}
+                </SelectItem>
+                <SelectItem value="cancelled">
+                  {language === "ar" ? "ملغاة" : "Cancelled"}
+                </SelectItem>
+                <SelectItem value="pending">
+                  {language === "ar" ? "معلّقة" : "Pending"}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <Select
+              value={logEnvironment}
+              onValueChange={(value: TapLogEnvironment) =>
+                setLogEnvironment(value)
+              }
+            >
+              <SelectTrigger>
+                <SelectValue
+                  placeholder={language === "ar" ? "البيئة" : "Environment"}
+                />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">
+                  {language === "ar" ? "كل البيئات" : "All environments"}
+                </SelectItem>
+                <SelectItem value="test">Sandbox</SelectItem>
+                <SelectItem value="live">Live</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setLogSearch("");
+                setLogStatus("all");
+                setLogEnvironment("all");
+              }}
+            >
+              {language === "ar" ? "مسح الفلاتر" : "Clear filters"}
+            </Button>
+          </div>
           {tapLogsQuery.isLoading ? (
             <div className="flex items-center justify-center gap-2 px-5 py-8 text-sm text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -408,6 +533,56 @@ export default function AdminElectronicPayments() {
                 : "No Tap payment activity yet."}
             </div>
           )}
+        </section>
+
+        <section className="rounded-3xl border border-[#c9deed] bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-extrabold text-slate-900">
+                {language === "ar"
+                  ? "ملف تحقق نطاق Apple Pay"
+                  : "Apple Pay domain verification file"}
+              </h2>
+              <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-500">
+                {language === "ar"
+                  ? "الصق المحتوى الذي أرسلته Tap واحفظه مباشرة. سيُخدم تلقائياً من المسار العام المطلوب دون كشفه في بقية لوحة الإدارة."
+                  : "Paste the exact file content supplied by Tap and save it directly. It will be served from the required public path without exposing it elsewhere in the admin."}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge
+                className={
+                  domainQuery.data?.configured
+                    ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
+                    : "bg-amber-100 text-amber-800 hover:bg-amber-100"
+                }
+              >
+                {domainQuery.data?.configured
+                  ? language === "ar"
+                    ? "محفوظ"
+                    : "Configured"
+                  : language === "ar"
+                    ? "غير محفوظ"
+                    : "Not configured"}
+              </Badge>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setDomainContent("");
+                  setDomainEditorOpen(true);
+                }}
+              >
+                {language === "ar" ? "لصق / تعديل الملف" : "Paste / edit file"}
+              </Button>
+            </div>
+          </div>
+          <p
+            className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs font-mono text-slate-600"
+            dir="ltr"
+          >
+            /.well-known/apple-developer-merchantid-domain-association
+          </p>
         </section>
 
         <Alert className="border-[#a8d1ec] bg-[#eff9ff] text-[#16486b]">
@@ -731,6 +906,122 @@ export default function AdminElectronicPayments() {
                 : "Save settings"}
           </Button>
         </div>
+        <Dialog open={domainEditorOpen} onOpenChange={setDomainEditorOpen}>
+          <DialogContent
+            dir={language === "ar" ? "rtl" : "ltr"}
+            className="max-w-2xl"
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {language === "ar"
+                  ? "لصق ملف تحقق نطاق Apple Pay"
+                  : "Paste Apple Pay domain association"}
+              </DialogTitle>
+              <DialogDescription>
+                {language === "ar"
+                  ? "الصق المحتوى الأصلي الذي استلمته من Tap كما هو دون إضافة علامات أو تنسيق."
+                  : "Paste the exact content supplied by Tap without adding markers or formatting."}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2">
+              <Label>
+                {language === "ar" ? "محتوى الملف" : "File content"}
+              </Label>
+              <Textarea
+                dir="ltr"
+                value={domainContent}
+                onChange={event => setDomainContent(event.target.value)}
+                rows={12}
+                className="font-mono text-xs"
+                placeholder="apple-developer-merchantid-domain-association"
+              />
+              <p className="text-xs leading-5 text-slate-500">
+                {language === "ar"
+                  ? "سيصبح متاحاً عبر /.well-known/apple-developer-merchantid-domain-association بعد الحفظ."
+                  : "After saving, it will be available at /.well-known/apple-developer-merchantid-domain-association."}
+              </p>
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDomainEditorOpen(false)}
+              >
+                {language === "ar" ? "إلغاء" : "Cancel"}
+              </Button>
+              <Button
+                type="button"
+                className="bg-[#216596] hover:bg-[#16486b]"
+                disabled={
+                  domainMutation.isPending || domainContent.trim().length < 20
+                }
+                onClick={() =>
+                  domainMutation.mutate({ content: domainContent })
+                }
+              >
+                {domainMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                {domainMutation.isPending
+                  ? language === "ar"
+                    ? "جارِ الحفظ…"
+                    : "Saving…"
+                  : language === "ar"
+                    ? "حفظ الملف"
+                    : "Save file"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        <Dialog
+          open={Boolean(tapError)}
+          onOpenChange={open => {
+            if (!open) setTapError(null);
+          }}
+        >
+          <DialogContent
+            dir={language === "ar" ? "rtl" : "ltr"}
+            className="max-w-lg"
+          >
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-rose-700">
+                <XCircle className="h-5 w-5" />
+                {language === "ar"
+                  ? "فشل اختبار الاتصال بخوادم Tap"
+                  : "Tap connection test failed"}
+              </DialogTitle>
+              <DialogDescription>
+                {language === "ar"
+                  ? "لم يتم إنشاء أي عملية دفع. راجع التفاصيل التالية قبل إعادة الاختبار."
+                  : "No payment was created. Review the details below before retrying."}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+              <p className="font-semibold leading-6">{tapError?.message}</p>
+              {tapError?.code ? (
+                <p>
+                  <span className="font-bold">
+                    {language === "ar" ? "نوع الخطأ:" : "Error type:"}
+                  </span>{" "}
+                  <span dir="ltr">{tapError.code}</span>
+                </p>
+              ) : null}
+              {tapError?.httpStatus ? (
+                <p>
+                  <span className="font-bold">HTTP:</span>{" "}
+                  <span dir="ltr">{tapError.httpStatus}</span>
+                </p>
+              ) : null}
+            </div>
+            <DialogFooter>
+              <Button type="button" onClick={() => setTapError(null)}>
+                {language === "ar" ? "إغلاق" : "Close"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </AdminLayout>
   );

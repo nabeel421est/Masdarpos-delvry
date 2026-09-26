@@ -37,6 +37,8 @@ describe("قسم المدفوعات الإلكترونية الإداري", () =
     expect(pageSource).toContain(
       "تم الاتصال بخوادم Tap بنجاح دون إنشاء عملية دفع"
     );
+    expect(pageSource).toContain("setTapDomainAssociation.useMutation");
+    expect(pageSource).toContain("فشل اختبار الاتصال بخوادم Tap");
   });
 
   it("يوفر مزودي الدفع المستهدفين وحالات التفعيل ووضع الاختبار أو الإنتاج", () => {
@@ -50,8 +52,11 @@ describe("قسم المدفوعات الإلكترونية الإداري", () =
     expect(pageSource).toContain("مفتاح الإنتاج Live");
     expect(pageSource).toContain("سجل عمليات Tap الأخيرة");
     expect(pageSource).toContain("جارِ حفظ الإعدادات…");
+    expect(pageSource).toContain("مسح الفلاتر");
     expect(routerSource).toContain('getTapSecretForEnvironment("live")');
     expect(routerSource).toContain("tapPaymentLogsAdmin");
+    expect(routerSource).toContain("tapDomainAssociationAdmin");
+    expect(routerSource).toContain("status: z.enum");
   });
 
   it("يسجل صفحة المدفوعات الإلكترونية في المسارات والقائمة الإدارية", () => {

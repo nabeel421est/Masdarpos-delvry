@@ -17,6 +17,7 @@ import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { tapWebhookHandler } from "../tapWebhook";
 import { stripeWebhookHandler } from "../stripeWebhook";
+import * as db from "../db";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -75,8 +76,14 @@ async function startServer() {
   // Apple Pay domain association is supplied by Tap and kept outside source control.
   app.get(
     "/.well-known/apple-developer-merchantid-domain-association",
-    (_req, res) => {
-      const association = process.env.TAP_APPLE_PAY_DOMAIN_ASSOCIATION?.trim();
+    async (_req, res) => {
+      const association = (
+        (await db
+          .getAppSetting("tap_apple_pay_domain_association")
+          .catch(() => null)) ||
+        process.env.TAP_APPLE_PAY_DOMAIN_ASSOCIATION ||
+        ""
+      ).trim();
       if (!association) {
         res
           .status(404)

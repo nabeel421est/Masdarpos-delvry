@@ -8373,9 +8373,56 @@ const deliveryRouter = router({
   tapFailuresAdmin: adminSessionProcedure.query(async () => {
     return { failures: await db.listRecentTapPaymentFailures(12) };
   }),
-  tapPaymentLogsAdmin: adminSessionProcedure.query(async () => {
-    return { transactions: await db.listRecentTapPaymentTransactions(30) };
-  }),
+  tapPaymentLogsAdmin: adminSessionProcedure
+    .input(
+      z
+        .object({
+          status: z
+            .enum([
+              "all",
+              "pending",
+              "initiated",
+              "authorized",
+              "captured",
+              "failed",
+              "cancelled",
+              "expired",
+            ])
+            .default("all"),
+          environment: z.enum(["all", "test", "live"]).default("all"),
+          search: z.string().trim().max(100).default(""),
+        })
+        .optional()
+    )
+    .query(async ({ input }) => {
+      return {
+        transactions: await db.listRecentTapPaymentTransactions({
+          limit: 50,
+          status: input?.status,
+          environment: input?.environment,
+          search: input?.search,
+        }),
+      };
+    }),
+  tapDomainAssociationAdmin: adminSessionProcedure.query(async () => ({
+    configured: Boolean(
+      (
+        await db
+          .getAppSetting("tap_apple_pay_domain_association")
+          .catch(() => null)
+      )?.trim()
+    ),
+  })),
+  setTapDomainAssociation: adminSessionProcedure
+    .input(z.object({ content: z.string().trim().min(20).max(100_000) }))
+    .mutation(async ({ input }) => {
+      await db.setAppSetting(
+        "tap_apple_pay_domain_association",
+        input.content.trim()
+      );
+      applePayDomainCheckCache.clear();
+      return { success: true };
+    }),
   electronicProvidersAdmin: adminSessionProcedure.query(async () => {
     return {
       providers: await readElectronicPaymentProvidersConfig(),
@@ -8444,12 +8491,20 @@ const deliveryRouter = router({
         };
       } catch (error) {
         if (error instanceof TapPaymentError) {
+          const diagnostics = [
+            error.providerCode ? `Tap code: ${error.providerCode}` : null,
+            error.httpStatus ? `HTTP: ${error.httpStatus}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
           throw new TRPCError({
             code:
               error.reason === "configuration"
                 ? "PRECONDITION_FAILED"
                 : "BAD_GATEWAY",
-            message: error.message,
+            message: diagnostics
+              ? `${error.message} (${diagnostics})`
+              : error.message,
           });
         }
         throw new TRPCError({
