@@ -1,11 +1,30 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lte, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  lte,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   isTestOrderNumber,
   TEST_ORDER_PREFIX,
   TEST_STORE_ORDER_PREFIX,
 } from "./orderNumber";
-import { classifyCustomer, isTestAccount, isTestDriverName, isTestDriverUsername } from "./testDataCleanup";
+import {
+  classifyCustomer,
+  isTestAccount,
+  isTestDriverName,
+  isTestDriverUsername,
+} from "./testDataCleanup";
 import {
   admins,
   appSettings,
@@ -70,7 +89,13 @@ import {
   type InsertPosSaleCancellationAudit,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
-import { calculateClassifiedTax, calculateTax, formatTaxAmount, normalizeTaxRate, type TaxBreakdown } from "./services/taxEngine";
+import {
+  calculateClassifiedTax,
+  calculateTax,
+  formatTaxAmount,
+  normalizeTaxRate,
+  type TaxBreakdown,
+} from "./services/taxEngine";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -114,13 +139,20 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   }
   if (!values.lastSignedIn) values.lastSignedIn = new Date();
   if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
-  await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
+  await db
+    .insert(users)
+    .values(values)
+    .onDuplicateKeyUpdate({ set: updateSet });
 }
 
 export async function getUserByOpenId(openId: string) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+  const result = await db
+    .select()
+    .from(users)
+    .where(eq(users.openId, openId))
+    .limit(1);
   return result[0];
 }
 
@@ -128,14 +160,22 @@ export async function getUserByOpenId(openId: string) {
 export async function getAdminByUsername(username: string) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(admins).where(eq(admins.username, username)).limit(1);
+  const result = await db
+    .select()
+    .from(admins)
+    .where(eq(admins.username, username))
+    .limit(1);
   return result[0];
 }
 
 export async function getAdminById(id: number) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(admins).where(eq(admins.id, id)).limit(1);
+  const result = await db
+    .select()
+    .from(admins)
+    .where(eq(admins.id, id))
+    .limit(1);
   return result[0];
 }
 
@@ -174,7 +214,19 @@ export async function listAdmins() {
 
 export async function updateAdminUser(
   id: number,
-  data: Partial<Pick<InsertAdmin, "name" | "username" | "isActive" | "role" | "permissions" | "posShiftApprovalBranchIds" | "posCashierBranchId" | "passwordHash">>
+  data: Partial<
+    Pick<
+      InsertAdmin,
+      | "name"
+      | "username"
+      | "isActive"
+      | "role"
+      | "permissions"
+      | "posShiftApprovalBranchIds"
+      | "posCashierBranchId"
+      | "passwordHash"
+    >
+  >
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
@@ -184,25 +236,38 @@ export async function updateAdminUser(
 export async function deleteAdminUser(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.delete(sessions).where(and(eq(sessions.userType, "admin"), eq(sessions.userId, id)));
+  await db
+    .delete(sessions)
+    .where(and(eq(sessions.userType, "admin"), eq(sessions.userId, id)));
   await db.delete(admins).where(eq(admins.id, id));
 }
 
 // تعيين/إلغاء منصب مشرف المناديب
-export async function setDriverSupervisor(driverId: number, isSupervisor: boolean) {
+export async function setDriverSupervisor(
+  driverId: number,
+  isSupervisor: boolean
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   // عند إلغاء المنصب تُمسح منطقة الإشراف أيضاً
   await db
     .update(drivers)
-    .set(isSupervisor ? { isSupervisor } : { isSupervisor, supervisorArea: null })
+    .set(
+      isSupervisor ? { isSupervisor } : { isSupervisor, supervisorArea: null }
+    )
     .where(eq(drivers.id, driverId));
 }
 
-export async function setDriverSupervisorArea(driverId: number, area: string | null) {
+export async function setDriverSupervisorArea(
+  driverId: number,
+  area: string | null
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.update(drivers).set({ supervisorArea: area }).where(eq(drivers.id, driverId));
+  await db
+    .update(drivers)
+    .set({ supervisorArea: area })
+    .where(eq(drivers.id, driverId));
 }
 
 // ==================== DRIVERS ====================
@@ -221,14 +286,22 @@ export async function getActiveDrivers() {
 export async function getDriverById(id: number) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(drivers).where(eq(drivers.id, id)).limit(1);
+  const result = await db
+    .select()
+    .from(drivers)
+    .where(eq(drivers.id, id))
+    .limit(1);
   return result[0];
 }
 
 export async function getDriverByUsername(username: string) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(drivers).where(eq(drivers.username, username)).limit(1);
+  const result = await db
+    .select()
+    .from(drivers)
+    .where(eq(drivers.username, username))
+    .limit(1);
   return result[0];
 }
 
@@ -347,8 +420,14 @@ export async function getDriverOrderEvents(driverId: number, sinceHours = 8) {
       and(
         eq(orders.driverId, driverId),
         or(
-          and(gte(orders.pickedUpAt, since), sql`${orders.pickupEventLat} IS NOT NULL`),
-          and(gte(orders.deliveredAt, since), sql`${orders.deliveryEventLat} IS NOT NULL`)
+          and(
+            gte(orders.pickedUpAt, since),
+            sql`${orders.pickupEventLat} IS NOT NULL`
+          ),
+          and(
+            gte(orders.deliveredAt, since),
+            sql`${orders.deliveryEventLat} IS NOT NULL`
+          )
         )
       )
     )
@@ -364,7 +443,12 @@ export async function getDriverOrderEvents(driverId: number, sinceHours = 8) {
     at: Date;
   }[] = [];
   for (const r of rows) {
-    if (r.pickedUpAt && r.pickedUpAt >= since && r.pickupEventLat && r.pickupEventLng) {
+    if (
+      r.pickedUpAt &&
+      r.pickedUpAt >= since &&
+      r.pickupEventLat &&
+      r.pickupEventLng
+    ) {
       events.push({
         type: "pickup",
         orderId: r.orderId,
@@ -375,7 +459,12 @@ export async function getDriverOrderEvents(driverId: number, sinceHours = 8) {
         at: r.pickedUpAt,
       });
     }
-    if (r.deliveredAt && r.deliveredAt >= since && r.deliveryEventLat && r.deliveryEventLng) {
+    if (
+      r.deliveredAt &&
+      r.deliveredAt >= since &&
+      r.deliveryEventLat &&
+      r.deliveryEventLng
+    ) {
       events.push({
         type: "delivery",
         orderId: r.orderId,
@@ -428,7 +517,13 @@ export async function getDriverDistanceReport(days = 7) {
   // تجميع: مندوب + يوم → مسافة مقطوعة
   const map = new Map<
     string,
-    { driverId: number; driverName: string; day: string; distanceKm: number; points: number }
+    {
+      driverId: number;
+      driverName: string;
+      day: string;
+      distanceKm: number;
+      points: number;
+    }
   >();
   let prev: (typeof rows)[number] | null = null;
   for (const r of rows) {
@@ -462,8 +557,10 @@ export async function getDriverDistanceReport(days = 7) {
     prev = r;
   }
   return Array.from(map.values())
-    .map((e) => ({ ...e, distanceKm: Math.round(e.distanceKm * 100) / 100 }))
-    .sort((a, b) => (a.day === b.day ? b.distanceKm - a.distanceKm : b.day.localeCompare(a.day)));
+    .map(e => ({ ...e, distanceKm: Math.round(e.distanceKm * 100) / 100 }))
+    .sort((a, b) =>
+      a.day === b.day ? b.distanceKm - a.distanceKm : b.day.localeCompare(a.day)
+    );
 }
 
 export async function setDriverOnlineStatus(id: number, isOnline: boolean) {
@@ -499,7 +596,11 @@ export async function getCustomerByPhone(phone: string) {
 export async function getCustomerById(id: number) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(customers).where(eq(customers.id, id)).limit(1);
+  const result = await db
+    .select()
+    .from(customers)
+    .where(eq(customers.id, id))
+    .limit(1);
   return result[0];
 }
 
@@ -517,27 +618,50 @@ export async function updateCustomerPushToken(id: number, pushToken: string) {
 }
 
 // حفظ رمز استرجاع كلمة المرور للعميل
-export async function setCustomerResetCode(id: number, code: string, expiresAt: Date) {
+export async function setCustomerResetCode(
+  id: number,
+  code: string,
+  expiresAt: Date
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.update(customers).set({ resetCode: code, resetCodeExpiresAt: expiresAt }).where(eq(customers.id, id));
+  await db
+    .update(customers)
+    .set({ resetCode: code, resetCodeExpiresAt: expiresAt })
+    .where(eq(customers.id, id));
 }
 
 // ===== التحقق من رقم الواتساب قبل التسجيل =====
 // حفظ/تحديث رمز التحقق لرقم هاتف (upsert على الرقم)
-export async function upsertPhoneVerification(phone: string, code: string, expiresAt: Date) {
+export async function upsertPhoneVerification(
+  phone: string,
+  code: string,
+  expiresAt: Date
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db
     .insert(phoneVerifications)
     .values({ phone, code, expiresAt, attempts: 0, verified: false })
-    .onDuplicateKeyUpdate({ set: { code, expiresAt, attempts: 0, verified: false, createdAt: new Date() } });
+    .onDuplicateKeyUpdate({
+      set: {
+        code,
+        expiresAt,
+        attempts: 0,
+        verified: false,
+        createdAt: new Date(),
+      },
+    });
 }
 
 export async function getPhoneVerification(phone: string) {
   const db = await getDb();
   if (!db) return null;
-  const rows = await db.select().from(phoneVerifications).where(eq(phoneVerifications.phone, phone)).limit(1);
+  const rows = await db
+    .select()
+    .from(phoneVerifications)
+    .where(eq(phoneVerifications.phone, phone))
+    .limit(1);
   return rows[0] ?? null;
 }
 
@@ -553,31 +677,46 @@ export async function incrementPhoneVerificationAttempts(phone: string) {
 export async function markPhoneVerified(phone: string) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.update(phoneVerifications).set({ verified: true }).where(eq(phoneVerifications.phone, phone));
+  await db
+    .update(phoneVerifications)
+    .set({ verified: true })
+    .where(eq(phoneVerifications.phone, phone));
 }
 
 export async function deletePhoneVerification(phone: string) {
   const db = await getDb();
   if (!db) return;
-  await db.delete(phoneVerifications).where(eq(phoneVerifications.phone, phone));
+  await db
+    .delete(phoneVerifications)
+    .where(eq(phoneVerifications.phone, phone));
 }
 
 // ===== OTP تسجيل الدخول عبر واتساب =====
-export async function upsertLoginOtp(phone: string, code: string, expiresAt: Date) {
+export async function upsertLoginOtp(
+  phone: string,
+  code: string,
+  expiresAt: Date
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   const { loginOtps } = await import("../drizzle/schema");
   await db
     .insert(loginOtps)
     .values({ phone, code, expiresAt, attempts: 0 })
-    .onDuplicateKeyUpdate({ set: { code, expiresAt, attempts: 0, createdAt: new Date() } });
+    .onDuplicateKeyUpdate({
+      set: { code, expiresAt, attempts: 0, createdAt: new Date() },
+    });
 }
 
 export async function getLoginOtp(phone: string) {
   const db = await getDb();
   if (!db) return null;
   const { loginOtps } = await import("../drizzle/schema");
-  const rows = await db.select().from(loginOtps).where(eq(loginOtps.phone, phone)).limit(1);
+  const rows = await db
+    .select()
+    .from(loginOtps)
+    .where(eq(loginOtps.phone, phone))
+    .limit(1);
   return rows[0] ?? null;
 }
 
@@ -621,7 +760,12 @@ export async function listPendingPasswordResets() {
       resetCodeExpiresAt: customers.resetCodeExpiresAt,
     })
     .from(customers)
-    .where(and(isNotNull(customers.resetCode), gt(customers.resetCodeExpiresAt, new Date())))
+    .where(
+      and(
+        isNotNull(customers.resetCode),
+        gt(customers.resetCodeExpiresAt, new Date())
+      )
+    )
     .orderBy(desc(customers.resetCodeExpiresAt));
 }
 
@@ -638,7 +782,20 @@ export async function clearCustomerResetCode(id: number) {
 // تحديث عنوان العميل وموقعه على الخريطة
 export async function updateCustomerAddress(
   id: number,
-  data: Partial<Pick<InsertCustomer, "country" | "city" | "flat" | "building" | "road" | "block" | "area" | "locationLat" | "locationLng">>
+  data: Partial<
+    Pick<
+      InsertCustomer,
+      | "country"
+      | "city"
+      | "flat"
+      | "building"
+      | "road"
+      | "block"
+      | "area"
+      | "locationLat"
+      | "locationLng"
+    >
+  >
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
@@ -717,24 +874,38 @@ export async function createCustomerAdminProfileAudit(
   return Number(result[0].insertId);
 }
 
-export async function listCustomerAdminProfileAudits(customerId: number, limit = 30) {
+export async function listCustomerAdminProfileAudits(
+  customerId: number,
+  limit = 30
+) {
   const db = await getDb();
   if (!db) return [];
   return db
     .select()
     .from(customerAdminProfileAudits)
     .where(eq(customerAdminProfileAudits.customerId, customerId))
-    .orderBy(desc(customerAdminProfileAudits.changedAt), desc(customerAdminProfileAudits.id))
+    .orderBy(
+      desc(customerAdminProfileAudits.changedAt),
+      desc(customerAdminProfileAudits.id)
+    )
     .limit(limit);
 }
 
-export async function getCustomerAdminProfileAuditById(customerId: number, auditId: number) {
+export async function getCustomerAdminProfileAuditById(
+  customerId: number,
+  auditId: number
+) {
   const db = await getDb();
   if (!db) return null;
   const [audit] = await db
     .select()
     .from(customerAdminProfileAudits)
-    .where(and(eq(customerAdminProfileAudits.customerId, customerId), eq(customerAdminProfileAudits.id, auditId)))
+    .where(
+      and(
+        eq(customerAdminProfileAudits.customerId, customerId),
+        eq(customerAdminProfileAudits.id, auditId)
+      )
+    )
     .limit(1);
   return audit ?? null;
 }
@@ -755,17 +926,29 @@ export async function createPosSaleDraft(data: InsertPosSaleDraft) {
   return Number(result[0].insertId);
 }
 
-export async function getPosSaleDraftsForCashier(terminalId: number, cashierAdminId: number) {
+export async function getPosSaleDraftsForCashier(
+  terminalId: number,
+  cashierAdminId: number
+) {
   const db = await getDb();
   if (!db) return [];
   return db
     .select()
     .from(posSaleDrafts)
-    .where(and(eq(posSaleDrafts.terminalId, terminalId), eq(posSaleDrafts.cashierAdminId, cashierAdminId)))
+    .where(
+      and(
+        eq(posSaleDrafts.terminalId, terminalId),
+        eq(posSaleDrafts.cashierAdminId, cashierAdminId)
+      )
+    )
     .orderBy(desc(posSaleDrafts.updatedAt));
 }
 
-export async function deletePosSaleDraft(id: number, terminalId: number, cashierAdminId: number) {
+export async function deletePosSaleDraft(
+  id: number,
+  terminalId: number,
+  cashierAdminId: number
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db
@@ -774,13 +957,15 @@ export async function deletePosSaleDraft(id: number, terminalId: number, cashier
       and(
         eq(posSaleDrafts.id, id),
         eq(posSaleDrafts.terminalId, terminalId),
-        eq(posSaleDrafts.cashierAdminId, cashierAdminId),
-      ),
-  );
+        eq(posSaleDrafts.cashierAdminId, cashierAdminId)
+      )
+    );
 }
 
 /** يسجل لقطة الفاتورة التي ألغيت بعد تحقق الخادم من الرقم السري والمعتمد. */
-export async function createPosSaleCancellationAudit(data: InsertPosSaleCancellationAudit) {
+export async function createPosSaleCancellationAudit(
+  data: InsertPosSaleCancellationAudit
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   const result = await db.insert(posSaleCancellationAudits).values(data);
@@ -788,7 +973,10 @@ export async function createPosSaleCancellationAudit(data: InsertPosSaleCancella
 }
 
 /** مخصص للمراجعة الإدارية؛ الأحدث أولاً ضمن المحطة المطلوبة. */
-export async function listPosSaleCancellationAudits(terminalId: number, limit = 100) {
+export async function listPosSaleCancellationAudits(
+  terminalId: number,
+  limit = 100
+) {
   const db = await getDb();
   if (!db) return [];
   return db
@@ -803,7 +991,10 @@ export async function getPosDraftCountsByTerminal() {
   const db = await getDb();
   if (!db) return [];
   return db
-    .select({ terminalId: posSaleDrafts.terminalId, count: sql<number>`count(*)` })
+    .select({
+      terminalId: posSaleDrafts.terminalId,
+      count: sql<number>`count(*)`,
+    })
     .from(posSaleDrafts)
     .groupBy(posSaleDrafts.terminalId);
 }
@@ -840,14 +1031,24 @@ export async function getShiftSalesSummary(shiftId: number) {
     .where(eq(posSales.shiftId, shiftId));
 
   const amounts = {
-    total: 0, subtotal: 0, discountTotal: 0, cashTotal: 0, benefitTotal: 0,
-    cardTotal: 0, transferTotal: 0, giftTotal: 0, deferredTotal: 0, paidTotal: 0, changeTotal: 0,
+    total: 0,
+    subtotal: 0,
+    discountTotal: 0,
+    cashTotal: 0,
+    benefitTotal: 0,
+    cardTotal: 0,
+    transferTotal: 0,
+    giftTotal: 0,
+    deferredTotal: 0,
+    paidTotal: 0,
+    changeTotal: 0,
   };
   const asNumber = (value: unknown) => Number(value ?? 0) || 0;
   const addPayment = (method: string, amount: number) => {
     if (method === "cash") amounts.cashTotal += amount;
     else if (method === "benefit") amounts.benefitTotal += amount;
-    else if (["atm", "visa", "mastercard", "apple_pay"].includes(method)) amounts.cardTotal += amount;
+    else if (["atm", "visa", "mastercard", "apple_pay"].includes(method))
+      amounts.cardTotal += amount;
     else if (method === "transfer") amounts.transferTotal += amount;
     else if (method === "gift") amounts.giftTotal += amount;
     else if (method === "deferred") amounts.deferredTotal += amount;
@@ -861,13 +1062,16 @@ export async function getShiftSalesSummary(shiftId: number) {
     amounts.changeTotal += asNumber(sale.changeAmount);
     let lines: Array<{ method?: string; amount?: number }> = [];
     try {
-      const parsed = sale.paymentLinesJson ? JSON.parse(sale.paymentLinesJson) : [];
+      const parsed = sale.paymentLinesJson
+        ? JSON.parse(sale.paymentLinesJson)
+        : [];
       if (Array.isArray(parsed)) lines = parsed;
     } catch {
       lines = [];
     }
     if (lines.length) {
-      for (const line of lines) addPayment(String(line.method ?? ""), asNumber(line.amount));
+      for (const line of lines)
+        addPayment(String(line.method ?? ""), asNumber(line.amount));
     } else if (sale.paymentMethod === "deferred") {
       addPayment("deferred", asNumber(sale.deferredAmount));
     } else {
@@ -897,20 +1101,28 @@ export async function getPosQuantityTierSalesReport() {
   const db = await getDb();
   if (!db) return [];
   const sales = await db
-    .select({ id: posSales.id, invoiceNumber: posSales.invoiceNumber, itemsJson: posSales.itemsJson, createdAt: posSales.createdAt })
+    .select({
+      id: posSales.id,
+      invoiceNumber: posSales.invoiceNumber,
+      itemsJson: posSales.itemsJson,
+      createdAt: posSales.createdAt,
+    })
     .from(posSales)
     .orderBy(desc(posSales.createdAt));
 
-  const summary = new Map<string, {
-    productId: number;
-    productName: string;
-    tierLabel: string;
-    unitPrice: number;
-    quantity: number;
-    revenue: number;
-    savings: number;
-    invoices: Set<number>;
-  }>();
+  const summary = new Map<
+    string,
+    {
+      productId: number;
+      productName: string;
+      tierLabel: string;
+      unitPrice: number;
+      quantity: number;
+      revenue: number;
+      savings: number;
+      invoices: Set<number>;
+    }
+  >();
   for (const sale of sales) {
     let items: unknown;
     try {
@@ -922,12 +1134,24 @@ export async function getPosQuantityTierSalesReport() {
     for (const rawItem of items) {
       if (!rawItem || typeof rawItem !== "object") continue;
       const item = rawItem as Record<string, unknown>;
-      if (item.pricingType !== "tiers" || typeof item.productId !== "number" || typeof item.name !== "string" || typeof item.appliedTierLabel !== "string") continue;
+      if (
+        item.pricingType !== "tiers" ||
+        typeof item.productId !== "number" ||
+        typeof item.name !== "string" ||
+        typeof item.appliedTierLabel !== "string"
+      )
+        continue;
       const quantity = Number(item.quantity ?? 0);
       const revenue = Number(item.lineTotal ?? 0);
       const savings = Number(item.savedAmount ?? 0);
       const unitPrice = Number(item.unitPrice ?? 0);
-      if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(revenue) || !Number.isFinite(unitPrice)) continue;
+      if (
+        !Number.isFinite(quantity) ||
+        quantity <= 0 ||
+        !Number.isFinite(revenue) ||
+        !Number.isFinite(unitPrice)
+      )
+        continue;
       const key = `${item.productId}:${item.appliedTierLabel}:${unitPrice}`;
       const existing = summary.get(key) ?? {
         productId: item.productId,
@@ -947,7 +1171,7 @@ export async function getPosQuantityTierSalesReport() {
     }
   }
   return Array.from(summary.values())
-    .map((row) => ({
+    .map(row => ({
       ...row,
       quantity: Number(row.quantity.toFixed(3)),
       revenue: Number(row.revenue.toFixed(3)),
@@ -958,7 +1182,11 @@ export async function getPosQuantityTierSalesReport() {
 }
 
 /** يعرض فواتير الوردية الحالية للكاشير مع حالة ترحيلها للنظام الرئيسي. */
-export async function listPosSalesForShift(input: { terminalId: number; shiftId: number; limit?: number }) {
+export async function listPosSalesForShift(input: {
+  terminalId: number;
+  shiftId: number;
+  limit?: number;
+}) {
   const db = await getDb();
   if (!db) return [];
   return db
@@ -986,7 +1214,12 @@ export async function listPosSalesForShift(input: { terminalId: number; shiftId:
     })
     .from(posSales)
     .leftJoin(customers, eq(posSales.customerId, customers.id))
-    .where(and(eq(posSales.terminalId, input.terminalId), eq(posSales.shiftId, input.shiftId)))
+    .where(
+      and(
+        eq(posSales.terminalId, input.terminalId),
+        eq(posSales.shiftId, input.shiftId)
+      )
+    )
     .orderBy(desc(posSales.createdAt), desc(posSales.id))
     .limit(Math.min(Math.max(input.limit ?? 100, 1), 250));
 }
@@ -1000,7 +1233,8 @@ export async function setPosSaleInvoiceDocument(input: {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   const updates: Partial<typeof posSales.$inferInsert> = {};
-  if (input.invoicePdfUrl !== undefined) updates.invoicePdfUrl = input.invoicePdfUrl;
+  if (input.invoicePdfUrl !== undefined)
+    updates.invoicePdfUrl = input.invoicePdfUrl;
   if (input.sent) updates.invoiceSentAt = new Date();
   if (input.thermalPrinted) updates.thermalPrintedAt = new Date();
   if (Object.keys(updates).length) {
@@ -1009,20 +1243,29 @@ export async function setPosSaleInvoiceDocument(input: {
 }
 
 /** يسجل فاتورة آجل ويرفع رصيد العميل في المعاملة نفسها حتى لا تُفقد المديونية. */
-export async function createDeferredPosSale(data: InsertPosSale & { customerId: number; deferredAmount: string }) {
+export async function createDeferredPosSale(
+  data: InsertPosSale & { customerId: number; deferredAmount: string }
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.transaction(async (tx) => {
-    const rows = await tx.select().from(customers).where(eq(customers.id, data.customerId)).limit(1);
+  return db.transaction(async tx => {
+    const rows = await tx
+      .select()
+      .from(customers)
+      .where(eq(customers.id, data.customerId))
+      .limit(1);
     const customer = rows[0];
     if (!customer || !customer.hasDeferredAccount) {
       throw new Error("لا يملك العميل المحدد حساب آجل مفعّل");
     }
     const result = await tx.insert(posSales).values(data);
-    const balanceAfter = Number(customer.deferredBalance ?? 0) + Number(data.deferredAmount);
+    const balanceAfter =
+      Number(customer.deferredBalance ?? 0) + Number(data.deferredAmount);
     await tx
       .update(customers)
-      .set({ deferredBalance: sql`${customers.deferredBalance} + ${data.deferredAmount}` })
+      .set({
+        deferredBalance: sql`${customers.deferredBalance} + ${data.deferredAmount}`,
+      })
       .where(eq(customers.id, data.customerId));
     const saleId = Number(result[0].insertId);
     await tx.insert(customerAccountEntries).values({
@@ -1048,13 +1291,19 @@ export async function collectDeferredAccountPayment(input: {
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.transaction(async (tx) => {
-    const rows = await tx.select().from(customers).where(eq(customers.id, input.customerId)).limit(1);
+  return db.transaction(async tx => {
+    const rows = await tx
+      .select()
+      .from(customers)
+      .where(eq(customers.id, input.customerId))
+      .limit(1);
     const customer = rows[0];
-    if (!customer || !customer.hasDeferredAccount) throw new Error("الحساب الآجل غير مفعّل لهذا العميل");
+    if (!customer || !customer.hasDeferredAccount)
+      throw new Error("الحساب الآجل غير مفعّل لهذا العميل");
     const current = Number(customer.deferredBalance ?? 0);
     const requested = Number(input.amount);
-    if (!Number.isFinite(requested) || requested <= 0) throw new Error("مبلغ التحصيل غير صالح");
+    if (!Number.isFinite(requested) || requested <= 0)
+      throw new Error("مبلغ التحصيل غير صالح");
     const collected = Math.min(current, requested);
     if (collected <= 0) throw new Error("لا يوجد رصيد مستحق لتحصيله");
     const balanceAfter = current - collected;
@@ -1071,7 +1320,10 @@ export async function collectDeferredAccountPayment(input: {
       note: input.note?.trim() || "تحصيل رصيد آجل",
       createdByAdminId: input.adminId,
     });
-    return { collected: collected.toFixed(3), balanceAfter: balanceAfter.toFixed(3) };
+    return {
+      collected: collected.toFixed(3),
+      balanceAfter: balanceAfter.toFixed(3),
+    };
   });
 }
 
@@ -1084,27 +1336,40 @@ export async function adjustDeferredAccountBalance(input: {
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.transaction(async (tx) => {
-    const rows = await tx.select().from(customers).where(eq(customers.id, input.customerId)).limit(1);
+  return db.transaction(async tx => {
+    const rows = await tx
+      .select()
+      .from(customers)
+      .where(eq(customers.id, input.customerId))
+      .limit(1);
     const customer = rows[0];
-    if (!customer || !customer.hasDeferredAccount) throw new Error("الحساب الآجل غير مفعّل لهذا العميل");
+    if (!customer || !customer.hasDeferredAccount)
+      throw new Error("الحساب الآجل غير مفعّل لهذا العميل");
     const current = Number(customer.deferredBalance ?? 0);
     const target = Number(input.targetBalance);
-    if (!Number.isFinite(target) || target < 0) throw new Error("الرصيد الجديد غير صالح");
+    if (!Number.isFinite(target) || target < 0)
+      throw new Error("الرصيد الجديد غير صالح");
     const difference = target - current;
-    await tx.update(customers).set({ deferredBalance: target.toFixed(3) }).where(eq(customers.id, input.customerId));
+    await tx
+      .update(customers)
+      .set({ deferredBalance: target.toFixed(3) })
+      .where(eq(customers.id, input.customerId));
     if (difference !== 0) {
       await tx.insert(customerAccountEntries).values({
         customerId: input.customerId,
         entryType: "adjustment",
         debitAmount: difference > 0 ? difference.toFixed(3) : "0.000",
-        creditAmount: difference < 0 ? Math.abs(difference).toFixed(3) : "0.000",
+        creditAmount:
+          difference < 0 ? Math.abs(difference).toFixed(3) : "0.000",
         balanceAfter: target.toFixed(3),
         note: input.note?.trim() || "تسوية رصيد الحساب الآجل",
         createdByAdminId: input.adminId,
       });
     }
-    return { balanceAfter: target.toFixed(3), difference: difference.toFixed(3) };
+    return {
+      balanceAfter: target.toFixed(3),
+      difference: difference.toFixed(3),
+    };
   });
 }
 
@@ -1115,7 +1380,10 @@ export async function getCustomerAccountStatement(customerId: number) {
     .select()
     .from(customerAccountEntries)
     .where(eq(customerAccountEntries.customerId, customerId))
-    .orderBy(desc(customerAccountEntries.createdAt), desc(customerAccountEntries.id));
+    .orderBy(
+      desc(customerAccountEntries.createdAt),
+      desc(customerAccountEntries.id)
+    );
 }
 
 // ==================== ORDERS ====================
@@ -1133,7 +1401,11 @@ export async function getAllOrders() {
 export async function getOrderById(id: number) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+  const result = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.id, id))
+    .limit(1);
   return result[0];
 }
 
@@ -1206,13 +1478,20 @@ export async function getLatestTapPaymentAttemptForOrder(orderId: number) {
   const [result] = await db
     .select()
     .from(paymentTransactions)
-    .where(and(eq(paymentTransactions.orderId, orderId), eq(paymentTransactions.provider, "tap")))
+    .where(
+      and(
+        eq(paymentTransactions.orderId, orderId),
+        eq(paymentTransactions.provider, "tap")
+      )
+    )
     .orderBy(desc(paymentTransactions.createdAt))
     .limit(1);
   return result;
 }
 
-export async function getTapPaymentAttemptByProviderChargeId(providerChargeId: string) {
+export async function getTapPaymentAttemptByProviderChargeId(
+  providerChargeId: string
+) {
   const db = await getDb();
   if (!db) return undefined;
   const [result] = await db
@@ -1238,9 +1517,14 @@ export async function finalizeVerifiedTapPaymentWebhook(input: {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   const before = await getTapPaymentAttempt(input.id);
-  if (!before || before.providerChargeId !== input.providerChargeId) throw new Error("Payment attempt not found");
+  if (!before || before.providerChargeId !== input.providerChargeId)
+    throw new Error("Payment attempt not found");
   if (before.webhookEventId) {
-    if (before.webhookEventId === input.webhookEventId && before.webhookVerified) return { transaction: before, duplicate: true };
+    if (
+      before.webhookEventId === input.webhookEventId &&
+      before.webhookVerified
+    )
+      return { transaction: before, duplicate: true };
     throw new Error("Payment attempt already has a webhook event");
   }
   const updateResult = await db
@@ -1250,19 +1534,34 @@ export async function finalizeVerifiedTapPaymentWebhook(input: {
       webhookEventId: input.webhookEventId,
       webhookVerified: true,
       webhookReceivedAt: new Date(),
-      failureCode: input.status === "captured" ? null : (input.failureCode ?? "tap_failed"),
-      failureMessage: input.status === "captured" ? null : (input.failureMessage ?? "لم تكتمل عملية الدفع لدى Tap."),
+      failureCode:
+        input.status === "captured"
+          ? null
+          : (input.failureCode ?? "tap_failed"),
+      failureMessage:
+        input.status === "captured"
+          ? null
+          : (input.failureMessage ?? "لم تكتمل عملية الدفع لدى Tap."),
     })
-    .where(and(
-      eq(paymentTransactions.id, input.id),
-      eq(paymentTransactions.providerChargeId, input.providerChargeId),
-      isNull(paymentTransactions.webhookEventId),
-    ));
+    .where(
+      and(
+        eq(paymentTransactions.id, input.id),
+        eq(paymentTransactions.providerChargeId, input.providerChargeId),
+        isNull(paymentTransactions.webhookEventId)
+      )
+    );
   const after = await getTapPaymentAttempt(input.id);
-  if (!after || !after.webhookVerified || after.webhookEventId !== input.webhookEventId) {
+  if (
+    !after ||
+    !after.webhookVerified ||
+    after.webhookEventId !== input.webhookEventId
+  ) {
     throw new Error("Payment webhook state could not be persisted");
   }
-  const affectedRows = Number((updateResult as unknown as Array<{ affectedRows?: number }>)[0]?.affectedRows ?? 0);
+  const affectedRows = Number(
+    (updateResult as unknown as Array<{ affectedRows?: number }>)[0]
+      ?.affectedRows ?? 0
+  );
   if (affectedRows === 0) return { transaction: after, duplicate: true };
   return { transaction: after, duplicate: false };
 }
@@ -1279,7 +1578,11 @@ export async function recordTapHostedCheckout(input: {
   const existing = await getTapPaymentAttempt(input.id);
   if (!existing) throw new Error("Payment attempt not found");
   if (existing.providerChargeId) {
-    if (existing.providerChargeId === input.providerChargeId && existing.redirectUrl) return existing;
+    if (
+      existing.providerChargeId === input.providerChargeId &&
+      existing.redirectUrl
+    )
+      return existing;
     throw new Error("Payment attempt already has a different charge");
   }
   await db
@@ -1292,9 +1595,18 @@ export async function recordTapHostedCheckout(input: {
       failureCode: null,
       failureMessage: null,
     })
-    .where(and(eq(paymentTransactions.id, input.id), isNull(paymentTransactions.providerChargeId)));
+    .where(
+      and(
+        eq(paymentTransactions.id, input.id),
+        isNull(paymentTransactions.providerChargeId)
+      )
+    );
   const updated = await getTapPaymentAttempt(input.id);
-  if (!updated || updated.providerChargeId !== input.providerChargeId || !updated.redirectUrl) {
+  if (
+    !updated ||
+    updated.providerChargeId !== input.providerChargeId ||
+    !updated.redirectUrl
+  ) {
     throw new Error("Payment attempt could not be linked to charge");
   }
   return updated;
@@ -1313,15 +1625,26 @@ export async function recordTapPaymentAttemptFailure(input: {
     .set({
       status: input.terminal ? "failed" : "pending",
       failureCode: input.reason.slice(0, 100),
-      failureMessage: input.terminal ? "تعذر إنشاء جلسة دفع Tap." : "تعذر الاتصال ببوابة Tap؛ يمكن المحاولة لاحقاً.",
+      failureMessage: input.terminal
+        ? "تعذر إنشاء جلسة دفع Tap."
+        : "تعذر الاتصال ببوابة Tap؛ يمكن المحاولة لاحقاً.",
     })
-    .where(and(eq(paymentTransactions.id, input.id), isNull(paymentTransactions.providerChargeId)));
+    .where(
+      and(
+        eq(paymentTransactions.id, input.id),
+        isNull(paymentTransactions.providerChargeId)
+      )
+    );
 }
 
 export async function getOrdersByCustomer(customerId: number) {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(orders).where(eq(orders.customerId, customerId)).orderBy(desc(orders.createdAt));
+  return db
+    .select()
+    .from(orders)
+    .where(eq(orders.customerId, customerId))
+    .orderBy(desc(orders.createdAt));
 }
 
 /**
@@ -1383,8 +1706,10 @@ export async function getSaleUsageLog(opts: {
   const db = await getDb();
   if (!db) return { rows: [], total: 0 };
   const conds = [] as ReturnType<typeof eq>[];
-  if (opts.customerId != null) conds.push(eq(saleUsageLog.customerId, opts.customerId));
-  if (opts.productId != null) conds.push(eq(saleUsageLog.productId, opts.productId));
+  if (opts.customerId != null)
+    conds.push(eq(saleUsageLog.customerId, opts.customerId));
+  if (opts.productId != null)
+    conds.push(eq(saleUsageLog.productId, opts.productId));
   if (opts.from) conds.push(gte(saleUsageLog.createdAt, opts.from));
   if (opts.to) conds.push(lte(saleUsageLog.createdAt, opts.to));
   const where = conds.length > 0 ? and(...conds) : undefined;
@@ -1412,7 +1737,10 @@ export async function getSaleUsageLog(opts: {
       .orderBy(desc(saleUsageLog.createdAt))
       .limit(opts.pageSize)
       .offset((opts.page - 1) * opts.pageSize),
-    db.select({ n: sql<number>`count(*)` }).from(saleUsageLog).where(where),
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(saleUsageLog)
+      .where(where),
   ]);
   return { rows, total: Number(totalRes[0]?.n ?? 0) };
 }
@@ -1479,7 +1807,8 @@ export async function getOrdersArchive(filters: {
   if (filters.to) conditions.push(lte(orders.createdAt, filters.to) as any);
   if (filters.driverId) conditions.push(eq(orders.driverId, filters.driverId));
   if (filters.status) conditions.push(eq(orders.status, filters.status as any));
-  if (filters.fulfillmentType) conditions.push(eq(orders.fulfillmentType, filters.fulfillmentType as any));
+  if (filters.fulfillmentType)
+    conditions.push(eq(orders.fulfillmentType, filters.fulfillmentType as any));
   const base = db
     .select({
       id: orders.id,
@@ -1560,7 +1889,11 @@ export async function getActiveOrdersByDriver(driverId: number) {
 export async function getOrdersByDriver(driverId: number) {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(orders).where(eq(orders.driverId, driverId)).orderBy(desc(orders.createdAt));
+  return db
+    .select()
+    .from(orders)
+    .where(eq(orders.driverId, driverId))
+    .orderBy(desc(orders.createdAt));
 }
 
 export async function createOrder(data: InsertOrder) {
@@ -1584,7 +1917,11 @@ export async function updateOrderStatus(
   // تسجيل موقع المندوب الفعلي لحظة استلام الطلب أو تسليمه (لعرضه على مسار الخريطة)
   if (status === "in_delivery" || status === "delivered") {
     try {
-      const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+      const [order] = await db
+        .select()
+        .from(orders)
+        .where(eq(orders.id, id))
+        .limit(1);
       if (order?.driverId) {
         const [driver] = await db
           .select()
@@ -1618,7 +1955,10 @@ export async function assignDriverToOrder(orderId: number, driverId: number) {
 }
 
 // إعادة إسناد طلب نشط (مقبول/قيد التوصيل) إلى مندوب آخر من الإدارة
-export async function reassignOrderToDriver(orderId: number, newDriverId: number) {
+export async function reassignOrderToDriver(
+  orderId: number,
+  newDriverId: number
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db
@@ -1656,19 +1996,26 @@ export async function getOrderReassignments(orderId: number) {
   if (rows.length === 0) return [];
   const driverIds = Array.from(
     new Set(
-      rows.flatMap((r) => [r.fromDriverId, r.toDriverId]).filter((v): v is number => v !== null)
+      rows
+        .flatMap(r => [r.fromDriverId, r.toDriverId])
+        .filter((v): v is number => v !== null)
     )
   );
   const driverRows = driverIds.length
-    ? await db.select({ id: drivers.id, name: drivers.name }).from(drivers).where(inArray(drivers.id, driverIds))
+    ? await db
+        .select({ id: drivers.id, name: drivers.name })
+        .from(drivers)
+        .where(inArray(drivers.id, driverIds))
     : [];
-  const nameMap = new Map(driverRows.map((d) => [d.id, d.name]));
-  return rows.map((r) => ({
+  const nameMap = new Map(driverRows.map(d => [d.id, d.name]));
+  return rows.map(r => ({
     id: r.id,
     orderId: r.orderId,
     fromDriverId: r.fromDriverId,
     toDriverId: r.toDriverId,
-    fromDriverName: r.fromDriverId ? (nameMap.get(r.fromDriverId) ?? null) : null,
+    fromDriverName: r.fromDriverId
+      ? (nameMap.get(r.fromDriverId) ?? null)
+      : null,
     toDriverName: nameMap.get(r.toDriverId) ?? null,
     reassignedBy: r.reassignedBy,
     createdAt: r.createdAt,
@@ -1689,18 +2036,27 @@ export async function getDelayedAcceptedOrders(delayMinutes = 15) {
       customerId: orders.customerId,
     })
     .from(orders)
-    .where(and(eq(orders.status, "accepted"), lte(orders.acceptedAt, threshold)))
+    .where(
+      and(eq(orders.status, "accepted"), lte(orders.acceptedAt, threshold))
+    )
     .orderBy(orders.acceptedAt);
   if (rows.length === 0) return [];
-  const driverIds = Array.from(new Set(rows.map((r) => r.driverId).filter((v): v is number => v !== null)));
+  const driverIds = Array.from(
+    new Set(rows.map(r => r.driverId).filter((v): v is number => v !== null))
+  );
   const driverRows = driverIds.length
-    ? await db.select({ id: drivers.id, name: drivers.name }).from(drivers).where(inArray(drivers.id, driverIds))
+    ? await db
+        .select({ id: drivers.id, name: drivers.name })
+        .from(drivers)
+        .where(inArray(drivers.id, driverIds))
     : [];
-  const nameMap = new Map(driverRows.map((d) => [d.id, d.name]));
-  return rows.map((r) => ({
+  const nameMap = new Map(driverRows.map(d => [d.id, d.name]));
+  return rows.map(r => ({
     ...r,
     driverName: r.driverId ? (nameMap.get(r.driverId) ?? null) : null,
-    delayMinutes: r.acceptedAt ? Math.floor((Date.now() - r.acceptedAt.getTime()) / 60000) : null,
+    delayMinutes: r.acceptedAt
+      ? Math.floor((Date.now() - r.acceptedAt.getTime()) / 60000)
+      : null,
   }));
 }
 
@@ -1738,7 +2094,12 @@ export async function getNotificationsForDriver(driverId: number, limit = 30) {
   return db
     .select()
     .from(notifications)
-    .where(and(eq(notifications.targetType, "driver"), eq(notifications.targetId, driverId)))
+    .where(
+      and(
+        eq(notifications.targetType, "driver"),
+        eq(notifications.targetId, driverId)
+      )
+    )
     .orderBy(desc(notifications.createdAt))
     .limit(limit);
 }
@@ -1750,7 +2111,13 @@ export async function markDriverNotificationRead(id: number, driverId: number) {
   const rows = await db
     .select()
     .from(notifications)
-    .where(and(eq(notifications.id, id), eq(notifications.targetType, "driver"), eq(notifications.targetId, driverId)))
+    .where(
+      and(
+        eq(notifications.id, id),
+        eq(notifications.targetType, "driver"),
+        eq(notifications.targetId, driverId)
+      )
+    )
     .limit(1);
   if (rows.length === 0) return false;
   if (!rows[0].isRead) {
@@ -1769,19 +2136,34 @@ export async function getInstructionNotifications(limit = 50) {
   return db
     .select()
     .from(notifications)
-    .where(and(eq(notifications.targetType, "driver"), like(notifications.title, "تعليمات%")))
+    .where(
+      and(
+        eq(notifications.targetType, "driver"),
+        like(notifications.title, "تعليمات%")
+      )
+    )
     .orderBy(desc(notifications.createdAt))
     .limit(limit);
 }
 
 // تسجيل رد المندوب على إشعار تعليمات (يتحقق من ملكية الإشعار للمندوب)
-export async function saveDriverNotificationReply(id: number, driverId: number, reply: string) {
+export async function saveDriverNotificationReply(
+  id: number,
+  driverId: number,
+  reply: string
+) {
   const db = await getDb();
   if (!db) return false;
   const rows = await db
     .select()
     .from(notifications)
-    .where(and(eq(notifications.id, id), eq(notifications.targetType, "driver"), eq(notifications.targetId, driverId)))
+    .where(
+      and(
+        eq(notifications.id, id),
+        eq(notifications.targetType, "driver"),
+        eq(notifications.targetId, driverId)
+      )
+    )
     .limit(1);
   if (rows.length === 0) return false;
   await db
@@ -1833,14 +2215,20 @@ export async function getConversationMessages(driverId: number, limit = 100) {
     .select()
     .from(conversationMessages)
     .where(eq(conversationMessages.driverId, driverId))
-    .orderBy(desc(conversationMessages.createdAt), desc(conversationMessages.id))
+    .orderBy(
+      desc(conversationMessages.createdAt),
+      desc(conversationMessages.id)
+    )
     .limit(limit);
   return rows.reverse();
 }
 
 // تعليم رسائل الطرف الآخر كمقروءة
 // reader = "driver" يقرأ رسائل admin/supervisor، وreader = "staff" يقرأ رسائل المندوب
-export async function markConversationRead(driverId: number, reader: "driver" | "staff") {
+export async function markConversationRead(
+  driverId: number,
+  reader: "driver" | "staff"
+) {
   const db = await getDb();
   if (!db) return;
   const senderCond =
@@ -1889,7 +2277,7 @@ export async function getConversationSummaries() {
     })
     .from(conversationMessages)
     .groupBy(conversationMessages.driverId);
-  return rows.map((r) => ({
+  return rows.map(r => ({
     driverId: r.driverId,
     lastMessageAt: r.lastMessageAt,
     unreadFromDriver: Number(r.unreadFromDriver ?? 0),
@@ -1901,7 +2289,9 @@ export async function getConversationSummaries() {
 export async function deleteConversationForDriver(driverId: number) {
   const db = await getDb();
   if (!db) return;
-  await db.delete(conversationMessages).where(eq(conversationMessages.driverId, driverId));
+  await db
+    .delete(conversationMessages)
+    .where(eq(conversationMessages.driverId, driverId));
 }
 
 // ==================== SESSIONS (Driver/Customer JWT) ====================
@@ -1919,7 +2309,11 @@ export async function createSession(
 export async function getSession(token: string) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(sessions).where(eq(sessions.token, token)).limit(1);
+  const result = await db
+    .select()
+    .from(sessions)
+    .where(eq(sessions.token, token))
+    .limit(1);
   return result[0];
 }
 
@@ -1932,34 +2326,48 @@ export async function deleteSession(token: string) {
 // ==================== STATS ====================
 export async function getOrderStats() {
   const db = await getDb();
-  if (!db) return { total: 0, new: 0, accepted: 0, in_delivery: 0, delivered: 0, cancelled: 0 };
+  if (!db)
+    return {
+      total: 0,
+      new: 0,
+      accepted: 0,
+      in_delivery: 0,
+      delivered: 0,
+      cancelled: 0,
+    };
   const allOrders = await db.select().from(orders);
   return {
     total: allOrders.length,
-    new: allOrders.filter((o) => o.status === "new").length,
-    accepted: allOrders.filter((o) => o.status === "accepted").length,
-    in_delivery: allOrders.filter((o) => o.status === "in_delivery").length,
-    delivered: allOrders.filter((o) => o.status === "delivered").length,
-    cancelled: allOrders.filter((o) => o.status === "cancelled").length,
+    new: allOrders.filter(o => o.status === "new").length,
+    accepted: allOrders.filter(o => o.status === "accepted").length,
+    in_delivery: allOrders.filter(o => o.status === "in_delivery").length,
+    delivered: allOrders.filter(o => o.status === "delivered").length,
+    cancelled: allOrders.filter(o => o.status === "cancelled").length,
   };
 }
 
 // إحصائيات اليوم: الطلبات المنشأة اليوم، المسلّمة اليوم، الملغاة اليوم
 export async function getTodayOrderStats() {
   const db = await getDb();
-  if (!db) return { newToday: 0, deliveredToday: 0, cancelledToday: 0, totalToday: 0 };
+  if (!db)
+    return { newToday: 0, deliveredToday: 0, cancelledToday: 0, totalToday: 0 };
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
-  const todayOrders = await db.select().from(orders).where(gte(orders.createdAt, startOfDay));
+  const todayOrders = await db
+    .select()
+    .from(orders)
+    .where(gte(orders.createdAt, startOfDay));
   // المسلّمة اليوم تُحسب حسب وقت التسليم وليس وقت الإنشاء
   const deliveredToday = await db
     .select({ id: orders.id })
     .from(orders)
-    .where(and(eq(orders.status, "delivered"), gte(orders.deliveredAt, startOfDay)));
+    .where(
+      and(eq(orders.status, "delivered"), gte(orders.deliveredAt, startOfDay))
+    );
   return {
-    newToday: todayOrders.filter((o) => o.status === "new").length,
+    newToday: todayOrders.filter(o => o.status === "new").length,
     deliveredToday: deliveredToday.length,
-    cancelledToday: todayOrders.filter((o) => o.status === "cancelled").length,
+    cancelledToday: todayOrders.filter(o => o.status === "cancelled").length,
     totalToday: todayOrders.length,
   };
 }
@@ -2029,13 +2437,15 @@ export async function getStoreOrdersSummary() {
   for (const r of rows) {
     const itemsCount = countItems(r.storeItems);
     const amount = Number(r.grandTotal ?? r.subtotal ?? 0) || 0;
-    if (r.createdAt && new Date(r.createdAt) >= startOfDay) summary.todayCount += 1;
+    if (r.createdAt && new Date(r.createdAt) >= startOfDay)
+      summary.todayCount += 1;
     if (r.approvalStatus === "pending") summary.pendingApprovalCount += 1;
     if (r.status !== "new") continue;
     summary.newCount += 1;
     summary.newRevenue += amount;
     summary.itemsCount += itemsCount;
-    if (r.fulfillmentType === "pickup" || r.deliveryOption === "pickup") summary.pickupCount += 1;
+    if (r.fulfillmentType === "pickup" || r.deliveryOption === "pickup")
+      summary.pickupCount += 1;
     else summary.deliveryCount += 1;
     if (summary.recent.length < 6) {
       summary.recent.push({
@@ -2057,20 +2467,51 @@ export async function getStoreOrdersSummary() {
 // تقرير طرق الدفع: تجميع الطلبات المسلّمة حسب الشهر وطريقة الدفع
 export async function getPaymentReport() {
   const db = await getDb();
-  if (!db) return [] as { month: string; deferred: number; card: number; benefit: number; cash: number; unspecified: number; total: number }[];
+  if (!db)
+    return [] as {
+      month: string;
+      deferred: number;
+      card: number;
+      benefit: number;
+      cash: number;
+      unspecified: number;
+      total: number;
+    }[];
   const delivered = await db
     .select()
     .from(orders)
     .where(eq(orders.status, "delivered"))
     .orderBy(desc(orders.deliveredAt));
-  const map = new Map<string, { deferred: number; card: number; benefit: number; cash: number; unspecified: number; total: number }>();
+  const map = new Map<
+    string,
+    {
+      deferred: number;
+      card: number;
+      benefit: number;
+      cash: number;
+      unspecified: number;
+      total: number;
+    }
+  >();
   for (const o of delivered) {
     const date = o.deliveredAt ?? o.createdAt;
     if (!date) continue;
     const d = new Date(date);
     const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const entry = map.get(month) ?? { deferred: 0, card: 0, benefit: 0, cash: 0, unspecified: 0, total: 0 };
-    const method = o.paymentMethod as "deferred" | "card" | "benefit" | "cash" | null;
+    const entry = map.get(month) ?? {
+      deferred: 0,
+      card: 0,
+      benefit: 0,
+      cash: 0,
+      unspecified: 0,
+      total: 0,
+    };
+    const method = o.paymentMethod as
+      | "deferred"
+      | "card"
+      | "benefit"
+      | "cash"
+      | null;
     if (method === "deferred") entry.deferred += 1;
     else if (method === "card") entry.card += 1;
     else if (method === "benefit") entry.benefit += 1;
@@ -2087,9 +2528,18 @@ export async function getPaymentReport() {
 // تقرير نوع الاستلام: تجميع الطلبات (غير الملغاة) حسب الشهر ونوع الاستلام
 export async function getFulfillmentReport() {
   const db = await getDb();
-  if (!db) return [] as { month: string; delivery: number; pickup: number; total: number }[];
+  if (!db)
+    return [] as {
+      month: string;
+      delivery: number;
+      pickup: number;
+      total: number;
+    }[];
   const all = await db.select().from(orders).orderBy(desc(orders.createdAt));
-  const map = new Map<string, { delivery: number; pickup: number; total: number }>();
+  const map = new Map<
+    string,
+    { delivery: number; pickup: number; total: number }
+  >();
   for (const o of all) {
     if (o.status === "cancelled") continue;
     const d = new Date(o.createdAt);
@@ -2109,7 +2559,11 @@ export async function getFulfillmentReport() {
 export async function getAppSetting(key: string) {
   const db = await getDb();
   if (!db) return null;
-  const rows = await db.select().from(appSettings).where(eq(appSettings.settingKey, key)).limit(1);
+  const rows = await db
+    .select()
+    .from(appSettings)
+    .where(eq(appSettings.settingKey, key))
+    .limit(1);
   return rows[0]?.settingValue ?? null;
 }
 
@@ -2175,9 +2629,15 @@ export async function saveTaxSettings(input: {
     excisePricesInclusive: input.excisePricesInclusive,
     updatedByAdminId: input.updatedByAdminId ?? null,
   };
-  const [existing] = await db.select({ id: taxSettings.id }).from(taxSettings).limit(1);
+  const [existing] = await db
+    .select({ id: taxSettings.id })
+    .from(taxSettings)
+    .limit(1);
   if (existing) {
-    await db.update(taxSettings).set(values).where(eq(taxSettings.id, existing.id));
+    await db
+      .update(taxSettings)
+      .set(values)
+      .where(eq(taxSettings.id, existing.id));
     return existing.id;
   }
   const result = await db.insert(taxSettings).values(values);
@@ -2186,7 +2646,8 @@ export async function saveTaxSettings(input: {
 
 function parseTaxDate(value: Date | string) {
   const parsed = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(parsed.getTime())) throw new Error("نطاق التاريخ الضريبي غير صالح");
+  if (Number.isNaN(parsed.getTime()))
+    throw new Error("نطاق التاريخ الضريبي غير صالح");
   return parsed;
 }
 
@@ -2197,35 +2658,140 @@ export async function getTaxReport(input: { from: Date; to: Date }) {
   const to = parseTaxDate(input.to);
   if (!db) return buildEmptyTaxReport(settings, from, to);
 
-  const [posRows, orderRows, purchaseRows, purchaseItemRows, productRows, paymentRows, declarationRows] = await Promise.all([
-    db.select({ id: posSales.id, orderId: posSales.orderId, total: posSales.total, itemsJson: posSales.itemsJson, createdAt: posSales.createdAt })
-      .from(posSales).where(and(gte(posSales.createdAt, from), lte(posSales.createdAt, to))),
-    db.select({ id: orders.id, grandTotal: orders.grandTotal, subtotal: orders.subtotal, createdAt: orders.createdAt, storeItems: orders.storeItems, status: orders.status })
-      .from(orders).where(and(isNotNull(orders.storeItems), ne(orders.status, "cancelled"), gte(orders.createdAt, from), lte(orders.createdAt, to))),
-    db.select({ id: purchaseOrders.id, reference: purchaseOrders.reference, status: purchaseOrders.status, createdAt: purchaseOrders.createdAt, receivedAt: purchaseOrders.receivedAt, supplierName: purchaseOrders.supplierName })
-      .from(purchaseOrders).where(and(eq(purchaseOrders.status, "received"), gte(purchaseOrders.createdAt, from), lte(purchaseOrders.createdAt, to))),
-    db.select({ purchaseOrderId: purchaseOrderItems.purchaseOrderId, productId: purchaseOrderItems.productId, quantity: purchaseOrderItems.receivedQuantity, unitCost: purchaseOrderItems.unitCost })
+  const [
+    posRows,
+    orderRows,
+    purchaseRows,
+    purchaseItemRows,
+    productRows,
+    paymentRows,
+    declarationRows,
+  ] = await Promise.all([
+    db
+      .select({
+        id: posSales.id,
+        orderId: posSales.orderId,
+        total: posSales.total,
+        itemsJson: posSales.itemsJson,
+        createdAt: posSales.createdAt,
+      })
+      .from(posSales)
+      .where(and(gte(posSales.createdAt, from), lte(posSales.createdAt, to))),
+    db
+      .select({
+        id: orders.id,
+        grandTotal: orders.grandTotal,
+        subtotal: orders.subtotal,
+        createdAt: orders.createdAt,
+        storeItems: orders.storeItems,
+        status: orders.status,
+      })
+      .from(orders)
+      .where(
+        and(
+          isNotNull(orders.storeItems),
+          ne(orders.status, "cancelled"),
+          gte(orders.createdAt, from),
+          lte(orders.createdAt, to)
+        )
+      ),
+    db
+      .select({
+        id: purchaseOrders.id,
+        reference: purchaseOrders.reference,
+        status: purchaseOrders.status,
+        createdAt: purchaseOrders.createdAt,
+        receivedAt: purchaseOrders.receivedAt,
+        supplierName: purchaseOrders.supplierName,
+      })
+      .from(purchaseOrders)
+      .where(
+        and(
+          eq(purchaseOrders.status, "received"),
+          gte(purchaseOrders.createdAt, from),
+          lte(purchaseOrders.createdAt, to)
+        )
+      ),
+    db
+      .select({
+        purchaseOrderId: purchaseOrderItems.purchaseOrderId,
+        productId: purchaseOrderItems.productId,
+        quantity: purchaseOrderItems.receivedQuantity,
+        unitCost: purchaseOrderItems.unitCost,
+      })
       .from(purchaseOrderItems),
-    db.select({ id: storeProducts.id, name: storeProducts.name, taxCategory: storeProducts.taxCategory, taxType: storeProducts.taxType }).from(storeProducts),
-    db.select().from(taxPayments).where(and(lte(taxPayments.periodStart, to), gte(taxPayments.periodEnd, from))),
-    db.select().from(taxDeclarations).orderBy(desc(taxDeclarations.createdAt)).limit(50),
+    db
+      .select({
+        id: storeProducts.id,
+        name: storeProducts.name,
+        taxCategory: storeProducts.taxCategory,
+        taxType: storeProducts.taxType,
+      })
+      .from(storeProducts),
+    db
+      .select()
+      .from(taxPayments)
+      .where(
+        and(lte(taxPayments.periodStart, to), gte(taxPayments.periodEnd, from))
+      ),
+    db
+      .select()
+      .from(taxDeclarations)
+      .orderBy(desc(taxDeclarations.createdAt))
+      .limit(50),
   ]);
-  const posOrderIds = new Set(posRows.map((row) => row.orderId).filter((id): id is number => id != null));
-  const orderSales = orderRows.filter((row) => !posOrderIds.has(row.id)).reduce((sum, row) => sum + Number(row.grandTotal ?? row.subtotal ?? 0), 0);
-  const posSalesTotal = posRows.reduce((sum, row) => sum + Number(row.total ?? 0), 0);
+  const posOrderIds = new Set(
+    posRows.map(row => row.orderId).filter((id): id is number => id != null)
+  );
+  const orderSales = orderRows
+    .filter(row => !posOrderIds.has(row.id))
+    .reduce((sum, row) => sum + Number(row.grandTotal ?? row.subtotal ?? 0), 0);
+  const posSalesTotal = posRows.reduce(
+    (sum, row) => sum + Number(row.total ?? 0),
+    0
+  );
   const salesBase = posSalesTotal + orderSales;
-  const purchaseIds = new Set(purchaseRows.map((row) => row.id));
-  const purchasesBase = purchaseItemRows.filter((row) => purchaseIds.has(row.purchaseOrderId)).reduce((sum, row) => sum + Number(row.unitCost ?? 0) * Number(row.quantity ?? 0), 0);
+  const purchaseIds = new Set(purchaseRows.map(row => row.id));
+  const purchasesBase = purchaseItemRows
+    .filter(row => purchaseIds.has(row.purchaseOrderId))
+    .reduce(
+      (sum, row) => sum + Number(row.unitCost ?? 0) * Number(row.quantity ?? 0),
+      0
+    );
   const modes = {
-    vat: { enabled: settings.vatEnabled, rate: Number(settings.vatRate), pricesInclusive: settings.vatPricesInclusive },
-    excise: { enabled: settings.exciseEnabled, rate: Number(settings.exciseRate), pricesInclusive: settings.excisePricesInclusive },
+    vat: {
+      enabled: settings.vatEnabled,
+      rate: Number(settings.vatRate),
+      pricesInclusive: settings.vatPricesInclusive,
+    },
+    excise: {
+      enabled: settings.exciseEnabled,
+      rate: Number(settings.exciseRate),
+      pricesInclusive: settings.excisePricesInclusive,
+    },
   };
-  type SnapshotItem = { name?: string; productName?: string; lineTotal?: number | string; price?: number | string; qty?: number | string; quantity?: number | string; taxCategory?: "vat" | "excise" | "exempt"; taxType?: "inclusive" | "exclusive" | "exempt" };
-  const parseSnapshotItems = (raw: string | null | undefined): SnapshotItem[] => {
+  type SnapshotItem = {
+    name?: string;
+    productName?: string;
+    lineTotal?: number | string;
+    price?: number | string;
+    qty?: number | string;
+    quantity?: number | string;
+    taxCategory?: "vat" | "excise" | "exempt";
+    taxType?: "inclusive" | "exclusive" | "exempt";
+  };
+  const parseSnapshotItems = (
+    raw: string | null | undefined
+  ): SnapshotItem[] => {
     if (!raw) return [];
     try {
       const parsed = JSON.parse(raw) as unknown;
-      return Array.isArray(parsed) ? parsed.filter((item): item is SnapshotItem => typeof item === "object" && item !== null) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter(
+            (item): item is SnapshotItem =>
+              typeof item === "object" && item !== null
+          )
+        : [];
     } catch {
       return [];
     }
@@ -2234,46 +2800,135 @@ export async function getTaxReport(input: { from: Date; to: Date }) {
   let legacySalesBase = 0;
   for (const row of posRows) {
     const items = parseSnapshotItems(row.itemsJson);
-    if (items.some((item) => item.taxCategory || item.taxType)) salesItems.push(...items);
+    if (items.some(item => item.taxCategory || item.taxType))
+      salesItems.push(...items);
     else legacySalesBase += Number(row.total ?? 0);
   }
   for (const row of orderRows) {
     if (posOrderIds.has(row.id)) continue;
     const items = parseSnapshotItems(row.storeItems);
-    if (items.some((item) => item.taxCategory || item.taxType)) salesItems.push(...items);
+    if (items.some(item => item.taxCategory || item.taxType))
+      salesItems.push(...items);
     else legacySalesBase += Number(row.grandTotal ?? row.subtotal ?? 0);
   }
-  const classifiedSales = calculateClassifiedTax(salesItems.map((item) => ({
-    amount: Number(item.lineTotal ?? (Number(item.price ?? 0) * Number(item.quantity ?? item.qty ?? 0))),
-    taxCategory: item.taxCategory,
-    taxType: item.taxType,
-  })), modes);
-  type ProductTaxDetail = { name: string; category: "vat" | "excise" | "exempt" | "unclassified"; treatment: "inclusive" | "exclusive" | "exempt" | "unclassified"; quantity: number; baseAmount: string; vatAmount: string; exciseAmount: string; totalTax: string };
+  const classifiedSales = calculateClassifiedTax(
+    salesItems.map(item => ({
+      amount: Number(
+        item.lineTotal ??
+          Number(item.price ?? 0) * Number(item.quantity ?? item.qty ?? 0)
+      ),
+      taxCategory: item.taxCategory,
+      taxType: item.taxType,
+    })),
+    modes
+  );
+  type ProductTaxDetail = {
+    name: string;
+    category: "vat" | "excise" | "exempt" | "unclassified";
+    treatment: "inclusive" | "exclusive" | "exempt" | "unclassified";
+    quantity: number;
+    baseAmount: string;
+    vatAmount: string;
+    exciseAmount: string;
+    totalTax: string;
+  };
   const detailMap = new Map<string, ProductTaxDetail>();
-  const addProductDetail = (item: { name?: string; productName?: string; quantity?: number | string; qty?: number | string; amount: number; taxCategory?: "vat" | "excise" | "exempt"; taxType?: "inclusive" | "exclusive" | "exempt" }) => {
+  const addProductDetail = (item: {
+    name?: string;
+    productName?: string;
+    quantity?: number | string;
+    qty?: number | string;
+    amount: number;
+    taxCategory?: "vat" | "excise" | "exempt";
+    taxType?: "inclusive" | "exclusive" | "exempt";
+  }) => {
     const category = item.taxCategory ?? "unclassified";
     const treatment = item.taxType ?? "unclassified";
     const key = `${item.name ?? item.productName ?? "صنف غير مسمى"}|${category}|${treatment}`;
-    const breakdown = calculateClassifiedTax([{ amount: item.amount, taxCategory: item.taxCategory, taxType: item.taxType }], modes);
-    const previous = detailMap.get(key) ?? { name: item.name ?? item.productName ?? "صنف غير مسمى", category, treatment, quantity: 0, baseAmount: "0.000", vatAmount: "0.000", exciseAmount: "0.000", totalTax: "0.000" };
+    const breakdown = calculateClassifiedTax(
+      [
+        {
+          amount: item.amount,
+          taxCategory: item.taxCategory,
+          taxType: item.taxType,
+        },
+      ],
+      modes
+    );
+    const previous = detailMap.get(key) ?? {
+      name: item.name ?? item.productName ?? "صنف غير مسمى",
+      category,
+      treatment,
+      quantity: 0,
+      baseAmount: "0.000",
+      vatAmount: "0.000",
+      exciseAmount: "0.000",
+      totalTax: "0.000",
+    };
     const vat = Number(previous.vatAmount) + breakdown.vat.taxAmount;
     const excise = Number(previous.exciseAmount) + breakdown.excise.taxAmount;
-    const base = Number(previous.baseAmount) + breakdown.vat.baseAmount + breakdown.excise.baseAmount;
-    detailMap.set(key, { ...previous, quantity: previous.quantity + Number(item.quantity ?? item.qty ?? 0), baseAmount: formatTaxAmount(base), vatAmount: formatTaxAmount(vat), exciseAmount: formatTaxAmount(excise), totalTax: formatTaxAmount(vat + excise) });
+    const base =
+      Number(previous.baseAmount) +
+      breakdown.vat.baseAmount +
+      breakdown.excise.baseAmount;
+    detailMap.set(key, {
+      ...previous,
+      quantity: previous.quantity + Number(item.quantity ?? item.qty ?? 0),
+      baseAmount: formatTaxAmount(base),
+      vatAmount: formatTaxAmount(vat),
+      exciseAmount: formatTaxAmount(excise),
+      totalTax: formatTaxAmount(vat + excise),
+    });
   };
-  for (const item of salesItems) addProductDetail({ ...item, amount: Number(item.lineTotal ?? (Number(item.price ?? 0) * Number(item.quantity ?? item.qty ?? 0))) });
-  const purchaseProductMap = new Map(productRows.map((product) => [product.id, product]));
-  const purchaseItems = purchaseItemRows.filter((row) => purchaseIds.has(row.purchaseOrderId));
+  for (const item of salesItems)
+    addProductDetail({
+      ...item,
+      amount: Number(
+        item.lineTotal ??
+          Number(item.price ?? 0) * Number(item.quantity ?? item.qty ?? 0)
+      ),
+    });
+  const purchaseProductMap = new Map(
+    productRows.map(product => [product.id, product])
+  );
+  const purchaseItems = purchaseItemRows.filter(row =>
+    purchaseIds.has(row.purchaseOrderId)
+  );
   for (const row of purchaseItems) {
     const product = purchaseProductMap.get(row.productId);
-    if (product) addProductDetail({ name: product.name || `شراء #${row.productId}`, quantity: row.quantity, amount: Number(row.unitCost ?? 0) * Number(row.quantity ?? 0), taxCategory: product.taxCategory ?? undefined, taxType: product.taxType ?? undefined });
+    if (product)
+      addProductDetail({
+        name: product.name || `شراء #${row.productId}`,
+        quantity: row.quantity,
+        amount: Number(row.unitCost ?? 0) * Number(row.quantity ?? 0),
+        taxCategory: product.taxCategory ?? undefined,
+        taxType: product.taxType ?? undefined,
+      });
   }
-  const classifiedPurchases = calculateClassifiedTax(purchaseItems.filter((row) => purchaseProductMap.has(row.productId)).map((row) => {
-    const product = purchaseProductMap.get(row.productId)!;
-    return { amount: Number(row.unitCost ?? 0) * Number(row.quantity ?? 0), taxCategory: product.taxCategory, taxType: product.taxType };
-  }), modes);
-  const legacyPurchasesBase = purchaseItems.filter((row) => !purchaseProductMap.has(row.productId)).reduce((sum, row) => sum + Number(row.unitCost ?? 0) * Number(row.quantity ?? 0), 0);
-  const addBreakdown = (classified: TaxBreakdown, legacyBase: number, mode: { enabled: boolean; rate: number; pricesInclusive: boolean }): TaxBreakdown => {
+  const classifiedPurchases = calculateClassifiedTax(
+    purchaseItems
+      .filter(row => purchaseProductMap.has(row.productId))
+      .map(row => {
+        const product = purchaseProductMap.get(row.productId)!;
+        return {
+          amount: Number(row.unitCost ?? 0) * Number(row.quantity ?? 0),
+          taxCategory: product.taxCategory,
+          taxType: product.taxType,
+        };
+      }),
+    modes
+  );
+  const legacyPurchasesBase = purchaseItems
+    .filter(row => !purchaseProductMap.has(row.productId))
+    .reduce(
+      (sum, row) => sum + Number(row.unitCost ?? 0) * Number(row.quantity ?? 0),
+      0
+    );
+  const addBreakdown = (
+    classified: TaxBreakdown,
+    legacyBase: number,
+    mode: { enabled: boolean; rate: number; pricesInclusive: boolean }
+  ): TaxBreakdown => {
     const fallback = calculateTax(legacyBase, mode);
     return {
       baseAmount: classified.baseAmount + fallback.baseAmount,
@@ -2281,61 +2936,183 @@ export async function getTaxReport(input: { from: Date; to: Date }) {
       grossAmount: classified.grossAmount + fallback.grossAmount,
     };
   };
-  const vatSales = addBreakdown(classifiedSales.vat, legacySalesBase, modes.vat);
-  const vatPurchases = addBreakdown(classifiedPurchases.vat, legacyPurchasesBase, modes.vat);
-  const exciseSales = addBreakdown(classifiedSales.excise, legacySalesBase, modes.excise);
-  const excisePurchases = addBreakdown(classifiedPurchases.excise, legacyPurchasesBase, modes.excise);
+  const vatSales = addBreakdown(
+    classifiedSales.vat,
+    legacySalesBase,
+    modes.vat
+  );
+  const vatPurchases = addBreakdown(
+    classifiedPurchases.vat,
+    legacyPurchasesBase,
+    modes.vat
+  );
+  const exciseSales = addBreakdown(
+    classifiedSales.excise,
+    legacySalesBase,
+    modes.excise
+  );
+  const excisePurchases = addBreakdown(
+    classifiedPurchases.excise,
+    legacyPurchasesBase,
+    modes.excise
+  );
   const paymentSummary = (taxType: "vat" | "excise", netTax: number) => {
-    const rows = paymentRows.filter((row) => row.taxType === taxType);
-    const paid = rows.filter((row) => row.status === "paid").reduce((sum, row) => sum + Number(row.amount), 0);
-    const unpaid = rows.filter((row) => row.status === "unpaid").reduce((sum, row) => sum + Number(row.amount), 0);
-    return { paid: formatTaxAmount(paid), unpaid: formatTaxAmount(unpaid), outstanding: formatTaxAmount(Math.max(0, netTax - paid)), records: rows };
+    const rows = paymentRows.filter(row => row.taxType === taxType);
+    const paid = rows
+      .filter(row => row.status === "paid")
+      .reduce((sum, row) => sum + Number(row.amount), 0);
+    const unpaid = rows
+      .filter(row => row.status === "unpaid")
+      .reduce((sum, row) => sum + Number(row.amount), 0);
+    return {
+      paid: formatTaxAmount(paid),
+      unpaid: formatTaxAmount(unpaid),
+      outstanding: formatTaxAmount(Math.max(0, netTax - paid)),
+      records: rows,
+    };
   };
   return {
     settings,
     period: { from, to },
-    sales: { documents: posRows.length + orderRows.filter((row) => !posOrderIds.has(row.id)).length, gross: formatTaxAmount(salesBase), posGross: formatTaxAmount(posSalesTotal), onlineGross: formatTaxAmount(orderSales) },
-    purchases: { documents: purchaseRows.length, gross: formatTaxAmount(purchasesBase), suppliers: purchaseRows.map((row) => row.supplierName || row.reference) },
-    vat: { outputTax: formatTaxAmount(vatSales.taxAmount), inputTax: formatTaxAmount(vatPurchases.taxAmount), netTax: formatTaxAmount(vatSales.taxAmount - vatPurchases.taxAmount), payments: paymentSummary("vat", vatSales.taxAmount - vatPurchases.taxAmount) },
-    excise: { outputTax: formatTaxAmount(exciseSales.taxAmount), inputTax: formatTaxAmount(excisePurchases.taxAmount), netTax: formatTaxAmount(exciseSales.taxAmount - excisePurchases.taxAmount), payments: paymentSummary("excise", exciseSales.taxAmount - excisePurchases.taxAmount) },
+    sales: {
+      documents:
+        posRows.length +
+        orderRows.filter(row => !posOrderIds.has(row.id)).length,
+      gross: formatTaxAmount(salesBase),
+      posGross: formatTaxAmount(posSalesTotal),
+      onlineGross: formatTaxAmount(orderSales),
+    },
+    purchases: {
+      documents: purchaseRows.length,
+      gross: formatTaxAmount(purchasesBase),
+      suppliers: purchaseRows.map(row => row.supplierName || row.reference),
+    },
+    vat: {
+      outputTax: formatTaxAmount(vatSales.taxAmount),
+      inputTax: formatTaxAmount(vatPurchases.taxAmount),
+      netTax: formatTaxAmount(vatSales.taxAmount - vatPurchases.taxAmount),
+      payments: paymentSummary(
+        "vat",
+        vatSales.taxAmount - vatPurchases.taxAmount
+      ),
+    },
+    excise: {
+      outputTax: formatTaxAmount(exciseSales.taxAmount),
+      inputTax: formatTaxAmount(excisePurchases.taxAmount),
+      netTax: formatTaxAmount(
+        exciseSales.taxAmount - excisePurchases.taxAmount
+      ),
+      payments: paymentSummary(
+        "excise",
+        exciseSales.taxAmount - excisePurchases.taxAmount
+      ),
+    },
     declarations: declarationRows,
-    productDetails: Array.from(detailMap.values()).sort((a, b) => Number(b.totalTax) - Number(a.totalTax)),
+    productDetails: Array.from(detailMap.values()).sort(
+      (a, b) => Number(b.totalTax) - Number(a.totalTax)
+    ),
   };
 }
 
-function buildEmptyTaxReport(settings: TaxSettings | typeof DEFAULT_TAX_SETTINGS, from: Date, to: Date) {
-  const zero = { outputTax: "0.000", inputTax: "0.000", netTax: "0.000", payments: { paid: "0.000", unpaid: "0.000", outstanding: "0.000", records: [] } };
-  return { settings, period: { from, to }, sales: { documents: 0, gross: "0.000", posGross: "0.000", onlineGross: "0.000" }, purchases: { documents: 0, gross: "0.000", suppliers: [] as string[] }, vat: zero, excise: zero, declarations: [], productDetails: [] };
+function buildEmptyTaxReport(
+  settings: TaxSettings | typeof DEFAULT_TAX_SETTINGS,
+  from: Date,
+  to: Date
+) {
+  const zero = {
+    outputTax: "0.000",
+    inputTax: "0.000",
+    netTax: "0.000",
+    payments: {
+      paid: "0.000",
+      unpaid: "0.000",
+      outstanding: "0.000",
+      records: [],
+    },
+  };
+  return {
+    settings,
+    period: { from, to },
+    sales: {
+      documents: 0,
+      gross: "0.000",
+      posGross: "0.000",
+      onlineGross: "0.000",
+    },
+    purchases: { documents: 0, gross: "0.000", suppliers: [] as string[] },
+    vat: zero,
+    excise: zero,
+    declarations: [],
+    productDetails: [],
+  };
 }
 
 export async function listTaxPayments(limit = 100) {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(taxPayments).orderBy(desc(taxPayments.periodEnd), desc(taxPayments.id)).limit(limit);
+  return db
+    .select()
+    .from(taxPayments)
+    .orderBy(desc(taxPayments.periodEnd), desc(taxPayments.id))
+    .limit(limit);
 }
 
 export async function createTaxPayment(input: {
-  taxType: "vat" | "excise"; periodStart: Date; periodEnd: Date; amount: string; status: "paid" | "unpaid"; paymentReference?: string | null; paidAt?: Date | null; notes?: string | null; createdByAdminId?: number | null;
+  taxType: "vat" | "excise";
+  periodStart: Date;
+  periodEnd: Date;
+  amount: string;
+  status: "paid" | "unpaid";
+  paymentReference?: string | null;
+  paidAt?: Date | null;
+  notes?: string | null;
+  createdByAdminId?: number | null;
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(taxPayments).values({ ...input, paymentReference: input.paymentReference?.trim() || null, notes: input.notes?.trim() || null });
+  const result = await db
+    .insert(taxPayments)
+    .values({
+      ...input,
+      paymentReference: input.paymentReference?.trim() || null,
+      notes: input.notes?.trim() || null,
+    });
   return Number(result[0].insertId);
 }
 
 export async function createTaxDeclaration(input: {
-  taxType: "vat" | "excise"; periodStart: Date; periodEnd: Date; outputTax: string; inputTax: string; netTax: string; reference?: string | null; createdByAdminId?: number | null;
+  taxType: "vat" | "excise";
+  periodStart: Date;
+  periodEnd: Date;
+  outputTax: string;
+  inputTax: string;
+  netTax: string;
+  reference?: string | null;
+  createdByAdminId?: number | null;
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(taxDeclarations).values({ ...input, reference: input.reference?.trim() || null });
+  const result = await db
+    .insert(taxDeclarations)
+    .values({ ...input, reference: input.reference?.trim() || null });
   return Number(result[0].insertId);
 }
 
-export async function updateTaxDeclarationStatus(id: number, status: "draft" | "submitted" | "accepted" | "rejected", reference?: string | null) {
+export async function updateTaxDeclarationStatus(
+  id: number,
+  status: "draft" | "submitted" | "accepted" | "rejected",
+  reference?: string | null
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.update(taxDeclarations).set({ status, reference: reference?.trim() || undefined, submittedAt: status === "submitted" ? new Date() : undefined }).where(eq(taxDeclarations.id, id));
+  await db
+    .update(taxDeclarations)
+    .set({
+      status,
+      reference: reference?.trim() || undefined,
+      submittedAt: status === "submitted" ? new Date() : undefined,
+    })
+    .where(eq(taxDeclarations.id, id));
   return { success: true };
 }
 
@@ -2350,7 +3127,10 @@ const DEFAULT_POS_TERMINAL = {
 async function ensureDefaultPosTerminal() {
   const db = await getDb();
   if (!db) return;
-  const existing = await db.select({ id: posTerminals.id }).from(posTerminals).limit(1);
+  const existing = await db
+    .select({ id: posTerminals.id })
+    .from(posTerminals)
+    .limit(1);
   if (existing.length > 0) return;
   await db.insert(posTerminals).values(DEFAULT_POS_TERMINAL);
 }
@@ -2370,7 +3150,10 @@ export async function listAllPosTerminals() {
   const db = await getDb();
   if (!db) return [];
   await ensureDefaultPosTerminal();
-  return db.select().from(posTerminals).orderBy(posTerminals.name, posTerminals.id);
+  return db
+    .select()
+    .from(posTerminals)
+    .orderBy(posTerminals.name, posTerminals.id);
 }
 
 export async function createPosTerminal(input: {
@@ -2384,7 +3167,11 @@ export async function createPosTerminal(input: {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db.insert(posTerminals).values(input);
-  const rows = await db.select().from(posTerminals).where(eq(posTerminals.code, input.code)).limit(1);
+  const rows = await db
+    .select()
+    .from(posTerminals)
+    .where(eq(posTerminals.code, input.code))
+    .limit(1);
   return rows[0];
 }
 
@@ -2418,7 +3205,11 @@ export async function updatePosTerminal(input: {
 export async function getPosTerminalById(terminalId: number) {
   const db = await getDb();
   if (!db) return undefined;
-  const rows = await db.select().from(posTerminals).where(eq(posTerminals.id, terminalId)).limit(1);
+  const rows = await db
+    .select()
+    .from(posTerminals)
+    .where(eq(posTerminals.id, terminalId))
+    .limit(1);
   return rows[0];
 }
 
@@ -2445,7 +3236,7 @@ export async function savePosTerminalSettings(input: {
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.transaction(async (tx) => {
+  await db.transaction(async tx => {
     await tx
       .insert(posTerminalSettings)
       .values({
@@ -2472,14 +3263,20 @@ export async function savePosTerminalSettings(input: {
   });
 }
 
-export async function listPosTerminalSettingsAudit(terminalId: number, limit = 12) {
+export async function listPosTerminalSettingsAudit(
+  terminalId: number,
+  limit = 12
+) {
   const db = await getDb();
   if (!db) return [];
   return db
     .select()
     .from(posTerminalSettingsAudit)
     .where(eq(posTerminalSettingsAudit.terminalId, terminalId))
-    .orderBy(desc(posTerminalSettingsAudit.changedAt), desc(posTerminalSettingsAudit.id))
+    .orderBy(
+      desc(posTerminalSettingsAudit.changedAt),
+      desc(posTerminalSettingsAudit.id)
+    )
     .limit(limit);
 }
 
@@ -2489,8 +3286,16 @@ export async function getOpenPosCashRegisterShift(terminalId: number) {
   const rows = await db
     .select()
     .from(posCashRegisterShifts)
-    .where(and(eq(posCashRegisterShifts.terminalId, terminalId), eq(posCashRegisterShifts.status, "open")))
-    .orderBy(desc(posCashRegisterShifts.openedAt), desc(posCashRegisterShifts.id))
+    .where(
+      and(
+        eq(posCashRegisterShifts.terminalId, terminalId),
+        eq(posCashRegisterShifts.status, "open")
+      )
+    )
+    .orderBy(
+      desc(posCashRegisterShifts.openedAt),
+      desc(posCashRegisterShifts.id)
+    )
     .limit(1);
   return rows[0];
 }
@@ -2506,7 +3311,12 @@ export async function openPosCashRegisterShift(input: {
   const rows = await db
     .select()
     .from(posCashRegisterShifts)
-    .where(and(eq(posCashRegisterShifts.terminalId, input.terminalId), eq(posCashRegisterShifts.status, "open")))
+    .where(
+      and(
+        eq(posCashRegisterShifts.terminalId, input.terminalId),
+        eq(posCashRegisterShifts.status, "open")
+      )
+    )
     .orderBy(desc(posCashRegisterShifts.id))
     .limit(1);
   return rows[0];
@@ -2521,7 +3331,7 @@ export async function closePosCashRegisterShift(input: {
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const postedSalesCount = await db.transaction(async (tx) => {
+  const postedSalesCount = await db.transaction(async tx => {
     const closedAt = new Date();
     const shiftResult = await tx
       .update(posCashRegisterShifts)
@@ -2540,34 +3350,54 @@ export async function closePosCashRegisterShift(input: {
         and(
           eq(posCashRegisterShifts.id, input.shiftId),
           eq(posCashRegisterShifts.terminalId, input.terminalId),
-          eq(posCashRegisterShifts.status, "open"),
-        ),
+          eq(posCashRegisterShifts.status, "open")
+        )
       );
-    if (Number(shiftResult[0].affectedRows ?? 0) !== 1) throw new Error("وردية نقاط البيع غير مفتوحة أو تم إغلاقها مسبقاً");
+    if (Number(shiftResult[0].affectedRows ?? 0) !== 1)
+      throw new Error("وردية نقاط البيع غير مفتوحة أو تم إغلاقها مسبقاً");
     const salesResult = await tx
       .update(posSales)
       .set({ postedAt: closedAt, postedByAdminId: input.closedByAdminId })
-      .where(and(eq(posSales.terminalId, input.terminalId), eq(posSales.shiftId, input.shiftId), isNull(posSales.postedAt)));
+      .where(
+        and(
+          eq(posSales.terminalId, input.terminalId),
+          eq(posSales.shiftId, input.shiftId),
+          isNull(posSales.postedAt)
+        )
+      );
     return Number(salesResult[0].affectedRows ?? 0);
   });
-  return { openShift: await getOpenPosCashRegisterShift(input.terminalId), postedSalesCount };
+  return {
+    openShift: await getOpenPosCashRegisterShift(input.terminalId),
+    postedSalesCount,
+  };
 }
 
-export async function listPosCashRegisterShifts(terminalId: number, limit = 12) {
+export async function listPosCashRegisterShifts(
+  terminalId: number,
+  limit = 12
+) {
   const db = await getDb();
   if (!db) return [];
   return db
     .select()
     .from(posCashRegisterShifts)
     .where(eq(posCashRegisterShifts.terminalId, terminalId))
-    .orderBy(desc(posCashRegisterShifts.openedAt), desc(posCashRegisterShifts.id))
+    .orderBy(
+      desc(posCashRegisterShifts.openedAt),
+      desc(posCashRegisterShifts.id)
+    )
     .limit(limit);
 }
 
 export async function getPosCashRegisterShiftById(shiftId: number) {
   const db = await getDb();
   if (!db) return undefined;
-  const rows = await db.select().from(posCashRegisterShifts).where(eq(posCashRegisterShifts.id, shiftId)).limit(1);
+  const rows = await db
+    .select()
+    .from(posCashRegisterShifts)
+    .where(eq(posCashRegisterShifts.id, shiftId))
+    .limit(1);
   return rows[0];
 }
 
@@ -2583,25 +3413,37 @@ export type PosShiftArchiveFilters = {
 };
 
 /** سجل تقارير الإغلاق المغلقة مع فلاتر زمنية وحالة الاعتماد والأرشفة. */
-export async function listPosCashRegisterShiftArchive(filters: PosShiftArchiveFilters = {}) {
+export async function listPosCashRegisterShiftArchive(
+  filters: PosShiftArchiveFilters = {}
+) {
   const db = await getDb();
   if (!db) return [];
 
   const conditions = [eq(posCashRegisterShifts.status, "closed")];
-  if (filters.terminalId) conditions.push(eq(posCashRegisterShifts.terminalId, filters.terminalId));
-  if (filters.approvalStatus) conditions.push(eq(posCashRegisterShifts.approvalStatus, filters.approvalStatus));
-  if (filters.from) conditions.push(gte(posCashRegisterShifts.closedAt, filters.from));
-  if (filters.to) conditions.push(lte(posCashRegisterShifts.closedAt, filters.to));
-  if (filters.archiveState === "archived") conditions.push(isNotNull(posCashRegisterShifts.archivedAt));
-  if (filters.archiveState === "active") conditions.push(isNull(posCashRegisterShifts.archivedAt));
+  if (filters.terminalId)
+    conditions.push(eq(posCashRegisterShifts.terminalId, filters.terminalId));
+  if (filters.approvalStatus)
+    conditions.push(
+      eq(posCashRegisterShifts.approvalStatus, filters.approvalStatus)
+    );
+  if (filters.from)
+    conditions.push(gte(posCashRegisterShifts.closedAt, filters.from));
+  if (filters.to)
+    conditions.push(lte(posCashRegisterShifts.closedAt, filters.to));
+  if (filters.archiveState === "archived")
+    conditions.push(isNotNull(posCashRegisterShifts.archivedAt));
+  if (filters.archiveState === "active")
+    conditions.push(isNull(posCashRegisterShifts.archivedAt));
 
-  const requestedBranchIds = filters.branchId ? [filters.branchId] : filters.branchIds;
+  const requestedBranchIds = filters.branchId
+    ? [filters.branchId]
+    : filters.branchIds;
   if (requestedBranchIds?.length) {
     const branchTerminals = await db
       .select({ id: posTerminals.id })
       .from(posTerminals)
       .where(inArray(posTerminals.branchId, requestedBranchIds));
-    const terminalIds = branchTerminals.map((terminal) => terminal.id);
+    const terminalIds = branchTerminals.map(terminal => terminal.id);
     if (terminalIds.length === 0) return [];
     conditions.push(inArray(posCashRegisterShifts.terminalId, terminalIds));
   }
@@ -2610,10 +3452,19 @@ export async function listPosCashRegisterShiftArchive(filters: PosShiftArchiveFi
     .select()
     .from(posCashRegisterShifts)
     .where(and(...conditions))
-    .orderBy(desc(posCashRegisterShifts.closedAt), desc(posCashRegisterShifts.id))
+    .orderBy(
+      desc(posCashRegisterShifts.closedAt),
+      desc(posCashRegisterShifts.id)
+    )
     .limit(Math.min(Math.max(filters.limit ?? 100, 1), 250));
-  const reports = await Promise.all(shifts.map((shift) => getPosCashRegisterShiftCloseout(shift.terminalId, shift.id)));
-  return reports.filter((report): report is NonNullable<typeof report> => report !== undefined);
+  const reports = await Promise.all(
+    shifts.map(shift =>
+      getPosCashRegisterShiftCloseout(shift.terminalId, shift.id)
+    )
+  );
+  return reports.filter(
+    (report): report is NonNullable<typeof report> => report !== undefined
+  );
 }
 
 /** ينقل التقرير المعتمد أو المرفوض إلى الأرشيف من دون أي حذف للبيانات المالية. */
@@ -2625,7 +3476,8 @@ export async function setPosCashRegisterShiftArchived(input: {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   const shift = await getPosCashRegisterShiftById(input.shiftId);
-  if (!shift || shift.status !== "closed" || shift.approvalStatus === "pending") return undefined;
+  if (!shift || shift.status !== "closed" || shift.approvalStatus === "pending")
+    return undefined;
   await db
     .update(posCashRegisterShifts)
     .set({
@@ -2636,7 +3488,10 @@ export async function setPosCashRegisterShiftArchived(input: {
   return getPosCashRegisterShiftCloseout(shift.terminalId, shift.id);
 }
 
-export async function getPosCashRegisterShiftCloseout(terminalId: number, shiftId: number) {
+export async function getPosCashRegisterShiftCloseout(
+  terminalId: number,
+  shiftId: number
+) {
   const db = await getDb();
   if (!db) return undefined;
   const [terminal, shiftRows] = await Promise.all([
@@ -2644,16 +3499,27 @@ export async function getPosCashRegisterShiftCloseout(terminalId: number, shiftI
     db
       .select()
       .from(posCashRegisterShifts)
-      .where(and(eq(posCashRegisterShifts.id, shiftId), eq(posCashRegisterShifts.terminalId, terminalId)))
+      .where(
+        and(
+          eq(posCashRegisterShifts.id, shiftId),
+          eq(posCashRegisterShifts.terminalId, terminalId)
+        )
+      )
       .limit(1),
   ]);
   const shift = shiftRows[0];
   if (!terminal || !shift) return undefined;
   const [openedBy, closedBy, assignedCashier, reviewedBy] = await Promise.all([
     getAdminById(shift.openedByAdminId),
-    shift.closedByAdminId ? getAdminById(shift.closedByAdminId) : Promise.resolve(undefined),
-    terminal.assignedCashierAdminId ? getAdminById(terminal.assignedCashierAdminId) : Promise.resolve(undefined),
-    shift.reviewedByAdminId ? getAdminById(shift.reviewedByAdminId) : Promise.resolve(undefined),
+    shift.closedByAdminId
+      ? getAdminById(shift.closedByAdminId)
+      : Promise.resolve(undefined),
+    terminal.assignedCashierAdminId
+      ? getAdminById(terminal.assignedCashierAdminId)
+      : Promise.resolve(undefined),
+    shift.reviewedByAdminId
+      ? getAdminById(shift.reviewedByAdminId)
+      : Promise.resolve(undefined),
   ]);
   const openingBalance = Number(shift.openingBalance ?? 0);
   const closingBalance = Number(shift.closingBalance ?? 0);
@@ -2669,11 +3535,22 @@ export async function getPosCashRegisterShiftCloseout(terminalId: number, shiftI
 }
 
 /** تقارير الإغلاق المغلقة التي تنتظر قراراً إدارياً نهائياً. */
-export async function listPendingPosCashRegisterShiftReviews(limit = 24, branchIds?: number[] | null) {
+export async function listPendingPosCashRegisterShiftReviews(
+  limit = 24,
+  branchIds?: number[] | null
+) {
   if (Array.isArray(branchIds) && branchIds.length === 0) return [];
-  const reports = await listPosCashRegisterShiftArchive({ approvalStatus: "pending", archiveState: "all", limit: 250 });
+  const reports = await listPosCashRegisterShiftArchive({
+    approvalStatus: "pending",
+    archiveState: "all",
+    limit: 250,
+  });
   const scopedReports = branchIds
-    ? reports.filter((report) => report.terminal.branchId !== null && branchIds.includes(report.terminal.branchId))
+    ? reports.filter(
+        report =>
+          report.terminal.branchId !== null &&
+          branchIds.includes(report.terminal.branchId)
+      )
     : reports;
   return scopedReports.slice(0, Math.min(limit, 100));
 }
@@ -2687,9 +3564,14 @@ export async function reviewPosCashRegisterShift(input: {
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const rows = await db.select().from(posCashRegisterShifts).where(eq(posCashRegisterShifts.id, input.shiftId)).limit(1);
+  const rows = await db
+    .select()
+    .from(posCashRegisterShifts)
+    .where(eq(posCashRegisterShifts.id, input.shiftId))
+    .limit(1);
   const shift = rows[0];
-  if (!shift || shift.status !== "closed" || shift.approvalStatus !== "pending") return undefined;
+  if (!shift || shift.status !== "closed" || shift.approvalStatus !== "pending")
+    return undefined;
   await db
     .update(posCashRegisterShifts)
     .set({
@@ -2698,7 +3580,12 @@ export async function reviewPosCashRegisterShift(input: {
       reviewedAt: new Date(),
       reviewNote: input.reviewNote?.trim() || null,
     })
-    .where(and(eq(posCashRegisterShifts.id, input.shiftId), eq(posCashRegisterShifts.approvalStatus, "pending")));
+    .where(
+      and(
+        eq(posCashRegisterShifts.id, input.shiftId),
+        eq(posCashRegisterShifts.approvalStatus, "pending")
+      )
+    );
   return getPosCashRegisterShiftCloseout(shift.terminalId, shift.id);
 }
 
@@ -2706,29 +3593,58 @@ export async function reviewPosCashRegisterShift(input: {
 export async function getPosTerminalStatusBoard() {
   const db = await getDb();
   if (!db) return [];
-  const [terminals, openShifts, pendingReviews, closedShifts] = await Promise.all([
-    listAllPosTerminals(),
-    db.select().from(posCashRegisterShifts).where(eq(posCashRegisterShifts.status, "open")),
-    db
-      .select()
-      .from(posCashRegisterShifts)
-      .where(and(eq(posCashRegisterShifts.status, "closed"), eq(posCashRegisterShifts.approvalStatus, "pending"))),
-    db.select().from(posCashRegisterShifts).where(eq(posCashRegisterShifts.status, "closed")),
-  ]);
+  const [terminals, openShifts, pendingReviews, closedShifts] =
+    await Promise.all([
+      listAllPosTerminals(),
+      db
+        .select()
+        .from(posCashRegisterShifts)
+        .where(eq(posCashRegisterShifts.status, "open")),
+      db
+        .select()
+        .from(posCashRegisterShifts)
+        .where(
+          and(
+            eq(posCashRegisterShifts.status, "closed"),
+            eq(posCashRegisterShifts.approvalStatus, "pending")
+          )
+        ),
+      db
+        .select()
+        .from(posCashRegisterShifts)
+        .where(eq(posCashRegisterShifts.status, "closed")),
+    ]);
   const now = Date.now();
-  const openByTerminal = new Map(openShifts.map((shift) => [shift.terminalId, shift]));
+  const openByTerminal = new Map(
+    openShifts.map(shift => [shift.terminalId, shift])
+  );
   const pendingCountByTerminal = new Map<number, number>();
   for (const shift of pendingReviews) {
-    pendingCountByTerminal.set(shift.terminalId, (pendingCountByTerminal.get(shift.terminalId) ?? 0) + 1);
+    pendingCountByTerminal.set(
+      shift.terminalId,
+      (pendingCountByTerminal.get(shift.terminalId) ?? 0) + 1
+    );
   }
-  const latestClosedByTerminal = new Map<number, (typeof closedShifts)[number]>();
+  const latestClosedByTerminal = new Map<
+    number,
+    (typeof closedShifts)[number]
+  >();
   for (const shift of closedShifts) {
     const current = latestClosedByTerminal.get(shift.terminalId);
-    if (!current || (shift.closedAt?.getTime() ?? 0) > (current.closedAt?.getTime() ?? 0)) latestClosedByTerminal.set(shift.terminalId, shift);
+    if (
+      !current ||
+      (shift.closedAt?.getTime() ?? 0) > (current.closedAt?.getTime() ?? 0)
+    )
+      latestClosedByTerminal.set(shift.terminalId, shift);
   }
-  return terminals.map((terminal) => {
+  return terminals.map(terminal => {
     const openShift = openByTerminal.get(terminal.id) ?? null;
-    const elapsedMinutes = openShift ? Math.max(0, Math.floor((now - new Date(openShift.openedAt).getTime()) / 60_000)) : 0;
+    const elapsedMinutes = openShift
+      ? Math.max(
+          0,
+          Math.floor((now - new Date(openShift.openedAt).getTime()) / 60_000)
+        )
+      : 0;
     const alertMinutes = terminal.openShiftAlertMinutes ?? 480;
     return {
       terminal,
@@ -2746,17 +3662,24 @@ export async function listOverduePosCashRegisterShifts() {
   const db = await getDb();
   if (!db) return [];
   const [openShifts, terminals] = await Promise.all([
-    db.select().from(posCashRegisterShifts).where(eq(posCashRegisterShifts.status, "open")),
+    db
+      .select()
+      .from(posCashRegisterShifts)
+      .where(eq(posCashRegisterShifts.status, "open")),
     listAllPosTerminals(),
   ]);
-  const terminalsById = new Map(terminals.map((terminal) => [terminal.id, terminal]));
+  const terminalsById = new Map(
+    terminals.map(terminal => [terminal.id, terminal])
+  );
   const now = Date.now();
   return openShifts
-    .map((shift) => {
+    .map(shift => {
       const terminal = terminalsById.get(shift.terminalId);
       if (!terminal) return null;
       const alertMinutes = terminal.openShiftAlertMinutes ?? 480;
-      const elapsedMinutes = Math.floor((now - new Date(shift.openedAt).getTime()) / 60_000);
+      const elapsedMinutes = Math.floor(
+        (now - new Date(shift.openedAt).getTime()) / 60_000
+      );
       if (elapsedMinutes < alertMinutes) return null;
       return { shift, terminal, alertMinutes, elapsedMinutes };
     })
@@ -2789,8 +3712,8 @@ export async function listActiveBannerSlides(audience: "driver" | "customer") {
         eq(bannerSlides.audience, audience),
         eq(bannerSlides.enabled, 1),
         or(isNull(bannerSlides.startAt), lte(bannerSlides.startAt, now)),
-        or(isNull(bannerSlides.endAt), gte(bannerSlides.endAt, now)),
-      ),
+        or(isNull(bannerSlides.endAt), gte(bannerSlides.endAt, now))
+      )
     )
     .orderBy(bannerSlides.sortOrder, bannerSlides.id)
     .limit(5);
@@ -2800,11 +3723,18 @@ export async function listActiveBannerSlides(audience: "driver" | "customer") {
 // يعيد قائمة الشرائح المفعّلة التي لم يُرسل لها إشعار تلقائي بعد (للربط مع نظام الإشعارات)
 export async function replaceBannerSlides(
   audience: "driver" | "customer",
-  slides: Array<Omit<InsertBannerSlide, "audience" | "sortOrder" | "views" | "clicks"> & { id?: number }>,
+  slides: Array<
+    Omit<InsertBannerSlide, "audience" | "sortOrder" | "views" | "clicks"> & {
+      id?: number;
+    }
+  >
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const existing = await db.select().from(bannerSlides).where(eq(bannerSlides.audience, audience));
+  const existing = await db
+    .select()
+    .from(bannerSlides)
+    .where(eq(bannerSlides.audience, audience));
   const keptIds = new Set<number>();
   for (let i = 0; i < slides.length; i++) {
     const s = slides[i];
@@ -2818,16 +3748,23 @@ export async function replaceBannerSlides(
       endAt: s.endAt ?? null,
       sortOrder: i,
     };
-    if (s.id && existing.some((e) => e.id === s.id)) {
+    if (s.id && existing.some(e => e.id === s.id)) {
       keptIds.add(s.id);
-      await db.update(bannerSlides).set(values).where(eq(bannerSlides.id, s.id));
+      await db
+        .update(bannerSlides)
+        .set(values)
+        .where(eq(bannerSlides.id, s.id));
     } else {
-      const result = await db.insert(bannerSlides).values({ ...values, audience });
-      const newId = Number((result as unknown as [{ insertId: number }])[0]?.insertId ?? 0);
+      const result = await db
+        .insert(bannerSlides)
+        .values({ ...values, audience });
+      const newId = Number(
+        (result as unknown as [{ insertId: number }])[0]?.insertId ?? 0
+      );
       if (newId) keptIds.add(newId);
     }
   }
-  const toDelete = existing.filter((e) => !keptIds.has(e.id)).map((e) => e.id);
+  const toDelete = existing.filter(e => !keptIds.has(e.id)).map(e => e.id);
   if (toDelete.length > 0) {
     await db.delete(bannerSlides).where(inArray(bannerSlides.id, toDelete));
   }
@@ -2836,15 +3773,23 @@ export async function replaceBannerSlides(
   const current = await db
     .select()
     .from(bannerSlides)
-    .where(and(eq(bannerSlides.audience, audience), inArray(bannerSlides.id, Array.from(keptIds))));
-  return current.filter((s) => s.enabled === 1 && !s.notifiedAt);
+    .where(
+      and(
+        eq(bannerSlides.audience, audience),
+        inArray(bannerSlides.id, Array.from(keptIds))
+      )
+    );
+  return current.filter(s => s.enabled === 1 && !s.notifiedAt);
 }
 
 // تعليم شرائح بنر بأن الإشعار التلقائي أُرسل لها
 export async function markBannerSlidesNotified(slideIds: number[]) {
   const db = await getDb();
   if (!db || slideIds.length === 0) return;
-  await db.update(bannerSlides).set({ notifiedAt: Date.now() }).where(inArray(bannerSlides.id, slideIds));
+  await db
+    .update(bannerSlides)
+    .set({ notifiedAt: Date.now() })
+    .where(inArray(bannerSlides.id, slideIds));
 }
 
 // تسجيل مشاهدات لمجموعة شرائح (تُستدعى عند عرض البنر)
@@ -2883,7 +3828,8 @@ export async function archiveOldDeliveredOrders(days = 90) {
         lte(orders.deliveredAt, cutoff)
       )
     );
-  const affected = (result as unknown as [{ affectedRows?: number }])[0]?.affectedRows ?? 0;
+  const affected =
+    (result as unknown as [{ affectedRows?: number }])[0]?.affectedRows ?? 0;
   return { archived: affected };
 }
 
@@ -2915,8 +3861,17 @@ export async function previewTestData() {
     testCustomers: 0,
     protectedCustomers: 0,
     totalCustomers: 0,
-    sampleTestCustomers: [] as { id: number; name: string; phone: string; reason: string }[],
-    sampleProtectedCustomers: [] as { id: number; name: string; phone: string }[],
+    sampleTestCustomers: [] as {
+      id: number;
+      name: string;
+      phone: string;
+      reason: string;
+    }[],
+    sampleProtectedCustomers: [] as {
+      id: number;
+      name: string;
+      phone: string;
+    }[],
     testDrivers: 0,
     protectedDrivers: 0,
     testAdmins: 0,
@@ -2924,13 +3879,23 @@ export async function previewTestData() {
     testUsers: 0,
     protectedUsers: 0,
     sampleTestDrivers: [] as { id: number; name: string; username: string }[],
-    sampleProtectedDrivers: [] as { id: number; name: string; username: string }[],
+    sampleProtectedDrivers: [] as {
+      id: number;
+      name: string;
+      username: string;
+    }[],
     sampleTestAdmins: [] as { id: number; name: string; username: string }[],
-    sampleTestUsers: [] as { id: number; name: string | null; email: string | null }[],
+    sampleTestUsers: [] as {
+      id: number;
+      name: string | null;
+      email: string | null;
+    }[],
   };
   if (!db) return empty;
 
-  const [ordersTotalRow] = await db.select({ c: sql<number>`COUNT(*)` }).from(orders);
+  const [ordersTotalRow] = await db
+    .select({ c: sql<number>`COUNT(*)` })
+    .from(orders);
   const [testOrdersRow] = await db
     .select({ c: sql<number>`COUNT(*)` })
     .from(orders)
@@ -2954,7 +3919,12 @@ export async function previewTestData() {
     .select({ id: customers.id, name: customers.name, phone: customers.phone })
     .from(customers);
 
-  const testList: { id: number; name: string; phone: string; reason: string }[] = [];
+  const testList: {
+    id: number;
+    name: string;
+    phone: string;
+    reason: string;
+  }[] = [];
   const protectedList: { id: number; name: string; phone: string }[] = [];
   for (const c of customerRows) {
     const verdict = classifyCustomer({
@@ -2963,17 +3933,48 @@ export async function previewTestData() {
       phone: c.phone,
       realOrdersCount: realCounts.get(c.id) ?? 0,
     });
-    if (verdict.isTest) testList.push({ id: c.id, name: c.name, phone: c.phone, reason: verdict.reason });
+    if (verdict.isTest)
+      testList.push({
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        reason: verdict.reason,
+      });
     else protectedList.push({ id: c.id, name: c.name, phone: c.phone });
   }
 
-  const driverRows = await db.select({ id: drivers.id, name: drivers.name, username: drivers.username }).from(drivers);
-  const testDrivers = driverRows.filter((d) => isTestDriverName(d.name) || isTestDriverUsername(d.username) || isTestAccount(d.username));
-  const protectedDrivers = driverRows.filter((d) => !testDrivers.some((testDriver) => testDriver.id === d.id));
-  const adminRows = await db.select({ id: admins.id, name: admins.name, username: admins.username }).from(admins);
-  const testAdmins = adminRows.filter((a) => a.username.toLowerCase() !== "admin");
-  const userRows = await db.select({ id: users.id, name: users.name, email: users.email, openId: users.openId }).from(users);
-  const testUsers = userRows.filter((u) => isTestAccount(u.name ?? "") || isTestAccount(u.email ?? "") || isTestAccount(u.openId));
+  const driverRows = await db
+    .select({ id: drivers.id, name: drivers.name, username: drivers.username })
+    .from(drivers);
+  const testDrivers = driverRows.filter(
+    d =>
+      isTestDriverName(d.name) ||
+      isTestDriverUsername(d.username) ||
+      isTestAccount(d.username)
+  );
+  const protectedDrivers = driverRows.filter(
+    d => !testDrivers.some(testDriver => testDriver.id === d.id)
+  );
+  const adminRows = await db
+    .select({ id: admins.id, name: admins.name, username: admins.username })
+    .from(admins);
+  const testAdmins = adminRows.filter(
+    a => a.username.toLowerCase() !== "admin"
+  );
+  const userRows = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      openId: users.openId,
+    })
+    .from(users);
+  const testUsers = userRows.filter(
+    u =>
+      isTestAccount(u.name ?? "") ||
+      isTestAccount(u.email ?? "") ||
+      isTestAccount(u.openId)
+  );
 
   return {
     testOrders: Number(testOrdersRow?.c ?? 0),
@@ -2993,7 +3994,9 @@ export async function previewTestData() {
     sampleTestDrivers: testDrivers.slice(0, 10),
     sampleProtectedDrivers: protectedDrivers.slice(0, 10),
     sampleTestAdmins: testAdmins.slice(0, 10),
-    sampleTestUsers: testUsers.slice(0, 10).map(({ id, name, email }) => ({ id, name, email })),
+    sampleTestUsers: testUsers
+      .slice(0, 10)
+      .map(({ id, name, email }) => ({ id, name, email })),
   };
 }
 
@@ -3015,11 +4018,13 @@ export async function purgeTestDataOnly() {
     .where(
       or(
         like(orders.orderNumber, `${TEST_ORDER_PREFIX}%`),
-        like(orders.orderNumber, `${TEST_STORE_ORDER_PREFIX}%`),
-      ),
+        like(orders.orderNumber, `${TEST_STORE_ORDER_PREFIX}%`)
+      )
     );
-  const testOrderIds = testOrderRows.map((r) => r.id);
-  const storeTestCount = testOrderRows.filter((r) => r.orderNumber.startsWith(TEST_STORE_ORDER_PREFIX)).length;
+  const testOrderIds = testOrderRows.map(r => r.id);
+  const storeTestCount = testOrderRows.filter(r =>
+    r.orderNumber.startsWith(TEST_STORE_ORDER_PREFIX)
+  ).length;
 
   if (testOrderIds.length > 0) {
     // الحذف بدفعات لتفادي استعلامات IN ضخمة
@@ -3027,8 +4032,12 @@ export async function purgeTestDataOnly() {
     for (let i = 0; i < testOrderIds.length; i += chunkSize) {
       const chunk = testOrderIds.slice(i, i + chunkSize);
       await db.delete(ratings).where(inArray(ratings.orderId, chunk));
-      await db.delete(orderReassignments).where(inArray(orderReassignments.orderId, chunk));
-      await db.delete(notifications).where(inArray(notifications.orderId, chunk));
+      await db
+        .delete(orderReassignments)
+        .where(inArray(orderReassignments.orderId, chunk));
+      await db
+        .delete(notifications)
+        .where(inArray(notifications.orderId, chunk));
       await db.delete(orders).where(inArray(orders.id, chunk));
     }
   }
@@ -3063,51 +4072,104 @@ export async function purgeTestDataOnly() {
       const chunk = testCustomerIds.slice(i, i + chunkSize);
       await db
         .delete(sessions)
-        .where(and(eq(sessions.userType, "customer"), inArray(sessions.userId, chunk)));
+        .where(
+          and(
+            eq(sessions.userType, "customer"),
+            inArray(sessions.userId, chunk)
+          )
+        );
       await db.delete(customers).where(inArray(customers.id, chunk));
       deletedCustomers += chunk.length;
     }
   }
 
   // 3) حذف المناديب التجريبيين فقط؛ المناديب الذين أضافهم المدير لا يطابقون هذه القواعد فيبقون.
-  const driverRows = await db.select({ id: drivers.id, name: drivers.name, username: drivers.username }).from(drivers);
+  const driverRows = await db
+    .select({ id: drivers.id, name: drivers.name, username: drivers.username })
+    .from(drivers);
   const testDriverIds = driverRows
-    .filter((d) => isTestDriverName(d.name) || isTestDriverUsername(d.username) || isTestAccount(d.username))
-    .map((d) => d.id);
+    .filter(
+      d =>
+        isTestDriverName(d.name) ||
+        isTestDriverUsername(d.username) ||
+        isTestAccount(d.username)
+    )
+    .map(d => d.id);
   if (testDriverIds.length > 0) {
     const activeDriverOrders = await db
-      .select({ id: orders.id, orderNumber: orders.orderNumber, driverId: orders.driverId })
+      .select({
+        id: orders.id,
+        orderNumber: orders.orderNumber,
+        driverId: orders.driverId,
+      })
       .from(orders)
-      .where(and(inArray(orders.driverId, testDriverIds), inArray(orders.status, ["accepted", "in_delivery"])));
+      .where(
+        and(
+          inArray(orders.driverId, testDriverIds),
+          inArray(orders.status, ["accepted", "in_delivery"])
+        )
+      );
     if (activeDriverOrders.length > 0) {
-      throw new Error(`لا يمكن تنظيف المناديب التجريبيين حالياً؛ توجد ${activeDriverOrders.length} طلبات نشطة مرتبطة بهم.`);
+      throw new Error(
+        `لا يمكن تنظيف المناديب التجريبيين حالياً؛ توجد ${activeDriverOrders.length} طلبات نشطة مرتبطة بهم.`
+      );
     }
   }
   if (testDriverIds.length > 0) {
     const chunkSize = 300;
     for (let i = 0; i < testDriverIds.length; i += chunkSize) {
       const chunk = testDriverIds.slice(i, i + chunkSize);
-      await db.delete(sessions).where(and(eq(sessions.userType, "driver"), inArray(sessions.userId, chunk)));
-      await db.delete(conversationMessages).where(inArray(conversationMessages.driverId, chunk));
-      await db.delete(driverLocationHistory).where(inArray(driverLocationHistory.driverId, chunk));
+      await db
+        .delete(sessions)
+        .where(
+          and(eq(sessions.userType, "driver"), inArray(sessions.userId, chunk))
+        );
+      await db
+        .delete(conversationMessages)
+        .where(inArray(conversationMessages.driverId, chunk));
+      await db
+        .delete(driverLocationHistory)
+        .where(inArray(driverLocationHistory.driverId, chunk));
       await db.delete(drivers).where(inArray(drivers.id, chunk));
     }
   }
 
   // 4) حذف الحسابات التجريبية فقط مع حماية username=@admin صراحة.
-  const adminRows = await db.select({ id: admins.id, name: admins.name, username: admins.username }).from(admins);
+  const adminRows = await db
+    .select({ id: admins.id, name: admins.name, username: admins.username })
+    .from(admins);
   const testAdminIds = adminRows
-    .filter((a) => a.username.toLowerCase() !== "admin")
-    .map((a) => a.id);
+    .filter(a => a.username.toLowerCase() !== "admin")
+    .map(a => a.id);
   if (testAdminIds.length > 0) {
-    await db.delete(sessions).where(and(eq(sessions.userType, "admin"), inArray(sessions.userId, testAdminIds)));
+    await db
+      .delete(sessions)
+      .where(
+        and(
+          eq(sessions.userType, "admin"),
+          inArray(sessions.userId, testAdminIds)
+        )
+      );
     await db.delete(admins).where(inArray(admins.id, testAdminIds));
   }
-  const userRows = await db.select({ id: users.id, name: users.name, email: users.email, openId: users.openId }).from(users);
+  const userRows = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      openId: users.openId,
+    })
+    .from(users);
   const testUserIds = userRows
-    .filter((u) => isTestAccount(u.name ?? "") || isTestAccount(u.email ?? "") || isTestAccount(u.openId))
-    .map((u) => u.id);
-  if (testUserIds.length > 0) await db.delete(users).where(inArray(users.id, testUserIds));
+    .filter(
+      u =>
+        isTestAccount(u.name ?? "") ||
+        isTestAccount(u.email ?? "") ||
+        isTestAccount(u.openId)
+    )
+    .map(u => u.id);
+  if (testUserIds.length > 0)
+    await db.delete(users).where(inArray(users.id, testUserIds));
 
   return {
     deletedOrders: testOrderIds.length,
@@ -3126,7 +4188,12 @@ export async function customerHasActiveOrder(customerId: number) {
   const rows = await db
     .select({ id: orders.id })
     .from(orders)
-    .where(and(eq(orders.customerId, customerId), inArray(orders.status, ["new", "accepted", "in_delivery"])))
+    .where(
+      and(
+        eq(orders.customerId, customerId),
+        inArray(orders.status, ["new", "accepted", "in_delivery"])
+      )
+    )
     .limit(1);
   return rows.length > 0;
 }
@@ -3134,7 +4201,11 @@ export async function customerHasActiveOrder(customerId: number) {
 export async function deleteCustomerById(customerId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.delete(sessions).where(and(eq(sessions.userType, "customer"), eq(sessions.userId, customerId)));
+  await db
+    .delete(sessions)
+    .where(
+      and(eq(sessions.userType, "customer"), eq(sessions.userId, customerId))
+    );
   await db.delete(customers).where(eq(customers.id, customerId));
 }
 
@@ -3144,7 +4215,12 @@ export async function driverHasActiveOrder(driverId: number) {
   const rows = await db
     .select({ id: orders.id })
     .from(orders)
-    .where(and(eq(orders.driverId, driverId), inArray(orders.status, ["accepted", "in_delivery"])))
+    .where(
+      and(
+        eq(orders.driverId, driverId),
+        inArray(orders.status, ["accepted", "in_delivery"])
+      )
+    )
     .limit(1);
   return rows.length > 0;
 }
@@ -3152,7 +4228,9 @@ export async function driverHasActiveOrder(driverId: number) {
 export async function deleteDriverById(driverId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.delete(sessions).where(and(eq(sessions.userType, "driver"), eq(sessions.userId, driverId)));
+  await db
+    .delete(sessions)
+    .where(and(eq(sessions.userType, "driver"), eq(sessions.userId, driverId)));
   await db.delete(drivers).where(eq(drivers.id, driverId));
 }
 
@@ -3167,7 +4245,11 @@ export async function createRating(data: InsertRating) {
 export async function getRatingByOrderId(orderId: number) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(ratings).where(eq(ratings.orderId, orderId)).limit(1);
+  const result = await db
+    .select()
+    .from(ratings)
+    .where(eq(ratings.orderId, orderId))
+    .limit(1);
   return result[0];
 }
 
@@ -3178,7 +4260,9 @@ export async function getUnratedDeliveredOrder(customerId: number) {
   const delivered = await db
     .select()
     .from(orders)
-    .where(and(eq(orders.customerId, customerId), eq(orders.status, "delivered")))
+    .where(
+      and(eq(orders.customerId, customerId), eq(orders.status, "delivered"))
+    )
     .orderBy(desc(orders.deliveredAt))
     .limit(1);
   const order = delivered[0];
@@ -3221,10 +4305,16 @@ export async function getDriverRatingStats() {
 export async function getDriverRatingSummary(driverId: number) {
   const db = await getDb();
   if (!db) return { average: null as number | null, count: 0 };
-  const list = await db.select().from(ratings).where(eq(ratings.driverId, driverId));
+  const list = await db
+    .select()
+    .from(ratings)
+    .where(eq(ratings.driverId, driverId));
   if (list.length === 0) return { average: null as number | null, count: 0 };
   const sum = list.reduce((acc, r) => acc + r.stars, 0);
-  return { average: Math.round((sum / list.length) * 10) / 10, count: list.length };
+  return {
+    average: Math.round((sum / list.length) * 10) / 10,
+    count: list.length,
+  };
 }
 
 // تقييمات مندوب مع تفاصيل الطلب واسم العميل (لنافذة الإدارة)
@@ -3268,11 +4358,12 @@ export async function getTopDrivers() {
   }
   const deliveredMap = new Map<number, number>();
   for (const o of deliveredOrders) {
-    if (o.driverId) deliveredMap.set(o.driverId, (deliveredMap.get(o.driverId) ?? 0) + 1);
+    if (o.driverId)
+      deliveredMap.set(o.driverId, (deliveredMap.get(o.driverId) ?? 0) + 1);
   }
 
   return allDrivers
-    .map((d) => {
+    .map(d => {
       const r = ratingMap.get(d.id);
       return {
         driverId: d.id,
@@ -3283,7 +4374,7 @@ export async function getTopDrivers() {
         deliveredCount: deliveredMap.get(d.id) ?? 0,
       };
     })
-    .filter((d) => d.ratingCount > 0 || d.deliveredCount > 0)
+    .filter(d => d.ratingCount > 0 || d.deliveredCount > 0)
     .sort((a, b) => {
       const avgDiff = (b.averageRating ?? 0) - (a.averageRating ?? 0);
       if (avgDiff !== 0) return avgDiff;
@@ -3301,14 +4392,22 @@ export async function getAllBranches() {
 export async function getBranchById(id: number) {
   const db = await getDb();
   if (!db) return null;
-  const rows = await db.select().from(branches).where(eq(branches.id, id)).limit(1);
+  const rows = await db
+    .select()
+    .from(branches)
+    .where(eq(branches.id, id))
+    .limit(1);
   return rows[0] ?? null;
 }
 
 export async function getMainBranch() {
   const db = await getDb();
   if (!db) return null;
-  const rows = await db.select().from(branches).where(eq(branches.isMain, true)).limit(1);
+  const rows = await db
+    .select()
+    .from(branches)
+    .where(eq(branches.isMain, true))
+    .limit(1);
   if (rows[0]) return rows[0];
   const any = await db.select().from(branches).limit(1);
   return any[0] ?? null;
@@ -3332,13 +4431,19 @@ export async function deleteBranchById(id: number) {
   if (!db) throw new Error("Database not available");
   await db.delete(branches).where(eq(branches.id, id));
   // فك ربط المناديب المرتبطين بالفرع المحذوف
-  await db.update(drivers).set({ branchId: null }).where(eq(drivers.branchId, id));
+  await db
+    .update(drivers)
+    .set({ branchId: null })
+    .where(eq(drivers.branchId, id));
 }
 
 export async function countDriversInBranch(branchId: number) {
   const db = await getDb();
   if (!db) return 0;
-  const rows = await db.select({ id: drivers.id }).from(drivers).where(eq(drivers.branchId, branchId));
+  const rows = await db
+    .select({ id: drivers.id })
+    .from(drivers)
+    .where(eq(drivers.branchId, branchId));
   return rows.length;
 }
 
@@ -3381,7 +4486,13 @@ export async function getDeliveryResponseMonitoringReport(
   filters?: { branchId?: number; area?: string }
 ) {
   const db = await getDb();
-  if (!db) return { recentOrders: [], activeOrders: [], drivers: [], filterOptions: { branches: [], areas: [] } };
+  if (!db)
+    return {
+      recentOrders: [],
+      activeOrders: [],
+      drivers: [],
+      filterOptions: { branches: [], areas: [] },
+    };
 
   const orderFields = {
     id: orders.id,
@@ -3410,7 +4521,13 @@ export async function getDeliveryResponseMonitoringReport(
     .leftJoin(drivers, eq(orders.driverId, drivers.id))
     .leftJoin(branches, eq(drivers.branchId, branches.id))
     .leftJoin(customers, eq(orders.customerId, customers.id))
-    .where(and(inArray(orders.status, trackedStatuses), gte(orders.createdAt, since), ...reportFilters))
+    .where(
+      and(
+        inArray(orders.status, trackedStatuses),
+        gte(orders.createdAt, since),
+        ...reportFilters
+      )
+    )
     .orderBy(desc(orders.createdAt));
   const activeOrders = await db
     .select(orderFields)
@@ -3418,7 +4535,9 @@ export async function getDeliveryResponseMonitoringReport(
     .leftJoin(drivers, eq(orders.driverId, drivers.id))
     .leftJoin(branches, eq(drivers.branchId, branches.id))
     .leftJoin(customers, eq(orders.customerId, customers.id))
-    .where(and(inArray(orders.status, ["accepted", "in_delivery"]), ...reportFilters))
+    .where(
+      and(inArray(orders.status, ["accepted", "in_delivery"]), ...reportFilters)
+    )
     .orderBy(orders.acceptedAt);
   const driverRows = await db
     .select({
@@ -3434,7 +4553,10 @@ export async function getDeliveryResponseMonitoringReport(
     .where(eq(drivers.isActive, true))
     .orderBy(drivers.name);
 
-  const branchRows = await db.select({ id: branches.id, name: branches.name }).from(branches).orderBy(branches.name);
+  const branchRows = await db
+    .select({ id: branches.id, name: branches.name })
+    .from(branches)
+    .orderBy(branches.name);
   const areaRows = await db
     .selectDistinct({ area: customers.area })
     .from(customers)
@@ -3447,7 +4569,9 @@ export async function getDeliveryResponseMonitoringReport(
     drivers: driverRows,
     filterOptions: {
       branches: branchRows,
-      areas: areaRows.map((row) => row.area).filter((area): area is string => Boolean(area)),
+      areas: areaRows
+        .map(row => row.area)
+        .filter((area): area is string => Boolean(area)),
     },
   };
 }
@@ -3536,7 +4660,10 @@ export async function listWhatsappMessageTemplates() {
   return db
     .select()
     .from(whatsappMessageTemplates)
-    .orderBy(desc(whatsappMessageTemplates.isActive), desc(whatsappMessageTemplates.updatedAt));
+    .orderBy(
+      desc(whatsappMessageTemplates.isActive),
+      desc(whatsappMessageTemplates.updatedAt)
+    );
 }
 
 export async function createWhatsappMessageTemplate(data: {
@@ -3566,13 +4693,18 @@ export async function updateWhatsappMessageTemplate(
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.update(whatsappMessageTemplates).set(data).where(eq(whatsappMessageTemplates.id, id));
+  await db
+    .update(whatsappMessageTemplates)
+    .set(data)
+    .where(eq(whatsappMessageTemplates.id, id));
 }
 
 export async function deleteWhatsappMessageTemplate(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.delete(whatsappMessageTemplates).where(eq(whatsappMessageTemplates.id, id));
+  await db
+    .delete(whatsappMessageTemplates)
+    .where(eq(whatsappMessageTemplates.id, id));
 }
 
 /** إحصاءات موثّقة يومياً لنواتج الإرسال خلال فترة زمنية محددة، بالتوقيت UTC. */
@@ -3586,16 +4718,24 @@ export async function getDailyDriverDelayAlertStats(days = 14) {
   const rows = await db
     .select({
       day: dayExpression.as("day"),
-      sent: sql<number>`SUM(CASE WHEN ${driverDelayWhatsAppAlerts.deliveryStatus} = 'sent' THEN 1 ELSE 0 END)`.as("sent"),
-      failed: sql<number>`SUM(CASE WHEN ${driverDelayWhatsAppAlerts.deliveryStatus} = 'failed' THEN 1 ELSE 0 END)`.as("failed"),
-      skipped: sql<number>`SUM(CASE WHEN ${driverDelayWhatsAppAlerts.deliveryStatus} = 'skipped' THEN 1 ELSE 0 END)`.as("skipped"),
+      sent: sql<number>`SUM(CASE WHEN ${driverDelayWhatsAppAlerts.deliveryStatus} = 'sent' THEN 1 ELSE 0 END)`.as(
+        "sent"
+      ),
+      failed:
+        sql<number>`SUM(CASE WHEN ${driverDelayWhatsAppAlerts.deliveryStatus} = 'failed' THEN 1 ELSE 0 END)`.as(
+          "failed"
+        ),
+      skipped:
+        sql<number>`SUM(CASE WHEN ${driverDelayWhatsAppAlerts.deliveryStatus} = 'skipped' THEN 1 ELSE 0 END)`.as(
+          "skipped"
+        ),
       total: sql<number>`COUNT(*)`.as("total"),
     })
     .from(driverDelayWhatsAppAlerts)
     .where(gte(driverDelayWhatsAppAlerts.createdAt, since))
     .groupBy(dayExpression)
     .orderBy(dayExpression);
-  return rows.map((row) => {
+  return rows.map(row => {
     const sent = Number(row.sent ?? 0);
     const failed = Number(row.failed ?? 0);
     const skipped = Number(row.skipped ?? 0);
@@ -3623,16 +4763,20 @@ export async function getDailyDriverResponseStats(days = 14) {
     .select({
       day: dayExpression.as("day"),
       responseCount: sql<number>`COUNT(*)`.as("responseCount"),
-      averageResponseMinutes: sql<number>`AVG(TIMESTAMPDIFF(SECOND, ${orders.createdAt}, ${orders.acceptedAt}) / 60)`.as("averageResponseMinutes"),
+      averageResponseMinutes:
+        sql<number>`AVG(TIMESTAMPDIFF(SECOND, ${orders.createdAt}, ${orders.acceptedAt}) / 60)`.as(
+          "averageResponseMinutes"
+        ),
     })
     .from(orders)
     .where(and(isNotNull(orders.acceptedAt), gte(orders.acceptedAt, since)))
     .groupBy(dayExpression)
     .orderBy(dayExpression);
-  return rows.map((row) => ({
+  return rows.map(row => ({
     day: row.day,
     responseCount: Number(row.responseCount ?? 0),
-    averageResponseMinutes: Math.round(Number(row.averageResponseMinutes ?? 0) * 10) / 10,
+    averageResponseMinutes:
+      Math.round(Number(row.averageResponseMinutes ?? 0) * 10) / 10,
   }));
 }
 
@@ -3659,7 +4803,12 @@ export async function listPosDeliveryOrders(terminalId: number) {
     .innerJoin(orders, eq(posSales.orderId, orders.id))
     .leftJoin(customers, eq(orders.customerId, customers.id))
     .leftJoin(drivers, eq(orders.driverId, drivers.id))
-    .where(and(eq(posSales.terminalId, terminalId), eq(posSales.fulfillmentType, "delivery")))
+    .where(
+      and(
+        eq(posSales.terminalId, terminalId),
+        eq(posSales.fulfillmentType, "delivery")
+      )
+    )
     .orderBy(desc(posSales.createdAt));
 }
 
@@ -3689,7 +4838,11 @@ export async function getActiveStoreProducts() {
 export async function getStoreProductById(id: number) {
   const db = await getDb();
   if (!db) return undefined;
-  const rows = await db.select().from(storeProducts).where(eq(storeProducts.id, id)).limit(1);
+  const rows = await db
+    .select()
+    .from(storeProducts)
+    .where(eq(storeProducts.id, id))
+    .limit(1);
   return rows[0];
 }
 
@@ -3704,13 +4857,17 @@ export async function findStoreProductIdentityConflict(input: {
   const productCode = input.productCode?.trim();
   const barcode = input.barcode?.trim();
   const withoutCurrent = <T>(condition: T) =>
-    input.excludeProductId ? and(condition as never, ne(storeProducts.id, input.excludeProductId)) : condition;
+    input.excludeProductId
+      ? and(condition as never, ne(storeProducts.id, input.excludeProductId))
+      : condition;
 
   if (productCode) {
     const rows = await db
       .select({ id: storeProducts.id, name: storeProducts.name })
       .from(storeProducts)
-      .where(withoutCurrent(eq(storeProducts.productCode, productCode)) as never)
+      .where(
+        withoutCurrent(eq(storeProducts.productCode, productCode)) as never
+      )
       .limit(1);
     if (rows[0]) return { field: "productCode" as const, product: rows[0] };
   }
@@ -3757,7 +4914,10 @@ export async function getStoreProductSuppliers(productId: number) {
     .select()
     .from(storeProductSuppliers)
     .where(eq(storeProductSuppliers.productId, productId))
-    .orderBy(desc(storeProductSuppliers.isPrimary), storeProductSuppliers.supplierName);
+    .orderBy(
+      desc(storeProductSuppliers.isPrimary),
+      storeProductSuppliers.supplierName
+    );
 }
 
 /** استبدال قائمة الموردين كاملة ضمن معاملة واحدة بعد حفظ الصنف. */
@@ -3767,8 +4927,10 @@ export async function replaceStoreProductSuppliers(
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.transaction(async (tx) => {
-    await tx.delete(storeProductSuppliers).where(eq(storeProductSuppliers.productId, productId));
+  await db.transaction(async tx => {
+    await tx
+      .delete(storeProductSuppliers)
+      .where(eq(storeProductSuppliers.productId, productId));
     if (suppliers.length > 0) {
       await tx.insert(storeProductSuppliers).values(
         suppliers.map((supplier, index) => ({
@@ -3811,9 +4973,15 @@ export async function getStoreProductCompositeItems(productId: number) {
       componentStockQuantity: storeProducts.stockQuantity,
     })
     .from(storeProductCompositeItems)
-    .innerJoin(storeProducts, eq(storeProductCompositeItems.componentProductId, storeProducts.id))
+    .innerJoin(
+      storeProducts,
+      eq(storeProductCompositeItems.componentProductId, storeProducts.id)
+    )
     .where(eq(storeProductCompositeItems.productId, productId))
-    .orderBy(storeProductCompositeItems.sortOrder, storeProductCompositeItems.id);
+    .orderBy(
+      storeProductCompositeItems.sortOrder,
+      storeProductCompositeItems.id
+    );
 }
 
 /** استبدال مواد الصنف كاملةً بعد حفظ صنف تجميعي أو تصنيعي ضمن معاملة واحدة. */
@@ -3823,8 +4991,10 @@ export async function replaceStoreProductCompositeItems(
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.transaction(async (tx) => {
-    await tx.delete(storeProductCompositeItems).where(eq(storeProductCompositeItems.productId, productId));
+  await db.transaction(async tx => {
+    await tx
+      .delete(storeProductCompositeItems)
+      .where(eq(storeProductCompositeItems.productId, productId));
     if (items.length > 0) {
       await tx.insert(storeProductCompositeItems).values(
         items.map((item, index) => ({
@@ -3846,7 +5016,12 @@ export async function getStoreProductsByIds(ids: number[]) {
   const uniqueIds = Array.from(new Set(ids));
   if (!db || uniqueIds.length === 0) return [];
   return db
-    .select({ id: storeProducts.id, name: storeProducts.name, unitLabel: storeProducts.unitLabel, costPrice: storeProducts.costPrice })
+    .select({
+      id: storeProducts.id,
+      name: storeProducts.name,
+      unitLabel: storeProducts.unitLabel,
+      costPrice: storeProducts.costPrice,
+    })
     .from(storeProducts)
     .where(inArray(storeProducts.id, uniqueIds));
 }
@@ -3854,10 +5029,16 @@ export async function getStoreProductsByIds(ids: number[]) {
 export async function deleteStoreProduct(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.transaction(async (tx) => {
-    await tx.delete(storeProductSuppliers).where(eq(storeProductSuppliers.productId, id));
-    await tx.delete(storeProductCompositeItems).where(eq(storeProductCompositeItems.productId, id));
-    await tx.delete(storeProductCompositeItems).where(eq(storeProductCompositeItems.componentProductId, id));
+  await db.transaction(async tx => {
+    await tx
+      .delete(storeProductSuppliers)
+      .where(eq(storeProductSuppliers.productId, id));
+    await tx
+      .delete(storeProductCompositeItems)
+      .where(eq(storeProductCompositeItems.productId, id));
+    await tx
+      .delete(storeProductCompositeItems)
+      .where(eq(storeProductCompositeItems.componentProductId, id));
     await tx.delete(storeProducts).where(eq(storeProducts.id, id));
   });
 }
@@ -3869,11 +5050,14 @@ export async function decrementStoreStock(
 ) {
   const db = await getDb();
   if (!db) return;
-  await db.transaction(async (tx) => {
+  await db.transaction(async tx => {
     for (const item of items) {
       if (!item.productId || item.qty <= 0) continue;
       const [product] = await tx
-        .select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity })
+        .select({
+          id: storeProducts.id,
+          stockQuantity: storeProducts.stockQuantity,
+        })
         .from(storeProducts)
         .where(eq(storeProducts.id, item.productId))
         .limit(1);
@@ -3901,7 +5085,9 @@ export async function decrementStoreStock(
   });
 }
 /** زيادة عداد المباع من كمية العرض (فقط للأصناف ذات saleQuantity محددة، مع سقف عند الكمية المحددة) */
-export async function incrementSaleSoldCount(items: { productId: number; qty: number }[]) {
+export async function incrementSaleSoldCount(
+  items: { productId: number; qty: number }[]
+) {
   const db = await getDb();
   if (!db) return;
   for (const item of items) {
@@ -3911,7 +5097,12 @@ export async function incrementSaleSoldCount(items: { productId: number; qty: nu
       .set({
         saleSoldCount: sql`LEAST(COALESCE(${storeProducts.saleSoldCount}, 0) + ${item.qty}, COALESCE(${storeProducts.saleQuantity}, 0))`,
       })
-      .where(and(eq(storeProducts.id, item.productId), isNotNull(storeProducts.saleQuantity)));
+      .where(
+        and(
+          eq(storeProducts.id, item.productId),
+          isNotNull(storeProducts.saleQuantity)
+        )
+      );
   }
 }
 
@@ -3974,9 +5165,10 @@ export async function getInventorySummary() {
   ]);
   const latestByProduct = new Map<number, (typeof movements)[number]>();
   for (const movement of movements) {
-    if (!latestByProduct.has(movement.productId)) latestByProduct.set(movement.productId, movement);
+    if (!latestByProduct.has(movement.productId))
+      latestByProduct.set(movement.productId, movement);
   }
-  return products.map((product) => ({
+  return products.map(product => ({
     ...product,
     isTracked: product.stockQuantity != null,
     lastMovement: latestByProduct.get(product.id) ?? null,
@@ -3993,10 +5185,14 @@ export async function getInventoryMovements(filters?: {
   const db = await getDb();
   if (!db) return [];
   const conditions = [];
-  if (filters?.productId) conditions.push(eq(inventoryMovements.productId, filters.productId));
-  if (filters?.movementType) conditions.push(eq(inventoryMovements.movementType, filters.movementType));
-  if (filters?.from) conditions.push(gte(inventoryMovements.createdAt, filters.from));
-  if (filters?.to) conditions.push(lte(inventoryMovements.createdAt, filters.to));
+  if (filters?.productId)
+    conditions.push(eq(inventoryMovements.productId, filters.productId));
+  if (filters?.movementType)
+    conditions.push(eq(inventoryMovements.movementType, filters.movementType));
+  if (filters?.from)
+    conditions.push(gte(inventoryMovements.createdAt, filters.from));
+  if (filters?.to)
+    conditions.push(lte(inventoryMovements.createdAt, filters.to));
   const query = db
     .select({
       id: inventoryMovements.id,
@@ -4032,18 +5228,23 @@ export async function adjustStoreStock(data: {
   }
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.transaction(async (tx) => {
+  return db.transaction(async tx => {
     const [product] = await tx
-      .select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity })
+      .select({
+        id: storeProducts.id,
+        stockQuantity: storeProducts.stockQuantity,
+      })
       .from(storeProducts)
       .where(eq(storeProducts.id, data.productId))
       .limit(1);
     if (!product) throw new Error("الصنف غير موجود");
-    if (product.stockQuantity == null) throw new Error("يجب تحديد رصيد للصنف قبل إجراء تسوية");
+    if (product.stockQuantity == null)
+      throw new Error("يجب تحديد رصيد للصنف قبل إجراء تسوية");
     const quantityBefore = product.stockQuantity;
     const quantityAfter = Math.max(0, quantityBefore + data.quantityChange);
     const actualChange = quantityAfter - quantityBefore;
-    if (actualChange === 0) throw new Error("لا يمكن خصم كمية أكبر من الرصيد الحالي");
+    if (actualChange === 0)
+      throw new Error("لا يمكن خصم كمية أكبر من الرصيد الحالي");
     await tx
       .update(storeProducts)
       .set({ stockQuantity: quantityAfter })
@@ -4079,9 +5280,12 @@ export async function setInventoryCount(data: {
   }
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.transaction(async (tx) => {
+  return db.transaction(async tx => {
     const [product] = await tx
-      .select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity })
+      .select({
+        id: storeProducts.id,
+        stockQuantity: storeProducts.stockQuantity,
+      })
       .from(storeProducts)
       .where(eq(storeProducts.id, data.productId))
       .limit(1);
@@ -4120,30 +5324,46 @@ export async function applyInventoryCounts(data: {
   items: { productId: number; countedQuantity: number; note?: string | null }[];
   adminId?: number | null;
 }) {
-  if (data.items.length === 0) throw new Error("يجب توفير صف جرد واحد على الأقل");
-  if (data.items.length > 500) throw new Error("الحد الأقصى للاستيراد هو 500 صف");
-  const productIds = data.items.map((item) => item.productId);
+  if (data.items.length === 0)
+    throw new Error("يجب توفير صف جرد واحد على الأقل");
+  if (data.items.length > 500)
+    throw new Error("الحد الأقصى للاستيراد هو 500 صف");
+  const productIds = data.items.map(item => item.productId);
   if (new Set(productIds).size !== productIds.length) {
     throw new Error("لا يمكن تكرار الصنف أكثر من مرة في نفس الاستيراد");
   }
   for (const item of data.items) {
     if (!Number.isInteger(item.countedQuantity) || item.countedQuantity < 0) {
-      throw new Error("كمية الجرد في جميع الصفوف يجب أن تكون عدداً صحيحاً صفرياً أو موجباً");
+      throw new Error(
+        "كمية الجرد في جميع الصفوف يجب أن تكون عدداً صحيحاً صفرياً أو موجباً"
+      );
     }
   }
 
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.transaction(async (tx) => {
+  return db.transaction(async tx => {
     const products = await tx
-      .select({ id: storeProducts.id, name: storeProducts.name, stockQuantity: storeProducts.stockQuantity })
+      .select({
+        id: storeProducts.id,
+        name: storeProducts.name,
+        stockQuantity: storeProducts.stockQuantity,
+      })
       .from(storeProducts)
       .where(inArray(storeProducts.id, productIds));
-    const productsById = new Map(products.map((product) => [product.id, product]));
-    const missing = productIds.find((id) => !productsById.has(id));
+    const productsById = new Map(
+      products.map(product => [product.id, product])
+    );
+    const missing = productIds.find(id => !productsById.has(id));
     if (missing != null) throw new Error("أحد أصناف الاستيراد لم يعد موجوداً");
 
-    const applied: { productId: number; productName: string; quantityBefore: number; quantityAfter: number; quantityChange: number }[] = [];
+    const applied: {
+      productId: number;
+      productName: string;
+      quantityBefore: number;
+      quantityAfter: number;
+      quantityChange: number;
+    }[] = [];
     for (const item of data.items) {
       const product = productsById.get(item.productId)!;
       const quantityBefore = product.stockQuantity ?? 0;
@@ -4163,7 +5383,13 @@ export async function applyInventoryCounts(data: {
         note: item.note?.trim() || "استيراد جرد من Excel",
         performedByAdminId: data.adminId ?? null,
       });
-      applied.push({ productId: item.productId, productName: product.name, quantityBefore, quantityAfter, quantityChange });
+      applied.push({
+        productId: item.productId,
+        productName: product.name,
+        quantityBefore,
+        quantityAfter,
+        quantityChange,
+      });
     }
     return { applied };
   });
@@ -4178,23 +5404,31 @@ type PurchaseOrderInput = {
 
 /** إنشاء أمر توريد بمستند مستقل وبنود تحمل لقطة من أسماء الأصناف. */
 export async function createPurchaseOrder(data: PurchaseOrderInput) {
-  if (data.items.length === 0) throw new Error("يجب إضافة صنف واحد على الأقل لأمر التوريد");
+  if (data.items.length === 0)
+    throw new Error("يجب إضافة صنف واحد على الأقل لأمر التوريد");
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const ids = Array.from(new Set(data.items.map((item) => item.productId)));
+  const ids = Array.from(new Set(data.items.map(item => item.productId)));
   const products = await db
     .select({ id: storeProducts.id, name: storeProducts.name })
     .from(storeProducts)
     .where(inArray(storeProducts.id, ids));
-  const productsById = new Map(products.map((product) => [product.id, product]));
+  const productsById = new Map(products.map(product => [product.id, product]));
   for (const item of data.items) {
-    if (!Number.isInteger(item.quantity) || item.quantity <= 0 || !productsById.has(item.productId)) {
+    if (
+      !Number.isInteger(item.quantity) ||
+      item.quantity <= 0 ||
+      !productsById.has(item.productId)
+    ) {
       throw new Error("تحتوي بنود التوريد على صنف أو كمية غير صالحة");
     }
   }
-  const totalQuantity = data.items.reduce((sum, item) => sum + item.quantity, 0);
+  const totalQuantity = data.items.reduce(
+    (sum, item) => sum + item.quantity,
+    0
+  );
   const reference = `PO-${Date.now().toString().slice(-8)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-  return db.transaction(async (tx) => {
+  return db.transaction(async tx => {
     const result = await tx.insert(purchaseOrders).values({
       reference,
       supplierName: data.supplierName?.trim() || null,
@@ -4204,7 +5438,7 @@ export async function createPurchaseOrder(data: PurchaseOrderInput) {
     });
     const id = (result as unknown as [{ insertId: number }])[0].insertId;
     await tx.insert(purchaseOrderItems).values(
-      data.items.map((item) => ({
+      data.items.map(item => ({
         purchaseOrderId: id,
         productId: item.productId,
         productName: productsById.get(item.productId)!.name,
@@ -4222,7 +5456,10 @@ export async function getPurchaseOrders() {
   if (!db) return [];
   const [ordersRows, itemRows] = await Promise.all([
     db.select().from(purchaseOrders).orderBy(desc(purchaseOrders.createdAt)),
-    db.select().from(purchaseOrderItems).orderBy(purchaseOrderItems.purchaseOrderId),
+    db
+      .select()
+      .from(purchaseOrderItems)
+      .orderBy(purchaseOrderItems.purchaseOrderId),
   ]);
   const itemsByOrder = new Map<number, (typeof itemRows)[number][]>();
   for (const item of itemRows) {
@@ -4230,17 +5467,28 @@ export async function getPurchaseOrders() {
     items.push(item);
     itemsByOrder.set(item.purchaseOrderId, items);
   }
-  return ordersRows.map((order) => ({ ...order, items: itemsByOrder.get(order.id) ?? [] }));
+  return ordersRows.map(order => ({
+    ...order,
+    items: itemsByOrder.get(order.id) ?? [],
+  }));
 }
 
 /** استلام أمر التوريد مرة واحدة: يرفع الرصيد ويسجل حركة شراء لكل بند ضمن معاملة واحدة. */
-export async function receivePurchaseOrder(id: number, adminId?: number | null) {
+export async function receivePurchaseOrder(
+  id: number,
+  adminId?: number | null
+) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.transaction(async (tx) => {
-    const [order] = await tx.select().from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1);
+  return db.transaction(async tx => {
+    const [order] = await tx
+      .select()
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.id, id))
+      .limit(1);
     if (!order) throw new Error("أمر التوريد غير موجود");
-    if (order.status !== "draft") throw new Error("لا يمكن استلام أمر توريد تم استلامه أو إلغاؤه");
+    if (order.status !== "draft")
+      throw new Error("لا يمكن استلام أمر توريد تم استلامه أو إلغاؤه");
     const items = await tx
       .select()
       .from(purchaseOrderItems)
@@ -4248,11 +5496,17 @@ export async function receivePurchaseOrder(id: number, adminId?: number | null) 
     if (items.length === 0) throw new Error("لا يحتوي أمر التوريد على بنود");
     for (const item of items) {
       const [product] = await tx
-        .select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity })
+        .select({
+          id: storeProducts.id,
+          stockQuantity: storeProducts.stockQuantity,
+        })
         .from(storeProducts)
         .where(eq(storeProducts.id, item.productId))
         .limit(1);
-      if (!product) throw new Error(`الصنف المرتبط بالتوريد غير موجود: ${item.productName}`);
+      if (!product)
+        throw new Error(
+          `الصنف المرتبط بالتوريد غير موجود: ${item.productName}`
+        );
       const quantityBefore = product.stockQuantity ?? 0;
       const quantityAfter = quantityBefore + item.quantity;
       await tx
@@ -4287,10 +5541,18 @@ export async function receivePurchaseOrder(id: number, adminId?: number | null) 
 export async function cancelPurchaseOrder(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const [order] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1);
+  const [order] = await db
+    .select()
+    .from(purchaseOrders)
+    .where(eq(purchaseOrders.id, id))
+    .limit(1);
   if (!order) throw new Error("أمر التوريد غير موجود");
-  if (order.status !== "draft") throw new Error("لا يمكن إلغاء أمر توريد تم استلامه أو إلغاؤه");
-  await db.update(purchaseOrders).set({ status: "cancelled" }).where(eq(purchaseOrders.id, id));
+  if (order.status !== "draft")
+    throw new Error("لا يمكن إلغاء أمر توريد تم استلامه أو إلغاؤه");
+  await db
+    .update(purchaseOrders)
+    .set({ status: "cancelled" })
+    .where(eq(purchaseOrders.id, id));
   return { success: true };
 }
 
@@ -4298,12 +5560,24 @@ export async function cancelPurchaseOrder(id: number) {
 export async function getStoreSalesReport(from: Date | null, to: Date | null) {
   const db = await getDb();
   if (!db)
-    return { totalRevenue: 0, totalOrders: 0, totalItems: 0, products: [] as StoreSalesRow[] };
-  const conditions = [isNotNull(orders.storeItems), ne(orders.status, "cancelled")];
+    return {
+      totalRevenue: 0,
+      totalOrders: 0,
+      totalItems: 0,
+      products: [] as StoreSalesRow[],
+    };
+  const conditions = [
+    isNotNull(orders.storeItems),
+    ne(orders.status, "cancelled"),
+  ];
   if (from) conditions.push(gte(orders.createdAt, from));
   if (to) conditions.push(lte(orders.createdAt, to));
   const rows = await db
-    .select({ id: orders.id, storeItems: orders.storeItems, createdAt: orders.createdAt })
+    .select({
+      id: orders.id,
+      storeItems: orders.storeItems,
+      createdAt: orders.createdAt,
+    })
     .from(orders)
     .where(and(...conditions));
 
@@ -4311,7 +5585,13 @@ export async function getStoreSalesReport(from: Date | null, to: Date | null) {
   let totalRevenue = 0;
   let totalItems = 0;
   for (const row of rows) {
-    let items: { productId?: number; name: string; qty: number; price: number; salePrice?: number | null }[] = [];
+    let items: {
+      productId?: number;
+      name: string;
+      qty: number;
+      price: number;
+      salePrice?: number | null;
+    }[] = [];
     try {
       items = JSON.parse(row.storeItems || "[]");
     } catch {
@@ -4449,14 +5729,20 @@ export async function deleteCoupon(id: number) {
 }
 
 /** عدد مرات استخدام العميل لكوبون معيّن */
-export async function getCouponUsageCountByCustomer(couponId: number, customerId: number) {
+export async function getCouponUsageCountByCustomer(
+  couponId: number,
+  customerId: number
+) {
   const db = await getDb();
   if (!db) return 0;
   const rows = await db
     .select({ n: sql<number>`COUNT(*)` })
     .from(couponUsageLog)
     .where(
-      and(eq(couponUsageLog.couponId, couponId), eq(couponUsageLog.customerId, customerId))
+      and(
+        eq(couponUsageLog.couponId, couponId),
+        eq(couponUsageLog.customerId, customerId)
+      )
     );
   return Number(rows[0]?.n ?? 0);
 }
@@ -4487,7 +5773,10 @@ export async function getCouponUsageLog(limit = 100) {
 export async function setOrderInvoicePdfUrl(orderId: number, url: string) {
   const db = await getDb();
   if (!db) return;
-  await db.update(orders).set({ invoicePdfUrl: url }).where(eq(orders.id, orderId));
+  await db
+    .update(orders)
+    .set({ invoicePdfUrl: url })
+    .where(eq(orders.id, orderId));
 }
 
 // ==================== DELIVERY ZONES (مناطق التوصيل المدفوعة) ====================
@@ -4495,7 +5784,10 @@ export async function setOrderInvoicePdfUrl(orderId: number, url: string) {
 export async function getDeliveryZones() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(deliveryZones).orderBy(deliveryZones.sortOrder, deliveryZones.id);
+  return db
+    .select()
+    .from(deliveryZones)
+    .orderBy(deliveryZones.sortOrder, deliveryZones.id);
 }
 
 /** المناطق المفعّلة فقط (للعميل) */
@@ -4512,7 +5804,11 @@ export async function getActiveDeliveryZones() {
 export async function getDeliveryZoneById(id: number) {
   const db = await getDb();
   if (!db) return undefined;
-  const rows = await db.select().from(deliveryZones).where(eq(deliveryZones.id, id)).limit(1);
+  const rows = await db
+    .select()
+    .from(deliveryZones)
+    .where(eq(deliveryZones.id, id))
+    .limit(1);
   return rows[0];
 }
 
@@ -4617,7 +5913,11 @@ export async function approveOrder(orderId: number, adminId?: number) {
 }
 
 /** رفض الطلب المعلّق مع سبب (يُلغى الطلب) */
-export async function rejectOrder(orderId: number, adminId?: number, reason?: string) {
+export async function rejectOrder(
+  orderId: number,
+  adminId?: number,
+  reason?: string
+) {
   const db = await getDb();
   if (!db) return;
   await db
@@ -4636,7 +5936,10 @@ export async function rejectOrder(orderId: number, adminId?: number, reason?: st
 export async function setOrderPaymentReceipt(orderId: number, url: string) {
   const db = await getDb();
   if (!db) return;
-  await db.update(orders).set({ paymentReceiptUrl: url }).where(eq(orders.id, orderId));
+  await db
+    .update(orders)
+    .set({ paymentReceiptUrl: url })
+    .where(eq(orders.id, orderId));
 }
 
 // ==================== سجل تدقيق الموافقة/الرفض ====================
@@ -4652,7 +5955,10 @@ export async function getApprovalAuditLog(opts?: {
   if (!db) return [];
   const limit = Math.min(Math.max(opts?.limit ?? 100, 1), 500);
   const conditions = opts?.decision
-    ? and(eq(orders.approvalStatus, opts.decision), isNotNull(orders.approvedAt))
+    ? and(
+        eq(orders.approvalStatus, opts.decision),
+        isNotNull(orders.approvedAt)
+      )
     : and(
         inArray(orders.approvalStatus, ["approved", "rejected"]),
         isNotNull(orders.approvedAt)
@@ -4703,7 +6009,6 @@ export async function getApprovalAuditStats() {
   return { approved, rejected };
 }
 
-
 /** يعيد أحدث محاولات Tap الفاشلة ببيانات تشغيلية منقّحة للوحة الإدارة فقط. */
 export async function listRecentTapPaymentFailures(limit = 10) {
   const db = await getDb();
@@ -4724,10 +6029,41 @@ export async function listRecentTapPaymentFailures(limit = 10) {
       webhookReceivedAt: paymentTransactions.webhookReceivedAt,
     })
     .from(paymentTransactions)
-    .where(and(
-      eq(paymentTransactions.provider, "tap"),
-      inArray(paymentTransactions.status, ["failed", "cancelled", "expired"]),
-    ))
+    .where(
+      and(
+        eq(paymentTransactions.provider, "tap"),
+        inArray(paymentTransactions.status, ["failed", "cancelled", "expired"])
+      )
+    )
+    .orderBy(desc(paymentTransactions.createdAt))
+    .limit(safeLimit);
+}
+
+/** يعيد أحدث محاولات Tap بكل الحالات للمتابعة التشغيلية، دون أسرار أو بيانات بطاقة. */
+export async function listRecentTapPaymentTransactions(limit = 25) {
+  const db = await getDb();
+  if (!db) return [];
+  const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+  return db
+    .select({
+      id: paymentTransactions.id,
+      orderId: paymentTransactions.orderId,
+      orderNumber: paymentTransactions.orderNumber,
+      environment: paymentTransactions.environment,
+      status: paymentTransactions.status,
+      expectedAmount: paymentTransactions.expectedAmount,
+      currency: paymentTransactions.currency,
+      providerChargeId: paymentTransactions.providerChargeId,
+      providerReference: paymentTransactions.providerReference,
+      failureCode: paymentTransactions.failureCode,
+      failureMessage: paymentTransactions.failureMessage,
+      webhookVerified: paymentTransactions.webhookVerified,
+      createdAt: paymentTransactions.createdAt,
+      updatedAt: paymentTransactions.updatedAt,
+      webhookReceivedAt: paymentTransactions.webhookReceivedAt,
+    })
+    .from(paymentTransactions)
+    .where(eq(paymentTransactions.provider, "tap"))
     .orderBy(desc(paymentTransactions.createdAt))
     .limit(safeLimit);
 }

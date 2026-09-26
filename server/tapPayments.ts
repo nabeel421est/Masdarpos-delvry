@@ -13,7 +13,9 @@ export class TapPaymentError extends Error {
       | "invalid_response"
       | "validation",
     message: string,
-    public readonly terminal: boolean
+    public readonly terminal: boolean,
+    public readonly providerCode?: string,
+    public readonly httpStatus?: number
   ) {
     super(message);
     this.name = "TapPaymentError";
@@ -29,6 +31,123 @@ export function getTapSecretForEnvironment(
       : process.env.TAP_PAYMENTS_LIVE_SECRET_KEY;
   const expectedPrefix = environment === "test" ? "sk_test_" : "sk_live_";
   return secret?.startsWith(expectedPrefix) ? secret : null;
+}
+
+function readTapProviderError(body: unknown): {
+  code: string | null;
+  message: string | null;
+} {
+  if (!body || typeof body !== "object") return { code: null, message: null };
+  const record = body as Record<string, unknown>;
+  const response =
+    record.response && typeof record.response === "object"
+      ? (record.response as Record<string, unknown>)
+      : null;
+  const firstError =
+    Array.isArray(record.errors) &&
+    record.errors[0] &&
+    typeof record.errors[0] === "object"
+      ? (record.errors[0] as Record<string, unknown>)
+      : null;
+  const code =
+    [response?.code, firstError?.code, record.code].find(
+      (value): value is string => typeof value === "string"
+    ) ?? null;
+  const message =
+    [
+      response?.message,
+      firstError?.message,
+      firstError?.description,
+      record.message,
+      record.description,
+    ].find((value): value is string => typeof value === "string") ?? null;
+  return {
+    code: code?.slice(0, 100) ?? null,
+    message: message?.slice(0, 240) ?? null,
+  };
+}
+
+function tapProviderMessage(prefix: string, body: unknown) {
+  const detail = readTapProviderError(body);
+  return detail.message ? `${prefix} ${detail.message}` : prefix;
+}
+
+export async function testTapConnection(
+  input: { secret: string; environment: TapEnvironment },
+  options: { fetchImpl?: FetchLike; timeoutMs?: number } = {}
+): Promise<{ ok: true; environment: TapEnvironment; status: number }> {
+  const expectedPrefix = input.environment === "live" ? "sk_live_" : "sk_test_";
+  if (!input.secret.startsWith(expectedPrefix)) {
+    throw new TapPaymentError(
+      "configuration",
+      `مفتاح Tap لا يطابق وضع ${input.environment === "live" ? "الإنتاج" : "التجربة"}.`,
+      false
+    );
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    options.timeoutMs ?? 10_000
+  );
+  let response: Response;
+  try {
+    response = await (options.fetchImpl ?? fetch)(
+      "https://api.tap.company/v2/charges/list",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${input.secret}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ limit: 1 }),
+        signal: controller.signal,
+      }
+    );
+  } catch (error) {
+    throw new TapPaymentError(
+      "network",
+      error instanceof Error && error.name === "AbortError"
+        ? "انتهت مهلة الاتصال بخوادم Tap."
+        : "تعذر الوصول إلى خوادم Tap.",
+      false
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    // لا نحتاج محتوى الاستجابة لاختبار المصادقة.
+  }
+  const providerError = readTapProviderError(body);
+  // Tap returns code 1249 when authentication succeeds but the account has no charges yet.
+  if (providerError.code === "1249")
+    return {
+      ok: true,
+      environment: input.environment,
+      status: response.status,
+    };
+  if (response.status === 401 || response.status === 403) {
+    throw new TapPaymentError(
+      "configuration",
+      tapProviderMessage("رفض Tap مفتاح المصادقة.", body),
+      false,
+      providerError.code ?? undefined,
+      response.status
+    );
+  }
+  if (!response.ok) {
+    throw new TapPaymentError(
+      "provider_rejected",
+      tapProviderMessage("أعاد Tap استجابة غير متوقعة.", body),
+      false,
+      providerError.code ?? undefined,
+      response.status
+    );
+  }
+  return { ok: true, environment: input.environment, status: response.status };
 }
 
 function parseBahrainiPhone(phone: string): {
@@ -331,10 +450,13 @@ export async function createTapApplePayCharge(
     reference?: { payment?: unknown };
   };
   if (!response.ok || result.status !== "CAPTURED") {
+    const providerError = readTapProviderError(body);
     throw new TapPaymentError(
       "provider_rejected",
-      "لم تؤكد Tap عملية Apple Pay.",
-      true
+      tapProviderMessage("لم تؤكد Tap عملية Apple Pay.", body),
+      true,
+      providerError.code ?? undefined,
+      response.status
     );
   }
   if (

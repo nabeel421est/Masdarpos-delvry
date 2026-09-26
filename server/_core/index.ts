@@ -6,7 +6,11 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
-import { archiveOldOrdersHandler, sendDueBroadcastsHandler, whatsappHealthCheckHandler } from "../scheduledHandlers";
+import {
+  archiveOldOrdersHandler,
+  sendDueBroadcastsHandler,
+  whatsappHealthCheckHandler,
+} from "../scheduledHandlers";
 import { registerPwaRoutes } from "../pwaManifest";
 import { registerSplashRoutes } from "../portalSplash";
 import { createContext } from "./context";
@@ -43,17 +47,46 @@ async function startServer() {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-    res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(self)");
+    res.setHeader(
+      "Permissions-Policy",
+      "camera=(self), microphone=(self), geolocation=(self)"
+    );
     if (process.env.NODE_ENV === "production") {
-      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+      res.setHeader(
+        "Strict-Transport-Security",
+        "max-age=31536000; includeSubDomains"
+      );
     }
     next();
   });
 
   // Tap must receive a limited raw JSON body before the broader application parser.
-  app.post("/api/tap/webhook", express.raw({ type: "application/json", limit: "32kb" }), tapWebhookHandler);
+  app.post(
+    "/api/tap/webhook",
+    express.raw({ type: "application/json", limit: "32kb" }),
+    tapWebhookHandler
+  );
   // Stripe requires the untouched request body for signature verification.
-  app.post("/api/stripe/webhook", express.raw({ type: "application/json", limit: "256kb" }), stripeWebhookHandler);
+  app.post(
+    "/api/stripe/webhook",
+    express.raw({ type: "application/json", limit: "256kb" }),
+    stripeWebhookHandler
+  );
+  // Apple Pay domain association is supplied by Tap and kept outside source control.
+  app.get(
+    "/.well-known/apple-developer-merchantid-domain-association",
+    (_req, res) => {
+      const association = process.env.TAP_APPLE_PAY_DOMAIN_ASSOCIATION?.trim();
+      if (!association) {
+        res
+          .status(404)
+          .type("text/plain")
+          .send("Apple Pay domain association is not configured");
+        return;
+      }
+      res.status(200).type("text/plain").send(association);
+    }
+  );
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));

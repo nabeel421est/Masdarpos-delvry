@@ -4,6 +4,7 @@ import {
   createTapApplePayCharge,
   createTapHostedCheckout,
   getTapSecretForEnvironment,
+  testTapConnection,
   TapPaymentError,
 } from "./tapPayments";
 
@@ -152,5 +153,46 @@ describe("خدمة Tap المستضافة", () => {
       )
     ).rejects.toMatchObject<TapPaymentError>({ reason: "validation" });
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("يتحقق من مفتاح Tap بطلب قراءة فقط ولا ينشئ Charge", async () => {
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.method).toBe("POST");
+      expect(init?.headers).toMatchObject({
+        Authorization: "Bearer sk_live_example",
+      });
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+    });
+    await expect(
+      testTapConnection(
+        { secret: "sk_live_example", environment: "live" },
+        { fetchImpl }
+      )
+    ).resolves.toMatchObject({ ok: true, environment: "live", status: 200 });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "https://api.tap.company/v2/charges/list",
+      expect.any(Object)
+    );
+  });
+
+  it("يعيد كود ورسالة Tap المنقحة عند رفض المفتاح أو الطلب", async () => {
+    const fetchImpl = async () =>
+      new Response(
+        JSON.stringify({
+          response: { code: "invalid_key", message: "Invalid secret key" },
+        }),
+        { status: 401 }
+      );
+    await expect(
+      testTapConnection(
+        { secret: "sk_live_example", environment: "live" },
+        { fetchImpl: fetchImpl as typeof fetch }
+      )
+    ).rejects.toMatchObject<TapPaymentError>({
+      reason: "configuration",
+      providerCode: "invalid_key",
+      httpStatus: 401,
+      message: expect.stringContaining("Invalid secret key"),
+    });
   });
 });

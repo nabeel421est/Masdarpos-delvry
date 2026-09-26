@@ -3,11 +3,14 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const root = process.cwd();
-const readProjectFile = (path: string) => readFileSync(resolve(root, path), "utf8");
+const readProjectFile = (path: string) =>
+  readFileSync(resolve(root, path), "utf8");
 
 describe("قسم المدفوعات الإلكترونية الإداري", () => {
   const routerSource = readProjectFile("server/routers.ts");
-  const pageSource = readProjectFile("client/src/pages/AdminElectronicPayments.tsx");
+  const pageSource = readProjectFile(
+    "client/src/pages/AdminElectronicPayments.tsx"
+  );
   const layoutSource = readProjectFile("client/src/components/AdminLayout.tsx");
   const appSource = readProjectFile("client/src/App.tsx");
 
@@ -24,18 +27,31 @@ describe("قسم المدفوعات الإلكترونية الإداري", () =
     expect(pageSource).toContain("تُحفظ هنا الإعدادات غير الحساسة فقط");
     expect(pageSource).toContain("لا تضع المفتاح السري هنا");
     expect(pageSource).toContain("Secret keys are managed outside this page");
-    expect(pageSource).toContain("trpc.delivery.electronicProvidersAdmin.useQuery");
-    expect(pageSource).toContain("trpc.delivery.setElectronicProviders.useMutation");
+    expect(pageSource).toContain(
+      "trpc.delivery.electronicProvidersAdmin.useQuery"
+    );
+    expect(pageSource).toContain(
+      "trpc.delivery.setElectronicProviders.useMutation"
+    );
+    expect(pageSource).toContain("trpc.delivery.testTapConnection.useMutation");
+    expect(pageSource).toContain(
+      "تم الاتصال بخوادم Tap بنجاح دون إنشاء عملية دفع"
+    );
   });
 
   it("يوفر مزودي الدفع المستهدفين وحالات التفعيل ووضع الاختبار أو الإنتاج", () => {
-    expect(pageSource).toContain('"benefit_gateway" | "tap" | "myfatoorah" | "paytabs"');
+    expect(pageSource).toContain(
+      '"benefit_gateway" | "tap" | "myfatoorah" | "paytabs"'
+    );
     expect(pageSource).toContain('mode: "test" | "live"');
     expect(pageSource).toContain("تفعيل المزود");
     expect(pageSource).toContain("وضع الربط");
     expect(pageSource).toContain("رابط Webhook / Callback");
     expect(pageSource).toContain("مفتاح الإنتاج Live");
+    expect(pageSource).toContain("سجل عمليات Tap الأخيرة");
+    expect(pageSource).toContain("جارِ حفظ الإعدادات…");
     expect(routerSource).toContain('getTapSecretForEnvironment("live")');
+    expect(routerSource).toContain("tapPaymentLogsAdmin");
   });
 
   it("يسجل صفحة المدفوعات الإلكترونية في المسارات والقائمة الإدارية", () => {
