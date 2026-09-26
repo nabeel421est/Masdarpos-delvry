@@ -6310,8 +6310,8 @@ const deliveryRouter = router({
       providers: await readElectronicPaymentProvidersConfig(),
       // Do not expose secret values or their type. The client only needs a readiness flag.
       tapReadiness: {
-        test: Boolean(process.env.TAP_PAYMENTS_TEST_SECRET_KEY || process.env.TAP_SECRET_KEY),
-        live: Boolean(process.env.TAP_PAYMENTS_LIVE_SECRET_KEY),
+        test: Boolean(getTapSecretForEnvironment("test")),
+        live: Boolean(getTapSecretForEnvironment("live")),
       },
     };
   }),
@@ -6323,10 +6323,16 @@ const deliveryRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "يجب إعداد كل مزود دفع مرة واحدة فقط." });
       }
       const tap = input.providers.find((provider) => provider.code === "tap");
+      if (tap?.publicKey.trim()) {
+        const expectedPrefix = tap.mode === "test" ? "pk_test_" : "pk_live_";
+        if (!tap.publicKey.trim().startsWith(expectedPrefix)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `مفتاح Apple Pay العام غير صالح. استخدم مفتاح Tap الذي يبدأ بـ ${expectedPrefix}، ولا تحفظ مفتاحاً سرياً يبدأ بـ sk_.` });
+        }
+      }
       if (tap?.enabled) {
         const secretReady = tap.mode === "test"
-          ? Boolean(process.env.TAP_PAYMENTS_TEST_SECRET_KEY || process.env.TAP_SECRET_KEY)
-          : Boolean(process.env.TAP_PAYMENTS_LIVE_SECRET_KEY);
+          ? Boolean(getTapSecretForEnvironment("test"))
+          : Boolean(getTapSecretForEnvironment("live"));
         if (!secretReady) {
           throw new TRPCError({
             code: "PRECONDITION_FAILED",

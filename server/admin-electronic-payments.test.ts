@@ -33,7 +33,9 @@ describe("قسم المدفوعات الإلكترونية الإداري", () =
     expect(pageSource).toContain('mode: "test" | "live"');
     expect(pageSource).toContain("تفعيل المزود");
     expect(pageSource).toContain("وضع الربط");
-    expect(pageSource).toContain("رابط العودة (Callback)");
+    expect(pageSource).toContain("رابط Webhook / Callback");
+    expect(pageSource).toContain("مفتاح الإنتاج Live");
+    expect(routerSource).toContain('getTapSecretForEnvironment("live")');
   });
 
   it("يسجل صفحة المدفوعات الإلكترونية في المسارات والقائمة الإدارية", () => {

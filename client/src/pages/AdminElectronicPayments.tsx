@@ -7,7 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertTriangle, CreditCard, KeyRound, Loader2, Save, ShieldCheck, WifiOff } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CreditCard, KeyRound, Loader2, Save, ShieldCheck, WifiOff, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -140,16 +140,29 @@ export default function AdminElectronicPayments() {
                   <div><p className="text-sm font-bold text-slate-800">{language === "ar" ? "تفعيل المزود" : "Enable provider"}</p><p className="text-xs text-slate-500">{providerHelp[provider.code]}</p></div>
                   <Switch checked={provider.enabled} disabled={!tapSecretReady} onCheckedChange={(enabled) => updateProvider(provider.code, { enabled })} aria-label={`${language === "ar" ? "تفعيل" : "Enable"} ${name}`} />
                 </div>
+                {provider.code === "tap" && (
+                  <div className="mb-4 grid gap-2 sm:grid-cols-2" aria-label={language === "ar" ? "حالة مفاتيح Tap السرية" : "Tap secret readiness"}>
+                    {(["test", "live"] as const).map((mode) => {
+                      const ready = Boolean(paymentConfig?.tapReadiness?.[mode]);
+                      return (
+                        <div key={mode} className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold ring-1 ${ready ? "bg-emerald-50 text-emerald-800 ring-emerald-200" : "bg-slate-50 text-slate-500 ring-slate-200"}`}>
+                          <span>{mode === "live" ? (language === "ar" ? "مفتاح الإنتاج Live" : "Live secret") : (language === "ar" ? "مفتاح التجربة Sandbox" : "Sandbox secret")}</span>
+                          {ready ? <CheckCircle2 className="h-4 w-4" aria-label="ready" /> : <XCircle className="h-4 w-4" aria-label="missing" />}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 {provider.code === "tap" && !tapSecretReady && (
                   <p className="-mt-2 mb-4 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-800 ring-1 ring-amber-200">
-                    {language === "ar" ? "أضف المفتاح السري لـ Tap عبر إدارة الأسرار أولاً؛ لا يُعرض المفتاح هنا ولن يُحفظ في قاعدة البيانات." : "Add the Tap secret key through secure settings first; it is never shown here or stored in the database."}
+                    {language === "ar" ? `أضف مفتاح ${provider.mode === "live" ? "الإنتاج sk_live_" : "التجربة sk_test_"} عبر إدارة الأسرار أولاً؛ لا تُدخل المفتاح السري في هذه الصفحة.` : `Add the ${provider.mode === "live" ? "sk_live_ production" : "sk_test_ sandbox"} secret through secure settings first; never enter a secret key on this page.`}
                   </p>
                 )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5"><Label>{language === "ar" ? "معرّف التاجر" : "Merchant ID"}</Label><Input value={provider.merchantId} onChange={(event) => updateProvider(provider.code, { merchantId: event.target.value })} placeholder="Merchant ID" /></div>
                   <div className="space-y-1.5"><Label>{language === "ar" ? "وضع الربط" : "Connection mode"}</Label><Select value={provider.mode} onValueChange={(mode: "test" | "live") => updateProvider(provider.code, { mode })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="test">{language === "ar" ? "تجريبي" : "Test"}</SelectItem><SelectItem value="live">{language === "ar" ? "إنتاج" : "Live"}</SelectItem></SelectContent></Select></div>
                   <div className="space-y-1.5 sm:col-span-2"><Label>{language === "ar" ? "المفتاح العام" : "Public key"}</Label><Input dir="ltr" value={provider.publicKey} onChange={(event) => updateProvider(provider.code, { publicKey: event.target.value })} placeholder={provider.code === "tap" ? (provider.mode === "test" ? "pk_test_..." : "pk_live_...") : (language === "ar" ? "اختياري - لا تضع المفتاح السري هنا" : "Optional — never enter a secret key here")} />{provider.code === "tap" && provider.publicKey && !provider.publicKey.startsWith(provider.mode === "test" ? "pk_test_" : "pk_live_") ? <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200">{language === "ar" ? `المفتاح المدخل غير صالح لهذا الوضع. استخدم مفتاح Tap العام الذي يبدأ بـ ${provider.mode === "test" ? "pk_test_" : "pk_live_"}، وليس sk_...` : `Invalid Tap public key. Use a key starting with ${provider.mode === "test" ? "pk_test_" : "pk_live_"}; never use sk_...`}</p> : null}</div>
-                  <div className="space-y-1.5 sm:col-span-2"><Label>{language === "ar" ? "رابط العودة (Callback)" : "Callback URL"}</Label><Input type="url" dir="ltr" value={provider.callbackUrl} onChange={(event) => updateProvider(provider.code, { callbackUrl: event.target.value })} placeholder="https://your-domain.com/api/payments/callback" /></div>
+                  <div className="space-y-1.5 sm:col-span-2"><Label>{language === "ar" ? "رابط Webhook / Callback" : "Webhook / Callback URL"}</Label><Input type="url" dir="ltr" value={provider.callbackUrl} onChange={(event) => updateProvider(provider.code, { callbackUrl: event.target.value })} placeholder="https://your-domain.com/api/tap/webhook" />{provider.code === "tap" ? <p className="text-xs leading-5 text-slate-500">{language === "ar" ? "استخدم المسار العام الثابت /api/tap/webhook. رابط نتيجة العميل يُدار تلقائياً." : "Use the public /api/tap/webhook path. The customer result URL is managed automatically."}</p> : null}</div>
                 </div>
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-500"><span className="flex items-center gap-1.5"><KeyRound className="h-3.5 w-3.5" />{language === "ar" ? "المفاتيح السرية تُدار خارج هذه الصفحة" : "Secret keys are managed outside this page"}</span><span className="flex items-center gap-1"><WifiOff className="h-3.5 w-3.5" />{language === "ar" ? "غير متصل بعد" : "Not connected yet"}</span></div>
               </article>
