@@ -8137,6 +8137,57 @@ const applePayDomainCheckCache = new Map<
   { ok: boolean; checkedAt: number }
 >();
 
+async function probeApplePayDomainAssociation(domain: string) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5_000);
+  try {
+    const response = await fetch(
+      `https://${domain}/.well-known/apple-developer-merchantid-domain-association`,
+      {
+        headers: { Accept: "text/plain" },
+        redirect: "manual",
+        signal: controller.signal,
+      }
+    );
+    const body = await response.text();
+    const contentType = response.headers.get("content-type") ?? "";
+    const ok =
+      response.status === 200 &&
+      body.trim().length > 0 &&
+      !/page not found|not configured|<html/i.test(body);
+    return {
+      ok,
+      domain,
+      status: response.status,
+      contentType: contentType.slice(0, 120),
+      length: body.length,
+      reason: ok
+        ? null
+        : response.status !== 200
+          ? `HTTP ${response.status}`
+          : body.trim().length === 0
+            ? "empty response"
+            : /<html/i.test(body)
+              ? "HTML response instead of plain text"
+              : "invalid association response",
+    } as const;
+  } catch (error) {
+    return {
+      ok: false as const,
+      domain,
+      status: null,
+      contentType: "",
+      length: 0,
+      reason:
+        error instanceof Error && error.name === "AbortError"
+          ? "timeout"
+          : "network error",
+    } as const;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function assertApplePayDomainAssociation(domain: string) {
   const cached = applePayDomainCheckCache.get(domain);
   if (cached && Date.now() - cached.checkedAt < 60_000) {
@@ -8149,29 +8200,9 @@ async function assertApplePayDomainAssociation(domain: string) {
     }
     return;
   }
-  let ok = false;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 3_000);
-  try {
-    const response = await fetch(
-      `https://${domain}/.well-known/apple-developer-merchantid-domain-association`,
-      {
-        headers: { Accept: "text/plain" },
-        signal: controller.signal,
-      }
-    );
-    const body = await response.text();
-    ok =
-      response.ok &&
-      body.trim().length > 0 &&
-      !/page not found|not configured/i.test(body);
-  } catch {
-    ok = false;
-  } finally {
-    clearTimeout(timeout);
-  }
-  applePayDomainCheckCache.set(domain, { ok, checkedAt: Date.now() });
-  if (!ok) {
+  const probe = await probeApplePayDomainAssociation(domain);
+  applePayDomainCheckCache.set(domain, { ok: probe.ok, checkedAt: Date.now() });
+  if (!probe.ok) {
     throw new TRPCError({
       code: "PRECONDITION_FAILED",
       message:
@@ -8413,6 +8444,26 @@ const deliveryRouter = router({
       )?.trim()
     ),
   })),
+  tapDomainAssociationCheckAdmin: adminSessionProcedure.query(async () => {
+    try {
+      const configuration = getTapApplePayConfiguration(
+        await readElectronicPaymentProvidersConfig()
+      );
+      return await probeApplePayDomainAssociation(configuration.domain);
+    } catch (error) {
+      return {
+        ok: false as const,
+        domain: null,
+        status: null,
+        contentType: "",
+        length: 0,
+        reason:
+          error instanceof TRPCError
+            ? error.message
+            : "Apple Pay is not configured",
+      };
+    }
+  }),
   setTapDomainAssociation: adminSessionProcedure
     .input(z.object({ content: z.string().trim().min(20).max(100_000) }))
     .mutation(async ({ input }) => {

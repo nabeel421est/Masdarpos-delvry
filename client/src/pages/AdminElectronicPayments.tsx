@@ -146,6 +146,10 @@ export default function AdminElectronicPayments() {
     refetchInterval: 15000,
   });
   const domainQuery = trpc.delivery.tapDomainAssociationAdmin.useQuery();
+  const domainCheckQuery =
+    trpc.delivery.tapDomainAssociationCheckAdmin.useQuery(undefined, {
+      enabled: false,
+    });
   const [draft, setDraft] = useState<Provider[] | null>(null);
   const [lastConnectionTest, setLastConnectionTest] =
     useState<TapConnectionTest | null>(null);
@@ -575,8 +579,63 @@ export default function AdminElectronicPayments() {
               >
                 {language === "ar" ? "لصق / تعديل الملف" : "Paste / edit file"}
               </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={domainCheckQuery.isFetching}
+                onClick={async () => {
+                  const result = await domainCheckQuery.refetch();
+                  if (result.data?.ok) {
+                    toast.success(
+                      language === "ar"
+                        ? `تم التحقق بنجاح — HTTP ${result.data.status}`
+                        : `Verified successfully — HTTP ${result.data.status}`
+                    );
+                  } else {
+                    toast.error(
+                      language === "ar"
+                        ? `فشل التحقق: ${result.data?.reason ?? "غير متاح"}`
+                        : `Verification failed: ${result.data?.reason ?? "unavailable"}`
+                    );
+                  }
+                }}
+              >
+                {domainCheckQuery.isFetching ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Wifi className="h-4 w-4" />
+                )}
+                {language === "ar" ? "فحص الرابط الآن" : "Check URL now"}
+              </Button>
             </div>
           </div>
+          {domainCheckQuery.data ? (
+            <div
+              className={`mt-4 grid gap-2 rounded-2xl p-3 text-xs sm:grid-cols-4 ${domainCheckQuery.data.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}
+              aria-live="polite"
+            >
+              <span>
+                <b>{language === "ar" ? "النطاق: " : "Domain: "}</b>
+                <span dir="ltr">{domainCheckQuery.data.domain ?? "—"}</span>
+              </span>
+              <span>
+                <b>HTTP: </b>
+                {domainCheckQuery.data.status ?? "—"}
+              </span>
+              <span>
+                <b>{language === "ar" ? "النوع: " : "Type: "}</b>
+                {domainCheckQuery.data.contentType || "—"}
+              </span>
+              <span>
+                <b>{language === "ar" ? "النتيجة: " : "Result: "}</b>
+                {domainCheckQuery.data.ok
+                  ? language === "ar"
+                    ? `صالح (${domainCheckQuery.data.length} حرف)`
+                    : `Valid (${domainCheckQuery.data.length} chars)`
+                  : domainCheckQuery.data.reason || "—"}
+              </span>
+            </div>
+          ) : null}
           <p
             className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs font-mono text-slate-600"
             dir="ltr"
