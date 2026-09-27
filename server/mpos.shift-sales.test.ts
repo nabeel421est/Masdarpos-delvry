@@ -33,6 +33,8 @@ describe("سجل مبيعات وردية MPos وترحيل الفواتير", ()
   it("يوفر عرض الفاتورة الكاملة والطباعة والمشاركة والإرجاع والتحصيل الآجل", () => {
     expect(routerSource).toContain("saleInvoicePdf: adminSessionProcedure");
     expect(routerSource).toContain("returnSale: adminSessionProcedure");
+    expect(routerSource).toContain("managerPin: z.string().trim().min(1).max(128)");
+    expect(routerSource).toContain("bcrypt.compare(input.managerPin, ctx.admin.passwordHash)");
     expect(routerSource).toContain("collectSaleDeferredPayment: adminSessionProcedure");
     expect(dbSource).toContain("movementType: \"return\"");
     expect(dbSource).toContain("returnItems?: PosSaleReturnItemInput[]");
@@ -44,6 +46,8 @@ describe("سجل مبيعات وردية MPos وترحيل الفواتير", ()
     expect(pageSource).toContain("عرض الفاتورة كاملة");
     expect(pageSource).toContain("إرجاع أصناف");
     expect(pageSource).toContain("returnQuantities");
+    expect(pageSource).toContain("managerPin");
+    expect(pageSource).toContain("اعتماد المدير مطلوب");
     expect(pageSource).toContain("دفع الفاتورة الآجلة");
   });
 });

@@ -530,11 +530,13 @@ const posRouter = router({
       return { url: generated.url };
     }),
   returnSale: adminSessionProcedure
-    .input(z.object({ terminalId: z.number().int().positive(), saleId: z.number().int().positive(), note: z.string().trim().max(500).optional(), returnItems: z.array(z.object({ itemIndex: z.number().int().nonnegative(), quantity: z.number().int().positive() })).max(250).optional() }))
+    .input(z.object({ terminalId: z.number().int().positive(), saleId: z.number().int().positive(), managerPin: z.string().trim().min(1).max(128), note: z.string().trim().max(500).optional(), returnItems: z.array(z.object({ itemIndex: z.number().int().nonnegative(), quantity: z.number().int().positive() })).max(250).optional() }))
     .mutation(async ({ ctx, input }) => {
       const terminal = await db.getPosTerminalById(input.terminalId);
       if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
       await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      const validManagerPin = await bcrypt.compare(input.managerPin, ctx.admin.passwordHash);
+      if (!validManagerPin) throw new TRPCError({ code: "FORBIDDEN", message: "رمز المدير غير صحيح، لم يتم اعتماد الإرجاع" });
       return db.returnPosSale({ ...input, adminId: ctx.admin.id });
     }),
   collectSaleDeferredPayment: adminSessionProcedure

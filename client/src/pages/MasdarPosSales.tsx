@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowRight, ChevronDown, ChevronUp, Clock3, FileDown, FileText, LoaderCircle, MessageCircle, ReceiptText, RefreshCw, RotateCcw, Store, WalletCards } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp, Clock3, FileDown, FileText, KeyRound, LoaderCircle, MessageCircle, ReceiptText, RefreshCw, RotateCcw, Store, WalletCards } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
@@ -67,6 +67,7 @@ export default function MasdarPosSales() {
   const [returnSale, setReturnSale] = useState<SaleRecord | null>(null);
   const [returnQuantities, setReturnQuantities] = useState<Record<number, number>>({});
   const [returnNote, setReturnNote] = useState("");
+  const [managerPin, setManagerPin] = useState("");
   const [collectionSale, setCollectionSale] = useState<SaleRecord | null>(null);
   const [collectionAmount, setCollectionAmount] = useState("");
   const [collectionNote, setCollectionNote] = useState("");
@@ -112,6 +113,7 @@ export default function MasdarPosSales() {
     onSuccess: async (result) => {
       setReturnSale(null);
       setReturnNote("");
+      setManagerPin("");
       await salesQuery.refetch();
       toast.success(isArabic ? (result.partial ? `تم إرجاع الأصناف المحددة من الفاتورة ${result.invoiceNumber}.` : `تم إرجاع الفاتورة ${result.invoiceNumber} بالكامل.`) : (result.partial ? `Selected items from invoice ${result.invoiceNumber} were returned.` : `Invoice ${result.invoiceNumber} was fully returned.`));
     },
@@ -135,18 +137,23 @@ export default function MasdarPosSales() {
   };
   const confirmReturn = () => {
     if (!returnSale || !terminalId) return;
+    if (!managerPin.trim()) {
+      toast.error(isArabic ? "أدخل رمز مرور المدير لاعتماد الإرجاع." : "Enter the manager password to approve the return.");
+      return;
+    }
     const returnItems = Object.entries(returnQuantities).filter(([, quantity]) => quantity > 0).map(([itemIndex, quantity]) => ({ itemIndex: Number(itemIndex), quantity }));
     if (!returnItems.length) {
       toast.error(isArabic ? "حدد صنفاً واحداً وكمية للإرجاع." : "Select at least one item and quantity to return.");
       return;
     }
-    returnMutation.mutate({ terminalId, saleId: returnSale.id, returnItems, note: returnNote.trim() || undefined });
+    returnMutation.mutate({ terminalId, saleId: returnSale.id, returnItems, managerPin: managerPin.trim(), note: returnNote.trim() || undefined });
   };
   const openReturn = (sale: SaleRecord) => {
     const items = parseItems(sale.itemsJson);
     setReturnSale(sale);
     setReturnQuantities(Object.fromEntries(items.map((item, index) => [index, 0])));
     setReturnNote("");
+    setManagerPin("");
   };
   const openCollection = (sale: SaleRecord) => {
     setCollectionSale(sale);
@@ -206,11 +213,12 @@ export default function MasdarPosSales() {
 
       <PdfPreviewDialog open={Boolean(invoicePreview?.sale)} url={invoicePreview?.url ?? null} loading={saleInvoiceMutation.isPending} title={isArabic ? "فاتورة البيع الكاملة" : "Full sales invoice"} description={invoicePreview?.sale ? (isArabic ? `الفاتورة ${invoicePreview.sale.invoiceNumber} جاهزة للطباعة أو المشاركة عبر واتساب.` : `Invoice ${invoicePreview.sale.invoiceNumber} is ready to print or share via WhatsApp.`) : ""} loadingLabel={isArabic ? "جارٍ تجهيز الفاتورة…" : "Preparing invoice…"} displayLoadingLabel={isArabic ? "جارٍ عرض الفاتورة…" : "Displaying invoice…"} printLabel={isArabic ? "طباعة الفاتورة" : "Print invoice"} downloadLabel={isArabic ? "تنزيل PDF" : "Download PDF"} shareLabel={isArabic ? "مشاركة PDF" : "Share PDF"} directShareLabel={isArabic ? "إرسال عبر واتساب" : "Send via WhatsApp"} sharingLabel={isArabic ? "جارٍ التجهيز…" : "Preparing…"} shareMessage={invoicePreview?.sale ? (isArabic ? `فاتورة نقطة البيع ${invoicePreview.sale.invoiceNumber} — الإجمالي ${money(invoicePreview.sale.total)}` : `POS invoice ${invoicePreview.sale.invoiceNumber} — total ${money(invoicePreview.sale.total)}`) : ""} whatsappPhone={invoicePreview?.sale?.customerPhone} invoiceNumber={invoicePreview?.sale?.invoiceNumber} onWhatsAppSend={async (data) => { await invoiceSendLogMutation.mutateAsync({ ...data, customerName: invoicePreview?.sale?.customerName ?? null }); }} fileName={`${invoicePreview?.sale?.invoiceNumber ?? "pos-invoice"}.pdf`} closeLabel={isArabic ? "إغلاق" : "Close"} unavailableLabel={isArabic ? "تعذر تحميل الفاتورة. أغلق النافذة وحاول مرة أخرى." : "The invoice could not be loaded. Close and try again."} dir={dir} onClose={() => setInvoicePreview(null)} />
 
-      <Dialog open={Boolean(returnSale)} onOpenChange={(open) => { if (!open) { setReturnSale(null); setReturnNote(""); setReturnQuantities({}); } }}>
+      <Dialog open={Boolean(returnSale)} onOpenChange={(open) => { if (!open) { setReturnSale(null); setReturnNote(""); setReturnQuantities({}); setManagerPin(""); } }}>
         <DialogContent dir={dir} className="max-w-md">
           <DialogHeader><DialogTitle className="flex items-center gap-2 text-rose-700"><RotateCcw className="h-5 w-5" />{isArabic ? "تأكيد إرجاع الفاتورة" : "Confirm invoice return"}</DialogTitle><DialogDescription>{isArabic ? `سيتم إرجاع ${returnSale?.invoiceNumber ?? "الفاتورة"} ومنع الإرجاع المكرر. إذا كانت آجلة، سيُعكس الرصيد المتبقي في حساب العميل.` : `Return ${returnSale?.invoiceNumber ?? "the invoice"}. Duplicate returns are blocked; any outstanding deferred balance will be reversed.`}</DialogDescription></DialogHeader>
           <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-rose-100 bg-rose-50/40 p-2"><p className="text-xs font-bold text-rose-800">{isArabic ? "حدد الأصناف والكميات المرتجعة" : "Select items and return quantities"}</p>{returnSale ? parseItems(returnSale.itemsJson).map((item, index) => { const available = Math.max(0, Number(item.quantity ?? 0)); return <label key={`${returnSale.id}-return-${index}`} className="flex items-center gap-2 rounded-lg bg-white p-2 text-xs"><span className="min-w-0 flex-1 truncate font-semibold text-slate-700">{item.name ?? (isArabic ? "صنف" : "Item")} <span className="font-normal text-slate-400">({isArabic ? "المتاح" : "available"}: {available})</span></span><Input type="number" min={0} max={available} value={returnQuantities[index] ?? 0} onChange={(event) => setReturnQuantities((current) => ({ ...current, [index]: Math.min(available, Math.max(0, Number(event.target.value) || 0)) }))} className="h-9 w-20 text-center font-mono" /></label>; }) : null}</div>
           <Textarea value={returnNote} onChange={(event) => setReturnNote(event.target.value)} placeholder={isArabic ? "ملاحظة الإرجاع (اختيارية)" : "Return note (optional)"} className="min-h-24" />
+          <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3"><div className="flex items-center gap-2 text-sm font-bold text-amber-900"><KeyRound className="h-4 w-4" />{isArabic ? "اعتماد المدير مطلوب" : "Manager approval required"}</div><p className="text-xs leading-5 text-amber-800">{isArabic ? "لن يتم تنفيذ الإرجاع أو تعديل المخزون إلا بعد التحقق من كلمة مرور المدير على الخادم." : "The return and inventory update will only proceed after the manager password is verified on the server."}</p><Input type="password" value={managerPin} onChange={(event) => setManagerPin(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") confirmReturn(); }} placeholder={isArabic ? "كلمة مرور المدير" : "Manager password"} autoComplete="current-password" className="h-11 border-amber-300 bg-white text-center font-mono" aria-label={isArabic ? "كلمة مرور المدير لاعتماد الإرجاع" : "Manager password for return approval"} /></div>
           <DialogFooter><Button type="button" variant="outline" onClick={() => setReturnSale(null)}>{isArabic ? "إلغاء" : "Cancel"}</Button><Button type="button" disabled={returnMutation.isPending} onClick={confirmReturn} className="gap-1.5 bg-rose-600 text-white hover:bg-rose-700">{returnMutation.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}{isArabic ? "تأكيد الإرجاع الجزئي" : "Confirm partial return"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
