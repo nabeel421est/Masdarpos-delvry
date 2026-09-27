@@ -1028,7 +1028,7 @@ export async function getShiftSalesSummary(shiftId: number) {
       changeAmount: posSales.changeAmount,
     })
     .from(posSales)
-    .where(eq(posSales.shiftId, shiftId));
+    .where(and(eq(posSales.shiftId, shiftId), isNull(posSales.returnedAt)));
 
   const amounts = {
     total: 0,
@@ -1108,6 +1108,7 @@ export async function getPosQuantityTierSalesReport() {
       createdAt: posSales.createdAt,
     })
     .from(posSales)
+    .where(isNull(posSales.returnedAt))
     .orderBy(desc(posSales.createdAt));
 
   const summary = new Map<
@@ -1206,10 +1207,13 @@ export async function listPosSalesForShift(input: {
       paidAmount: posSales.paidAmount,
       changeAmount: posSales.changeAmount,
       deferredAmount: posSales.deferredAmount,
+      deferredPaidAmount: posSales.deferredPaidAmount,
       itemsJson: posSales.itemsJson,
       invoicePdfUrl: posSales.invoicePdfUrl,
       postedAt: posSales.postedAt,
       postedByAdminId: posSales.postedByAdminId,
+      returnedAt: posSales.returnedAt,
+      returnNote: posSales.returnNote,
       createdAt: posSales.createdAt,
     })
     .from(posSales)
@@ -1222,6 +1226,141 @@ export async function listPosSalesForShift(input: {
     )
     .orderBy(desc(posSales.createdAt), desc(posSales.id))
     .limit(Math.min(Math.max(input.limit ?? 100, 1), 250));
+}
+
+export async function getPosSaleForCashier(input: { saleId: number; terminalId: number; shiftId?: number }) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const conditions = [eq(posSales.id, input.saleId), eq(posSales.terminalId, input.terminalId)];
+  if (input.shiftId) conditions.push(eq(posSales.shiftId, input.shiftId));
+  const rows = await db
+    .select({
+      id: posSales.id,
+      invoiceNumber: posSales.invoiceNumber,
+      terminalId: posSales.terminalId,
+      shiftId: posSales.shiftId,
+      customerId: posSales.customerId,
+      customerName: customers.name,
+      customerPhone: customers.phone,
+      paymentMethod: posSales.paymentMethod,
+      paymentLinesJson: posSales.paymentLinesJson,
+      subtotal: posSales.subtotal,
+      discount: posSales.discount,
+      total: posSales.total,
+      paidAmount: posSales.paidAmount,
+      changeAmount: posSales.changeAmount,
+      deferredAmount: posSales.deferredAmount,
+      deferredPaidAmount: posSales.deferredPaidAmount,
+      itemsJson: posSales.itemsJson,
+      invoicePdfUrl: posSales.invoicePdfUrl,
+      postedAt: posSales.postedAt,
+      returnedAt: posSales.returnedAt,
+      returnedByAdminId: posSales.returnedByAdminId,
+      returnNote: posSales.returnNote,
+      createdAt: posSales.createdAt,
+    })
+    .from(posSales)
+    .leftJoin(customers, eq(posSales.customerId, customers.id))
+    .where(and(...conditions))
+    .limit(1);
+  return rows[0];
+}
+
+export async function returnPosSale(input: { saleId: number; terminalId: number; adminId: number; note?: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.transaction(async tx => {
+    const rows = await tx.select().from(posSales).where(and(eq(posSales.id, input.saleId), eq(posSales.terminalId, input.terminalId))).limit(1);
+    const sale = rows[0];
+    if (!sale) throw new Error("فاتورة البيع غير موجودة");
+    if (sale.returnedAt) throw new Error("تم إرجاع هذه الفاتورة مسبقاً");
+    let rawItems: unknown = [];
+    try { rawItems = JSON.parse(sale.itemsJson); } catch { rawItems = []; }
+    if (Array.isArray(rawItems)) {
+      for (const rawItem of rawItems) {
+        if (!rawItem || typeof rawItem !== "object") continue;
+        const item = rawItem as Record<string, unknown>;
+        const productId = Number(item.productId);
+        const quantity = Math.max(0, Math.round(Number(item.quantity ?? item.qty ?? 0)));
+        if (!Number.isInteger(productId) || productId <= 0 || quantity <= 0) continue;
+        const productRows = await tx.select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity }).from(storeProducts).where(eq(storeProducts.id, productId)).limit(1);
+        const product = productRows[0];
+        if (!product || product.stockQuantity == null) continue;
+        const quantityBefore = product.stockQuantity;
+        const quantityAfter = quantityBefore + quantity;
+        await tx.update(storeProducts).set({ stockQuantity: quantityAfter }).where(eq(storeProducts.id, productId));
+        await tx.insert(inventoryMovements).values({
+          productId,
+          movementType: "return",
+          quantity,
+          quantityBefore,
+          quantityAfter,
+          referenceType: "pos_sale_return",
+          referenceId: sale.id,
+          note: `إرجاع أصناف فاتورة نقطة البيع ${sale.invoiceNumber}`,
+          performedByAdminId: input.adminId,
+        });
+      }
+    }
+    if (sale.customerId && Number(sale.deferredAmount ?? 0) > 0) {
+      const customerRows = await tx.select().from(customers).where(eq(customers.id, sale.customerId)).limit(1);
+      const customer = customerRows[0];
+      if (!customer) throw new Error("العميل المرتبط بالفاتورة غير موجود");
+      const current = Number(customer.deferredBalance ?? 0);
+      const outstanding = Math.max(0, Number(sale.deferredAmount) - Number(sale.deferredPaidAmount ?? 0));
+      const credit = Math.min(current, outstanding);
+      const balanceAfter = Math.max(0, current - credit);
+      await tx.update(customers).set({ deferredBalance: balanceAfter.toFixed(3) }).where(eq(customers.id, sale.customerId));
+      await tx.insert(customerAccountEntries).values({
+        customerId: sale.customerId,
+        posSaleId: sale.id,
+        entryType: "adjustment",
+        debitAmount: "0.000",
+        creditAmount: credit.toFixed(3),
+        balanceAfter: balanceAfter.toFixed(3),
+        note: input.note?.trim() || `إرجاع فاتورة نقطة البيع ${sale.invoiceNumber}`,
+        createdByAdminId: input.adminId,
+      });
+    }
+    await tx.update(posSales).set({ returnedAt: new Date(), returnedByAdminId: input.adminId, returnNote: input.note?.trim() || "إرجاع فاتورة" }).where(eq(posSales.id, sale.id));
+    return { invoiceNumber: sale.invoiceNumber, total: Number(sale.total), returnedAt: new Date() };
+  });
+}
+
+export async function collectDeferredSalePayment(input: { saleId: number; terminalId: number; amount: string; adminId: number; note?: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.transaction(async tx => {
+    const rows = await tx.select().from(posSales).where(and(eq(posSales.id, input.saleId), eq(posSales.terminalId, input.terminalId))).limit(1);
+    const sale = rows[0];
+    if (!sale) throw new Error("فاتورة البيع غير موجودة");
+    if (sale.returnedAt) throw new Error("لا يمكن تحصيل فاتورة مرتجعة");
+    const original = Number(sale.deferredAmount ?? 0);
+    const alreadyPaid = Number(sale.deferredPaidAmount ?? 0);
+    const requested = Number(input.amount);
+    const outstanding = Math.max(0, original - alreadyPaid);
+    if (!Number.isFinite(requested) || requested <= 0) throw new Error("مبلغ التحصيل غير صالح");
+    if (outstanding <= 0) throw new Error("تم تحصيل هذه الفاتورة بالكامل");
+    const collected = Math.min(requested, outstanding);
+    if (!sale.customerId) throw new Error("لا يوجد عميل مرتبط بالفاتورة الآجلة");
+    const customerRows = await tx.select().from(customers).where(eq(customers.id, sale.customerId)).limit(1);
+    const customer = customerRows[0];
+    if (!customer) throw new Error("العميل المرتبط بالفاتورة غير موجود");
+    const balanceAfter = Math.max(0, Number(customer.deferredBalance ?? 0) - collected);
+    await tx.update(customers).set({ deferredBalance: balanceAfter.toFixed(3) }).where(eq(customers.id, sale.customerId));
+    await tx.update(posSales).set({ deferredPaidAmount: (alreadyPaid + collected).toFixed(3) }).where(eq(posSales.id, sale.id));
+    await tx.insert(customerAccountEntries).values({
+      customerId: sale.customerId,
+      posSaleId: sale.id,
+      entryType: "payment",
+      debitAmount: "0.000",
+      creditAmount: collected.toFixed(3),
+      balanceAfter: balanceAfter.toFixed(3),
+      note: input.note?.trim() || `تحصيل فاتورة نقطة البيع ${sale.invoiceNumber}`,
+      createdByAdminId: input.adminId,
+    });
+    return { collected: collected.toFixed(3), invoiceBalance: (outstanding - collected).toFixed(3), customerBalance: balanceAfter.toFixed(3) };
+  });
 }
 
 export async function setPosSaleInvoiceDocument(input: {
@@ -2676,7 +2815,7 @@ export async function getTaxReport(input: { from: Date; to: Date }) {
         createdAt: posSales.createdAt,
       })
       .from(posSales)
-      .where(and(gte(posSales.createdAt, from), lte(posSales.createdAt, to))),
+      .where(and(isNull(posSales.returnedAt), gte(posSales.createdAt, from), lte(posSales.createdAt, to))),
     db
       .select({
         id: orders.id,
@@ -3329,7 +3468,7 @@ export async function closePosCashRegisterShift(input: {
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const postedSalesCount = await db.transaction(async tx => {
+  const postedSalesCount = await db.transaction(async (tx) => {
     const closedAt = new Date();
     const shiftResult = await tx
       .update(posCashRegisterShifts)

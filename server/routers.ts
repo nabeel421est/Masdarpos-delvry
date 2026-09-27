@@ -480,6 +480,71 @@ const posRouter = router({
           }
         : { shift: null, sales: [] };
     }),
+  saleInvoicePdf: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive(), saleId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive)
+        throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      const shift = await db.getOpenPosCashRegisterShift(input.terminalId);
+      const sale = await db.getPosSaleForCashier({ saleId: input.saleId, terminalId: input.terminalId, shiftId: shift?.id });
+      if (!sale) throw new TRPCError({ code: "NOT_FOUND", message: "فاتورة البيع غير موجودة في الوردية الحالية" });
+      if (sale.invoicePdfUrl) return { url: sale.invoicePdfUrl };
+      let rawItems: unknown = [];
+      try { rawItems = JSON.parse(sale.itemsJson); } catch { rawItems = []; }
+      const items = Array.isArray(rawItems) ? rawItems.map((item) => {
+        const row = item as Record<string, unknown>;
+        return {
+          name: String(row.name ?? "صنف"),
+          quantity: Number(row.quantity ?? row.qty ?? 0),
+          unitPrice: Number(row.unitPrice ?? row.price ?? 0),
+          lineTotal: Number(row.lineTotal ?? 0),
+          savedAmount: Number(row.savedAmount ?? 0),
+          appliedTierLabel: typeof row.appliedTierLabel === "string" ? row.appliedTierLabel : null,
+          taxCategory: (row.taxCategory === "vat" || row.taxCategory === "excise" || row.taxCategory === "exempt" ? row.taxCategory : null) as "vat" | "excise" | "exempt" | null,
+          taxType: (row.taxType === "inclusive" || row.taxType === "exclusive" || row.taxType === "exempt" ? row.taxType : null) as "inclusive" | "exclusive" | "exempt" | null,
+        };
+      }) : [];
+      let paymentLines: Array<{ method: string; amount: number; authRef?: string }> | undefined;
+      try {
+        const parsed = sale.paymentLinesJson ? JSON.parse(sale.paymentLinesJson) : null;
+        if (Array.isArray(parsed)) paymentLines = parsed.map((line) => ({ method: String(line.method ?? sale.paymentMethod), amount: Number(line.amount ?? 0), authRef: line.authRef ? String(line.authRef) : undefined }));
+      } catch { paymentLines = undefined; }
+      const generated = await generatePosSaleInvoice({
+        saleId: sale.id,
+        invoiceNumber: sale.invoiceNumber,
+        customerName: sale.customerName ?? "عميل نقدي",
+        customerPhone: sale.customerPhone,
+        paymentMethod: sale.paymentMethod,
+        paymentLines,
+        fulfillmentType: "instant",
+        items,
+        subtotal: Number(sale.subtotal),
+        discount: Number(sale.discount),
+        total: Number(sale.total),
+        changeAmount: Number(sale.changeAmount),
+        sendWhatsApp: false,
+      });
+      if (!generated.url) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "تعذر إنشاء ملف الفاتورة" });
+      return { url: generated.url };
+    }),
+  returnSale: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive(), saleId: z.number().int().positive(), note: z.string().trim().max(500).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      return db.returnPosSale({ ...input, adminId: ctx.admin.id });
+    }),
+  collectSaleDeferredPayment: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive(), saleId: z.number().int().positive(), amount: z.number().positive().max(1_000_000), note: z.string().trim().max(500).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      return db.collectDeferredSalePayment({ ...input, amount: input.amount.toFixed(3), adminId: ctx.admin.id });
+    }),
   shiftDailyReportPdf: adminSessionProcedure
     .input(
       z.object({
@@ -1829,6 +1894,7 @@ async function generatePosSaleInvoice(input: {
   discount: number;
   total: number;
   changeAmount?: number;
+  sendWhatsApp?: boolean;
   notes?: string | null;
 }) {
   try {
@@ -1896,7 +1962,7 @@ async function generatePosSaleInvoice(input: {
     });
     const { url } = await uploadInvoicePdf(input.invoiceNumber, pdf);
     let sent = false;
-    if (input.customerPhone && wa.isWhatsAppConfigured()) {
+    if (input.sendWhatsApp !== false && input.customerPhone && wa.isWhatsAppConfigured()) {
       sent = await wa.trySendWhatsAppDocument(
         input.customerPhone,
         pdf.toString("base64"),

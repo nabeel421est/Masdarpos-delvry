@@ -23,10 +23,22 @@ describe("سجل مبيعات وردية MPos وترحيل الفواتير", ()
   it("يُرحّل الفواتير مرة واحدة ضمن معاملة إغلاق الوردية", () => {
     expect(schemaSource).toContain('postedAt: timestamp("postedAt")');
     expect(schemaSource).toContain('postedByAdminId: int("postedByAdminId")');
-    expect(dbSource).toContain("await db.transaction(async (tx)");
+    expect(dbSource).toContain("db.transaction(async (tx)");
     expect(dbSource).toContain("set({ postedAt: closedAt, postedByAdminId: input.closedByAdminId })");
     expect(dbSource).toContain("isNull(posSales.postedAt)");
     expect(routerSource).toContain("postedSalesCount: closeResult.postedSalesCount");
     expect(appSource).toContain('path="/masdar-pos/sales" component={MasdarPosSales}');
+  });
+
+  it("يوفر عرض الفاتورة الكاملة والطباعة والمشاركة والإرجاع والتحصيل الآجل", () => {
+    expect(routerSource).toContain("saleInvoicePdf: adminSessionProcedure");
+    expect(routerSource).toContain("returnSale: adminSessionProcedure");
+    expect(routerSource).toContain("collectSaleDeferredPayment: adminSessionProcedure");
+    expect(dbSource).toContain("movementType: \"return\"");
+    expect(dbSource).toContain("deferredPaidAmount");
+    expect(pageSource).toContain("<PdfPreviewDialog");
+    expect(pageSource).toContain("عرض الفاتورة كاملة");
+    expect(pageSource).toContain("إرجاع الفاتورة");
+    expect(pageSource).toContain("دفع الفاتورة الآجلة");
   });
 });
