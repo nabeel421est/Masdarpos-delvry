@@ -77,6 +77,28 @@ type PaymentLine = {
   amount: number;
   authRef?: string;
 };
+type ApplePaySupport =
+  | { state: "checking" }
+  | { state: "supported" }
+  | { state: "unsupported"; reason: "browser" | "device" | "wallet" };
+
+function detectApplePaySupport(): ApplePaySupport {
+  if (typeof window === "undefined") return { state: "checking" };
+  const appleWindow = window as typeof window & {
+    ApplePaySession?: { canMakePayments?: () => boolean };
+  };
+  if (!appleWindow.ApplePaySession)
+    return { state: "unsupported", reason: "browser" };
+  if (typeof appleWindow.ApplePaySession.canMakePayments !== "function")
+    return { state: "unsupported", reason: "device" };
+  try {
+    return appleWindow.ApplePaySession.canMakePayments()
+      ? { state: "supported" }
+      : { state: "unsupported", reason: "wallet" };
+  } catch {
+    return { state: "unsupported", reason: "device" };
+  }
+}
 // يبقى خيار الدفع الإلكتروني مفهوماً في الواجهة، ثم يُرسل كـ Benefit المقبول في عقد الخادم.
 const toBackendPaymentMethod = (method: PaymentMethod): BackendPaymentMethod =>
   method === "electronic" ? "benefit" : method;
@@ -176,8 +198,15 @@ export default function MasdarPosPaymentSplit() {
   const [successVisible, setSuccessVisible] = useState(false);
   const [completedInvoice, setCompletedInvoice] =
     useState<CompletedInvoice | null>(null);
+  const [applePaySupport, setApplePaySupport] = useState<ApplePaySupport>(() =>
+    typeof window === "undefined" ? { state: "checking" } : detectApplePaySupport()
+  );
   const invoiceSoundTimerRef = useRef<number | null>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
+
+  useEffect(() => {
+    setApplePaySupport(detectApplePaySupport());
+  }, []);
 
   // استخدم نفس قائمة المحطات التشغيلية التي تعتمدها شاشة البيع، لا قائمة الإدارة الشاملة.
   const terminalsQuery = trpc.pos.terminals.useQuery(undefined, {
@@ -695,7 +724,7 @@ export default function MasdarPosPaymentSplit() {
                 );
               })}
           </div>
-          {applePayConfigQuery.data?.available && !isDeferred ? (
+          {applePayConfigQuery.data?.available && applePaySupport.state === "supported" && !isDeferred ? (
             <div className="mt-3 rounded-lg border border-[#d8c28e] bg-[#fffaf0] p-2">
               <p className="mb-2 text-center text-[11px] font-bold text-[#80611d]">
                 {isArabic
@@ -792,6 +821,31 @@ export default function MasdarPosPaymentSplit() {
                 />
               </div>
             </div>
+          ) : null}
+          {applePayConfigQuery.data?.available && applePaySupport.state === "unsupported" && !isDeferred ? (
+            <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-center text-[11px] font-semibold text-slate-700">
+              <p>
+                {isArabic
+                  ? applePaySupport.reason === "browser"
+                    ? "Apple Pay غير متاح في هذا المتصفح. استخدم Safari على جهاز Apple أو اختر وسيلة دفع بديلة أدناه."
+                    : applePaySupport.reason === "wallet"
+                      ? "Apple Pay غير متاح لأن الجهاز لا يملك بطاقة أو محفظة Apple Pay مفعّلة. اختر وسيلة دفع بديلة أدناه."
+                      : "Apple Pay غير متاح على هذا الجهاز. اختر وسيلة دفع بديلة أدناه."
+                  : applePaySupport.reason === "browser"
+                    ? "Apple Pay is not available in this browser. Use Safari on an Apple device or choose an alternative below."
+                    : applePaySupport.reason === "wallet"
+                      ? "Apple Pay is unavailable because no active Apple Pay card or wallet was detected. Choose an alternative below."
+                      : "Apple Pay is not available on this device. Choose an alternative below."}
+              </p>
+              <p className="mt-1 text-[10px] text-slate-500">
+                {isArabic ? "البدائل المتاحة: نقداً، بنفت، شبكة، فيزا." : "Available alternatives: cash, Benefit, ATM, or Visa."}
+              </p>
+            </div>
+          ) : null}
+          {applePayConfigQuery.data?.available && applePaySupport.state === "checking" && !isDeferred ? (
+            <p className="mt-2 text-center text-[11px] font-semibold text-slate-500">
+              {isArabic ? "جارٍ التحقق من توافق الجهاز مع Apple Pay…" : "Checking Apple Pay support on this device…"}
+            </p>
           ) : null}
           {!applePayConfigQuery.isLoading &&
           applePayConfigQuery.data &&
