@@ -530,7 +530,7 @@ const posRouter = router({
       return { url: generated.url };
     }),
   returnSale: adminSessionProcedure
-    .input(z.object({ terminalId: z.number().int().positive(), saleId: z.number().int().positive(), note: z.string().trim().max(500).optional() }))
+    .input(z.object({ terminalId: z.number().int().positive(), saleId: z.number().int().positive(), note: z.string().trim().max(500).optional(), returnItems: z.array(z.object({ itemIndex: z.number().int().nonnegative(), quantity: z.number().int().positive() })).max(250).optional() }))
     .mutation(async ({ ctx, input }) => {
       const terminal = await db.getPosTerminalById(input.terminalId);
       if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });

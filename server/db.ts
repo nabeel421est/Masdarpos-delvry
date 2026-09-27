@@ -1213,6 +1213,8 @@ export async function listPosSalesForShift(input: {
       postedAt: posSales.postedAt,
       postedByAdminId: posSales.postedByAdminId,
       returnedAt: posSales.returnedAt,
+      returnStatus: posSales.returnStatus,
+      returnedItemsJson: posSales.returnedItemsJson,
       returnNote: posSales.returnNote,
       createdAt: posSales.createdAt,
     })
@@ -1256,6 +1258,8 @@ export async function getPosSaleForCashier(input: { saleId: number; terminalId: 
       postedAt: posSales.postedAt,
       returnedAt: posSales.returnedAt,
       returnedByAdminId: posSales.returnedByAdminId,
+      returnStatus: posSales.returnStatus,
+      returnedItemsJson: posSales.returnedItemsJson,
       returnNote: posSales.returnNote,
       createdAt: posSales.createdAt,
     })
@@ -1266,64 +1270,152 @@ export async function getPosSaleForCashier(input: { saleId: number; terminalId: 
   return rows[0];
 }
 
-export async function returnPosSale(input: { saleId: number; terminalId: number; adminId: number; note?: string }) {
+type PosSaleReturnItemInput = { itemIndex: number; quantity: number };
+
+/** إرجاع كامل أو جزئي لأصناف فاتورة POS ضمن معاملة واحدة. */
+export async function returnPosSale(input: {
+  saleId: number;
+  terminalId: number;
+  adminId: number;
+  note?: string;
+  returnItems?: PosSaleReturnItemInput[];
+}) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   return db.transaction(async tx => {
-    const rows = await tx.select().from(posSales).where(and(eq(posSales.id, input.saleId), eq(posSales.terminalId, input.terminalId))).limit(1);
+    const rows = await tx
+      .select()
+      .from(posSales)
+      .where(and(eq(posSales.id, input.saleId), eq(posSales.terminalId, input.terminalId)))
+      .limit(1);
     const sale = rows[0];
     if (!sale) throw new Error("فاتورة البيع غير موجودة");
-    if (sale.returnedAt) throw new Error("تم إرجاع هذه الفاتورة مسبقاً");
+    if (sale.returnedAt || sale.returnStatus === "full") throw new Error("تم إرجاع هذه الفاتورة مسبقاً");
+
     let rawItems: unknown = [];
     try { rawItems = JSON.parse(sale.itemsJson); } catch { rawItems = []; }
-    if (Array.isArray(rawItems)) {
-      for (const rawItem of rawItems) {
-        if (!rawItem || typeof rawItem !== "object") continue;
-        const item = rawItem as Record<string, unknown>;
-        const productId = Number(item.productId);
-        const quantity = Math.max(0, Math.round(Number(item.quantity ?? item.qty ?? 0)));
-        if (!Number.isInteger(productId) || productId <= 0 || quantity <= 0) continue;
-        const productRows = await tx.select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity }).from(storeProducts).where(eq(storeProducts.id, productId)).limit(1);
-        const product = productRows[0];
-        if (!product || product.stockQuantity == null) continue;
-        const quantityBefore = product.stockQuantity;
-        const quantityAfter = quantityBefore + quantity;
-        await tx.update(storeProducts).set({ stockQuantity: quantityAfter }).where(eq(storeProducts.id, productId));
-        await tx.insert(inventoryMovements).values({
-          productId,
-          movementType: "return",
-          quantity,
-          quantityBefore,
-          quantityAfter,
-          referenceType: "pos_sale_return",
-          referenceId: sale.id,
-          note: `إرجاع أصناف فاتورة نقطة البيع ${sale.invoiceNumber}`,
-          performedByAdminId: input.adminId,
-        });
-      }
+    if (!Array.isArray(rawItems) || rawItems.length === 0) throw new Error("لا تتوفر أصناف قابلة للإرجاع");
+    const items = rawItems as Array<Record<string, unknown>>;
+    const requested = input.returnItems?.length
+      ? input.returnItems
+      : items.map((_, itemIndex) => ({ itemIndex, quantity: Math.max(0, Math.round(Number(items[itemIndex]?.quantity ?? items[itemIndex]?.qty ?? 0))) }));
+    if (!requested.length) throw new Error("حدد صنفاً واحداً على الأقل للإرجاع");
+
+    const selected = new Map<number, number>();
+    for (const entry of requested) {
+      if (!Number.isInteger(entry.itemIndex) || entry.itemIndex < 0 || entry.itemIndex >= items.length)
+        throw new Error("أحد أصناف الإرجاع غير صالح");
+      const available = Math.max(0, Math.round(Number(items[entry.itemIndex]?.quantity ?? items[entry.itemIndex]?.qty ?? 0)));
+      const quantity = Math.round(Number(entry.quantity));
+      if (!Number.isInteger(quantity) || quantity <= 0 || quantity > available)
+        throw new Error("كمية الإرجاع يجب أن تكون أكبر من صفر ولا تتجاوز الكمية المباعة");
+      const next = (selected.get(entry.itemIndex) ?? 0) + quantity;
+      if (next > available) throw new Error("كمية الإرجاع تتجاوز الكمية المتبقية للصنف");
+      selected.set(entry.itemIndex, next);
     }
-    if (sale.customerId && Number(sale.deferredAmount ?? 0) > 0) {
+
+    let returnedSubtotal = 0;
+    const remainingItems: Array<Record<string, unknown>> = [];
+    const returnedItems: Array<Record<string, unknown>> = [];
+    for (const [itemIndex, quantity] of Array.from(selected.entries())) {
+      const item = items[itemIndex];
+      const originalQuantity = Math.max(1, Number(item.quantity ?? item.qty ?? 1));
+      const lineTotal = Number(item.lineTotal ?? 0);
+      const returnedLineTotal = Number((lineTotal * quantity / originalQuantity).toFixed(3));
+      returnedSubtotal += returnedLineTotal;
+      returnedItems.push({ itemIndex, productId: item.productId ?? null, name: item.name ?? "صنف", quantity, lineTotal: returnedLineTotal });
+    }
+    for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
+      const item = { ...items[itemIndex] };
+      const originalQuantity = Math.max(0, Math.round(Number(item.quantity ?? item.qty ?? 0)));
+      const returnedQuantity = selected.get(itemIndex) ?? 0;
+      const remainingQuantity = originalQuantity - returnedQuantity;
+      if (remainingQuantity <= 0) continue;
+      if (item.quantity != null) item.quantity = remainingQuantity;
+      if (item.qty != null) item.qty = remainingQuantity;
+      if (item.lineTotal != null) item.lineTotal = Number((Number(item.lineTotal ?? 0) * remainingQuantity / Math.max(1, originalQuantity)).toFixed(3));
+      remainingItems.push(item);
+    }
+
+    const originalSubtotal = Number(sale.subtotal ?? 0);
+    const originalTotal = Number(sale.total ?? 0);
+    const discountRatio = originalSubtotal > 0 ? Math.min(1, returnedSubtotal / originalSubtotal) : (remainingItems.length ? 0 : 1);
+    const returnedDiscount = Number((Number(sale.discount ?? 0) * discountRatio).toFixed(3));
+    const taxSettings = await getTaxSettings();
+    const taxModes = {
+      vat: { enabled: taxSettings.vatEnabled, rate: Number(taxSettings.vatRate), pricesInclusive: taxSettings.vatPricesInclusive },
+      excise: { enabled: taxSettings.exciseEnabled, rate: Number(taxSettings.exciseRate), pricesInclusive: taxSettings.excisePricesInclusive },
+    };
+    const exclusiveTax = Number(Array.from(selected.entries()).reduce((sum, [itemIndex, quantity]) => {
+      const item = items[itemIndex];
+      if (item.taxType !== "exclusive") return sum;
+      const originalQuantity = Math.max(1, Number(item.quantity ?? item.qty ?? 1));
+      const amount = Number(item.lineTotal ?? 0) * quantity / originalQuantity;
+      const breakdown = calculateClassifiedTax([{ amount, taxCategory: item.taxCategory as "vat" | "excise" | "exempt" | null, taxType: "exclusive" }], taxModes);
+      return sum + (item.taxCategory === "excise" ? breakdown.excise.taxAmount : breakdown.vat.taxAmount);
+    }, 0).toFixed(3));
+    const returnedTotal = Number(Math.min(originalTotal, Math.max(0, returnedSubtotal - returnedDiscount + exclusiveTax)).toFixed(3));
+    const remainingSubtotal = Number(Math.max(0, originalSubtotal - returnedSubtotal).toFixed(3));
+    const remainingDiscount = Number(Math.max(0, Number(sale.discount ?? 0) - returnedDiscount).toFixed(3));
+    const remainingTotal = Number(Math.max(0, originalTotal - returnedTotal).toFixed(3));
+    const isFull = remainingItems.length === 0;
+    const originalDeferred = Number(sale.deferredAmount ?? 0);
+    const remainingDeferred = Number(Math.max(0, originalDeferred - returnedTotal).toFixed(3));
+    const remainingDeferredPaid = Number(Math.min(Number(sale.deferredPaidAmount ?? 0), remainingDeferred).toFixed(3));
+
+    for (const [itemIndex, quantity] of Array.from(selected.entries())) {
+      const item = items[itemIndex];
+      const productId = Number(item.productId);
+      if (!Number.isInteger(productId) || productId <= 0) continue;
+      const productRows = await tx.select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity }).from(storeProducts).where(eq(storeProducts.id, productId)).limit(1);
+      const product = productRows[0];
+      if (!product || product.stockQuantity == null) continue;
+      const quantityBefore = product.stockQuantity;
+      const quantityAfter = quantityBefore + quantity;
+      await tx.update(storeProducts).set({ stockQuantity: quantityAfter }).where(eq(storeProducts.id, productId));
+      await tx.insert(inventoryMovements).values({ productId, movementType: "return", quantity, quantityBefore, quantityAfter, referenceType: "pos_sale_return", referenceId: sale.id, note: `إرجاع أصناف فاتورة نقطة البيع ${sale.invoiceNumber}`, performedByAdminId: input.adminId });
+    }
+
+    if (sale.customerId && originalDeferred > 0 && returnedTotal > 0) {
       const customerRows = await tx.select().from(customers).where(eq(customers.id, sale.customerId)).limit(1);
       const customer = customerRows[0];
       if (!customer) throw new Error("العميل المرتبط بالفاتورة غير موجود");
       const current = Number(customer.deferredBalance ?? 0);
-      const outstanding = Math.max(0, Number(sale.deferredAmount) - Number(sale.deferredPaidAmount ?? 0));
-      const credit = Math.min(current, outstanding);
+      const credit = Math.min(current, returnedTotal);
       const balanceAfter = Math.max(0, current - credit);
       await tx.update(customers).set({ deferredBalance: balanceAfter.toFixed(3) }).where(eq(customers.id, sale.customerId));
-      await tx.insert(customerAccountEntries).values({
-        customerId: sale.customerId,
-        posSaleId: sale.id,
-        entryType: "adjustment",
-        debitAmount: "0.000",
-        creditAmount: credit.toFixed(3),
-        balanceAfter: balanceAfter.toFixed(3),
-        note: input.note?.trim() || `إرجاع فاتورة نقطة البيع ${sale.invoiceNumber}`,
-        createdByAdminId: input.adminId,
-      });
+      await tx.insert(customerAccountEntries).values({ customerId: sale.customerId, posSaleId: sale.id, entryType: "adjustment", debitAmount: "0.000", creditAmount: credit.toFixed(3), balanceAfter: balanceAfter.toFixed(3), note: input.note?.trim() || `إرجاع جزئي لفاتورة نقطة البيع ${sale.invoiceNumber}`, createdByAdminId: input.adminId });
     }
-    await tx.update(posSales).set({ returnedAt: new Date(), returnedByAdminId: input.adminId, returnNote: input.note?.trim() || "إرجاع فاتورة" }).where(eq(posSales.id, sale.id));
-    return { invoiceNumber: sale.invoiceNumber, total: Number(sale.total), returnedAt: new Date() };
+
+    let paymentLinesJson = sale.paymentLinesJson;
+    try {
+      const parsed = sale.paymentLinesJson ? JSON.parse(sale.paymentLinesJson) : null;
+      if (Array.isArray(parsed) && originalTotal > 0) {
+        const factor = remainingTotal / originalTotal;
+        paymentLinesJson = JSON.stringify(parsed.map((line: Record<string, unknown>) => ({ ...line, amount: Number((Number(line.amount ?? 0) * factor).toFixed(3)) })));
+      }
+    } catch { /* keep the original legacy payment lines */ }
+    let previousReturnedItems: unknown[] = [];
+    try {
+      const parsed = sale.returnedItemsJson ? JSON.parse(sale.returnedItemsJson) : [];
+      if (Array.isArray(parsed)) previousReturnedItems = parsed;
+    } catch { previousReturnedItems = []; }
+    await tx.update(posSales).set({
+      subtotal: remainingSubtotal.toFixed(3),
+      discount: remainingDiscount.toFixed(3),
+      total: remainingTotal.toFixed(3),
+      paidAmount: originalDeferred > 0 ? "0.000" : remainingTotal.toFixed(3),
+      deferredAmount: remainingDeferred.toFixed(3),
+      deferredPaidAmount: remainingDeferredPaid.toFixed(3),
+      paymentLinesJson,
+      itemsJson: JSON.stringify(remainingItems),
+      returnedItemsJson: JSON.stringify([...previousReturnedItems, ...returnedItems]),
+      returnStatus: isFull ? "full" : "partial",
+      returnedAt: isFull ? new Date() : null,
+      returnedByAdminId: input.adminId,
+      returnNote: input.note?.trim() || (isFull ? "إرجاع فاتورة" : "إرجاع جزئي للفاتورة"),
+    }).where(eq(posSales.id, sale.id));
+    return { invoiceNumber: sale.invoiceNumber, total: Number(sale.total), returnedTotal, remainingTotal, partial: !isFull, returnedAt: isFull ? new Date() : null };
   });
 }
 

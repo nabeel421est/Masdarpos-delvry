@@ -35,10 +35,15 @@ describe("سجل مبيعات وردية MPos وترحيل الفواتير", ()
     expect(routerSource).toContain("returnSale: adminSessionProcedure");
     expect(routerSource).toContain("collectSaleDeferredPayment: adminSessionProcedure");
     expect(dbSource).toContain("movementType: \"return\"");
+    expect(dbSource).toContain("returnItems?: PosSaleReturnItemInput[]");
+    expect(dbSource).toContain("returnStatus: isFull ? \"full\" : \"partial\"");
     expect(dbSource).toContain("deferredPaidAmount");
+    expect(schemaSource).toContain('returnStatus: mysqlEnum("returnStatus", ["none", "partial", "full"])');
+    expect(schemaSource).toContain("returnedItemsJson: text(\"returnedItemsJson\")");
     expect(pageSource).toContain("<PdfPreviewDialog");
     expect(pageSource).toContain("عرض الفاتورة كاملة");
-    expect(pageSource).toContain("إرجاع الفاتورة");
+    expect(pageSource).toContain("إرجاع أصناف");
+    expect(pageSource).toContain("returnQuantities");
     expect(pageSource).toContain("دفع الفاتورة الآجلة");
   });
 });

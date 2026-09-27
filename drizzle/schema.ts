@@ -543,6 +543,8 @@ export const posSales = mysqlTable("posSales", {
   returnedAt: timestamp("returnedAt"),
   returnedByAdminId: int("returnedByAdminId"),
   returnNote: varchar("returnNote", { length: 500 }),
+  returnStatus: mysqlEnum("returnStatus", ["none", "partial", "full"]).default("none").notNull(),
+  returnedItemsJson: text("returnedItemsJson"),
   // تُملأ عند إغلاق الوردية لاعتماد فواتيرها ضمن النظام الرئيسي.
   postedAt: timestamp("postedAt"),
   postedByAdminId: int("postedByAdminId"),

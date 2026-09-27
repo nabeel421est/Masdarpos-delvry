@@ -31,6 +31,8 @@ type SaleRecord = {
   itemsJson: string;
   invoicePdfUrl: string | null;
   returnedAt: Date | string | null;
+  returnStatus: "none" | "partial" | "full";
+  returnedItemsJson: string | null;
   returnNote: string | null;
   createdAt: Date | string;
 };
@@ -63,6 +65,7 @@ export default function MasdarPosSales() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [invoicePreview, setInvoicePreview] = useState<{ sale: SaleRecord; url: string | null } | null>(null);
   const [returnSale, setReturnSale] = useState<SaleRecord | null>(null);
+  const [returnQuantities, setReturnQuantities] = useState<Record<number, number>>({});
   const [returnNote, setReturnNote] = useState("");
   const [collectionSale, setCollectionSale] = useState<SaleRecord | null>(null);
   const [collectionAmount, setCollectionAmount] = useState("");
@@ -110,7 +113,7 @@ export default function MasdarPosSales() {
       setReturnSale(null);
       setReturnNote("");
       await salesQuery.refetch();
-      toast.success(isArabic ? `تم إرجاع الفاتورة ${result.invoiceNumber} وتحديث الحساب الآجل.` : `Invoice ${result.invoiceNumber} was returned and the deferred account was updated.`);
+      toast.success(isArabic ? (result.partial ? `تم إرجاع الأصناف المحددة من الفاتورة ${result.invoiceNumber}.` : `تم إرجاع الفاتورة ${result.invoiceNumber} بالكامل.`) : (result.partial ? `Selected items from invoice ${result.invoiceNumber} were returned.` : `Invoice ${result.invoiceNumber} was fully returned.`));
     },
     onError: (error) => toast.error(error.message || (isArabic ? "تعذر إرجاع الفاتورة." : "Unable to return the invoice.")),
   });
@@ -132,7 +135,18 @@ export default function MasdarPosSales() {
   };
   const confirmReturn = () => {
     if (!returnSale || !terminalId) return;
-    returnMutation.mutate({ terminalId, saleId: returnSale.id, note: returnNote.trim() || undefined });
+    const returnItems = Object.entries(returnQuantities).filter(([, quantity]) => quantity > 0).map(([itemIndex, quantity]) => ({ itemIndex: Number(itemIndex), quantity }));
+    if (!returnItems.length) {
+      toast.error(isArabic ? "حدد صنفاً واحداً وكمية للإرجاع." : "Select at least one item and quantity to return.");
+      return;
+    }
+    returnMutation.mutate({ terminalId, saleId: returnSale.id, returnItems, note: returnNote.trim() || undefined });
+  };
+  const openReturn = (sale: SaleRecord) => {
+    const items = parseItems(sale.itemsJson);
+    setReturnSale(sale);
+    setReturnQuantities(Object.fromEntries(items.map((item, index) => [index, 0])));
+    setReturnNote("");
   };
   const openCollection = (sale: SaleRecord) => {
     setCollectionSale(sale);
@@ -172,12 +186,13 @@ export default function MasdarPosSales() {
               const expanded = expandedId === sale.id;
               const items = expanded ? parseItems(sale.itemsJson) : [];
               const deferredOutstanding = outstandingFor(sale);
-              const isReturned = Boolean(sale.returnedAt);
+              const isReturned = Boolean(sale.returnedAt) || sale.returnStatus === "full";
+              const isPartiallyReturned = sale.returnStatus === "partial";
               return <article key={sale.id} className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition-all ${expanded ? "border-sky-200 shadow-md" : "border-slate-100"}`}>
                 <button type="button" onClick={() => setExpandedId(expanded ? null : sale.id)} className="flex w-full items-center gap-3 p-3 text-start"><span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${isReturned ? "bg-rose-100 text-rose-600" : "bg-gradient-to-br from-sky-100 to-emerald-50 text-[#216596]"}`}>{isReturned ? <RotateCcw className="h-5 w-5" /> : <FileText className="h-5 w-5" />}</span><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><b className="font-mono text-sm text-[#164d75]" dir="ltr">{sale.invoiceNumber}</b><strong className="text-sm text-slate-800">{money(sale.total)}</strong></span><span className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500"><span className="truncate">{sale.customerName ?? (isArabic ? "عميل نقدي" : "Cash customer")}</span><span className="inline-flex shrink-0 items-center gap-1"><Clock3 className="h-3 w-3" />{new Date(sale.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></span></span>{expanded ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}</button>
-                <div className="flex items-center justify-between border-t border-slate-100 px-3 py-2 text-[10px]"><span className="font-semibold text-slate-500">{isArabic ? `طريقة الدفع: ${paymentLabel(sale.paymentMethod)}` : `Payment: ${paymentLabel(sale.paymentMethod)}`}</span><span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 font-bold ${isReturned ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"}`}><span className={`h-1.5 w-1.5 rounded-full ${isReturned ? "bg-rose-500" : "bg-amber-500"}`} />{isReturned ? (isArabic ? "مرتجعة" : "Returned") : (isArabic ? "سيُرحّل عند إغلاق الوردية" : "Posted on shift close")}</span></div>
+                <div className="flex items-center justify-between border-t border-slate-100 px-3 py-2 text-[10px]"><span className="font-semibold text-slate-500">{isArabic ? `طريقة الدفع: ${paymentLabel(sale.paymentMethod)}` : `Payment: ${paymentLabel(sale.paymentMethod)}`}</span><span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 font-bold ${isReturned ? "bg-rose-50 text-rose-700" : isPartiallyReturned ? "bg-orange-50 text-orange-700" : "bg-amber-50 text-amber-700"}`}><span className={`h-1.5 w-1.5 rounded-full ${isReturned ? "bg-rose-500" : isPartiallyReturned ? "bg-orange-500" : "bg-amber-500"}`} />{isReturned ? (isArabic ? "مرتجعة بالكامل" : "Fully returned") : isPartiallyReturned ? (isArabic ? "مرتجعة جزئياً" : "Partially returned") : (isArabic ? "سيُرحّل عند إغلاق الوردية" : "Posted on shift close")}</span></div>
                 {expanded ? <div className="border-t border-slate-100 bg-slate-50/70 px-3 py-3"><div className="space-y-2">{items.map((item, index) => <div key={`${sale.id}-${item.productId ?? index}`} className="flex items-center justify-between gap-3 text-xs"><span className="min-w-0 truncate font-semibold text-slate-700">{item.name ?? (isArabic ? "صنف" : "Item")} <span className="font-normal text-slate-400">× {item.quantity ?? 0}</span></span><span className="font-mono font-bold text-[#216596]">{money(item.lineTotal)}</span></div>)}{!items.length ? <p className="text-xs text-slate-500">{isArabic ? "لا تتوفر تفاصيل الأصناف." : "Item details unavailable."}</p> : null}</div><div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-3 text-xs"><span className="text-slate-500">{isArabic ? "قبل الخصم" : "Subtotal"}<b className="ms-2 text-slate-700">{money(sale.subtotal)}</b></span><span className="text-end text-slate-500">{isArabic ? "المدفوع" : "Paid"}<b className="ms-2 text-emerald-700">{money(sale.paidAmount)}</b></span></div>
-                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3"><Button type="button" size="sm" onClick={() => openInvoice(sale)} disabled={saleInvoiceMutation.isPending && saleInvoiceMutation.variables?.saleId === sale.id} className="gap-1.5 bg-[#216596] text-white hover:bg-[#164d75]">{saleInvoiceMutation.isPending && saleInvoiceMutation.variables?.saleId === sale.id ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}{isArabic ? "عرض الفاتورة كاملة" : "View full invoice"}</Button><Button type="button" size="sm" variant="outline" onClick={() => setReturnSale(sale)} disabled={isReturned || returnMutation.isPending} className="gap-1.5 border-rose-200 text-rose-700 hover:bg-rose-50"><RotateCcw className="h-3.5 w-3.5" />{isArabic ? "إرجاع الفاتورة" : "Return invoice"}</Button>{sale.paymentMethod === "deferred" && deferredOutstanding > 0 && !isReturned ? <Button type="button" size="sm" variant="outline" onClick={() => openCollection(sale)} className="gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50"><WalletCards className="h-3.5 w-3.5" />{isArabic ? "دفع الفاتورة الآجلة" : "Pay deferred invoice"}</Button> : null}</div>
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3"><Button type="button" size="sm" onClick={() => openInvoice(sale)} disabled={saleInvoiceMutation.isPending && saleInvoiceMutation.variables?.saleId === sale.id} className="gap-1.5 bg-[#216596] text-white hover:bg-[#164d75]">{saleInvoiceMutation.isPending && saleInvoiceMutation.variables?.saleId === sale.id ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}{isArabic ? "عرض الفاتورة كاملة" : "View full invoice"}</Button><Button type="button" size="sm" variant="outline" onClick={() => openReturn(sale)} disabled={isReturned || returnMutation.isPending} className="gap-1.5 border-rose-200 text-rose-700 hover:bg-rose-50"><RotateCcw className="h-3.5 w-3.5" />{isArabic ? (isPartiallyReturned ? "إرجاع أصناف أخرى" : "إرجاع أصناف") : (isPartiallyReturned ? "Return remaining items" : "Return items")}</Button>{sale.paymentMethod === "deferred" && deferredOutstanding > 0 && !isReturned ? <Button type="button" size="sm" variant="outline" onClick={() => openCollection(sale)} className="gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50"><WalletCards className="h-3.5 w-3.5" />{isArabic ? "دفع الفاتورة الآجلة" : "Pay deferred invoice"}</Button> : null}</div>
                   {sale.paymentMethod === "deferred" ? <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[11px] font-semibold text-amber-800">{isArabic ? `المتبقي من الفاتورة الآجلة: ${money(deferredOutstanding)}` : `Invoice deferred balance: ${money(deferredOutstanding)}`}</p> : null}
                   {isReturned && sale.returnNote ? <p className="mt-2 rounded-lg bg-rose-50 px-2.5 py-2 text-[11px] text-rose-700">{isArabic ? `ملاحظة الإرجاع: ${sale.returnNote}` : `Return note: ${sale.returnNote}`}</p> : null}
                 </div> : null}
@@ -191,11 +206,12 @@ export default function MasdarPosSales() {
 
       <PdfPreviewDialog open={Boolean(invoicePreview?.sale)} url={invoicePreview?.url ?? null} loading={saleInvoiceMutation.isPending} title={isArabic ? "فاتورة البيع الكاملة" : "Full sales invoice"} description={invoicePreview?.sale ? (isArabic ? `الفاتورة ${invoicePreview.sale.invoiceNumber} جاهزة للطباعة أو المشاركة عبر واتساب.` : `Invoice ${invoicePreview.sale.invoiceNumber} is ready to print or share via WhatsApp.`) : ""} loadingLabel={isArabic ? "جارٍ تجهيز الفاتورة…" : "Preparing invoice…"} displayLoadingLabel={isArabic ? "جارٍ عرض الفاتورة…" : "Displaying invoice…"} printLabel={isArabic ? "طباعة الفاتورة" : "Print invoice"} downloadLabel={isArabic ? "تنزيل PDF" : "Download PDF"} shareLabel={isArabic ? "مشاركة PDF" : "Share PDF"} directShareLabel={isArabic ? "إرسال عبر واتساب" : "Send via WhatsApp"} sharingLabel={isArabic ? "جارٍ التجهيز…" : "Preparing…"} shareMessage={invoicePreview?.sale ? (isArabic ? `فاتورة نقطة البيع ${invoicePreview.sale.invoiceNumber} — الإجمالي ${money(invoicePreview.sale.total)}` : `POS invoice ${invoicePreview.sale.invoiceNumber} — total ${money(invoicePreview.sale.total)}`) : ""} whatsappPhone={invoicePreview?.sale?.customerPhone} invoiceNumber={invoicePreview?.sale?.invoiceNumber} onWhatsAppSend={async (data) => { await invoiceSendLogMutation.mutateAsync({ ...data, customerName: invoicePreview?.sale?.customerName ?? null }); }} fileName={`${invoicePreview?.sale?.invoiceNumber ?? "pos-invoice"}.pdf`} closeLabel={isArabic ? "إغلاق" : "Close"} unavailableLabel={isArabic ? "تعذر تحميل الفاتورة. أغلق النافذة وحاول مرة أخرى." : "The invoice could not be loaded. Close and try again."} dir={dir} onClose={() => setInvoicePreview(null)} />
 
-      <Dialog open={Boolean(returnSale)} onOpenChange={(open) => { if (!open) { setReturnSale(null); setReturnNote(""); } }}>
+      <Dialog open={Boolean(returnSale)} onOpenChange={(open) => { if (!open) { setReturnSale(null); setReturnNote(""); setReturnQuantities({}); } }}>
         <DialogContent dir={dir} className="max-w-md">
           <DialogHeader><DialogTitle className="flex items-center gap-2 text-rose-700"><RotateCcw className="h-5 w-5" />{isArabic ? "تأكيد إرجاع الفاتورة" : "Confirm invoice return"}</DialogTitle><DialogDescription>{isArabic ? `سيتم إرجاع ${returnSale?.invoiceNumber ?? "الفاتورة"} ومنع الإرجاع المكرر. إذا كانت آجلة، سيُعكس الرصيد المتبقي في حساب العميل.` : `Return ${returnSale?.invoiceNumber ?? "the invoice"}. Duplicate returns are blocked; any outstanding deferred balance will be reversed.`}</DialogDescription></DialogHeader>
+          <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-rose-100 bg-rose-50/40 p-2"><p className="text-xs font-bold text-rose-800">{isArabic ? "حدد الأصناف والكميات المرتجعة" : "Select items and return quantities"}</p>{returnSale ? parseItems(returnSale.itemsJson).map((item, index) => { const available = Math.max(0, Number(item.quantity ?? 0)); return <label key={`${returnSale.id}-return-${index}`} className="flex items-center gap-2 rounded-lg bg-white p-2 text-xs"><span className="min-w-0 flex-1 truncate font-semibold text-slate-700">{item.name ?? (isArabic ? "صنف" : "Item")} <span className="font-normal text-slate-400">({isArabic ? "المتاح" : "available"}: {available})</span></span><Input type="number" min={0} max={available} value={returnQuantities[index] ?? 0} onChange={(event) => setReturnQuantities((current) => ({ ...current, [index]: Math.min(available, Math.max(0, Number(event.target.value) || 0)) }))} className="h-9 w-20 text-center font-mono" /></label>; }) : null}</div>
           <Textarea value={returnNote} onChange={(event) => setReturnNote(event.target.value)} placeholder={isArabic ? "ملاحظة الإرجاع (اختيارية)" : "Return note (optional)"} className="min-h-24" />
-          <DialogFooter><Button type="button" variant="outline" onClick={() => setReturnSale(null)}>{isArabic ? "إلغاء" : "Cancel"}</Button><Button type="button" disabled={returnMutation.isPending} onClick={confirmReturn} className="gap-1.5 bg-rose-600 text-white hover:bg-rose-700">{returnMutation.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}{isArabic ? "تأكيد الإرجاع" : "Confirm return"}</Button></DialogFooter>
+          <DialogFooter><Button type="button" variant="outline" onClick={() => setReturnSale(null)}>{isArabic ? "إلغاء" : "Cancel"}</Button><Button type="button" disabled={returnMutation.isPending} onClick={confirmReturn} className="gap-1.5 bg-rose-600 text-white hover:bg-rose-700">{returnMutation.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}{isArabic ? "تأكيد الإرجاع الجزئي" : "Confirm partial return"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
