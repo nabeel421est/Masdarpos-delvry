@@ -32,4 +32,16 @@ describe("MPos offline sale synchronization", () => {
     expect(paymentSource).toContain("applePayToken || context.couponCode");
     expect(paymentSource).toContain("enqueueOfflineSale(salePayload)");
   });
+
+  it("provides a dedicated queue screen with single and bulk retry actions", () => {
+    const appSource = readFileSync(resolve(process.cwd(), "client/src/App.tsx"), "utf8");
+    const screenSource = readFileSync(resolve(process.cwd(), "client/src/pages/MasdarPosSyncErrors.tsx"), "utf8");
+    const storeSource = readFileSync(resolve(process.cwd(), "client/src/lib/mposOfflineStore.ts"), "utf8");
+    expect(appSource).toContain('path="/masdar-pos/sync-errors" component={MasdarPosSyncErrors}');
+    expect(screenSource).toContain("retryRecord");
+    expect(screenSource).toContain("retryAll");
+    expect(screenSource).toContain("تفاصيل الخطأ");
+    expect(screenSource).toContain("إعادة إرسال هذه الفاتورة");
+    expect(storeSource).toContain("resetOfflineSaleAttempt");
+  });
 });

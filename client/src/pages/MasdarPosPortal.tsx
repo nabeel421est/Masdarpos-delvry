@@ -84,7 +84,7 @@ export default function MasdarPosPortal() {
     { label: t("posMenuSettings"), action: () => navigate("/settings") },
     { label: t("posMenuRefreshSettings"), action: () => window.location.reload() },
     { label: t("posMenuImportTemplates"), unavailable: true },
-    { label: t("posMenuSyncAll"), action: () => window.location.reload() },
+    { label: t("posMenuSyncAll"), action: () => navigate("/masdar-pos/sync-errors") },
     { label: t("posMenuLogout"), action: handleLogout },
   ];
 

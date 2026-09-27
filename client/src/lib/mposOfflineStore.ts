@@ -12,7 +12,7 @@ export type OfflineSalePayload = {
   offlineId: string;
 };
 
-type OfflineQueueRecord = {
+export type OfflineQueueRecord = {
   id?: number;
   offlineId: string;
   createdAt: number;
@@ -156,6 +156,20 @@ export async function markOfflineSaleAttempt(offlineId: string, error: string) {
     const store = transaction.objectStore(QUEUE_STORE);
     const record = await requestResult(store.get(offlineId) as IDBRequest<OfflineQueueRecord | undefined>);
     if (record) store.put({ ...record, attempts: record.attempts + 1, lastError: error.slice(0, 500) });
+    await transactionComplete(transaction);
+  } finally {
+    database.close();
+  }
+}
+
+/** يعيد الفاتورة إلى حالة قابلة لإعادة الإرسال من شاشة أخطاء المزامنة. */
+export async function resetOfflineSaleAttempt(offlineId: string) {
+  const database = await openDatabase();
+  try {
+    const transaction = database.transaction(QUEUE_STORE, "readwrite");
+    const store = transaction.objectStore(QUEUE_STORE);
+    const record = await requestResult(store.get(offlineId) as IDBRequest<OfflineQueueRecord | undefined>);
+    if (record) store.put({ ...record, attempts: 0, lastError: null });
     await transactionComplete(transaction);
   } finally {
     database.close();
