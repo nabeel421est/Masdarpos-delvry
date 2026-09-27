@@ -11,6 +11,14 @@ import { attachPushSoundListener } from "./lib/pushSounds";
 attachPushSoundListener();
 import "./index.css";
 
+if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    void navigator.serviceWorker.register("/masdar-pos-sw.js", { scope: "/" }).catch(() => {
+      // وضع Offline يعتمد على IndexedDB حتى عند منع المتصفح Service Worker.
+    });
+  });
+}
+
 const queryClient = new QueryClient();
 
 // عند خطأ عدم التفويض: التوجيه إلى صفحة تسجيل الدخول المخصصة (وليس Manus OAuth)

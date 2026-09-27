@@ -518,6 +518,8 @@ export const posSales = mysqlTable("posSales", {
   id: int("id").autoincrement().primaryKey(),
   /** رقم فاتورة مستقل بنمط POS-000000000001. */
   invoiceNumber: varchar("invoiceNumber", { length: 32 }).notNull().unique(),
+  /** معرف يولده الجهاز قبل البيع Offline لضمان idempotency عند إعادة المحاولة. */
+  offlineId: varchar("offlineId", { length: 80 }).unique(),
   terminalId: int("terminalId").notNull(),
   shiftId: int("shiftId").notNull(),
   cashierAdminId: int("cashierAdminId").notNull(),

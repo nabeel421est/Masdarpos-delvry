@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+describe("MPos offline sale synchronization", () => {
+  const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+  const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
+  const offlineStoreSource = readFileSync(resolve(process.cwd(), "client/src/lib/mposOfflineStore.ts"), "utf8");
+
+  it("accepts an offline id and returns the existing invoice on retry", () => {
+    expect(routerSource).toContain("offlineId: z.string().regex(/^mpos-");
+    expect(routerSource).toContain("getPosSaleByOfflineId(input.offlineId)");
+    expect(routerSource).toContain("alreadySynced: true");
+    expect(routerSource).toContain("offlineId: input.offlineId ?? null");
+    expect(dbSource).toContain("where(eq(posSales.offlineId, offlineId))");
+  });
+
+  it("keeps the client queue durable and removes only successfully replayed sales", () => {
+    expect(offlineStoreSource).toContain('const QUEUE_STORE = "saleQueue"');
+    expect(offlineStoreSource).toContain("enqueueOfflineSale");
+    expect(offlineStoreSource).toContain("markOfflineSaleAttempt");
+    expect(offlineStoreSource).toContain("removeOfflineSale");
+    expect(offlineStoreSource).toContain("transactionComplete");
+  });
+
+  it("does not queue Apple Pay or deferred/delivery flows while offline", () => {
+    const paymentSource = readFileSync(
+      resolve(process.cwd(), "client/src/pages/MasdarPosPaymentSplit.tsx"),
+      "utf8"
+    );
+    expect(paymentSource).toContain("وضع Offline يدعم المبيعات الفورية فقط");
+    expect(paymentSource).toContain("applePayToken || context.couponCode");
+    expect(paymentSource).toContain("enqueueOfflineSale(salePayload)");
+  });
+});

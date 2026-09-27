@@ -6,6 +6,7 @@ import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
+import { cacheMposReferenceData, listOfflineSales, markOfflineSaleAttempt, readMposReferenceData, removeOfflineSale } from "@/lib/mposOfflineStore";
 import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getAppliedQuantityTier, parseTiers, resolveQuantityTierPricing } from "@shared/storePricing";
@@ -50,6 +51,14 @@ type PosDraftPayload = {
   appliedCouponCode: string;
   couponDiscount: number;
   taxRateInput: string;
+};
+type PosTaxSettings = {
+  vatEnabled: boolean;
+  vatRate: string | number;
+  vatPricesInclusive: boolean;
+  exciseEnabled: boolean;
+  exciseRate: string | number;
+  excisePricesInclusive: boolean;
 };
 
 function toMoney(value: number) {
@@ -167,16 +176,22 @@ export default function MasdarPosSale() {
   const [cancellationAuditOpen, setCancellationAuditOpen] = useState(false);
   const [animatedProductId, setAnimatedProductId] = useState<number | null>(null);
   const [exitingProductIds, setExitingProductIds] = useState<Set<number>>(() => new Set());
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
+  const [offlineReferenceData, setOfflineReferenceData] = useState<Awaited<ReturnType<typeof readMposReferenceData>>>(null);
+  const [offlineSalesCount, setOfflineSalesCount] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const customerPickerRef = useRef<HTMLDivElement>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
-  const productsQuery = trpc.store.listAll.useQuery(undefined, { enabled: isAuthenticated });
-  const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated });
-  const cashiersQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
-  const taxSettingsQuery = trpc.taxes.settings.useQuery(undefined, { enabled: isAuthenticated });
-  const products = (productsQuery.data ?? []) as PosSearchProduct[];
-  const customers = (customersQuery.data ?? []) as PosCustomer[];
+  const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
+  const canUseOffline = !isOnline && hasOfflineSession;
+  const productsQuery = trpc.store.listAll.useQuery(undefined, { enabled: isAuthenticated && isOnline });
+  const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated && isOnline });
+  const cashiersQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated && isOnline });
+  const taxSettingsQuery = trpc.taxes.settings.useQuery(undefined, { enabled: isAuthenticated && isOnline });
+  const offlineSyncMutation = trpc.pos.completeSale.useMutation();
+  const products = (productsQuery.data ?? offlineReferenceData?.products ?? []) as PosSearchProduct[];
+  const customers = (customersQuery.data ?? offlineReferenceData?.customers ?? []) as PosCustomer[];
   const requestedTerminalId = useMemo(() => {
     const value = new URLSearchParams(location.split("?")[1] ?? "").get("terminalId");
     const parsed = Number(value);
@@ -188,28 +203,86 @@ export default function MasdarPosSale() {
     return Number.isInteger(legacyCashier) && legacyCashier > 0 ? legacyCashier : null;
   }, [location]);
   const activeTerminal = useMemo(() => {
-    const visible = cashiersQuery.data ?? [];
+    const visible = (cashiersQuery.data ?? offlineReferenceData?.terminals ?? []) as NonNullable<typeof cashiersQuery.data>;
     const requested = visible.find((terminal) => terminal.id === requestedTerminalId && terminal.isActive && terminal.canOperate && terminal.hasOpenShift);
     return requested ?? visible.find((terminal) => terminal.isActive && terminal.canOperate && terminal.hasOpenShift) ?? null;
-  }, [cashiersQuery.data, requestedTerminalId]);
+  }, [cashiersQuery.data, offlineReferenceData?.terminals, requestedTerminalId]);
   const activeTerminalId = activeTerminal?.id ?? 0;
   const utils = trpc.useUtils();
   const draftsQuery = trpc.pos.drafts.useQuery(
     { terminalId: activeTerminalId },
-    { enabled: isAuthenticated && activeTerminalId > 0, refetchOnWindowFocus: false },
+    { enabled: isAuthenticated && isOnline && activeTerminalId > 0, refetchOnWindowFocus: false },
   );
   const canReviewCancellationAudits = admin?.role === "superadmin";
   const cancellationAuditsQuery = trpc.pos.cancellationAudits.useQuery(
     { terminalId: activeTerminalId },
     {
-      enabled: isAuthenticated && canReviewCancellationAudits && cancellationAuditOpen && activeTerminalId > 0,
+      enabled: isAuthenticated && isOnline && canReviewCancellationAudits && cancellationAuditOpen && activeTerminalId > 0,
       refetchOnWindowFocus: false,
     },
   );
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) navigate("/masdar-pos/login");
-  }, [isAuthenticated, loading, navigate]);
+    const goOffline = () => setIsOnline(false);
+    const goOnline = () => setIsOnline(true);
+    window.addEventListener("offline", goOffline);
+    window.addEventListener("online", goOnline);
+    return () => {
+      window.removeEventListener("offline", goOffline);
+      window.removeEventListener("online", goOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (admin) {
+      try { window.localStorage.setItem("masdarpos-offline-session", "1"); } catch {}
+    }
+  }, [admin]);
+
+  useEffect(() => {
+    void readMposReferenceData().then(setOfflineReferenceData).catch(() => {});
+    void listOfflineSales().then(rows => setOfflineSalesCount(rows.length)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!isOnline || !isAuthenticated || !productsQuery.data || !customersQuery.data || !cashiersQuery.data) return;
+    void cacheMposReferenceData({
+      products: productsQuery.data,
+      customers: customersQuery.data,
+      terminals: cashiersQuery.data,
+      taxSettings: taxSettingsQuery.data,
+    }).catch(() => {});
+  }, [cashiersQuery.data, customersQuery.data, isAuthenticated, isOnline, productsQuery.data, taxSettingsQuery.data]);
+
+  const offlineSyncingRef = useRef(false);
+  useEffect(() => {
+    if (!isOnline || !isAuthenticated || offlineSyncingRef.current) return;
+    let cancelled = false;
+    const sync = async () => {
+      offlineSyncingRef.current = true;
+      try {
+        for (const record of await listOfflineSales()) {
+          if (cancelled) break;
+          try {
+            await offlineSyncMutation.mutateAsync(record.payload as never);
+            await removeOfflineSale(record.offlineId);
+          } catch (error) {
+            await markOfflineSaleAttempt(record.offlineId, error instanceof Error ? error.message : "Sync failed");
+            break;
+          }
+        }
+        if (!cancelled) setOfflineSalesCount((await listOfflineSales()).length);
+      } finally {
+        offlineSyncingRef.current = false;
+      }
+    };
+    void sync();
+    return () => { cancelled = true; };
+  }, [isAuthenticated, isOnline, offlineSyncMutation]);
+
+  useEffect(() => {
+    if (!loading && !isAuthenticated && !canUseOffline) navigate("/masdar-pos/login");
+  }, [canUseOffline, isAuthenticated, loading, navigate]);
 
   useEffect(() => {
     try {
@@ -268,8 +341,8 @@ export default function MasdarPosSale() {
     [customers, selectedCustomerId],
   );
   const selectedCashier = useMemo(
-    () => (cashiersQuery.data ?? []).find((cashier) => cashier.id === activeTerminalId) ?? null,
-    [cashiersQuery.data, activeTerminalId],
+    () => ((cashiersQuery.data ?? offlineReferenceData?.terminals ?? []) as NonNullable<typeof cashiersQuery.data>).find((cashier) => cashier.id === activeTerminalId) ?? null,
+    [cashiersQuery.data, offlineReferenceData?.terminals, activeTerminalId],
   );
   const cashierName = selectedCashier?.name || (isArabic ? "كاشير مصدر - MASDAR" : "Masdar cashier");
 
@@ -279,10 +352,11 @@ export default function MasdarPosSale() {
   );
   const manualDiscount = Math.min(subtotal, Math.max(0, Number(discountInput) || 0));
   const usableCouponDiscount = Math.min(Math.max(0, subtotal - manualDiscount), couponDiscount);
+  const taxSettings = (taxSettingsQuery.data ?? offlineReferenceData?.taxSettings) as PosTaxSettings | null | undefined;
   const lineTaxDetails = useMemo(() => cart.map((item) => {
     const lineTotal = getLinePricing(item).total;
-    return { item, lineTotal, ...calculateLineTax(lineTotal, item.taxCategory, item.taxType, taxSettingsQuery.data) };
-  }), [cart, taxSettingsQuery.data]);
+    return { item, lineTotal, ...calculateLineTax(lineTotal, item.taxCategory, item.taxType, taxSettings) };
+  }), [cart, taxSettings]);
   const taxableAmount = Math.max(0, subtotal - manualDiscount - usableCouponDiscount);
   const taxAmount = round3(lineTaxDetails.reduce((sum, line) => sum + line.taxAmount, 0));
   const addedTaxAmount = round3(lineTaxDetails.reduce((sum, line) => sum + line.addedAmount, 0));
@@ -563,7 +637,7 @@ export default function MasdarPosSale() {
     navigate(`/masdar-pos/payment?terminalId=${activeTerminalId || ""}&total=${cartTotal}&items=${cart.length}&customerId=${selectedCustomer?.id ?? ""}&cashier=${encodeURIComponent(cashierName)}`);
   };
 
-  if (loading || !isAuthenticated) {
+  if ((loading && !hasOfflineSession) || (!isAuthenticated && !canUseOffline)) {
     return <div className="min-h-[100dvh] bg-white" dir={dir} />;
   }
 
@@ -648,7 +722,7 @@ export default function MasdarPosSale() {
 
         <section className="mpos-sale-status flex h-[18px] shrink-0 items-center justify-between gap-2 border-b border-sky-100 bg-white px-3 text-[7px] font-semibold text-[#245b7f]" dir={dir} aria-label={isArabic ? "حالة شاشة البيع" : "Sale screen status"}>
           <span className="flex min-w-0 items-center gap-1.5 truncate"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" /><span className="truncate">{activeTerminal ? `${activeTerminal.name}${activeTerminal.code ? ` · ${activeTerminal.code}` : ""}` : (isArabic ? "جارِ التحقق من الكاشير" : "Verifying cashier")}</span></span>
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 shadow-sm"><Wifi className="h-3 w-3 text-emerald-600" />{isArabic ? "متصل" : "Online"}</span>
+          <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 shadow-sm ${isOnline ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}><Wifi className="h-3 w-3" />{isOnline ? (isArabic ? "متصل" : "Online") : (isArabic ? `بدون اتصال · ${offlineSalesCount} بانتظار المزامنة` : `Offline · ${offlineSalesCount} queued`)}</span>
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 shadow-sm"><ShoppingCart className="h-3 w-3 text-[#216596]" />{cart.reduce((sum, item) => sum + item.quantity, 0)}</span>
         </section>
 

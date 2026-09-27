@@ -911,6 +911,23 @@ export async function getCustomerAdminProfileAuditById(
 }
 
 // ==================== POS SALES ====================
+export async function getPosSaleByOfflineId(offlineId: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select({
+      id: posSales.id,
+      invoiceNumber: posSales.invoiceNumber,
+      invoicePdfUrl: posSales.invoicePdfUrl,
+      total: posSales.total,
+      changeAmount: posSales.changeAmount,
+    })
+    .from(posSales)
+    .where(eq(posSales.offlineId, offlineId))
+    .limit(1);
+  return rows[0];
+}
+
 export async function createPosSale(data: InsertPosSale) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");

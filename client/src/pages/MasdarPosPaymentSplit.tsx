@@ -22,6 +22,15 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
+import {
+  cacheMposReferenceData,
+  createOfflineId,
+  enqueueOfflineSale,
+  listOfflineSales,
+  markOfflineSaleAttempt,
+  readMposReferenceData,
+  removeOfflineSale,
+} from "@/lib/mposOfflineStore";
 
 type PaymentContext = {
   terminalId?: number | null;
@@ -34,6 +43,7 @@ type CompletedInvoice = {
   invoiceNumber: string;
   invoiceUrl: string | null;
   customerPhone: string | null;
+  pendingSync?: boolean;
 };
 const MPOS_TERMINAL_STORAGE_KEY = "masdar-pos-terminal-id";
 const MPOS_LEGACY_TERMINAL_STORAGE_KEY = "masdar-pos-cashier-id";
@@ -158,7 +168,7 @@ function playMposTone(frequency: number, duration: number, volume: number) {
 
 export default function MasdarPosPaymentSplit() {
   const { dir } = useLanguage();
-  const { isAuthenticated, loading } = useAdminAuth();
+  const { admin, isAuthenticated, loading } = useAdminAuth();
   const [location, navigate] = useLocation();
   const isArabic = dir === "rtl";
   const browserSearch =
@@ -198,6 +208,9 @@ export default function MasdarPosPaymentSplit() {
   const [successVisible, setSuccessVisible] = useState(false);
   const [completedInvoice, setCompletedInvoice] =
     useState<CompletedInvoice | null>(null);
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
+  const [offlineReferenceData, setOfflineReferenceData] = useState<Awaited<ReturnType<typeof readMposReferenceData>>>(null);
+  const [offlineSalesCount, setOfflineSalesCount] = useState(0);
   const [applePaySupport, setApplePaySupport] = useState<ApplePaySupport>(() =>
     typeof window === "undefined" ? { state: "checking" } : detectApplePaySupport()
   );
@@ -208,25 +221,27 @@ export default function MasdarPosPaymentSplit() {
     setApplePaySupport(detectApplePaySupport());
   }, []);
 
+  const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
+  const canUseOffline = !isOnline && hasOfflineSession;
   // استخدم نفس قائمة المحطات التشغيلية التي تعتمدها شاشة البيع، لا قائمة الإدارة الشاملة.
   const terminalsQuery = trpc.pos.terminals.useQuery(undefined, {
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && isOnline,
   });
   const applePayConfigQuery = trpc.pos.applePayConfig.useQuery(undefined, {
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && isOnline,
     staleTime: 60_000,
   });
   const driversQuery = trpc.drivers.list.useQuery(undefined, {
-    enabled: isAuthenticated && fulfillmentType === "delivery",
+    enabled: isAuthenticated && isOnline && fulfillmentType === "delivery",
   });
   const customersQuery = trpc.customers.list.useQuery(undefined, {
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && isOnline,
   });
   // قد يعود المسار من جهاز أو متصفح بمعرف قديم؛ بعد تحميل القائمة نعيد ربط الفاتورة بالمحطة التشغيلية ذات الوردية المفتوحة.
   const requestedTerminalId =
     routeTerminalId || context?.terminalId || readStoredTerminalId() || 0;
   const currentTerminal = useMemo(() => {
-    const terminals = terminalsQuery.data ?? [];
+    const terminals = (terminalsQuery.data ?? offlineReferenceData?.terminals ?? []) as NonNullable<typeof terminalsQuery.data>;
     if (terminalsQuery.isLoading)
       return (
         terminals.find(
@@ -247,7 +262,7 @@ export default function MasdarPosPaymentSplit() {
       ) ??
       null
     );
-  }, [requestedTerminalId, terminalsQuery.data, terminalsQuery.isLoading]);
+  }, [requestedTerminalId, terminalsQuery.data, offlineReferenceData?.terminals, terminalsQuery.isLoading]);
   const effectiveTerminalId =
     currentTerminal?.id ?? (terminalsQuery.isLoading ? requestedTerminalId : 0);
   // يحتفظ هذا المرجع باسم واضح للاختبارات ولعرض هوية الكاشير بعد حسم المعرف التشغيلي؛ المحطة الحالية تُحسم من الوردية المفتوحة.
@@ -261,8 +276,8 @@ export default function MasdarPosPaymentSplit() {
   const customerId = (context?.customerId ?? routeCustomerId) || undefined;
   const selectedCustomer = useMemo(
     () =>
-      (customersQuery.data ?? []).find(customer => customer.id === customerId),
-    [customerId, customersQuery.data]
+      ((customersQuery.data ?? offlineReferenceData?.customers ?? []) as NonNullable<typeof customersQuery.data>).find(customer => customer.id === customerId),
+    [customerId, customersQuery.data, offlineReferenceData?.customers]
   );
   const paidTotal = useMemo(
     () =>
@@ -304,8 +319,37 @@ export default function MasdarPosPaymentSplit() {
   const saleUrl = `/masdar-pos/sale${effectiveTerminalId ? `?terminalId=${effectiveTerminalId}` : ""}`;
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) navigate("/masdar-pos/login");
-  }, [isAuthenticated, loading, navigate]);
+    const goOffline = () => setIsOnline(false);
+    const goOnline = () => setIsOnline(true);
+    window.addEventListener("offline", goOffline);
+    window.addEventListener("online", goOnline);
+    return () => {
+      window.removeEventListener("offline", goOffline);
+      window.removeEventListener("online", goOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (admin) {
+      try { window.localStorage.setItem("masdarpos-offline-session", "1"); } catch {}
+    }
+    void readMposReferenceData().then(setOfflineReferenceData).catch(() => {});
+    void listOfflineSales().then(rows => setOfflineSalesCount(rows.length)).catch(() => {});
+  }, [admin]);
+
+  useEffect(() => {
+    if (!isOnline || !isAuthenticated || !terminalsQuery.data || !customersQuery.data) return;
+    void cacheMposReferenceData({
+      products: offlineReferenceData?.products ?? [],
+      customers: customersQuery.data,
+      terminals: terminalsQuery.data,
+      taxSettings: offlineReferenceData?.taxSettings,
+    }).catch(() => {});
+  }, [customersQuery.data, isAuthenticated, isOnline, offlineReferenceData?.products, offlineReferenceData?.taxSettings, terminalsQuery.data]);
+
+  useEffect(() => {
+    if (!loading && !isAuthenticated && !canUseOffline) navigate("/masdar-pos/login");
+  }, [canUseOffline, isAuthenticated, loading, navigate]);
   useEffect(() => {
     const stored = readStoredPaymentContext();
     if (stored) setContext(stored);
@@ -414,8 +458,9 @@ export default function MasdarPosPaymentSplit() {
     setAuthValue("");
   };
 
-  const completeSaleMutation = trpc.pos.completeSale.useMutation({
-    onSuccess: result => {
+  const syncingOfflineRef = useRef(false);
+  const syncInFlightRef = useRef(false);
+  const showCompletedInvoice = (result: { invoiceNumber: string; invoiceUrl?: string | null; alreadySynced?: boolean }, pendingSync = false) => {
       try {
         sessionStorage.removeItem("masdarpos-payment-context");
         sessionStorage.removeItem("masdarpos-sale-return");
@@ -431,15 +476,26 @@ export default function MasdarPosPaymentSplit() {
           invoiceNumber: result.invoiceNumber,
           invoiceUrl: result.invoiceUrl ?? null,
           customerPhone: selectedCustomer?.phone ?? null,
+          pendingSync,
         });
       }, 900);
       toast.success(
         isArabic
-          ? `تم إتمام الفاتورة ${result.invoiceNumber} بنجاح`
-          : `Invoice ${result.invoiceNumber} completed successfully`
+          ? pendingSync
+            ? `تم حفظ الفاتورة ${result.invoiceNumber} محلياً وستتم مزامنتها عند عودة الإنترنت`
+            : `تم إتمام الفاتورة ${result.invoiceNumber} بنجاح`
+          : pendingSync
+            ? `Invoice ${result.invoiceNumber} saved offline and queued for sync`
+            : `Invoice ${result.invoiceNumber} completed successfully`
       );
+  };
+  const completeSaleMutation = trpc.pos.completeSale.useMutation({
+    onSuccess: result => {
+      if (syncingOfflineRef.current) return;
+      showCompletedInvoice(result);
     },
     onError: error => {
+      if (syncingOfflineRef.current) return;
       setSuccessVisible(false);
       toast.error(
         error.message ||
@@ -449,6 +505,35 @@ export default function MasdarPosPaymentSplit() {
       );
     },
   });
+
+  useEffect(() => {
+    if (!isOnline || !isAuthenticated || syncInFlightRef.current) return;
+    let cancelled = false;
+    const syncQueuedSales = async () => {
+      syncInFlightRef.current = true;
+      try {
+        const queued = await listOfflineSales();
+        for (const record of queued) {
+          if (cancelled) break;
+          syncingOfflineRef.current = true;
+          try {
+            await completeSaleMutation.mutateAsync(record.payload as never);
+            await removeOfflineSale(record.offlineId);
+          } catch (error) {
+            await markOfflineSaleAttempt(record.offlineId, error instanceof Error ? error.message : "Sync failed");
+            break;
+          } finally {
+            syncingOfflineRef.current = false;
+          }
+        }
+        if (!cancelled) setOfflineSalesCount((await listOfflineSales()).length);
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    };
+    void syncQueuedSales();
+    return () => { cancelled = true; };
+  }, [completeSaleMutation, isAuthenticated, isOnline]);
   const invoiceSendLogMutation = trpc.whatsapp.invoiceSendLog.useMutation();
   const logInvoiceWhatsAppSend = async (data: {
     invoiceNumber: string;
@@ -583,27 +668,50 @@ export default function MasdarPosPaymentSplit() {
       );
       return;
     }
-    completeSaleMutation.mutate({
+    const offlineId = createOfflineId();
+    const salePayload = {
       terminalId: effectiveTerminalId,
       customerId,
       fulfillmentType,
       driverId:
         fulfillmentType === "delivery" ? (driverId ?? undefined) : undefined,
-      paymentLines: isDeferred
-        ? [{ method: "deferred", amount: total }]
+      paymentLines: (isDeferred
+        ? [{ method: "deferred" as BackendPaymentMethod, amount: total }]
         : submittedLines.map(({ method, amount, authRef }) => ({
             method: toBackendPaymentMethod(method),
             amount,
             authRef: authRef?.trim() || undefined,
-          })),
+          }))) as Array<{ method: BackendPaymentMethod; amount: number; authRef?: string }>,
       applePayToken,
       discount: context.discount ?? 0,
       couponCode: context.couponCode,
       notes: notes.trim() || undefined,
       items: context.items,
-    });
+      offlineId,
+    };
+    if (!isOnline) {
+      if (isDeferred || fulfillmentType === "delivery" || applePayToken || context.couponCode) {
+        toast.error(
+          isArabic
+            ? "وضع Offline يدعم المبيعات الفورية فقط دون Apple Pay أو كوبون أو دفع آجل. أعد الاتصال لإتمام هذه العملية."
+            : "Offline mode supports instant sales only, without Apple Pay, coupons, or deferred payment. Reconnect to continue."
+        );
+        return;
+      }
+      void enqueueOfflineSale(salePayload)
+        .then(async () => {
+          setOfflineSalesCount((await listOfflineSales()).length);
+          setPaymentCompleted(true);
+          showCompletedInvoice({ invoiceNumber: `OFF-${offlineId.slice(-8).toUpperCase()}`, invoiceUrl: null }, true);
+        })
+        .catch(() => {
+          toast.error(isArabic ? "تعذر حفظ الفاتورة على الجهاز." : "The invoice could not be saved on this device.");
+        });
+      return;
+    }
+    completeSaleMutation.mutate(salePayload as Parameters<typeof completeSaleMutation.mutate>[0]);
   };
-  if (loading || !isAuthenticated)
+  if ((loading && !hasOfflineSession) || (!isAuthenticated && !canUseOffline))
     return <div className="min-h-screen bg-white" />;
 
   return (
@@ -625,6 +733,13 @@ export default function MasdarPosPaymentSplit() {
             {isArabic ? "دفع فاتورة البيع" : "Sale invoice payment"}
           </h1>
         </header>
+        {!isOnline ? (
+          <div className="shrink-0 bg-amber-50 px-3 py-1.5 text-center text-[11px] font-bold text-amber-800" role="status">
+            {isArabic
+              ? `وضع Offline — الفاتورة النقدية تحفظ على الجهاز وتتم مزامنتها عند عودة الإنترنت${offlineSalesCount ? ` · ${offlineSalesCount} بانتظار المزامنة` : ""}`
+              : `Offline mode — cash sales are saved on this device and synced when online${offlineSalesCount ? ` · ${offlineSalesCount} queued` : ""}`}
+          </div>
+        ) : null}
         <section className="space-y-3 px-4 py-3">
           <div className="grid grid-cols-[auto_1fr] items-center gap-4 text-[15px] font-semibold">
             <span>{isArabic ? "اختيار محطة" : "Select terminal"}</span>

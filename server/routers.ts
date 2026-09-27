@@ -782,6 +782,8 @@ const posRouter = router({
         discount: z.number().min(0).max(1_000_000).default(0),
         couponCode: z.string().trim().min(1).max(50).optional(),
         notes: z.string().trim().max(500).optional(),
+        /** يولده الجهاز قبل الحفظ المحلي لمنع إنشاء فاتورتين عند إعادة المحاولة. */
+        offlineId: z.string().regex(/^mpos-[A-Za-z0-9-]+$/).max(80).optional(),
         items: z
           .array(
             z.object({
@@ -794,6 +796,24 @@ const posRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (input.offlineId) {
+        const existingSale = await db.getPosSaleByOfflineId(input.offlineId);
+        if (existingSale) {
+          return {
+            success: true,
+            saleId: existingSale.id,
+            invoiceNumber: existingSale.invoiceNumber,
+            invoiceUrl: existingSale.invoicePdfUrl,
+            invoiceSent: false,
+            orderId: null,
+            orderNumber: null,
+            total: Number(existingSale.total),
+            changeAmount: Number(existingSale.changeAmount),
+            deferredAmount: 0,
+            alreadySynced: true,
+          };
+        }
+      }
       // لا نعتمد على معرف قديم محفوظ في الرابط أو التخزين المحلي؛ نحسم محطة تشغيلية
       // مرتبطة بحساب الكاشير ووردية مفتوحة، ثم نستخدم نفس المعرف في كامل العملية.
       const requestedTerminal = await db.getPosTerminalById(input.terminalId);
@@ -1302,6 +1322,7 @@ const posRouter = router({
       const paidAmount = isDeferred ? 0 : total;
       const salePayload = {
         invoiceNumber,
+        offlineId: input.offlineId ?? null,
         terminalId: resolvedTerminalId,
         shiftId: openShift.id,
         cashierAdminId: ctx.admin.id,
@@ -1372,6 +1393,7 @@ const posRouter = router({
         total,
         changeAmount,
         deferredAmount: isDeferred ? total : 0,
+        alreadySynced: false,
       };
     }),
   manageTerminals: adminSessionProcedure.query(async () =>

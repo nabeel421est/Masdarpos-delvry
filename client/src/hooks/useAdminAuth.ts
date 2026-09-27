@@ -14,6 +14,7 @@ export function useAdminAuth() {
     onSuccess: async () => {
       try {
         localStorage.removeItem("admin_token");
+        localStorage.removeItem("masdarpos-offline-session");
       } catch {}
       utils.auth.adminMe.setData(undefined, null);
       await utils.invalidate();

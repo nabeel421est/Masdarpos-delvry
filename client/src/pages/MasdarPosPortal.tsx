@@ -18,18 +18,32 @@ export default function MasdarPosPortal() {
   const [, navigate] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
+  const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) navigate("/masdar-pos/login");
-  }, [isAuthenticated, loading, navigate]);
+    const goOffline = () => setIsOnline(false);
+    const goOnline = () => setIsOnline(true);
+    window.addEventListener("offline", goOffline);
+    window.addEventListener("online", goOnline);
+    return () => {
+      window.removeEventListener("offline", goOffline);
+      window.removeEventListener("online", goOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOnline && hasOfflineSession) navigate("/masdar-pos/sale");
+    else if (!loading && !isAuthenticated) navigate("/masdar-pos/login");
+  }, [hasOfflineSession, isAuthenticated, isOnline, loading, navigate]);
 
   useEffect(() => {
     const slideTimer = window.setInterval(() => setActiveSlide((current) => (current + 1) % 3), 4200);
     return () => window.clearInterval(slideTimer);
   }, []);
 
-  if (loading || !isAuthenticated) {
+  if ((loading && !hasOfflineSession) || (!isAuthenticated && !(hasOfflineSession && !isOnline))) {
     return <div className="min-h-[100dvh] bg-[#f4f8fb]" dir={dir} />;
   }
 
