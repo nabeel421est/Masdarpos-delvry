@@ -8,6 +8,7 @@ export interface CustomerInfo {
   id: number;
   name: string;
   phone: string;
+  rewardPoints?: number;
 }
 
 function getStoredToken(): string | null {

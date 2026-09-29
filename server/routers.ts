@@ -49,6 +49,8 @@ import {
   mposPrintBrandingSchema,
 } from "./mposPrintBranding";
 import { calculateClassifiedTax } from "./services/taxEngine";
+import { awardRewardPoints, getCustomerRewards, redeemCustomerReward } from "./rewards";
+import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
 import {
   createTapApplePayCharge,
   createTapHostedCheckout,
@@ -1346,6 +1348,12 @@ const posRouter = router({
             customerId: customer!.id,
           })
         : await db.createPosSale(salePayload);
+      await awardRewardPoints({
+        customerId: customer?.id,
+        amount: total,
+        referenceKey: `pos-sale-${saleId}`,
+        referenceLabel: invoiceNumber,
+      });
       if (appliedCoupon) {
         await db.logCouponUsage({
           couponId: appliedCoupon.id,
@@ -2183,6 +2191,7 @@ const authRouter = router({
           id: customer.id,
           name: customer.name,
           phone: customer.phone,
+          rewardPoints: customer.rewardPoints,
         },
       };
     }),
@@ -2574,6 +2583,7 @@ const authRouter = router({
         area: customer.area,
         locationLat: customer.locationLat,
         locationLng: customer.locationLng,
+        rewardPoints: customer.rewardPoints,
       };
     }),
 
@@ -4190,6 +4200,12 @@ const ordersRouter = router({
         }
         await db.updateOrderStatus(input.orderId, input.status, {
           paymentMethod,
+        });
+        await awardRewardPoints({
+          customerId: order.customerId,
+          amount: Number(order.grandTotal ?? order.subtotal ?? 0) + Number(order.deliveryFee ?? 0),
+          referenceKey: `delivery-order-${order.id}`,
+          referenceLabel: order.orderNumber,
         });
         push
           .sendPushToCustomer(order.customerId, {
@@ -9097,6 +9113,76 @@ const taxRouter = router({
     ),
 });
 
+const rewardsRouter = router({
+  program: adminSessionProcedure.query(() => listRewardPrograms()),
+  ledger: adminSessionProcedure.query(() => listRewardLedger()),
+  redemptions: adminSessionProcedure.query(() => listRewardRedemptions()),
+  saveProgram: adminSessionProcedure
+    .input(z.object({
+      id: z.number().int().positive().optional(),
+      name: z.string().trim().min(2).max(160),
+      earningType: z.enum(["fixed", "percent"]),
+      earningValue: z.number().min(0).max(100000),
+      minimumSpend: z.number().min(0).max(1000000),
+      rewardThreshold: z.number().int().positive().max(100000000),
+      rewardType: z.enum(["coupon", "fixed_discount", "percent_discount", "product_discount"]),
+      rewardValue: z.number().min(0).max(1000000),
+      rewardProductId: z.number().int().positive().nullable().optional(),
+      rewardCouponCode: z.string().trim().max(80).nullable().optional(),
+      isActive: z.boolean(),
+    }))
+    .mutation(async ({ input }) => {
+      const data = {
+        name: input.name,
+        earningType: input.earningType,
+        earningValue: input.earningValue.toFixed(3),
+        minimumSpend: input.minimumSpend.toFixed(3),
+        rewardThreshold: input.rewardThreshold,
+        rewardType: input.rewardType,
+        rewardValue: input.rewardValue.toFixed(3),
+        rewardProductId: input.rewardProductId ?? null,
+        rewardCouponCode: input.rewardCouponCode || null,
+        isActive: input.isActive,
+      } as const;
+      if (input.id) await updateRewardProgram(input.id, data);
+      else await createRewardProgram(data);
+      return { success: true };
+    }),
+  customer: publicProcedure
+    .input(z.object({ token: z.string().min(10) }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer" || session.expiresAt < new Date()) return null;
+      return getCustomerRewards(session.userId);
+    }),
+  customerForAdmin: adminSessionProcedure
+    .input(z.object({ customerId: z.number().int().positive() }))
+    .query(({ input }) => getCustomerRewards(input.customerId)),
+  redeemForCustomer: adminSessionProcedure
+    .input(z.object({ customerId: z.number().int().positive(), subtotal: z.number().min(0) }))
+    .mutation(async ({ input }) => {
+      try {
+        const reward = await redeemCustomerReward(input.customerId);
+        const discountAmount = reward.rewardType === "fixed_discount"
+          ? Math.min(input.subtotal, reward.rewardValue)
+          : reward.rewardType === "percent_discount"
+            ? Math.min(input.subtotal, input.subtotal * reward.rewardValue / 100)
+            : 0;
+        return { ...reward, discountAmount };
+      } catch (error) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "تعذر استبدال المكافأة" });
+      }
+    }),
+  redeem: publicProcedure
+    .input(z.object({ token: z.string().min(10) }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer" || session.expiresAt < new Date()) throw new TRPCError({ code: "UNAUTHORIZED" });
+      try { return await redeemCustomerReward(session.userId); }
+      catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "تعذر استبدال المكافأة" }); }
+    }),
+});
+
 export const appRouter = router({
   system: systemRouter,
   auth: authRouter,
@@ -9118,5 +9204,6 @@ export const appRouter = router({
   delivery: deliveryRouter,
   pos: posRouter,
   taxes: taxRouter,
+  rewards: rewardsRouter,
 });
 export type AppRouter = typeof appRouter;

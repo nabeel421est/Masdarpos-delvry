@@ -209,6 +209,18 @@ export default function MasdarPosSale() {
   }, [cashiersQuery.data, offlineReferenceData?.terminals, requestedTerminalId]);
   const activeTerminalId = activeTerminal?.id ?? 0;
   const utils = trpc.useUtils();
+  const customerRewardsQuery = trpc.rewards.customerForAdmin.useQuery(
+    { customerId: selectedCustomerId ?? 0 },
+    { enabled: isAuthenticated && isOnline && Boolean(selectedCustomerId) },
+  );
+  const redeemCustomerRewardMutation = trpc.rewards.redeemForCustomer.useMutation({
+    onSuccess: (reward) => {
+      if (reward.discountAmount > 0) setDiscountInput(String(reward.discountAmount.toFixed(3)));
+      toast.success(reward.couponCode ? `تم إنشاء كوبون المكافأة: ${reward.couponCode}` : `تم تطبيق خصم المكافأة: ${reward.discountAmount.toFixed(3)}`);
+      customerRewardsQuery.refetch();
+    },
+    onError: (error) => toast.error(error.message),
+  });
   const draftsQuery = trpc.pos.drafts.useQuery(
     { terminalId: activeTerminalId },
     { enabled: isAuthenticated && isOnline && activeTerminalId > 0, refetchOnWindowFocus: false },
@@ -744,6 +756,11 @@ export default function MasdarPosSale() {
               aria-label={labels.customerSearch}
               autoComplete="off"
             />
+            {selectedCustomer && customerRewardsQuery.data?.program && customerRewardsQuery.data.points >= customerRewardsQuery.data.program.rewardThreshold && (
+              <button type="button" className="absolute bottom-1 start-2 rounded-md bg-fuchsia-600 px-2 py-0.5 text-[8px] font-bold text-white shadow-sm hover:bg-fuchsia-700 disabled:opacity-60" disabled={redeemCustomerRewardMutation.isPending} onMouseDown={(event) => event.preventDefault()} onClick={() => redeemCustomerRewardMutation.mutate({ customerId: selectedCustomer.id, subtotal })}>
+                {isArabic ? `استبدال المكافأة (${customerRewardsQuery.data.points})` : `Redeem reward (${customerRewardsQuery.data.points})`}
+              </button>
+            )}
             {customerMenuOpen && (
               <div className="absolute inset-x-0 top-full z-30 border border-[#b7d4e9] bg-white text-end shadow-[0_4px_10px_rgba(22,67,101,0.18)]" role="listbox" aria-label={labels.customerSearch}>
                 {customerSearchResults.length ? customerSearchResults.map((customer) => (

@@ -1110,6 +1110,14 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
   );
 
   const { data: history } = trpc.orders.myHistory.useQuery({ token }, { refetchInterval: 30000 });
+  const { data: rewards } = trpc.rewards.customer.useQuery({ token }, { refetchInterval: 30000 });
+  const redeemRewardMutation = trpc.rewards.redeem.useMutation({
+    onSuccess: () => {
+      toast.success("تم استبدال المكافأة وإضافتها إلى حسابك");
+      utils.rewards.customer.invalidate({ token });
+    },
+    onError: error => toast.error(error.message),
+  });
 
   const { data: pendingRating } = trpc.ratings.pendingForCustomer.useQuery(
     { token },
@@ -1279,6 +1287,19 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
 
         {/* بطاقات التواصل الاجتماعي */}
         <SocialLinksCards className="mb-4" />
+        <Card className="mb-4 overflow-hidden border-amber-200 bg-gradient-to-br from-amber-50 via-white to-fuchsia-50 shadow-sm">
+          <CardContent className="flex items-center justify-between gap-3 p-4">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-400 text-white shadow-md shadow-amber-200"><Sparkles className="h-5 w-5" /></span>
+              <div>
+                <p className="text-xs font-semibold text-amber-700">برنامج مكافآت العملاء</p>
+                <p className="text-2xl font-black text-slate-900">{rewards?.points ?? customer.rewardPoints ?? 0} <span className="text-xs font-medium text-slate-500">نقطة</span></p>
+                {rewards?.program ? <p className="text-[11px] text-slate-500">استبدل عند بلوغ {rewards.program.rewardThreshold} نقطة</p> : <p className="text-[11px] text-slate-500">اجمع نقاطاً مع كل عملية شراء</p>}
+              </div>
+            </div>
+            {rewards?.program && rewards.points >= rewards.program.rewardThreshold ? <Button size="sm" className="bg-fuchsia-600 hover:bg-fuchsia-700" onClick={() => redeemRewardMutation.mutate({ token })} disabled={redeemRewardMutation.isPending}>{redeemRewardMutation.isPending ? "جارٍ..." : "استبدال المكافأة"}</Button> : null}
+          </CardContent>
+        </Card>
 
         <Tabs value={tab} onValueChange={setTab} className="w-full">
           {/* تطوير بصري مميز للتبويبات: أيقونات دائرية متدرجة اللون مع نص أسفلها */}

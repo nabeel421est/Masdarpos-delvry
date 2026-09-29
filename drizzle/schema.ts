@@ -124,6 +124,54 @@ export const customers = mysqlTable("customers", {
   adminProfile: text("adminProfile"),
 });
 
+// برنامج ولاء قابل للتهيئة: يمكن منح النقاط حسب مبلغ ثابت أو نسبة من المبيعات.
+export const rewardPrograms = mysqlTable("reward_programs", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 160 }).notNull(),
+  earningType: mysqlEnum("earningType", ["fixed", "percent"]).default("fixed").notNull(),
+  earningValue: decimal("earningValue", { precision: 10, scale: 3 }).default("1.000").notNull(),
+  minimumSpend: decimal("minimumSpend", { precision: 10, scale: 3 }).default("0.000").notNull(),
+  rewardThreshold: int("rewardThreshold").default(100).notNull(),
+  rewardType: mysqlEnum("rewardType", ["coupon", "fixed_discount", "percent_discount", "product_discount"]).default("coupon").notNull(),
+  rewardValue: decimal("rewardValue", { precision: 10, scale: 3 }).default("0.000").notNull(),
+  rewardProductId: int("rewardProductId"),
+  rewardCouponCode: varchar("rewardCouponCode", { length: 80 }),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type RewardProgram = typeof rewardPrograms.$inferSelect;
+export type InsertRewardProgram = typeof rewardPrograms.$inferInsert;
+
+// دفتر أستاذ النقاط: referenceKey فريد لمنع منح النقاط مرتين عند إعادة المحاولة.
+export const rewardLedger = mysqlTable("reward_ledger", {
+  id: int("id").autoincrement().primaryKey(),
+  customerId: int("customerId").notNull(),
+  points: int("points").notNull(),
+  entryType: mysqlEnum("entryType", ["earned", "redeemed", "adjustment", "expired"]).notNull(),
+  referenceKey: varchar("referenceKey", { length: 120 }).notNull().unique(),
+  referenceLabel: varchar("referenceLabel", { length: 180 }),
+  amount: decimal("amount", { precision: 12, scale: 3 }),
+  note: varchar("note", { length: 500 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export type RewardLedgerRow = typeof rewardLedger.$inferSelect;
+
+export const rewardRedemptions = mysqlTable("reward_redemptions", {
+  id: int("id").autoincrement().primaryKey(),
+  customerId: int("customerId").notNull(),
+  programId: int("programId").notNull(),
+  points: int("points").notNull(),
+  rewardType: mysqlEnum("rewardType", ["coupon", "fixed_discount", "percent_discount", "product_discount"]).notNull(),
+  rewardValue: decimal("rewardValue", { precision: 10, scale: 3 }).notNull(),
+  productId: int("productId"),
+  couponCode: varchar("couponCode", { length: 80 }),
+  status: mysqlEnum("status", ["available", "used", "cancelled"]).default("available").notNull(),
+  usedAt: timestamp("usedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export type RewardRedemption = typeof rewardRedemptions.$inferSelect;
+
 // رموز التحقق من رقم الواتساب قبل تسجيل عميل جديد
 export const phoneVerifications = mysqlTable("phone_verifications", {
   id: int("id").autoincrement().primaryKey(),
