@@ -41,7 +41,16 @@ describe("MPos offline sale synchronization", () => {
     expect(screenSource).toContain("retryRecord");
     expect(screenSource).toContain("retryAll");
     expect(screenSource).toContain("تفاصيل الخطأ");
-    expect(screenSource).toContain("إعادة إرسال هذه الفاتورة");
+    expect(screenSource).toContain("إعادة الإرسال");
     expect(storeSource).toContain("resetOfflineSaleAttempt");
+  });
+
+  it("requires manager verification before permanently deleting a failed local invoice", () => {
+    const screenSource = readFileSync(resolve(process.cwd(), "client/src/pages/MasdarPosSyncErrors.tsx"), "utf8");
+    expect(screenSource).toContain("trpc.pos.verifyAdminPin.useMutation");
+    expect(screenSource).toContain("verifyAdminPinMutation.mutateAsync");
+    expect(screenSource).toContain("removeOfflineSale(deleteTarget.offlineId)");
+    expect(screenSource).toContain("record.lastError ? <button");
+    expect(screenSource).toContain("اعتماد الحذف");
   });
 });
