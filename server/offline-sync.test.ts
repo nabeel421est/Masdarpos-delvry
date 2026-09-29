@@ -49,8 +49,19 @@ describe("MPos offline sale synchronization", () => {
     const screenSource = readFileSync(resolve(process.cwd(), "client/src/pages/MasdarPosSyncErrors.tsx"), "utf8");
     expect(screenSource).toContain("trpc.pos.verifyAdminPin.useMutation");
     expect(screenSource).toContain("verifyAdminPinMutation.mutateAsync");
-    expect(screenSource).toContain("removeOfflineSale(deleteTarget.offlineId)");
+    expect(screenSource).toContain("for (const record of deleteTargets)");
     expect(screenSource).toContain("record.lastError ? <button");
     expect(screenSource).toContain("اعتماد الحذف");
+  });
+
+  it("supports selecting failed invoices for bulk retry and one-pin deletion", () => {
+    const screenSource = readFileSync(resolve(process.cwd(), "client/src/pages/MasdarPosSyncErrors.tsx"), "utf8");
+    expect(screenSource).toContain("selectedIds");
+    expect(screenSource).toContain("toggleAllFailed");
+    expect(screenSource).toContain("retrySelected");
+    expect(screenSource).toContain("setDeleteTargets(selectedFailedRecords)");
+    expect(screenSource).toContain("for (const record of deleteTargets)");
+    expect(screenSource).toContain("إعادة إرسال المحدد");
+    expect(screenSource).toContain("حذف المحدد");
   });
 });
