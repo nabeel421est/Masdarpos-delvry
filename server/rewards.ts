@@ -1,6 +1,34 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "./db";
-import { customers, rewardLedger, rewardPrograms, rewardRedemptions } from "../drizzle/schema";
+import { customers, rewardLedger, rewardPrograms, rewardRedemptions, rewardTiers } from "../drizzle/schema";
+
+export function resolveRewardTier<T extends { minEarnedPoints: number }>(tiers: T[], earnedPoints: number) {
+  return [...tiers].sort((a, b) => b.minEarnedPoints - a.minEarnedPoints).find((tier) => earnedPoints >= tier.minEarnedPoints) ?? null;
+}
+
+async function getCustomerTier(customerId: number) {
+  const db = await getDb();
+  if (!db) return { earnedPoints: 0, tier: null };
+  const [earned] = await db
+    .select({ total: sql<number>`COALESCE(SUM(CASE WHEN ${rewardLedger.points} > 0 AND ${rewardLedger.entryType} IN ('earned', 'adjustment') THEN ${rewardLedger.points} ELSE 0 END), 0)` })
+    .from(rewardLedger)
+    .where(eq(rewardLedger.customerId, customerId));
+  const tiers = await db.select().from(rewardTiers).where(eq(rewardTiers.isActive, true)).orderBy(desc(rewardTiers.minEarnedPoints));
+  return { earnedPoints: Number(earned?.total ?? 0), tier: resolveRewardTier(tiers, Number(earned?.total ?? 0)) };
+}
+
+export async function listRewardTiers() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(rewardTiers).orderBy(rewardTiers.sortOrder, rewardTiers.minEarnedPoints);
+}
+
+export async function replaceRewardTiers(tiers: Array<typeof rewardTiers.$inferInsert>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(rewardTiers);
+  if (tiers.length) await db.insert(rewardTiers).values(tiers);
+}
 
 export async function getActiveRewardProgram() {
   const db = await getDb();
@@ -39,12 +67,13 @@ export async function awardRewardPoints(input: { customerId?: number | null; amo
 
 export async function getCustomerRewards(customerId: number) {
   const db = await getDb();
-  if (!db) return { points: 0, program: null, ledger: [], redemptions: [] };
+  if (!db) return { points: 0, earnedPoints: 0, tier: null, program: null, ledger: [], redemptions: [] };
   const [customer] = await db.select({ rewardPoints: customers.rewardPoints }).from(customers).where(eq(customers.id, customerId)).limit(1);
   const program = await getActiveRewardProgram();
   const ledger = await db.select().from(rewardLedger).where(eq(rewardLedger.customerId, customerId)).orderBy(desc(rewardLedger.createdAt)).limit(50);
   const redemptions = await db.select().from(rewardRedemptions).where(and(eq(rewardRedemptions.customerId, customerId), eq(rewardRedemptions.status, "available"))).orderBy(desc(rewardRedemptions.createdAt));
-  return { points: customer?.rewardPoints ?? 0, program, ledger, redemptions };
+  const tier = await getCustomerTier(customerId);
+  return { points: customer?.rewardPoints ?? 0, program, ledger, redemptions, ...tier };
 }
 
 export async function redeemCustomerReward(customerId: number) {

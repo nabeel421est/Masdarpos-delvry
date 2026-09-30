@@ -49,7 +49,7 @@ import {
   mposPrintBrandingSchema,
 } from "./mposPrintBranding";
 import { calculateClassifiedTax } from "./services/taxEngine";
-import { awardRewardPoints, getCustomerRewards, redeemCustomerReward } from "./rewards";
+import { awardRewardPoints, getCustomerRewards, listRewardTiers, redeemCustomerReward, replaceRewardTiers } from "./rewards";
 import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
 import {
   createTapApplePayCharge,
@@ -9115,6 +9115,7 @@ const taxRouter = router({
 
 const rewardsRouter = router({
   program: adminSessionProcedure.query(() => listRewardPrograms()),
+  tiers: adminSessionProcedure.query(() => listRewardTiers()),
   ledger: adminSessionProcedure.query(() => listRewardLedger()),
   redemptions: adminSessionProcedure.query(() => listRewardRedemptions()),
   saveProgram: adminSessionProcedure
@@ -9146,6 +9147,16 @@ const rewardsRouter = router({
       } as const;
       if (input.id) await updateRewardProgram(input.id, data);
       else await createRewardProgram(data);
+      return { success: true };
+    }),
+  saveTiers: adminSessionProcedure
+    .input(z.object({ tiers: z.array(z.object({ name: z.string().trim().min(1).max(80), minEarnedPoints: z.number().int().min(0).max(100000000), color: z.string().trim().min(1).max(20), sortOrder: z.number().int().min(0).max(1000), isActive: z.boolean() })).min(1).max(12) }))
+    .mutation(async ({ input }) => {
+      const sorted = [...input.tiers].sort((a, b) => a.minEarnedPoints - b.minEarnedPoints);
+      for (let index = 1; index < sorted.length; index += 1) {
+        if (sorted[index].minEarnedPoints <= sorted[index - 1].minEarnedPoints) throw new TRPCError({ code: "BAD_REQUEST", message: "حدود المستويات يجب أن تكون متزايدة وغير متكررة" });
+      }
+      await replaceRewardTiers(sorted);
       return { success: true };
     }),
   customer: publicProcedure

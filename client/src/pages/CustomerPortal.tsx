@@ -1293,8 +1293,9 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
               <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-400 text-white shadow-md shadow-amber-200"><Sparkles className="h-5 w-5" /></span>
               <div>
                 <p className="text-xs font-semibold text-amber-700">برنامج مكافآت العملاء</p>
-                <p className="text-2xl font-black text-slate-900">{rewards?.points ?? customer.rewardPoints ?? 0} <span className="text-xs font-medium text-slate-500">نقطة</span></p>
-                {rewards?.program ? <p className="text-[11px] text-slate-500">استبدل عند بلوغ {rewards.program.rewardThreshold} نقطة</p> : <p className="text-[11px] text-slate-500">اجمع نقاطاً مع كل عملية شراء</p>}
+                <p className="text-2xl font-black text-slate-900">{rewards?.points ?? customer.rewardPoints ?? 0} <span className="text-xs font-medium text-slate-500">نقطة متاحة</span></p>
+                {rewards?.tier ? <p className="mt-1 inline-flex rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-700">المستوى: {rewards.tier.name}</p> : null}
+                {rewards?.program ? <p className="text-[11px] text-slate-500">إجمالي المكتسب: {rewards.earnedPoints} · الاستبدال عند {rewards.program.rewardThreshold} نقطة</p> : <p className="text-[11px] text-slate-500">اجمع نقاطاً مع كل عملية شراء</p>}
               </div>
             </div>
             {rewards?.program && rewards.points >= rewards.program.rewardThreshold ? <Button size="sm" className="bg-fuchsia-600 hover:bg-fuchsia-700" onClick={() => redeemRewardMutation.mutate({ token })} disabled={redeemRewardMutation.isPending}>{redeemRewardMutation.isPending ? "جارٍ..." : "استبدال المكافأة"}</Button> : null}

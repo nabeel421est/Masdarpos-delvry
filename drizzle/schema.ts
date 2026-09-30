@@ -143,6 +143,20 @@ export const rewardPrograms = mysqlTable("reward_programs", {
 export type RewardProgram = typeof rewardPrograms.$inferSelect;
 export type InsertRewardProgram = typeof rewardPrograms.$inferInsert;
 
+// مستويات الولاء: يحدد الحد الأدنى من إجمالي النقاط المكتسبة لكل شارة.
+export const rewardTiers = mysqlTable("reward_tiers", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 80 }).notNull(),
+  minEarnedPoints: int("minEarnedPoints").default(0).notNull(),
+  color: varchar("color", { length: 20 }).default("slate").notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type RewardTier = typeof rewardTiers.$inferSelect;
+export type InsertRewardTier = typeof rewardTiers.$inferInsert;
+
 // دفتر أستاذ النقاط: referenceKey فريد لمنع منح النقاط مرتين عند إعادة المحاولة.
 export const rewardLedger = mysqlTable("reward_ledger", {
   id: int("id").autoincrement().primaryKey(),

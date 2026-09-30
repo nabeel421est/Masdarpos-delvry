@@ -756,6 +756,7 @@ export default function MasdarPosSale() {
               aria-label={labels.customerSearch}
               autoComplete="off"
             />
+            {selectedCustomer && customerRewardsQuery.data?.tier ? <span className="pointer-events-none absolute bottom-1 start-2 rounded-full bg-violet-100 px-2 py-0.5 text-[8px] font-bold text-violet-700">{isArabic ? `مستوى ${customerRewardsQuery.data.tier.name} · مكتسب ${customerRewardsQuery.data.earnedPoints}` : `${customerRewardsQuery.data.tier.name} · ${customerRewardsQuery.data.earnedPoints} earned`}</span> : null}
             {selectedCustomer && customerRewardsQuery.data?.program && customerRewardsQuery.data.points >= customerRewardsQuery.data.program.rewardThreshold && (
               <button type="button" className="absolute bottom-1 start-2 rounded-md bg-fuchsia-600 px-2 py-0.5 text-[8px] font-bold text-white shadow-sm hover:bg-fuchsia-700 disabled:opacity-60" disabled={redeemCustomerRewardMutation.isPending} onMouseDown={(event) => event.preventDefault()} onClick={() => redeemCustomerRewardMutation.mutate({ customerId: selectedCustomer.id, subtotal })}>
                 {isArabic ? `استبدال المكافأة (${customerRewardsQuery.data.points})` : `Redeem reward (${customerRewardsQuery.data.points})`}
