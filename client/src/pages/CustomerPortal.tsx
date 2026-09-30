@@ -1489,8 +1489,17 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
                           <div className="flex items-center gap-2"><span className={`h-3 w-3 rounded-full ${reached ? "bg-amber-400" : "bg-slate-300"}`} /><span className="font-bold text-slate-800">{tier.name}</span></div>
                           <span className="text-xs text-slate-500">من {tier.minEarnedPoints} نقطة</span>
                         </div>
-                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"><div className={`h-full rounded-full ${reached ? "bg-gradient-to-r from-amber-400 to-fuchsia-500" : "bg-slate-300"}`} style={{ width: `${progress}%` }} /></div>
-                        {nextTier && reached ? <p className="mt-1 text-[11px] text-slate-500">تبقى {Math.max(0, nextTier.minEarnedPoints - earned)} نقطة للوصول إلى {nextTier.name}</p> : null}
+                        <div className="mt-3 grid gap-3 sm:grid-cols-[1.2fr_1fr]">
+                          <div>
+                            <div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className={`h-full rounded-full ${reached ? "bg-gradient-to-r from-amber-400 to-fuchsia-500" : "bg-slate-300"}`} style={{ width: `${progress}%` }} /></div>
+                            {nextTier && reached ? <p className="mt-1 text-[11px] text-slate-500">تبقى {Math.max(0, nextTier.minEarnedPoints - earned)} نقطة للوصول إلى {nextTier.name}</p> : null}
+                          </div>
+                          <div className="rounded-lg border border-white/80 bg-white/75 p-2.5">
+                            <p className="text-[10px] font-bold text-violet-700">مزايا هذا المستوى</p>
+                            <p className="mt-1 text-xs leading-5 text-slate-600">{tier.benefitDescription || "استمر بجمع النقاط لاكتشاف مزايا جديدة"}</p>
+                            {tier.discountType !== "none" && Number(tier.discountValue) > 0 ? <p className="mt-1 text-xs font-black text-emerald-700">خصم {tier.discountType === "percent" ? `${tier.discountValue}%` : `${tier.discountValue} ر.س`}</p> : <p className="mt-1 text-[11px] text-slate-400">مزايا حصرية عند الوصول</p>}
+                          </div>
+                        </div>
                       </div>
                     );
                   })}

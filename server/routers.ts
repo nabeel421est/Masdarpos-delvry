@@ -9170,13 +9170,13 @@ const rewardsRouter = router({
       return { success: true };
     }),
   saveTiers: adminSessionProcedure
-    .input(z.object({ tiers: z.array(z.object({ name: z.string().trim().min(1).max(80), minEarnedPoints: z.number().int().min(0).max(100000000), color: z.string().trim().min(1).max(20), sortOrder: z.number().int().min(0).max(1000), isActive: z.boolean() })).min(1).max(12) }))
+    .input(z.object({ tiers: z.array(z.object({ name: z.string().trim().min(1).max(80), minEarnedPoints: z.number().int().min(0).max(100000000), color: z.string().trim().min(1).max(20), benefitDescription: z.string().trim().max(240).nullable().optional(), discountType: z.enum(["none", "fixed", "percent"]), discountValue: z.number().min(0).max(100000000), sortOrder: z.number().int().min(0).max(1000), isActive: z.boolean() })).min(1).max(12) }))
     .mutation(async ({ input }) => {
       const sorted = [...input.tiers].sort((a, b) => a.minEarnedPoints - b.minEarnedPoints);
       for (let index = 1; index < sorted.length; index += 1) {
         if (sorted[index].minEarnedPoints <= sorted[index - 1].minEarnedPoints) throw new TRPCError({ code: "BAD_REQUEST", message: "حدود المستويات يجب أن تكون متزايدة وغير متكررة" });
       }
-      await replaceRewardTiers(sorted);
+      await replaceRewardTiers(sorted.map((tier) => ({ ...tier, discountValue: tier.discountValue.toFixed(3) })));
       return { success: true };
     }),
   customer: publicProcedure
