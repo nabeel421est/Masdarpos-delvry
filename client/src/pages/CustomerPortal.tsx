@@ -1079,7 +1079,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
 // ==================== الشاشة الرئيسية بعد الدخول ====================
 // التبويبات المسموح فتحها عبر معامل الرابط `?tab=` (تستخدمه اختصارات PWA
 // السريعة عند الضغط المطوّل على أيقونة التطبيق على الشاشة الرئيسية)
-const CUSTOMER_TABS = ["new", "store", "track", "address"] as const;
+const CUSTOMER_TABS = ["new", "store", "track", "address", "rewards"] as const;
 
 export function initialCustomerTab(search: string): string {
   try {
@@ -1345,7 +1345,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
         ) : null}
         <Tabs value={tab} onValueChange={setTab} className="w-full">
           {/* تطوير بصري مميز للتبويبات: أيقونات دائرية متدرجة اللون مع نص أسفلها */}
-          <TabsList className="w-full grid grid-cols-4 h-auto gap-2 bg-transparent p-0">
+          <TabsList className="w-full grid grid-cols-5 h-auto gap-2 bg-transparent p-0">
             <TabsTrigger
               value="new"
               className="group flex flex-col items-center gap-1.5 rounded-2xl border border-violet-100 bg-white/85 py-3 shadow-sm backdrop-blur transition-all data-[state=active]:border-fuchsia-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-fuchsia-50 data-[state=active]:to-white data-[state=active]:shadow-md"
@@ -1392,6 +1392,15 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
               <span className="text-xs font-semibold text-muted-foreground group-data-[state=active]:text-emerald-700">
                 {t("myAddress")}
               </span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="rewards"
+              className="group flex flex-col items-center gap-1.5 rounded-2xl border border-violet-100 bg-white/85 py-3 shadow-sm backdrop-blur transition-all data-[state=active]:border-amber-300 data-[state=active]:bg-gradient-to-b data-[state=active]:from-amber-50 data-[state=active]:to-white data-[state=active]:shadow-md"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-600 transition-all group-data-[state=active]:bg-gradient-to-br group-data-[state=active]:from-amber-400 group-data-[state=active]:to-orange-500 group-data-[state=active]:text-white group-data-[state=active]:shadow-lg group-data-[state=active]:shadow-amber-200">
+                <Star className="w-4.5 h-4.5" />
+              </span>
+              <span className="text-xs font-semibold text-muted-foreground group-data-[state=active]:text-amber-700">النقاط</span>
             </TabsTrigger>
           </TabsList>
 
@@ -1448,6 +1457,59 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
             {history && history.length > 0 && (
               <OrdersHistoryCard history={history} />
             )}
+          </TabsContent>
+
+          {/* سجل النقاط وتطور مستويات الولاء */}
+          <TabsContent value="rewards" className="mt-4 space-y-4">
+            <Card className="overflow-hidden border-amber-200 bg-gradient-to-br from-amber-50 via-white to-violet-50 shadow-sm">
+              <CardContent className="p-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold text-amber-700">رصيد النقاط الحالي</p>
+                    <p className="mt-1 text-4xl font-black text-slate-900">{rewards?.points ?? 0}</p>
+                    <p className="mt-1 text-xs text-slate-500">إجمالي النقاط المكتسبة: {rewards?.earnedPoints ?? 0}</p>
+                  </div>
+                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-400 text-white shadow-lg shadow-amber-200"><Star className="h-7 w-7" /></span>
+                </div>
+                {rewards?.tier ? <div className="mt-4 rounded-xl border border-violet-100 bg-white/80 p-3"><p className="text-xs text-slate-500">مستواك الحالي</p><p className="mt-1 text-lg font-black text-violet-700">{rewards.tier.name}</p></div> : null}
+              </CardContent>
+            </Card>
+            {rewards?.tiers && rewards.tiers.length > 0 ? (
+              <Card className="border-violet-100 shadow-sm">
+                <CardHeader><CardTitle className="text-base">تطور مستويات الولاء</CardTitle></CardHeader>
+                <CardContent className="space-y-3">
+                  {rewards.tiers.map((tier, index) => {
+                    const earned = rewards.earnedPoints ?? 0;
+                    const reached = earned >= tier.minEarnedPoints;
+                    const nextTier = rewards.tiers?.[index + 1];
+                    const progress = nextTier ? Math.min(100, Math.max(0, ((earned - tier.minEarnedPoints) / Math.max(1, nextTier.minEarnedPoints - tier.minEarnedPoints)) * 100)) : reached ? 100 : 0;
+                    return (
+                      <div key={tier.id} className={`rounded-xl border p-3 ${reached ? "border-amber-200 bg-amber-50/70" : "border-slate-100 bg-slate-50/70"}`}>
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2"><span className={`h-3 w-3 rounded-full ${reached ? "bg-amber-400" : "bg-slate-300"}`} /><span className="font-bold text-slate-800">{tier.name}</span></div>
+                          <span className="text-xs text-slate-500">من {tier.minEarnedPoints} نقطة</span>
+                        </div>
+                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"><div className={`h-full rounded-full ${reached ? "bg-gradient-to-r from-amber-400 to-fuchsia-500" : "bg-slate-300"}`} style={{ width: `${progress}%` }} /></div>
+                        {nextTier && reached ? <p className="mt-1 text-[11px] text-slate-500">تبقى {Math.max(0, nextTier.minEarnedPoints - earned)} نقطة للوصول إلى {nextTier.name}</p> : null}
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            ) : null}
+            <Card className="border-violet-100 shadow-sm">
+              <CardHeader><CardTitle className="text-base">السجل التفصيلي</CardTitle></CardHeader>
+              <CardContent>
+                {rewards?.ledger?.length ? (
+                  <div className="space-y-2">
+                    {rewards.ledger.map(entry => {
+                      const positive = entry.points > 0;
+                      return <div key={entry.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white p-3"><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-800">{entry.referenceLabel || entry.note || (positive ? "نقاط مكتسبة" : "نقاط مستبدلة")}</p><p className="mt-1 text-[11px] text-slate-400">{new Date(entry.createdAt).toLocaleString()}</p></div><span className={`shrink-0 rounded-full px-2.5 py-1 text-sm font-black ${positive ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>{positive ? "+" : ""}{entry.points}</span></div>;
+                    })}
+                  </div>
+                ) : <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">لا يوجد سجل نقاط حتى الآن</div>}
+              </CardContent>
+            </Card>
           </TabsContent>
 
           {/* تعديل العنوان والموقع */}

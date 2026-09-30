@@ -82,13 +82,14 @@ export async function awardRewardPoints(input: { customerId?: number | null; amo
 
 export async function getCustomerRewards(customerId: number) {
   const db = await getDb();
-  if (!db) return { points: 0, earnedPoints: 0, tier: null, program: null, ledger: [], redemptions: [] };
+  if (!db) return { points: 0, earnedPoints: 0, tier: null, tiers: [], program: null, ledger: [], redemptions: [] };
   const [customer] = await db.select({ rewardPoints: customers.rewardPoints }).from(customers).where(eq(customers.id, customerId)).limit(1);
   const program = await getActiveRewardProgram();
+  const tiers = await db.select().from(rewardTiers).where(eq(rewardTiers.isActive, true)).orderBy(rewardTiers.minEarnedPoints);
   const ledger = await db.select().from(rewardLedger).where(eq(rewardLedger.customerId, customerId)).orderBy(desc(rewardLedger.createdAt)).limit(50);
   const redemptions = await db.select().from(rewardRedemptions).where(and(eq(rewardRedemptions.customerId, customerId), eq(rewardRedemptions.status, "available"))).orderBy(desc(rewardRedemptions.createdAt));
   const tier = await getCustomerTier(customerId);
-  return { points: customer?.rewardPoints ?? 0, program, ledger, redemptions, ...tier };
+  return { points: customer?.rewardPoints ?? 0, program, tiers, ledger, redemptions, ...tier };
 }
 
 export async function redeemCustomerReward(customerId: number) {
