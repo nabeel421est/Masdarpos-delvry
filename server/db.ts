@@ -2382,6 +2382,32 @@ export async function markDriverNotificationRead(id: number, driverId: number) {
   return true;
 }
 
+// إشعارات عميل محدد (أحدث أولاً)
+export async function getNotificationsForCustomer(customerId: number, limit = 30) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(notifications)
+    .where(and(eq(notifications.targetType, "customer"), eq(notifications.targetId, customerId)))
+    .orderBy(desc(notifications.createdAt))
+    .limit(limit);
+}
+
+// تسجيل قراءة إشعار عميل مع التحقق من الملكية
+export async function markCustomerNotificationRead(id: number, customerId: number) {
+  const db = await getDb();
+  if (!db) return false;
+  const rows = await db
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(and(eq(notifications.id, id), eq(notifications.targetType, "customer"), eq(notifications.targetId, customerId)))
+    .limit(1);
+  if (rows.length === 0) return false;
+  await db.update(notifications).set({ isRead: true, readAt: new Date() }).where(eq(notifications.id, id));
+  return true;
+}
+
 // التعليمات المرسلة للمناديب (للإدارة/المشرف) مع حالة القراءة — تُحدد بعناوين التعليمات
 export async function getInstructionNotifications(limit = 50) {
   const db = await getDb();

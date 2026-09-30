@@ -72,6 +72,7 @@ import { trpc } from "@/lib/trpc";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import {
   Ban,
+  Bell,
   Camera,
   Check,
   ChevronsUpDown,
@@ -1111,6 +1112,8 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
 
   const { data: history } = trpc.orders.myHistory.useQuery({ token }, { refetchInterval: 30000 });
   const { data: rewards } = trpc.rewards.customer.useQuery({ token }, { refetchInterval: 30000 });
+  const { data: customerNotifications } = trpc.notifications.listForCustomer.useQuery({ token }, { refetchInterval: 10000 });
+  const markCustomerNotificationRead = trpc.notifications.customerMarkRead.useMutation();
   const redeemRewardMutation = trpc.rewards.redeem.useMutation({
     onSuccess: () => {
       toast.success("تم استبدال المكافأة وإضافتها إلى حسابك");
@@ -1119,6 +1122,20 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
     onError: error => toast.error(error.message),
   });
 
+  const latestNotificationIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    const newest = customerNotifications?.[0];
+    if (!newest) return;
+    if (latestNotificationIdRef.current === null) {
+      latestNotificationIdRef.current = newest.id;
+      return;
+    }
+    if (newest.id > latestNotificationIdRef.current && !newest.isRead) {
+      latestNotificationIdRef.current = newest.id;
+      toast.success(newest.title, { description: newest.body, duration: 9000 });
+      if (getCustomerSoundPref()) playAcceptedSound();
+    }
+  }, [customerNotifications]);
   const { data: pendingRating } = trpc.ratings.pendingForCustomer.useQuery(
     { token },
     { refetchInterval: 15000 }
@@ -1302,6 +1319,30 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
           </CardContent>
         </Card>
 
+        {customerNotifications && customerNotifications.length > 0 ? (
+          <Card className="mb-4 border-violet-100 bg-white/90 shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="flex items-center gap-2 text-sm"><Bell className="h-4 w-4 text-violet-600" /> إشعارات الحساب</CardTitle>
+              <Badge variant="secondary">{customerNotifications.filter(n => !n.isRead).length} جديد</Badge>
+            </CardHeader>
+            <CardContent className="space-y-2 pt-0">
+              {customerNotifications.slice(0, 3).map(notification => (
+                <button
+                  key={notification.id}
+                  type="button"
+                  className={`w-full rounded-xl border p-3 text-start transition-colors ${notification.isRead ? "border-slate-100 bg-slate-50" : "border-violet-200 bg-violet-50/70"}`}
+                  onClick={() => {
+                    if (!notification.isRead) markCustomerNotificationRead.mutate({ token, id: notification.id });
+                  }}
+                >
+                  <p className="text-sm font-bold text-slate-800">{notification.title}</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-600">{notification.body}</p>
+                  <p className="mt-1 text-[10px] text-slate-400">{new Date(notification.createdAt).toLocaleString()}</p>
+                </button>
+              ))}
+            </CardContent>
+          </Card>
+        ) : null}
         <Tabs value={tab} onValueChange={setTab} className="w-full">
           {/* تطوير بصري مميز للتبويبات: أيقونات دائرية متدرجة اللون مع نص أسفلها */}
           <TabsList className="w-full grid grid-cols-4 h-auto gap-2 bg-transparent p-0">

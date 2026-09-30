@@ -1,6 +1,8 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "./db";
-import { customers, rewardLedger, rewardPrograms, rewardRedemptions, rewardTiers } from "../drizzle/schema";
+import { customers, notifications, rewardLedger, rewardPrograms, rewardRedemptions, rewardTiers } from "../drizzle/schema";
+import * as push from "./push";
+import * as wa from "./whatsappService";
 
 export function resolveRewardTier<T extends { minEarnedPoints: number }>(tiers: T[], earnedPoints: number) {
   return [...tiers].sort((a, b) => b.minEarnedPoints - a.minEarnedPoints).find((tier) => earnedPoints >= tier.minEarnedPoints) ?? null;
@@ -53,10 +55,23 @@ export async function awardRewardPoints(input: { customerId?: number | null; amo
   if (!points) return { points: 0, alreadyAwarded: false };
   const existing = await db.select({ id: rewardLedger.id }).from(rewardLedger).where(eq(rewardLedger.referenceKey, input.referenceKey)).limit(1);
   if (existing.length) return { points: 0, alreadyAwarded: true };
+  const previousTier = await getCustomerTier(input.customerId);
   try {
     await db.insert(rewardLedger).values({ customerId: input.customerId, points, entryType: "earned", referenceKey: input.referenceKey, referenceLabel: input.referenceLabel, amount: input.amount.toFixed(3), note: `منح ${points} نقطة` });
     await db.update(customers).set({ rewardPoints: sql`${customers.rewardPoints} + ${points}` }).where(eq(customers.id, input.customerId));
-    return { points, alreadyAwarded: false };
+    const nextTier = await getCustomerTier(input.customerId);
+    const upgraded = Boolean(nextTier.tier && nextTier.tier.id !== previousTier.tier?.id && nextTier.tier.minEarnedPoints > (previousTier.tier?.minEarnedPoints ?? -1));
+    if (upgraded && nextTier.tier) {
+      const [customer] = await db.select({ name: customers.name, phone: customers.phone }).from(customers).where(eq(customers.id, input.customerId)).limit(1);
+      const title = "ترقية مستوى الولاء";
+      const body = `تهانينا ${customer?.name ?? ""}! تمت ترقيتك إلى المستوى ${nextTier.tier.name} بعد وصول إجمالي نقاطك المكتسبة إلى ${nextTier.earnedPoints} نقطة.`;
+      await db.insert(notifications).values({ targetType: "customer", targetId: input.customerId, orderId: null, title, body });
+      await Promise.allSettled([
+        push.sendPushToCustomer(input.customerId, { title, body, url: "/customer", tag: `loyalty-tier-${nextTier.tier.id}`, kind: "general" }),
+        customer?.phone && wa.isWhatsAppConfigured() ? wa.trySendWhatsAppMessage(customer.phone, body, "loyalty_tier_upgrade") : Promise.resolve(false),
+      ]);
+    }
+    return { points, alreadyAwarded: false, upgraded, tier: nextTier.tier?.name ?? null };
   } catch (error) {
     // إعادة المحاولة المتزامنة لا تمنح نقاطاً مرتين عند اصطدام القيد الفريد.
     const duplicate = await db.select({ id: rewardLedger.id }).from(rewardLedger).where(eq(rewardLedger.referenceKey, input.referenceKey)).limit(1);

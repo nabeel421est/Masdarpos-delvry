@@ -5140,6 +5140,26 @@ const notificationsRouter = router({
       }
       return db.getNotificationsForDriver(session.userId, 30);
     }),
+  listForCustomer: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer") {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "جلسة غير صالحة" });
+      }
+      return db.getNotificationsForCustomer(session.userId, 30);
+    }),
+  customerMarkRead: publicProcedure
+    .input(z.object({ token: z.string(), id: z.number() }))
+    .mutation(async ({ input }) => {
+      const session = await db.getSession(input.token);
+      if (!session || session.userType !== "customer") {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "جلسة غير صالحة" });
+      }
+      const ok = await db.markCustomerNotificationRead(input.id, session.userId);
+      if (!ok) throw new TRPCError({ code: "NOT_FOUND", message: "الإشعار غير موجود" });
+      return { success: true };
+    }),
   // تسجيل قراءة المندوب لإشعار (يُحدّث readAt لعرضه للمشرف)
   driverMarkRead: publicProcedure
     .input(z.object({ token: z.string(), id: z.number() }))
