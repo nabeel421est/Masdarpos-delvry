@@ -1102,6 +1102,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
     initialCustomerTab(typeof window !== "undefined" ? window.location.search : ""),
   );
   const [soundEnabled, setSoundEnabled] = useState(getCustomerSoundPref);
+  const [notificationOpen, setNotificationOpen] = useState(false);
 
   const logoutMutation = trpc.auth.customerLogout.useMutation();
 
@@ -1310,6 +1311,53 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
           <div className="flex items-center gap-1.5 shrink-0">
             <LanguageSwitcher />
             <PushToggle role="customer" token={token} compact />
+            <div className="relative">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="relative text-white hover:bg-white/20 hover:text-white"
+                onClick={() => setNotificationOpen(open => !open)}
+                title="إشعارات الحساب"
+                aria-label="إشعارات الحساب"
+                aria-expanded={notificationOpen}
+              >
+                <Bell className="w-4 h-4" />
+                {customerNotifications?.some(notification => !notification.isRead) ? (
+                  <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black leading-none text-white ring-2 ring-[#5b3b9b]">
+                    {customerNotifications.filter(notification => !notification.isRead).length > 9 ? "9+" : customerNotifications.filter(notification => !notification.isRead).length}
+                  </span>
+                ) : null}
+              </Button>
+              {notificationOpen ? (
+                <div className="absolute end-0 top-11 z-30 w-[min(21rem,calc(100vw-2rem))] rounded-2xl border border-violet-100 bg-white p-2 text-slate-800 shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-slate-100 px-2 pb-2 pt-1">
+                    <p className="text-sm font-black text-violet-800">إشعارات الحساب</p>
+                    <Badge variant="secondary">{customerNotifications?.filter(notification => !notification.isRead).length ?? 0} جديد</Badge>
+                  </div>
+                  {customerNotifications && customerNotifications.length > 0 ? (
+                    <div className="mt-2 max-h-72 space-y-2 overflow-y-auto">
+                      {customerNotifications.slice(0, 5).map(notification => (
+                        <button
+                          key={notification.id}
+                          type="button"
+                          className={`w-full rounded-xl border p-3 text-start transition-colors ${notification.isRead ? "border-slate-100 bg-slate-50" : "border-violet-200 bg-violet-50/70"}`}
+                          onClick={() => {
+                            if (!notification.isRead) markCustomerNotificationRead.mutate({ token, id: notification.id });
+                            setNotificationOpen(false);
+                          }}
+                        >
+                          <p className="text-sm font-bold text-slate-800">{notification.title}</p>
+                          <p className="mt-1 text-xs leading-5 text-slate-600">{notification.body}</p>
+                          <p className="mt-1 text-[10px] text-slate-400">{new Date(notification.createdAt).toLocaleString()}</p>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="px-2 py-5 text-center text-xs text-slate-500">لا توجد إشعارات جديدة</p>
+                  )}
+                </div>
+              ) : null}
+            </div>
             <Button
               variant="ghost"
               size="icon"
@@ -1357,30 +1405,6 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
           </CardContent>
         </Card>
 
-        {customerNotifications && customerNotifications.length > 0 ? (
-          <Card className="mb-4 border-violet-100 bg-white/90 shadow-sm">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="flex items-center gap-2 text-sm"><Bell className="h-4 w-4 text-violet-600" /> إشعارات الحساب</CardTitle>
-              <Badge variant="secondary">{customerNotifications.filter(n => !n.isRead).length} جديد</Badge>
-            </CardHeader>
-            <CardContent className="space-y-2 pt-0">
-              {customerNotifications.slice(0, 3).map(notification => (
-                <button
-                  key={notification.id}
-                  type="button"
-                  className={`w-full rounded-xl border p-3 text-start transition-colors ${notification.isRead ? "border-slate-100 bg-slate-50" : "border-violet-200 bg-violet-50/70"}`}
-                  onClick={() => {
-                    if (!notification.isRead) markCustomerNotificationRead.mutate({ token, id: notification.id });
-                  }}
-                >
-                  <p className="text-sm font-bold text-slate-800">{notification.title}</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-600">{notification.body}</p>
-                  <p className="mt-1 text-[10px] text-slate-400">{new Date(notification.createdAt).toLocaleString()}</p>
-                </button>
-              ))}
-            </CardContent>
-          </Card>
-        ) : null}
         <Tabs value={tab} onValueChange={setTab} className="w-full">
           {/* تطوير بصري مميز للتبويبات: أيقونات دائرية متدرجة اللون مع نص أسفلها */}
           <TabsList className="w-full grid grid-cols-5 h-auto gap-2 bg-transparent p-0">
