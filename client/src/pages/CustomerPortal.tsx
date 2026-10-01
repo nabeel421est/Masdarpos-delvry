@@ -110,7 +110,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
 import { useRef } from "react";
 
@@ -1113,6 +1113,7 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
   const { data: history } = trpc.orders.myHistory.useQuery({ token }, { refetchInterval: 30000 });
   const { data: rewards } = trpc.rewards.customer.useQuery({ token }, { refetchInterval: 30000 });
   const { data: customerNotifications } = trpc.notifications.listForCustomer.useQuery({ token }, { refetchInterval: 10000 });
+  const [upgradedTier, setUpgradedTier] = useState<{ name: string; discountLabel: string | null } | null>(null);
   const markCustomerNotificationRead = trpc.notifications.customerMarkRead.useMutation();
   const redeemRewardMutation = trpc.rewards.redeem.useMutation({
     onSuccess: () => {
@@ -1121,6 +1122,25 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
     },
     onError: error => toast.error(error.message),
   });
+
+  useEffect(() => {
+    const tier = rewards?.tier;
+    if (!tier) return;
+    const storageKey = `customer_loyalty_tier_${customer.id}`;
+    try {
+      const previousTierId = localStorage.getItem(storageKey);
+      if (previousTierId && previousTierId !== String(tier.id)) {
+        const discountLabel = tier.discountType !== "none" && Number(tier.discountValue) > 0
+          ? tier.discountType === "percent" ? `${tier.discountValue}%` : `${tier.discountValue} ر.س`
+          : null;
+        setUpgradedTier({ name: tier.name, discountLabel });
+        if (getCustomerSoundPref()) playAcceptedSound();
+      }
+      localStorage.setItem(storageKey, String(tier.id));
+    } catch {
+      /* التخزين المحلي اختياري ولا يمنع عرض البوابة */
+    }
+  }, [customer.id, rewards?.tier]);
 
   const latestNotificationIdRef = useRef<number | null>(null);
   useEffect(() => {
@@ -1251,6 +1271,24 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
 
   return (
     <div className="min-h-screen pb-10">
+      <Dialog open={!!upgradedTier} onOpenChange={(open) => !open && setUpgradedTier(null)}>
+        <DialogContent className="overflow-hidden border-0 bg-gradient-to-br from-white via-violet-50 to-fuchsia-50 text-center sm:max-w-md">
+          <div className="loyalty-upgrade-celebration" aria-hidden="true">
+            {Array.from({ length: 18 }, (_, index) => <span key={index} style={{ "--confetti-index": index } as CSSProperties} />)}
+          </div>
+          <DialogHeader className="relative z-10 items-center">
+            <div className="loyalty-upgrade-badge mb-2 flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-fuchsia-500 to-violet-600 text-white shadow-xl shadow-fuchsia-200">
+              <Sparkles className="h-10 w-10" />
+            </div>
+            <DialogTitle className="text-2xl font-black text-violet-800">مبروك! مستوى جديد</DialogTitle>
+            <DialogDescription className="text-sm leading-6 text-slate-600">
+              وصلت إلى مستوى <strong className="text-fuchsia-700">{upgradedTier?.name}</strong> واستحققت مزايا جديدة.
+              {upgradedTier?.discountLabel ? <span className="mt-1 block font-bold text-emerald-700">خصم خاص: {upgradedTier.discountLabel}</span> : null}
+            </DialogDescription>
+          </DialogHeader>
+          <Button className="relative z-10 mx-auto bg-violet-600 px-8 hover:bg-violet-700" onClick={() => setUpgradedTier(null)}>رائع، استمر في جمع النقاط</Button>
+        </DialogContent>
+      </Dialog>
       {/* الشريط العلوي — رأس بوابة متدرّج موحّد مع هوية النظام */}
       <PortalHero portal="customer" className="sticky top-0 z-10">
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
