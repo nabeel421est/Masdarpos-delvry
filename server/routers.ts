@@ -49,7 +49,7 @@ import {
   mposPrintBrandingSchema,
 } from "./mposPrintBranding";
 import { calculateClassifiedTax } from "./services/taxEngine";
-import { awardRewardPoints, getCustomerRewards, listRewardTiers, redeemCustomerReward, replaceRewardTiers } from "./rewards";
+import { awardRewardPoints, getAvailableRewardRedemption, getCustomerRewards, listRewardTiers, markRewardRedemptionUsed, redeemCustomerReward, replaceRewardTiers } from "./rewards";
 import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
 import {
   createTapApplePayCharge,
@@ -783,6 +783,7 @@ const posRouter = router({
           .optional(),
         discount: z.number().min(0).max(1_000_000).default(0),
         couponCode: z.string().trim().min(1).max(50).optional(),
+        rewardRedemptionId: z.number().int().positive().optional(),
         notes: z.string().trim().max(500).optional(),
         /** يولده الجهاز قبل الحفظ المحلي لمنع إنشاء فاتورتين عند إعادة المحاولة. */
         offlineId: z.string().regex(/^mpos-[A-Za-z0-9-]+$/).max(80).optional(),
@@ -1005,7 +1006,20 @@ const posRouter = router({
           Math.max(0, subtotal - manualDiscount)
         );
       }
-      const discount = Number((manualDiscount + couponDiscount).toFixed(3));
+      const rewardRedemption = input.rewardRedemptionId && customer
+        ? await getAvailableRewardRedemption(input.rewardRedemptionId, customer.id)
+        : null;
+      if (input.rewardRedemptionId && !rewardRedemption)
+        throw new TRPCError({ code: "BAD_REQUEST", message: "مكافأة العميل غير متاحة أو تم استخدامها مسبقاً" });
+      const rewardDiscountBase = rewardRedemption
+        ? rewardRedemption.rewardType === "fixed_discount"
+          ? Math.min(subtotal, Number(rewardRedemption.rewardValue))
+          : rewardRedemption.rewardType === "percent_discount"
+            ? Math.min(subtotal, subtotal * Number(rewardRedemption.rewardValue) / 100)
+            : 0
+        : 0;
+      const rewardDiscount = Math.min(rewardDiscountBase, Math.max(0, subtotal - manualDiscount - couponDiscount));
+      const discount = Number((manualDiscount + couponDiscount + rewardDiscount).toFixed(3));
       const taxSettings = await db.getTaxSettings();
       const taxBreakdown = calculateClassifiedTax(
         verifiedItems.map(item => ({
@@ -1364,6 +1378,7 @@ const posRouter = router({
           discountAmount: couponDiscount.toFixed(3),
         });
       }
+      if (rewardRedemption) await markRewardRedemptionUsed(rewardRedemption.id);
       await db.decrementStoreStock(
         verifiedItems.map(item => ({
           productId: item.productId,
@@ -9203,6 +9218,18 @@ const rewardsRouter = router({
       } catch (error) {
         throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "تعذر استبدال المكافأة" });
       }
+    }),
+  applyForCustomer: adminSessionProcedure
+    .input(z.object({ customerId: z.number().int().positive(), redemptionId: z.number().int().positive(), subtotal: z.number().min(0) }))
+    .mutation(async ({ input }) => {
+      const redemption = await getAvailableRewardRedemption(input.redemptionId, input.customerId);
+      if (!redemption) throw new TRPCError({ code: "BAD_REQUEST", message: "كود المكافأة غير متاح أو تم استخدامه مسبقاً" });
+      const discountAmount = redemption.rewardType === "fixed_discount"
+        ? Math.min(input.subtotal, Number(redemption.rewardValue))
+        : redemption.rewardType === "percent_discount"
+          ? Math.min(input.subtotal, input.subtotal * Number(redemption.rewardValue) / 100)
+          : 0;
+      return { id: redemption.id, rewardType: redemption.rewardType, discountAmount, couponCode: redemption.couponCode };
     }),
   redeem: publicProcedure
     .input(z.object({ token: z.string().min(10) }))

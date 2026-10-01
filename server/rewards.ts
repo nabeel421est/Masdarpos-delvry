@@ -105,3 +105,20 @@ export async function redeemCustomerReward(customerId: number) {
   const result = await db.insert(rewardRedemptions).values({ customerId, programId: program.id, points: program.rewardThreshold, rewardType: program.rewardType, rewardValue: String(program.rewardValue), productId: program.rewardProductId, couponCode });
   return { id: Number(result[0].insertId), pointsRemaining: customer.rewardPoints - program.rewardThreshold, rewardType: program.rewardType, rewardValue: Number(program.rewardValue), couponCode };
 }
+
+export async function getAvailableRewardRedemption(id: number, customerId: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const [redemption] = await db.select().from(rewardRedemptions).where(and(
+    eq(rewardRedemptions.id, id),
+    eq(rewardRedemptions.customerId, customerId),
+    eq(rewardRedemptions.status, "available"),
+  )).limit(1);
+  return redemption ?? null;
+}
+
+export async function markRewardRedemptionUsed(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(rewardRedemptions).set({ status: "used", usedAt: new Date() }).where(and(eq(rewardRedemptions.id, id), eq(rewardRedemptions.status, "available")));
+}

@@ -192,6 +192,9 @@ export default function MasdarPosPaymentSplit() {
   const [context, setContext] = useState<PaymentContext | null>(() =>
     readStoredPaymentContext()
   );
+  const [rewardRedemptionId, setRewardRedemptionId] = useState<number | null>(null);
+  const [rewardDiscount, setRewardDiscount] = useState(0);
+  const [rewardCouponCode, setRewardCouponCode] = useState<string | null>(null);
   const [paymentLines, setPaymentLines] = useState<PaymentLine[]>(() => [
     makeLine(total),
   ]);
@@ -279,6 +282,30 @@ export default function MasdarPosPaymentSplit() {
       ((customersQuery.data ?? offlineReferenceData?.customers ?? []) as NonNullable<typeof customersQuery.data>).find(customer => customer.id === customerId),
     [customerId, customersQuery.data, offlineReferenceData?.customers]
   );
+  const customerRewardsQuery = trpc.rewards.customerForAdmin.useQuery(
+    { customerId: customerId ?? 0 },
+    { enabled: isAuthenticated && isOnline && Boolean(customerId) },
+  );
+  const redeemRewardMutation = trpc.rewards.redeemForCustomer.useMutation({
+    onSuccess: reward => {
+      setRewardRedemptionId(reward.rewardType === "coupon" ? null : reward.id);
+      setRewardDiscount(Number(reward.discountAmount ?? 0));
+      setRewardCouponCode(reward.couponCode ?? null);
+      toast.success(reward.couponCode ? `تم إصدار كود المكافأة: ${reward.couponCode}` : `تم تطبيق خصم المكافأة: ${Number(reward.discountAmount ?? 0).toFixed(3)} د.ب`);
+      void customerRewardsQuery.refetch();
+    },
+    onError: error => toast.error(error.message),
+  });
+  const applyRewardMutation = trpc.rewards.applyForCustomer.useMutation({
+    onSuccess: reward => {
+      setRewardRedemptionId(reward.id);
+      setRewardDiscount(Number(reward.discountAmount ?? 0));
+      setRewardCouponCode(reward.couponCode ?? null);
+      toast.success(reward.discountAmount > 0 ? `تم تطبيق خصم المكافأة: ${Number(reward.discountAmount).toFixed(3)} د.ب` : `كود المكافأة: ${reward.couponCode ?? "—"}`);
+    },
+    onError: error => toast.error(error.message),
+  });
+  const payableTotal = Math.max(0, Number((total - rewardDiscount).toFixed(3)));
   const paidTotal = useMemo(
     () =>
       Number(
@@ -286,7 +313,7 @@ export default function MasdarPosPaymentSplit() {
       ),
     [paymentLines]
   );
-  const remaining = Math.max(0, Number((total - paidTotal).toFixed(3)));
+  const remaining = Math.max(0, Number((payableTotal - paidTotal).toFixed(3)));
   const cashTendered = useMemo(
     () =>
       Number(
@@ -309,7 +336,7 @@ export default function MasdarPosPaymentSplit() {
   );
   const changeAmount = Math.max(
     0,
-    Number((cashTendered - Math.max(0, total - nonCashPaid)).toFixed(3))
+    Number((cashTendered - Math.max(0, payableTotal - nonCashPaid)).toFixed(3))
   );
   const activeLine =
     paymentLines.find(line => line.id === activeLineId) ??
@@ -362,6 +389,10 @@ export default function MasdarPosPaymentSplit() {
     );
   }, [paymentLines, total]);
   useEffect(() => {
+    if (paymentLines.length === 1)
+      setPaymentLines(lines => lines.map(line => ({ ...line, amount: payableTotal })));
+  }, [payableTotal]);
+  useEffect(() => {
     if (!activeLineId && paymentLines[0]) setActiveLineId(paymentLines[0].id);
   }, [activeLineId, paymentLines]);
   useEffect(
@@ -387,7 +418,7 @@ export default function MasdarPosPaymentSplit() {
       );
       const remainingForLine = Math.max(
         0,
-        Number((total - otherTotal).toFixed(3))
+        Number((payableTotal - otherTotal).toFixed(3))
       );
       return lines.map(line =>
         line.id === lineId ? { ...line, amount: remainingForLine } : line
@@ -438,7 +469,7 @@ export default function MasdarPosPaymentSplit() {
         setPaymentLines([]);
         setActiveLineId(null);
       } else {
-        const line = makeLine(total);
+        const line = makeLine(payableTotal);
         setPaymentLines([line]);
         setActiveLineId(line.id);
       }
@@ -635,13 +666,13 @@ export default function MasdarPosPaymentSplit() {
         return;
       }
       if (
-        submittedPaidTotal < total - 0.0005 ||
-        (submittedPaidTotal > total + 0.0005 && submittedChangeAmount <= 0)
+        submittedPaidTotal < payableTotal - 0.0005 ||
+        (submittedPaidTotal > payableTotal + 0.0005 && submittedChangeAmount <= 0)
       ) {
         toast.error(
           isArabic
-            ? `يجب أن يغطي إجمالي الدفعات ${money(total)} د.ب، ولا يُسمح بالزيادة إلا نقداً.`
-            : `Payments must cover ${money(total)} BHD; overpayment is allowed only in cash.`
+            ? `يجب أن يغطي إجمالي الدفعات ${money(payableTotal)} د.ب، ولا يُسمح بالزيادة إلا نقداً.`
+            : `Payments must cover ${money(payableTotal)} BHD; overpayment is allowed only in cash.`
         );
         return;
       }
@@ -676,21 +707,22 @@ export default function MasdarPosPaymentSplit() {
       driverId:
         fulfillmentType === "delivery" ? (driverId ?? undefined) : undefined,
       paymentLines: (isDeferred
-        ? [{ method: "deferred" as BackendPaymentMethod, amount: total }]
+        ? [{ method: "deferred" as BackendPaymentMethod, amount: payableTotal }]
         : submittedLines.map(({ method, amount, authRef }) => ({
             method: toBackendPaymentMethod(method),
             amount,
             authRef: authRef?.trim() || undefined,
           }))) as Array<{ method: BackendPaymentMethod; amount: number; authRef?: string }>,
       applePayToken,
-      discount: context.discount ?? 0,
+      discount: Number(((context.discount ?? 0) + rewardDiscount).toFixed(3)),
       couponCode: context.couponCode,
+      rewardRedemptionId: rewardRedemptionId ?? undefined,
       notes: notes.trim() || undefined,
       items: context.items,
       offlineId,
     };
     if (!isOnline) {
-      if (isDeferred || fulfillmentType === "delivery" || applePayToken || context.couponCode) {
+      if (isDeferred || fulfillmentType === "delivery" || applePayToken || context.couponCode || rewardRedemptionId) {
         toast.error(
           isArabic
             ? "وضع Offline يدعم المبيعات الفورية فقط دون Apple Pay أو كوبون أو دفع آجل. أعد الاتصال لإتمام هذه العملية."
@@ -762,6 +794,20 @@ export default function MasdarPosPaymentSplit() {
             </span>
           </div>
         </section>
+        {selectedCustomer && isOnline ? (
+          <section className="mx-4 mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[#6d5315]">
+            <div className="flex items-center justify-between gap-2 text-[12px] font-bold">
+              <span className="flex items-center gap-1.5"><Sparkles className="h-4 w-4" />{isArabic ? `نقاط ${selectedCustomer.name}` : `${selectedCustomer.name}'s rewards`}</span>
+              <span className="rounded-full bg-white px-2 py-0.5 font-mono">{customerRewardsQuery.data?.points ?? 0} {isArabic ? "نقطة" : "pts"}</span>
+            </div>
+            {customerRewardsQuery.data?.tier ? <p className="mt-1 text-[11px]">{isArabic ? `المستوى: ${customerRewardsQuery.data.tier.name}` : `Tier: ${customerRewardsQuery.data.tier.name}`}</p> : null}
+            {rewardCouponCode ? <p className="mt-1 rounded bg-white px-2 py-1 text-center font-mono text-[12px] font-bold tracking-wider">{isArabic ? `كود المكافأة: ${rewardCouponCode}` : `Reward code: ${rewardCouponCode}`}</p> : null}
+            {customerRewardsQuery.data?.redemptions?.length ? <div className="mt-2 space-y-1">
+              {customerRewardsQuery.data.redemptions.slice(0, 3).map(redemption => <div key={redemption.id} className="flex items-center justify-between gap-2 rounded bg-white px-2 py-1 text-[11px]"><span>{redemption.couponCode || redemption.rewardType}</span><button type="button" disabled={applyRewardMutation.isPending || rewardRedemptionId !== null} onClick={() => applyRewardMutation.mutate({ customerId: selectedCustomer.id, redemptionId: redemption.id, subtotal: total })} className="rounded bg-[#216596] px-2 py-1 font-semibold text-white disabled:opacity-50">{isArabic ? "تطبيق" : "Apply"}</button></div>)}
+            </div> : <button type="button" disabled={redeemRewardMutation.isPending || (customerRewardsQuery.data?.points ?? 0) <= 0} onClick={() => redeemRewardMutation.mutate({ customerId: selectedCustomer.id, subtotal: total })} className="mt-2 w-full rounded bg-[#216596] px-2 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50">{redeemRewardMutation.isPending ? (isArabic ? "جارِ الاستبدال…" : "Redeeming…") : (isArabic ? "استبدال النقاط" : "Redeem points")}</button>}
+            {rewardDiscount > 0 ? <p className="mt-1 text-center text-[11px] font-bold text-emerald-700">{isArabic ? `خصم المكافأة: ${money(rewardDiscount)} د.ب` : `Reward discount: ${money(rewardDiscount)} BHD`}</p> : null}
+          </section>
+        ) : null}
         <section className="mx-4 flex flex-1 flex-col rounded-sm border border-slate-100 bg-[#f5f8fa] px-4 py-3">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[13px] font-bold text-[#235f8b]">
