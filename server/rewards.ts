@@ -103,7 +103,7 @@ export async function redeemCustomerReward(customerId: number) {
   await db.update(customers).set({ rewardPoints: sql`${customers.rewardPoints} - ${program.rewardThreshold}` }).where(eq(customers.id, customerId));
   await db.insert(rewardLedger).values({ customerId, points: -program.rewardThreshold, entryType: "redeemed", referenceKey: `redeem-${customerId}-${Date.now()}`, referenceLabel: "استبدال مكافأة", note: program.name });
   const result = await db.insert(rewardRedemptions).values({ customerId, programId: program.id, points: program.rewardThreshold, rewardType: program.rewardType, rewardValue: String(program.rewardValue), productId: program.rewardProductId, couponCode });
-  return { id: Number(result[0].insertId), pointsRemaining: customer.rewardPoints - program.rewardThreshold, rewardType: program.rewardType, rewardValue: Number(program.rewardValue), couponCode };
+  return { id: Number(result[0].insertId), pointsRemaining: customer.rewardPoints - program.rewardThreshold, pointsUsed: program.rewardThreshold, rewardType: program.rewardType, rewardValue: Number(program.rewardValue), couponCode };
 }
 
 export async function getAvailableRewardRedemption(id: number, customerId: number) {

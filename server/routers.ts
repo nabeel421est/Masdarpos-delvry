@@ -1401,6 +1401,19 @@ const posRouter = router({
         items: verifiedItems,
         subtotal,
         discount,
+        manualDiscount,
+        couponDiscount,
+        rewardDiscount,
+        rewardPointsUsed: rewardRedemption?.points ?? 0,
+        rewardLabel: rewardRedemption
+          ? rewardRedemption.rewardType === "fixed_discount"
+            ? "خصم ثابت | Fixed reward"
+            : rewardRedemption.rewardType === "percent_discount"
+              ? `خصم ${Number(rewardRedemption.rewardValue)}% | Percentage reward`
+              : rewardRedemption.couponCode
+                ? `كوبون المكافأة ${rewardRedemption.couponCode} | Reward coupon`
+                : "مكافأة الولاء | Loyalty reward"
+          : null,
         total,
         changeAmount,
         notes: input.notes ?? null,
@@ -1939,6 +1952,11 @@ async function generatePosSaleInvoice(input: {
   }>;
   subtotal: number;
   discount: number;
+  manualDiscount?: number;
+  couponDiscount?: number;
+  rewardDiscount?: number;
+  rewardPointsUsed?: number;
+  rewardLabel?: string | null;
   total: number;
   changeAmount?: number;
   sendWhatsApp?: boolean;
@@ -2001,7 +2019,11 @@ async function generatePosSaleInvoice(input: {
       })),
       subtotal: input.subtotal,
       deliveryFee: 0,
-      couponDiscount: input.discount,
+      couponDiscount: input.couponDiscount ?? input.discount,
+      manualDiscount: input.manualDiscount,
+      rewardDiscount: input.rewardDiscount,
+      rewardPointsUsed: input.rewardPointsUsed,
+      rewardLabel: input.rewardLabel,
       taxAmount: invoiceTaxAmount,
       grandTotal: input.total,
       changeAmount: input.changeAmount ?? 0,

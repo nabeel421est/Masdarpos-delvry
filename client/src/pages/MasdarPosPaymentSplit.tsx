@@ -44,6 +44,9 @@ type CompletedInvoice = {
   invoiceUrl: string | null;
   customerPhone: string | null;
   pendingSync?: boolean;
+  totalDiscount?: number;
+  rewardDiscount?: number;
+  rewardPointsUsed?: number;
 };
 const MPOS_TERMINAL_STORAGE_KEY = "masdar-pos-terminal-id";
 const MPOS_LEGACY_TERMINAL_STORAGE_KEY = "masdar-pos-cashier-id";
@@ -194,6 +197,7 @@ export default function MasdarPosPaymentSplit() {
   );
   const [rewardRedemptionId, setRewardRedemptionId] = useState<number | null>(null);
   const [rewardDiscount, setRewardDiscount] = useState(0);
+  const [rewardPointsUsed, setRewardPointsUsed] = useState(0);
   const [rewardCouponCode, setRewardCouponCode] = useState<string | null>(null);
   const [paymentLines, setPaymentLines] = useState<PaymentLine[]>(() => [
     makeLine(total),
@@ -290,6 +294,7 @@ export default function MasdarPosPaymentSplit() {
     onSuccess: reward => {
       setRewardRedemptionId(reward.rewardType === "coupon" ? null : reward.id);
       setRewardDiscount(Number(reward.discountAmount ?? 0));
+      setRewardPointsUsed(Number(reward.pointsUsed ?? 0));
       setRewardCouponCode(reward.couponCode ?? null);
       toast.success(reward.couponCode ? `تم إصدار كود المكافأة: ${reward.couponCode}` : `تم تطبيق خصم المكافأة: ${Number(reward.discountAmount ?? 0).toFixed(3)} د.ب`);
       void customerRewardsQuery.refetch();
@@ -300,6 +305,7 @@ export default function MasdarPosPaymentSplit() {
     onSuccess: reward => {
       setRewardRedemptionId(reward.id);
       setRewardDiscount(Number(reward.discountAmount ?? 0));
+      setRewardPointsUsed(Number(customerRewardsQuery.data?.redemptions?.find(item => item.id === reward.id)?.points ?? 0));
       setRewardCouponCode(reward.couponCode ?? null);
       toast.success(reward.discountAmount > 0 ? `تم تطبيق خصم المكافأة: ${Number(reward.discountAmount).toFixed(3)} د.ب` : `كود المكافأة: ${reward.couponCode ?? "—"}`);
     },
@@ -508,6 +514,9 @@ export default function MasdarPosPaymentSplit() {
           invoiceUrl: result.invoiceUrl ?? null,
           customerPhone: selectedCustomer?.phone ?? null,
           pendingSync,
+          totalDiscount: Number(((context?.discount ?? 0) + rewardDiscount).toFixed(3)),
+          rewardDiscount,
+          rewardPointsUsed,
         });
       }, 900);
       toast.success(
@@ -1476,6 +1485,11 @@ export default function MasdarPosPaymentSplit() {
         }
         whatsappPhone={completedInvoice?.customerPhone ?? null}
         invoiceNumber={completedInvoice?.invoiceNumber ?? null}
+        discountSummary={completedInvoice ? {
+          totalDiscount: completedInvoice.totalDiscount ?? 0,
+          rewardDiscount: completedInvoice.rewardDiscount ?? 0,
+          rewardPointsUsed: completedInvoice.rewardPointsUsed ?? 0,
+        } : undefined}
         onWhatsAppSend={logInvoiceWhatsAppSend}
         fileName={`${completedInvoice?.invoiceNumber ?? "pos-invoice"}.pdf`}
         closeLabel={isArabic ? "إغلاق" : "Close"}

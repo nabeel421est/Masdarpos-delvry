@@ -110,6 +110,10 @@ export type InvoiceData = {
   deliveryFee: number;
   couponCode?: string | null;
   couponDiscount: number;
+  manualDiscount?: number;
+  rewardDiscount?: number;
+  rewardPointsUsed?: number;
+  rewardLabel?: string | null;
   taxAmount?: number;
   grandTotal: number;
   changeAmount?: number;
@@ -217,6 +221,19 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
         { color: BRAND.success }
       )
     );
+  }
+  if ((data.manualDiscount ?? 0) > 0) {
+    totalsRows.push(totalLine(rtl("الخصم اليدوي | Manual discount"), `- ${fmt(data.manualDiscount ?? 0)}`, { color: BRAND.success }));
+  }
+  if ((data.rewardDiscount ?? 0) > 0) {
+    const pointsLabel = (data.rewardPointsUsed ?? 0) > 0
+      ? ` (${data.rewardPointsUsed} نقطة / ${data.rewardPointsUsed} pts)`
+      : "";
+    totalsRows.push(totalLine(
+      rtl(`${data.rewardLabel || "خصم مكافأة الولاء"}${pointsLabel} | Loyalty reward`),
+      `- ${fmt(data.rewardDiscount ?? 0)}`,
+      { color: BRAND.success, bold: true }
+    ));
   }
   if ((data.taxAmount ?? 0) > 0) {
     totalsRows.push(totalLine(rtl("إجمالي الضريبة"), fmt(data.taxAmount ?? 0), { color: BRAND.primary }));

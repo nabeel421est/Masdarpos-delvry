@@ -33,6 +33,11 @@ type PdfPreviewDialogProps = {
   shareMessage: string;
   whatsappPhone?: string | null;
   invoiceNumber?: string | null;
+  discountSummary?: {
+    totalDiscount: number;
+    rewardDiscount?: number;
+    rewardPointsUsed?: number;
+  };
   onWhatsAppSend?: (data: { invoiceNumber: string; invoiceUrl: string | null; customerPhone: string | null; messageText: string; channel: "direct_link" | "file_share" }) => Promise<void> | void;
   fileName?: string;
   closeLabel: string;
@@ -66,6 +71,7 @@ export function PdfPreviewDialog({
   shareMessage,
   whatsappPhone,
   invoiceNumber,
+  discountSummary,
   onWhatsAppSend,
   fileName = "invoice.pdf",
   closeLabel,
@@ -180,6 +186,14 @@ export function PdfPreviewDialog({
             {description}
           </DialogDescription>
           {invoiceNumber ? <div className="relative mt-2 inline-flex w-fit items-center rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 font-mono text-[11px] font-bold tracking-wide text-white/95" dir="ltr">{invoiceNumber}</div> : null}
+          {discountSummary && discountSummary.totalDiscount > 0 ? (
+            <div className="relative mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-[11px] text-white/95">
+              <span>{dir === "rtl" ? "إجمالي الخصم" : "Total discount"}: <strong>{discountSummary.totalDiscount.toFixed(3)} {dir === "rtl" ? "د.ب" : "BHD"}</strong></span>
+              {discountSummary.rewardDiscount && discountSummary.rewardDiscount > 0 ? (
+                <span className="font-semibold text-emerald-100">{dir === "rtl" ? "مكافأة الولاء" : "Loyalty reward"}: {discountSummary.rewardDiscount.toFixed(3)} {dir === "rtl" ? "د.ب" : "BHD"}{discountSummary.rewardPointsUsed ? ` · ${discountSummary.rewardPointsUsed} ${dir === "rtl" ? "نقطة" : "pts"}` : ""}</span>
+              ) : null}
+            </div>
+          ) : null}
         </DialogHeader>
 
         <div className="relative min-h-0 flex-1 bg-slate-200 p-2 sm:p-3">
