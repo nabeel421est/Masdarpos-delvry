@@ -1362,7 +1362,7 @@ const posRouter = router({
             customerId: customer!.id,
           })
         : await db.createPosSale(salePayload);
-      await awardRewardPoints({
+      const earnedReward = await awardRewardPoints({
         customerId: customer?.id,
         amount: total,
         referenceKey: `pos-sale-${saleId}`,
@@ -1405,6 +1405,7 @@ const posRouter = router({
         couponDiscount,
         rewardDiscount,
         rewardPointsUsed: rewardRedemption?.points ?? 0,
+        earnedPoints: earnedReward.points,
         rewardLabel: rewardRedemption
           ? rewardRedemption.rewardType === "fixed_discount"
             ? "خصم ثابت | Fixed reward"
@@ -1424,6 +1425,7 @@ const posRouter = router({
         invoiceNumber,
         invoiceUrl: invoice.url,
         invoiceSent: invoice.sent,
+        earnedPoints: earnedReward.points,
         orderId: orderId ?? null,
         orderNumber: orderNumber ?? null,
         total,
@@ -1957,6 +1959,7 @@ async function generatePosSaleInvoice(input: {
   rewardDiscount?: number;
   rewardPointsUsed?: number;
   rewardLabel?: string | null;
+  earnedPoints?: number;
   total: number;
   changeAmount?: number;
   sendWhatsApp?: boolean;
@@ -2024,6 +2027,7 @@ async function generatePosSaleInvoice(input: {
       rewardDiscount: input.rewardDiscount,
       rewardPointsUsed: input.rewardPointsUsed,
       rewardLabel: input.rewardLabel,
+      earnedPoints: input.earnedPoints,
       taxAmount: invoiceTaxAmount,
       grandTotal: input.total,
       changeAmount: input.changeAmount ?? 0,

@@ -37,6 +37,7 @@ type PdfPreviewDialogProps = {
     totalDiscount: number;
     rewardDiscount?: number;
     rewardPointsUsed?: number;
+    earnedPoints?: number;
   };
   onWhatsAppSend?: (data: { invoiceNumber: string; invoiceUrl: string | null; customerPhone: string | null; messageText: string; channel: "direct_link" | "file_share" }) => Promise<void> | void;
   fileName?: string;
@@ -186,11 +187,14 @@ export function PdfPreviewDialog({
             {description}
           </DialogDescription>
           {invoiceNumber ? <div className="relative mt-2 inline-flex w-fit items-center rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 font-mono text-[11px] font-bold tracking-wide text-white/95" dir="ltr">{invoiceNumber}</div> : null}
-          {discountSummary && discountSummary.totalDiscount > 0 ? (
+          {discountSummary && (discountSummary.totalDiscount > 0 || (discountSummary.earnedPoints ?? 0) > 0) ? (
             <div className="relative mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-[11px] text-white/95">
               <span>{dir === "rtl" ? "إجمالي الخصم" : "Total discount"}: <strong>{discountSummary.totalDiscount.toFixed(3)} {dir === "rtl" ? "د.ب" : "BHD"}</strong></span>
               {discountSummary.rewardDiscount && discountSummary.rewardDiscount > 0 ? (
                 <span className="font-semibold text-emerald-100">{dir === "rtl" ? "مكافأة الولاء" : "Loyalty reward"}: {discountSummary.rewardDiscount.toFixed(3)} {dir === "rtl" ? "د.ب" : "BHD"}{discountSummary.rewardPointsUsed ? ` · ${discountSummary.rewardPointsUsed} ${dir === "rtl" ? "نقطة" : "pts"}` : ""}</span>
+              ) : null}
+              {discountSummary.earnedPoints && discountSummary.earnedPoints > 0 ? (
+                <span className="basis-full font-bold text-emerald-100">+ {discountSummary.earnedPoints} {dir === "rtl" ? "نقطة مكتسبة من هذه العملية — تسوق أكثر لمكافآت قادمة" : "points earned from this purchase — keep shopping for more rewards"}</span>
               ) : null}
             </div>
           ) : null}
