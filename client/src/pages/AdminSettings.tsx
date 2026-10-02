@@ -778,6 +778,8 @@ function MposPrintBrandingSettingsCard() {
   const [position, setPosition] = useState<"left" | "center" | "right">("left");
   const [invoiceFontSize, setInvoiceFontSize] = useState(8.5);
   const [invoiceLogo, setInvoiceLogo] = useState<"store" | "mpos">("store");
+  const [showTaxNumber, setShowTaxNumber] = useState(true);
+  const [showContactInfo, setShowContactInfo] = useState(true);
   const [initialized, setInitialized] = useState(false);
 
   useEffect(() => {
@@ -786,6 +788,8 @@ function MposPrintBrandingSettingsCard() {
       setPosition(data.position);
       setInvoiceFontSize(data.invoiceFontSize);
       setInvoiceLogo(data.invoiceLogo);
+      setShowTaxNumber(data.showTaxNumber);
+      setShowContactInfo(data.showContactInfo);
       setInitialized(true);
     }
   }, [data, initialized]);
@@ -796,6 +800,8 @@ function MposPrintBrandingSettingsCard() {
       setPosition(saved.position);
       setInvoiceFontSize(saved.invoiceFontSize);
       setInvoiceLogo(saved.invoiceLogo);
+      setShowTaxNumber(saved.showTaxNumber);
+      setShowContactInfo(saved.showContactInfo);
       toast.success(isArabic ? "تم حفظ إعدادات شعار MPos للمستندات." : "MPos document branding settings saved.");
       await utils.settings.mposPrintBranding.invalidate();
     },
@@ -803,7 +809,7 @@ function MposPrintBrandingSettingsCard() {
   });
   const safeSize = Math.min(76, Math.max(28, Number(size) || 44));
   const safeInvoiceFontSize = Math.min(12, Math.max(7, Number(invoiceFontSize) || 8.5));
-  const hasUnsavedChange = data ? safeSize !== data.size || position !== data.position || safeInvoiceFontSize !== data.invoiceFontSize || invoiceLogo !== data.invoiceLogo : false;
+  const hasUnsavedChange = data ? safeSize !== data.size || position !== data.position || safeInvoiceFontSize !== data.invoiceFontSize || invoiceLogo !== data.invoiceLogo || showTaxNumber !== data.showTaxNumber || showContactInfo !== data.showContactInfo : false;
   const positionOptions: Array<{ id: "left" | "center" | "right"; label: string }> = [
     { id: "left", label: isArabic ? "اليسار" : "Left" },
     { id: "center", label: isArabic ? "الوسط" : "Center" },
@@ -907,10 +913,22 @@ function MposPrintBrandingSettingsCard() {
             <p className="text-xs text-muted-foreground">{isArabic ? "اختر شعار المتجر المرفوع أو شعار MPos للفواتير الجديدة." : "Choose the uploaded store logo or the MPos logo for new invoices."}</p>
           </div>
 
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+            <p className="text-sm font-semibold text-slate-800">{isArabic ? "عناصر بيانات الفاتورة" : "Invoice information elements"}</p>
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-white p-2.5 ring-1 ring-slate-200">
+              <span><span className="block text-sm font-medium">{isArabic ? "إظهار الرقم الضريبي" : "Show tax number"}</span><span className="block text-xs text-muted-foreground">{isArabic ? "عرض رقم VAT أعلى الفاتورة." : "Display the VAT number in the invoice header."}</span></span>
+              <Checkbox checked={showTaxNumber} onCheckedChange={(checked) => setShowTaxNumber(checked === true)} aria-label={isArabic ? "إظهار الرقم الضريبي" : "Show tax number"} />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-white p-2.5 ring-1 ring-slate-200">
+              <span><span className="block text-sm font-medium">{isArabic ? "إظهار معلومات التواصل" : "Show contact information"}</span><span className="block text-xs text-muted-foreground">{isArabic ? "عرض العنوان ورقم الهاتف في رأس الفاتورة." : "Display the address and phone in the invoice header."}</span></span>
+              <Checkbox checked={showContactInfo} onCheckedChange={(checked) => setShowContactInfo(checked === true)} aria-label={isArabic ? "إظهار معلومات التواصل" : "Show contact information"} />
+            </label>
+          </div>
+
           <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
             <Button
               type="button"
-              onClick={() => saveMutation.mutate({ size: safeSize, position, invoiceFontSize: safeInvoiceFontSize, invoiceLogo })}
+              onClick={() => saveMutation.mutate({ size: safeSize, position, invoiceFontSize: safeInvoiceFontSize, invoiceLogo, showTaxNumber, showContactInfo })}
               disabled={isLoading || saveMutation.isPending || !hasUnsavedChange}
               className="bg-blue-700 hover:bg-blue-800"
             >

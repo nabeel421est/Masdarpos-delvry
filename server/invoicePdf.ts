@@ -294,10 +294,12 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
     content: [
       invoiceLogoBase64 ? { image: `data:image/png;base64,${invoiceLogoBase64}`, fit: [160, 74] as [number, number], alignment: "center" as const, margin: [0, 0, 0, 4] } : { text: rtl(data.storeName), fontSize: 18, bold: true, alignment: "center" as const, color: BRAND.primaryDark },
       { text: rtl(data.storeName), fontSize: 15, bold: true, alignment: "center" as const, color: "#111827", margin: [0, 0, 0, 2] },
-      { text: [{ text: rtl("الرقم الضريبي: ") }, { text: data.taxNumber || "—" }, { text: "  |  VAT no: " }, { text: data.taxNumber || "—" }], fontSize: 7.5, alignment: "center" as const },
+      ...(mposPrintBranding.showTaxNumber ? [{ text: [{ text: rtl("الرقم الضريبي: ") }, { text: data.taxNumber || "—" }, { text: "  |  VAT no: " }, { text: data.taxNumber || "—" }], fontSize: 7.5, alignment: "center" as const }] : []),
       { text: [{ text: rtl("فاتورة مبيعات") }, { text: "  |  SALES RECEIPT" }], fontSize: 13, bold: true, alignment: "center" as const, margin: [0, 5, 0, 3] },
-      { text: rtl(data.storeAddress || ""), fontSize: 8, alignment: "center" as const },
-      { text: [{ text: rtl("هاتف: ") }, { text: data.storePhone || "—" }], fontSize: 8, alignment: "center" as const },
+      ...(mposPrintBranding.showContactInfo ? [
+        { text: rtl(data.storeAddress || ""), fontSize: 8, alignment: "center" as const },
+        { text: [{ text: rtl("هاتف: ") }, { text: data.storePhone || "—" }], fontSize: 8, alignment: "center" as const },
+      ] : []),
       dottedRule(),
       {
         columns: [

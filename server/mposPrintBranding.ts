@@ -8,6 +8,8 @@ export const mposPrintBrandingSchema = z.object({
   position: z.enum(["left", "center", "right"]),
   invoiceFontSize: z.number().min(7).max(12),
   invoiceLogo: z.enum(["store", "mpos"]),
+  showTaxNumber: z.boolean(),
+  showContactInfo: z.boolean(),
 });
 
 export type MposPrintBranding = z.infer<typeof mposPrintBrandingSchema>;
@@ -17,6 +19,8 @@ export const DEFAULT_MPOS_PRINT_BRANDING: MposPrintBranding = {
   position: "left",
   invoiceFontSize: 8.5,
   invoiceLogo: "store",
+  showTaxNumber: true,
+  showContactInfo: true,
 };
 
 export function parseMposPrintBranding(raw: string | null | undefined): MposPrintBranding {
