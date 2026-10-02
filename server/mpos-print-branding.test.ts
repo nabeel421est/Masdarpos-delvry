@@ -15,12 +15,14 @@ describe("MPos print branding settings", () => {
     expect(parseMposPrintBranding(JSON.stringify({ size: 64, position: "center" }))).toEqual({
       size: 64,
       position: "center",
+      invoiceFontSize: 8.5,
+      invoiceLogo: "store",
     });
   });
 
   it("rejects unsafe size and position values at the contract boundary", () => {
     expect(mposPrintBrandingSchema.safeParse({ size: 27, position: "left" }).success).toBe(false);
     expect(mposPrintBrandingSchema.safeParse({ size: 44, position: "bottom" }).success).toBe(false);
-    expect(mposPrintBrandingSchema.safeParse({ size: 76, position: "right" }).success).toBe(true);
+    expect(mposPrintBrandingSchema.safeParse({ size: 76, position: "right", invoiceFontSize: 12, invoiceLogo: "mpos" }).success).toBe(true);
   });
 });

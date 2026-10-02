@@ -179,6 +179,8 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
     fetchLogoBase64(MPOS_LOGO_URL),
     getMposPrintBranding(),
   ]);
+  const invoiceLogoBase64 = mposPrintBranding.invoiceLogo === "mpos" ? mposLogoBase64 : data.logoBase64;
+  const invoiceFontSize = mposPrintBranding.invoiceFontSize;
 
   const itemRows = data.items.map((it) => [
     { text: fmt(it.lineTotal), alignment: "center" as const },
@@ -267,12 +269,12 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
     margin: [0, 5, 0, 5],
   });
   const receiptItemRows = data.items.map((it) => [
-    { text: amountText(it.lineTotal), alignment: "center" as const, fontSize: 8.5 },
-    { text: amountText(it.unitPrice), alignment: "center" as const, fontSize: 8.5 },
-    { text: String(it.qty), alignment: "center" as const, fontSize: 8.5 },
+    { text: amountText(it.lineTotal), alignment: "center" as const, fontSize: invoiceFontSize },
+    { text: amountText(it.unitPrice), alignment: "center" as const, fontSize: invoiceFontSize },
+    { text: String(it.qty), alignment: "center" as const, fontSize: invoiceFontSize },
     {
       stack: [
-        { text: rtl(it.name), alignment: "right" as const, fontSize: 8.5, noWrap: false },
+        { text: rtl(it.name), alignment: "right" as const, fontSize: invoiceFontSize, noWrap: false },
         it.nameEn ? { text: it.nameEn, alignment: "right" as const, fontSize: 7.5, color: BRAND.muted, noWrap: false } : "",
         it.appliedTierLabel ? { text: rtl(it.appliedTierLabel), alignment: "right" as const, fontSize: 7, color: BRAND.muted, noWrap: false } : "",
       ],
@@ -288,9 +290,9 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
   const doc: TDocumentDefinitions = {
     pageSize: { width: receiptWidth, height: receiptHeight },
     pageMargins: [14, 16, 14, 16],
-    defaultStyle: { font: "Cairo", fontSize: 8.5, alignment: "right" },
+    defaultStyle: { font: "Cairo", fontSize: invoiceFontSize, alignment: "right" },
     content: [
-      data.logoBase64 ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [160, 74] as [number, number], alignment: "center" as const, margin: [0, 0, 0, 4] } : { text: rtl(data.storeName), fontSize: 18, bold: true, alignment: "center" as const, color: BRAND.primaryDark },
+      invoiceLogoBase64 ? { image: `data:image/png;base64,${invoiceLogoBase64}`, fit: [160, 74] as [number, number], alignment: "center" as const, margin: [0, 0, 0, 4] } : { text: rtl(data.storeName), fontSize: 18, bold: true, alignment: "center" as const, color: BRAND.primaryDark },
       { text: rtl(data.storeName), fontSize: 15, bold: true, alignment: "center" as const, color: "#111827", margin: [0, 0, 0, 2] },
       { text: [{ text: rtl("الرقم الضريبي: ") }, { text: data.taxNumber || "—" }, { text: "  |  VAT no: " }, { text: data.taxNumber || "—" }], fontSize: 7.5, alignment: "center" as const },
       { text: [{ text: rtl("فاتورة مبيعات") }, { text: "  |  SALES RECEIPT" }], fontSize: 13, bold: true, alignment: "center" as const, margin: [0, 5, 0, 3] },

@@ -773,14 +773,19 @@ function MposPrintBrandingSettingsCard() {
   const isArabic = language === "ar";
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.settings.mposPrintBranding.useQuery();
+  const { data: storeLogoData } = trpc.settings.logo.useQuery({ scope: "system" });
   const [size, setSize] = useState(44);
   const [position, setPosition] = useState<"left" | "center" | "right">("left");
+  const [invoiceFontSize, setInvoiceFontSize] = useState(8.5);
+  const [invoiceLogo, setInvoiceLogo] = useState<"store" | "mpos">("store");
   const [initialized, setInitialized] = useState(false);
 
   useEffect(() => {
     if (data && !initialized) {
       setSize(data.size);
       setPosition(data.position);
+      setInvoiceFontSize(data.invoiceFontSize);
+      setInvoiceLogo(data.invoiceLogo);
       setInitialized(true);
     }
   }, [data, initialized]);
@@ -789,13 +794,16 @@ function MposPrintBrandingSettingsCard() {
     onSuccess: async (saved) => {
       setSize(saved.size);
       setPosition(saved.position);
+      setInvoiceFontSize(saved.invoiceFontSize);
+      setInvoiceLogo(saved.invoiceLogo);
       toast.success(isArabic ? "تم حفظ إعدادات شعار MPos للمستندات." : "MPos document branding settings saved.");
       await utils.settings.mposPrintBranding.invalidate();
     },
     onError: (error) => toast.error(error.message),
   });
   const safeSize = Math.min(76, Math.max(28, Number(size) || 44));
-  const hasUnsavedChange = data ? safeSize !== data.size || position !== data.position : false;
+  const safeInvoiceFontSize = Math.min(12, Math.max(7, Number(invoiceFontSize) || 8.5));
+  const hasUnsavedChange = data ? safeSize !== data.size || position !== data.position || safeInvoiceFontSize !== data.invoiceFontSize || invoiceLogo !== data.invoiceLogo : false;
   const positionOptions: Array<{ id: "left" | "center" | "right"; label: string }> = [
     { id: "left", label: isArabic ? "اليسار" : "Left" },
     { id: "center", label: isArabic ? "الوسط" : "Center" },
@@ -876,10 +884,33 @@ function MposPrintBrandingSettingsCard() {
             </div>
           </div>
 
+          <div className="space-y-2 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="mpos-invoice-font-size" className="text-sm font-semibold">{isArabic ? "حجم خط الفاتورة" : "Invoice font size"}</Label>
+              <span className="rounded-md bg-white px-2 py-1 font-mono text-xs font-bold text-emerald-700" dir="ltr">{safeInvoiceFontSize.toFixed(1)}pt</span>
+            </div>
+            <Input id="mpos-invoice-font-size" type="range" min={7} max={12} step={0.5} value={safeInvoiceFontSize} onChange={(event) => setInvoiceFontSize(Number(event.target.value))} className="h-2 cursor-pointer border-0 bg-transparent px-0 shadow-none" />
+            <p className="text-xs text-muted-foreground">{isArabic ? "يتحكم في حجم نصوص الأصناف والأرقام داخل فاتورة العميل." : "Controls item and amount text inside the customer invoice."}</p>
+          </div>
+
+          <div className="space-y-2">
+            <Label className="text-sm font-semibold">{isArabic ? "شعار فاتورة العميل" : "Customer invoice logo"}</Label>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={isArabic ? "اختيار شعار الفاتورة" : "Invoice logo selection"}>
+              {[
+                { id: "store" as const, label: isArabic ? "شعار المتجر" : "Store logo", image: storeLogoData?.url },
+                { id: "mpos" as const, label: isArabic ? "شعار MPos" : "MPos logo", image: MPOS_LOGO_URL },
+              ].map((option) => {
+                const selected = invoiceLogo === option.id;
+                return <Button key={option.id} type="button" variant="outline" role="radio" aria-checked={selected} onClick={() => setInvoiceLogo(option.id)} className={`h-auto justify-start gap-2 p-2 text-xs ${selected ? "border-emerald-600 bg-emerald-50 font-bold text-emerald-800" : "border-slate-200 bg-white"}`}><img src={option.image || MPOS_LOGO_URL} alt="" className="h-8 w-8 rounded-md object-contain" />{option.label}</Button>;
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">{isArabic ? "اختر شعار المتجر المرفوع أو شعار MPos للفواتير الجديدة." : "Choose the uploaded store logo or the MPos logo for new invoices."}</p>
+          </div>
+
           <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
             <Button
               type="button"
-              onClick={() => saveMutation.mutate({ size: safeSize, position })}
+              onClick={() => saveMutation.mutate({ size: safeSize, position, invoiceFontSize: safeInvoiceFontSize, invoiceLogo })}
               disabled={isLoading || saveMutation.isPending || !hasUnsavedChange}
               className="bg-blue-700 hover:bg-blue-800"
             >
