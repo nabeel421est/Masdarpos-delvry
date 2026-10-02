@@ -19,6 +19,16 @@ async function getCustomerTier(customerId: number) {
   return { earnedPoints: Number(earned?.total ?? 0), tier: resolveRewardTier(tiers, Number(earned?.total ?? 0)) };
 }
 
+async function getRewardLedgerBalance(customerId: number) {
+  const db = await getDb();
+  if (!db) return 0;
+  const [balance] = await db
+    .select({ total: sql<number>`COALESCE(SUM(${rewardLedger.points}), 0)` })
+    .from(rewardLedger)
+    .where(eq(rewardLedger.customerId, customerId));
+  return Math.max(0, Number(balance?.total ?? 0));
+}
+
 export async function listRewardTiers() {
   const db = await getDb();
   if (!db) return [];
@@ -71,14 +81,11 @@ export async function awardRewardPoints(input: { customerId?: number | null; amo
         customer?.phone && wa.isWhatsAppConfigured() ? wa.trySendWhatsAppMessage(customer.phone, body, "loyalty_tier_upgrade") : Promise.resolve(false),
       ]);
     }
-    const [updatedCustomer] = await db
-      .select({ rewardPoints: customers.rewardPoints })
-      .from(customers)
-      .where(eq(customers.id, input.customerId))
-      .limit(1);
+    const pointsBalance = await getRewardLedgerBalance(input.customerId);
+    await db.update(customers).set({ rewardPoints: pointsBalance }).where(eq(customers.id, input.customerId));
     return {
       points,
-      pointsBalance: Number(updatedCustomer?.rewardPoints ?? points),
+      pointsBalance,
       alreadyAwarded: false,
       upgraded,
       tier: nextTier.tier?.name ?? null,
@@ -100,7 +107,11 @@ export async function getCustomerRewards(customerId: number) {
   const ledger = await db.select().from(rewardLedger).where(eq(rewardLedger.customerId, customerId)).orderBy(desc(rewardLedger.createdAt)).limit(50);
   const redemptions = await db.select().from(rewardRedemptions).where(and(eq(rewardRedemptions.customerId, customerId), eq(rewardRedemptions.status, "available"))).orderBy(desc(rewardRedemptions.createdAt));
   const tier = await getCustomerTier(customerId);
-  return { points: customer?.rewardPoints ?? 0, program, tiers, ledger, redemptions, ...tier };
+  const points = await getRewardLedgerBalance(customerId);
+  if (customer && Number(customer.rewardPoints) !== points) {
+    await db.update(customers).set({ rewardPoints: points }).where(eq(customers.id, customerId));
+  }
+  return { points, program, tiers, ledger, redemptions, ...tier };
 }
 
 export async function redeemCustomerReward(customerId: number) {
@@ -114,7 +125,9 @@ export async function redeemCustomerReward(customerId: number) {
   await db.update(customers).set({ rewardPoints: sql`${customers.rewardPoints} - ${program.rewardThreshold}` }).where(eq(customers.id, customerId));
   await db.insert(rewardLedger).values({ customerId, points: -program.rewardThreshold, entryType: "redeemed", referenceKey: `redeem-${customerId}-${Date.now()}`, referenceLabel: "استبدال مكافأة", note: program.name });
   const result = await db.insert(rewardRedemptions).values({ customerId, programId: program.id, points: program.rewardThreshold, rewardType: program.rewardType, rewardValue: String(program.rewardValue), productId: program.rewardProductId, couponCode });
-  return { id: Number(result[0].insertId), pointsRemaining: customer.rewardPoints - program.rewardThreshold, pointsUsed: program.rewardThreshold, rewardType: program.rewardType, rewardValue: Number(program.rewardValue), couponCode };
+  const pointsRemaining = await getRewardLedgerBalance(customerId);
+  await db.update(customers).set({ rewardPoints: pointsRemaining }).where(eq(customers.id, customerId));
+  return { id: Number(result[0].insertId), pointsRemaining, pointsUsed: program.rewardThreshold, rewardType: program.rewardType, rewardValue: Number(program.rewardValue), couponCode };
 }
 
 export async function getAvailableRewardRedemption(id: number, customerId: number) {
