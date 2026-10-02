@@ -83,6 +83,7 @@ function rtl(text: string): string {
 
 export type InvoiceItem = {
   name: string;
+  nameEn?: string | null;
   qty: number;
   unitPrice: number;
   lineTotal: number;
@@ -252,44 +253,54 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
   const dateStr = `${pad2(bh.getDate())}/${pad2(bh.getMonth() + 1)}/${bh.getFullYear()} ${pad2(bh.getHours())}:${pad2(bh.getMinutes())}`;
 
   const receiptWidth = 226.77;
+  const receiptHeight = 760 + data.items.reduce((sum, item) => sum + 34 + Math.max(0, Math.ceil(item.name.length / 24) - 1) * 11, 0);
+  const amountText = (value: number) => value.toFixed(3);
+  const receiptLine = (arabic: string, english: string, value: string, color?: string, bold = false) => ({
+    columns: [
+      { text: value, width: 58, alignment: "left" as const, color, bold },
+      { stack: [{ text: rtl(arabic), alignment: "right" as const, bold }, { text: english, alignment: "right" as const, fontSize: 7, color: BRAND.muted }], width: "*" },
+    ],
+    margin: [0, 2, 0, 2] as [number, number, number, number],
+  });
   const dottedRule = (): Content => ({
     canvas: [{ type: "line", x1: 0, y1: 2, x2: receiptWidth - 28, y2: 2, lineWidth: 0.7, dash: { length: 2, space: 2 }, lineColor: "#111827" }],
     margin: [0, 5, 0, 5],
   });
   const receiptItemRows = data.items.map((it) => [
-    { text: fmt(it.lineTotal).replace(" د.ب", ""), alignment: "center" as const, fontSize: 8.5 },
-    { text: fmt(it.unitPrice).replace(" د.ب", ""), alignment: "center" as const, fontSize: 8.5 },
+    { text: amountText(it.lineTotal), alignment: "center" as const, fontSize: 8.5 },
+    { text: amountText(it.unitPrice), alignment: "center" as const, fontSize: 8.5 },
     { text: String(it.qty), alignment: "center" as const, fontSize: 8.5 },
     {
       stack: [
-        { text: rtl(it.name), alignment: "right" as const, fontSize: 8.5 },
-        it.appliedTierLabel ? { text: rtl(it.appliedTierLabel), alignment: "right" as const, fontSize: 7, color: BRAND.muted } : "",
+        { text: rtl(it.name), alignment: "right" as const, fontSize: 8.5, noWrap: false },
+        it.nameEn ? { text: it.nameEn, alignment: "right" as const, fontSize: 7.5, color: BRAND.muted, noWrap: false } : "",
+        it.appliedTierLabel ? { text: rtl(it.appliedTierLabel), alignment: "right" as const, fontSize: 7, color: BRAND.muted, noWrap: false } : "",
       ],
     },
   ]);
   const receiptTotalLines = [
-    totalLine(rtl("المجموع قبل الضريبة | Total Before VAT"), fmt(data.subtotal)),
-    ...(data.taxAmount && data.taxAmount > 0 ? [totalLine(rtl("الضريبة | VAT"), fmt(data.taxAmount), { color: BRAND.primary })] : []),
+    receiptLine("المجموع قبل الضريبة", "Total Before VAT", amountText(data.subtotal)),
+    ...(data.taxAmount && data.taxAmount > 0 ? [receiptLine("الضريبة", "VAT", amountText(data.taxAmount), BRAND.primary)] : []),
     ...((data.couponDiscount + (data.manualDiscount ?? 0) + (data.rewardDiscount ?? 0)) > 0
-      ? [totalLine(rtl("الخصومات | Discounts"), `- ${fmt(data.couponDiscount + (data.manualDiscount ?? 0) + (data.rewardDiscount ?? 0))}`, { color: BRAND.success })]
+      ? [receiptLine("الخصم", "Discounts", `- ${amountText(data.couponDiscount + (data.manualDiscount ?? 0) + (data.rewardDiscount ?? 0))}`, BRAND.success)]
       : []),
   ];
   const doc: TDocumentDefinitions = {
-    pageSize: { width: receiptWidth, height: 900 },
+    pageSize: { width: receiptWidth, height: receiptHeight },
     pageMargins: [14, 16, 14, 16],
     defaultStyle: { font: "Cairo", fontSize: 8.5, alignment: "right" },
     content: [
       data.logoBase64 ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [160, 74] as [number, number], alignment: "center" as const, margin: [0, 0, 0, 4] } : { text: rtl(data.storeName), fontSize: 18, bold: true, alignment: "center" as const, color: BRAND.primaryDark },
       { text: rtl(data.storeName), fontSize: 15, bold: true, alignment: "center" as const, color: "#111827", margin: [0, 0, 0, 2] },
-      { text: rtl(`الرقم الضريبي: ${data.taxNumber || "—"} | VAT no: ${data.taxNumber || "—"}`), fontSize: 7.5, alignment: "center" as const },
-      { text: rtl("فاتورة مبيعات  |  SALES RECEIPT"), fontSize: 13, bold: true, alignment: "center" as const, margin: [0, 5, 0, 3] },
+      { text: [{ text: rtl("الرقم الضريبي: ") }, { text: data.taxNumber || "—" }, { text: "  |  VAT no: " }, { text: data.taxNumber || "—" }], fontSize: 7.5, alignment: "center" as const },
+      { text: [{ text: rtl("فاتورة مبيعات") }, { text: "  |  SALES RECEIPT" }], fontSize: 13, bold: true, alignment: "center" as const, margin: [0, 5, 0, 3] },
       { text: rtl(data.storeAddress || ""), fontSize: 8, alignment: "center" as const },
-      { text: rtl(`هاتف: ${data.storePhone || "—"}`), fontSize: 8, alignment: "center" as const },
+      { text: [{ text: rtl("هاتف: ") }, { text: data.storePhone || "—" }], fontSize: 8, alignment: "center" as const },
       dottedRule(),
       {
         columns: [
-          { width: "*", stack: [{ text: `Invoice No: ${data.orderNumber}`, fontSize: 8, alignment: "left" as const }, { text: `Date: ${dateStr}`, fontSize: 8, alignment: "left" as const }] },
-          { width: "*", stack: [{ text: rtl(`رقم الفاتورة: ${data.orderNumber}`), fontSize: 8, alignment: "right" as const }, { text: rtl(`التاريخ: ${dateStr}`), fontSize: 8, alignment: "right" as const }] },
+          { width: "*", stack: [{ text: [{ text: "Invoice No: " }, { text: data.orderNumber }], fontSize: 8, alignment: "left" as const }, { text: [{ text: "Date: " }, { text: dateStr }], fontSize: 8, alignment: "left" as const }] },
+          { width: "*", stack: [{ text: [{ text: rtl("رقم الفاتورة: ") }, { text: data.orderNumber }], fontSize: 8, alignment: "right" as const }, { text: [{ text: rtl("التاريخ: ") }, { text: dateStr }], fontSize: 8, alignment: "right" as const }] },
         ],
       },
       { text: rtl(`اسم العميل: ${data.customerName || "—"}`), fontSize: 8, margin: [0, 5, 0, 0] },
@@ -301,10 +312,10 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
           widths: [43, 43, 28, "*"],
           body: [
             [
-              { text: rtl("الإجمالي\nTotal"), bold: true, alignment: "center" as const },
-              { text: rtl("السعر\nPrice"), bold: true, alignment: "center" as const },
-              { text: rtl("الكمية\nQty"), bold: true, alignment: "center" as const },
-              { text: rtl("الصنف\nItem"), bold: true, alignment: "right" as const },
+              { stack: [{ text: rtl("الإجمالي"), bold: true }, { text: "Total", bold: true }], alignment: "center" as const },
+              { stack: [{ text: rtl("السعر"), bold: true }, { text: "Price", bold: true }], alignment: "center" as const },
+              { stack: [{ text: rtl("الكمية"), bold: true }, { text: "Qty", bold: true }], alignment: "center" as const },
+              { stack: [{ text: rtl("الصنف"), bold: true }, { text: "Item", bold: true, alignment: "right" as const }], alignment: "right" as const },
             ],
             ...receiptItemRows,
           ],
@@ -314,20 +325,20 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
       dottedRule(),
       { columns: [{ width: "*", text: "" }, { width: 180, stack: receiptTotalLines, alignment: "right" as const }] },
       {
-        table: { widths: ["*"], body: [[{ text: rtl(`الإجمالي شامل الضريبة | Total incl. VAT\n${data.grandTotal.toFixed(3)} BHD`), bold: true, fontSize: 11, alignment: "center" as const, margin: [4, 5, 4, 5] as [number, number, number, number] }]] },
+        table: { widths: ["*"], body: [[{ stack: [{ text: rtl("الإجمالي شامل الضريبة"), bold: true }, { text: "Total incl. VAT", bold: true }, { text: `${data.grandTotal.toFixed(3)} BHD`, bold: true, fontSize: 11 }], alignment: "center" as const, margin: [4, 5, 4, 5] as [number, number, number, number] }]] },
         layout: { hLineWidth: () => 0, vLineWidth: () => 0, fillColor: () => "#f1f3f5" },
         margin: [0, 3, 0, 4],
       },
       dottedRule(),
-      { text: rtl("المبلغ المدفوع | Paid amount    رقم التفويض | Authorization"), fontSize: 7.5, bold: true, margin: [0, 0, 0, 2] },
-      { text: rtl("طريقة الدفع: " + (PAYMENT_LABELS[data.paymentMethod] || data.paymentMethod) + " | Payment"), fontSize: 8.5 },
-      ...printablePaymentLines.map((line) => ({ text: rtl(`${PAYMENT_LABELS[line.method] || line.method}: ${fmt(line.amount)}${line.authRef ? ` | تفويض: ${line.authRef}` : ""}`), fontSize: 8.5 })),
-      { text: rtl(`إجمالي الدفعات | Total paid: ${fmt(printablePaymentLines.reduce((sum, line) => sum + line.amount, 0))}`), fontSize: 8.5, bold: true, margin: [0, 2, 0, 0] },
-      ...(data.changeAmount && data.changeAmount > 0 ? [{ text: rtl(`الباقي للعميل: ${fmt(data.changeAmount)} | Change`), fontSize: 8.5, bold: true, color: BRAND.success }] : []),
+      { text: [{ text: rtl("المبلغ المدفوع") }, { text: " | Paid amount    " }, { text: rtl("رقم التفويض") }, { text: " | Authorization" }], fontSize: 7.5, bold: true, margin: [0, 0, 0, 2] },
+      { text: [{ text: rtl("طريقة الدفع: ") }, { text: PAYMENT_LABELS[data.paymentMethod] || data.paymentMethod }, { text: " | Payment" }], fontSize: 8.5 },
+      ...printablePaymentLines.map((line) => ({ columns: [{ text: amountText(line.amount), width: 58, alignment: "left" as const }, { stack: [{ text: rtl(PAYMENT_LABELS[line.method] || line.method), alignment: "right" as const }, line.authRef ? { text: `Authorization: ${line.authRef}`, fontSize: 7, alignment: "right" as const } : "",] }], margin: [0, 1, 0, 1] as [number, number, number, number] })),
+      { text: [{ text: rtl("إجمالي الدفعات: ") }, { text: `${amountText(printablePaymentLines.reduce((sum, line) => sum + line.amount, 0))} BHD | Total paid` }], fontSize: 8.5, bold: true, margin: [0, 2, 0, 0] },
+      ...(data.changeAmount && data.changeAmount > 0 ? [{ text: [{ text: rtl("الباقي للعميل: ") }, { text: `${fmt(data.changeAmount)} | Change` }], fontSize: 8.5, bold: true, color: BRAND.success }] : []),
       dottedRule(),
       { text: rtl("شكراً لتسوقكم معنا"), fontSize: 15, bold: true, color: BRAND.success, alignment: "center" as const, margin: [0, 3, 0, 2] },
-      { text: rtl(data.fulfillmentType === "delivery" ? "متوفر التوصيل إلى المنزل | Home delivery available" : "يرجى الاحتفاظ بالفاتورة | Please keep your receipt"), fontSize: 8, alignment: "center" as const },
-      ...((data.earnedPoints ?? 0) > 0 ? [{ text: rtl(`+ ${data.earnedPoints} نقطة مكتسبة | Earned points\nرصيدك الحالي: ${data.pointsBalance ?? 0} نقطة | Updated balance`), fontSize: 8.5, bold: true, color: "#166534", alignment: "center" as const, margin: [0, 6, 0, 0] as [number, number, number, number] }] : []),
+      { stack: [{ text: rtl(data.fulfillmentType === "delivery" ? "متوفر التوصيل إلى المنزل" : "يرجى الاحتفاظ بالفاتورة"), alignment: "center" as const }, { text: data.fulfillmentType === "delivery" ? "Home delivery available" : "Please keep your receipt", fontSize: 7.5, alignment: "center" as const }], fontSize: 8 },
+      ...((data.earnedPoints ?? 0) > 0 ? [{ stack: [{ text: [{ text: `+ ${data.earnedPoints} ` }, { text: rtl("نقطة مكتسبة") }, { text: " | Earned points" }], alignment: "center" as const }, { text: [{ text: rtl("رصيدك الحالي: ") }, { text: `${data.pointsBalance ?? 0} points | Updated balance` }], fontSize: 7.5, alignment: "center" as const }], fontSize: 8.5, bold: true, color: "#166534", margin: [0, 6, 0, 0] as [number, number, number, number] }] : []),
       { text: data.orderNumber, fontSize: 12, alignment: "center" as const, margin: [0, 9, 0, 0] },
       { canvas: [{ type: "line", x1: 0, y1: 2, x2: receiptWidth - 28, y2: 2, lineWidth: 2, lineColor: BRAND.primary }, { type: "line", x1: 0, y1: 5, x2: receiptWidth - 28, y2: 5, lineWidth: 2, lineColor: BRAND.success }] },
     ],

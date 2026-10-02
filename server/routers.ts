@@ -961,6 +961,7 @@ const posRouter = router({
           return {
             productId: product.id,
             name: product.name,
+            nameEn: product.nameEn ?? null,
             quantity: item.quantity,
             baseUnitPrice,
             unitPrice,
@@ -1946,6 +1947,7 @@ async function generatePosSaleInvoice(input: {
   fulfillmentType: "instant" | "delivery";
   items: Array<{
     name: string;
+    nameEn?: string | null;
     quantity: number;
     unitPrice: number;
     lineTotal: number;
@@ -2016,6 +2018,7 @@ async function generatePosSaleInvoice(input: {
       paymentLines: input.paymentLines,
       items: invoiceItems.map(item => ({
         name: item.name,
+        nameEn: item.nameEn,
         qty: item.quantity,
         unitPrice: item.unitPrice,
         lineTotal: item.lineTotal,
