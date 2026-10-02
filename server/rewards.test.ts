@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateRewardPoints, resolveRewardTier } from "./rewards";
+import { buildRewardPointsNotification, calculateRewardPoints, resolveRewardTier } from "./rewards";
 
 describe("customer rewards", () => {
   it("calculates fixed points from the sale amount", () => {
@@ -21,5 +21,17 @@ describe("customer rewards", () => {
     expect(resolveRewardTier(tiers, 499)?.name).toBe("فضي");
     expect(resolveRewardTier(tiers, 500)?.name).toBe("ذهبي");
     expect(resolveRewardTier(tiers, 2400)?.name).toBe("ماسي");
+  });
+  it("builds an immediate earned-points notification with the updated balance", () => {
+    const notification = buildRewardPointsNotification("earned", 25, 125, "INV-25");
+    expect(notification.title).toContain("إضافة");
+    expect(notification.body).toContain("25");
+    expect(notification.body).toContain("125");
+  });
+  it("builds an immediate redeemed-points notification", () => {
+    const notification = buildRewardPointsNotification("redeemed", 50, 75);
+    expect(notification.title).toContain("خصم");
+    expect(notification.body).toContain("50");
+    expect(notification.body).toContain("75");
   });
 });

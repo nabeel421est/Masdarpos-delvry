@@ -55,6 +55,29 @@ export function calculateRewardPoints(program: { earningType: "fixed" | "percent
   return Math.max(0, Math.floor(program.earningType === "percent" ? amount * value / 100 : amount * value));
 }
 
+export function buildRewardPointsNotification(change: "earned" | "redeemed", points: number, balance: number, referenceLabel?: string) {
+  const safePoints = Math.abs(Number(points) || 0);
+  const safeBalance = Math.max(0, Number(balance) || 0);
+  if (change === "earned") {
+    return { title: "تمت إضافة نقاط مكافآت", body: `تمت إضافة ${safePoints} نقطة إلى حسابك${referenceLabel ? ` مقابل ${referenceLabel}` : ""}. رصيدك الحالي: ${safeBalance} نقطة.`, tag: `reward-earned-${referenceLabel || safePoints}` };
+  }
+  return { title: "تم خصم نقاط مكافآت", body: `تم خصم ${safePoints} نقطة من حسابك مقابل استبدال مكافأة. رصيدك الحالي: ${safeBalance} نقطة.`, tag: `reward-redeemed-${referenceLabel || safePoints}` };
+}
+
+async function dbCreateCustomerNotification(customerId: number, title: string, body: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(notifications).values({ targetType: "customer", targetId: customerId, orderId: null, title, body });
+}
+
+async function notifyRewardPointsChange(input: { customerId: number; change: "earned" | "redeemed"; points: number; balance: number; referenceLabel?: string }) {
+  const notification = buildRewardPointsNotification(input.change, input.points, input.balance, input.referenceLabel);
+  await Promise.allSettled([
+    dbCreateCustomerNotification(input.customerId, notification.title, notification.body),
+    push.sendPushToCustomer(input.customerId, { title: notification.title, body: notification.body, url: "/customer?tab=rewards", tag: notification.tag, kind: "general" }),
+  ]);
+}
+
 export async function awardRewardPoints(input: { customerId?: number | null; amount: number; referenceKey: string; referenceLabel: string }) {
   if (!input.customerId || input.amount <= 0) return { points: 0, alreadyAwarded: false };
   const db = await getDb();
@@ -83,6 +106,7 @@ export async function awardRewardPoints(input: { customerId?: number | null; amo
     }
     const pointsBalance = await getRewardLedgerBalance(input.customerId);
     await db.update(customers).set({ rewardPoints: pointsBalance }).where(eq(customers.id, input.customerId));
+    await notifyRewardPointsChange({ customerId: input.customerId, change: "earned", points, balance: pointsBalance, referenceLabel: input.referenceLabel });
     return {
       points,
       pointsBalance,
@@ -127,6 +151,7 @@ export async function redeemCustomerReward(customerId: number) {
   const result = await db.insert(rewardRedemptions).values({ customerId, programId: program.id, points: program.rewardThreshold, rewardType: program.rewardType, rewardValue: String(program.rewardValue), productId: program.rewardProductId, couponCode });
   const pointsRemaining = await getRewardLedgerBalance(customerId);
   await db.update(customers).set({ rewardPoints: pointsRemaining }).where(eq(customers.id, customerId));
+  await notifyRewardPointsChange({ customerId, change: "redeemed", points: program.rewardThreshold, balance: pointsRemaining, referenceLabel: String(result[0].insertId) });
   return { id: Number(result[0].insertId), pointsRemaining, pointsUsed: program.rewardThreshold, rewardType: program.rewardType, rewardValue: Number(program.rewardValue), couponCode };
 }
 
