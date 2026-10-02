@@ -48,6 +48,7 @@ type CompletedInvoice = {
   rewardDiscount?: number;
   rewardPointsUsed?: number;
   earnedPoints?: number;
+  pointsBalance?: number;
 };
 const MPOS_TERMINAL_STORAGE_KEY = "masdar-pos-terminal-id";
 const MPOS_LEGACY_TERMINAL_STORAGE_KEY = "masdar-pos-cashier-id";
@@ -498,7 +499,7 @@ export default function MasdarPosPaymentSplit() {
 
   const syncingOfflineRef = useRef(false);
   const syncInFlightRef = useRef(false);
-  const showCompletedInvoice = (result: { invoiceNumber: string; invoiceUrl?: string | null; alreadySynced?: boolean; earnedPoints?: number }, pendingSync = false) => {
+  const showCompletedInvoice = (result: { invoiceNumber: string; invoiceUrl?: string | null; alreadySynced?: boolean; earnedPoints?: number; pointsBalance?: number }, pendingSync = false) => {
       try {
         sessionStorage.removeItem("masdarpos-payment-context");
         sessionStorage.removeItem("masdarpos-sale-return");
@@ -519,6 +520,7 @@ export default function MasdarPosPaymentSplit() {
           rewardDiscount,
           rewardPointsUsed,
           earnedPoints: result.earnedPoints ?? 0,
+          pointsBalance: result.pointsBalance,
         });
       }, 900);
       toast.success(
@@ -1492,6 +1494,7 @@ export default function MasdarPosPaymentSplit() {
           rewardDiscount: completedInvoice.rewardDiscount ?? 0,
           rewardPointsUsed: completedInvoice.rewardPointsUsed ?? 0,
           earnedPoints: completedInvoice.earnedPoints ?? 0,
+          pointsBalance: completedInvoice.pointsBalance,
         } : undefined}
         onWhatsAppSend={logInvoiceWhatsAppSend}
         fileName={`${completedInvoice?.invoiceNumber ?? "pos-invoice"}.pdf`}

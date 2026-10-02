@@ -115,6 +115,7 @@ export type InvoiceData = {
   rewardPointsUsed?: number;
   rewardLabel?: string | null;
   earnedPoints?: number;
+  pointsBalance?: number;
   taxAmount?: number;
   grandTotal: number;
   changeAmount?: number;
@@ -403,7 +404,7 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
                 widths: ["*"],
                 body: [[
                   {
-                    text: rtl(`+ ${data.earnedPoints} نقطة مكتسبة من هذه العملية | + ${data.earnedPoints} points earned from this purchase\nاستمر في التسوق للاستفادة من مكافآتك القادمة | Keep shopping to unlock more rewards`),
+                    text: rtl(`+ ${data.earnedPoints} نقطة مكتسبة من هذه العملية | + ${data.earnedPoints} points earned from this purchase\nرصيد نقاطك الحالي: ${data.pointsBalance ?? 0} نقطة | Your updated points balance: ${data.pointsBalance ?? 0} points\nاستمر في التسوق للاستفادة من مكافآتك القادمة | Keep shopping to unlock more rewards`),
                     alignment: "center" as const,
                     color: "#166534",
                     bold: true,

@@ -38,6 +38,7 @@ type PdfPreviewDialogProps = {
     rewardDiscount?: number;
     rewardPointsUsed?: number;
     earnedPoints?: number;
+    pointsBalance?: number;
   };
   onWhatsAppSend?: (data: { invoiceNumber: string; invoiceUrl: string | null; customerPhone: string | null; messageText: string; channel: "direct_link" | "file_share" }) => Promise<void> | void;
   fileName?: string;
@@ -194,7 +195,11 @@ export function PdfPreviewDialog({
                 <span className="font-semibold text-emerald-100">{dir === "rtl" ? "مكافأة الولاء" : "Loyalty reward"}: {discountSummary.rewardDiscount.toFixed(3)} {dir === "rtl" ? "د.ب" : "BHD"}{discountSummary.rewardPointsUsed ? ` · ${discountSummary.rewardPointsUsed} ${dir === "rtl" ? "نقطة" : "pts"}` : ""}</span>
               ) : null}
               {discountSummary.earnedPoints && discountSummary.earnedPoints > 0 ? (
-                <span className="basis-full font-bold text-emerald-100">+ {discountSummary.earnedPoints} {dir === "rtl" ? "نقطة مكتسبة من هذه العملية — تسوق أكثر لمكافآت قادمة" : "points earned from this purchase — keep shopping for more rewards"}</span>
+                <span className="basis-full font-bold text-emerald-100">
+                  + {discountSummary.earnedPoints} {dir === "rtl" ? "نقطة مكتسبة من هذه العملية" : "points earned from this purchase"}
+                  {discountSummary.pointsBalance != null ? ` · ${dir === "rtl" ? "رصيدك المحدث" : "Updated balance"}: ${discountSummary.pointsBalance} ${dir === "rtl" ? "نقطة" : "pts"}` : ""}
+                  {dir === "rtl" ? " — تسوق أكثر لمكافآت قادمة" : " — keep shopping for more rewards"}
+                </span>
               ) : null}
             </div>
           ) : null}

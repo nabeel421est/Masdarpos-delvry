@@ -71,7 +71,18 @@ export async function awardRewardPoints(input: { customerId?: number | null; amo
         customer?.phone && wa.isWhatsAppConfigured() ? wa.trySendWhatsAppMessage(customer.phone, body, "loyalty_tier_upgrade") : Promise.resolve(false),
       ]);
     }
-    return { points, alreadyAwarded: false, upgraded, tier: nextTier.tier?.name ?? null };
+    const [updatedCustomer] = await db
+      .select({ rewardPoints: customers.rewardPoints })
+      .from(customers)
+      .where(eq(customers.id, input.customerId))
+      .limit(1);
+    return {
+      points,
+      pointsBalance: Number(updatedCustomer?.rewardPoints ?? points),
+      alreadyAwarded: false,
+      upgraded,
+      tier: nextTier.tier?.name ?? null,
+    };
   } catch (error) {
     // إعادة المحاولة المتزامنة لا تمنح نقاطاً مرتين عند اصطدام القيد الفريد.
     const duplicate = await db.select({ id: rewardLedger.id }).from(rewardLedger).where(eq(rewardLedger.referenceKey, input.referenceKey)).limit(1);
