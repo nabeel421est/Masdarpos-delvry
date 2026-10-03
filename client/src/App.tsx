@@ -11,6 +11,7 @@ import AdminDrivers from "./pages/AdminDrivers";
 import AdminCustomers from "./pages/AdminCustomers";
 import AdminMap from "@/pages/AdminMap";
 import AdminStore from "./pages/AdminStore";
+import AdminDiscountCoupons from "./pages/AdminDiscountCoupons";
 import AdminInventory from "./pages/AdminInventory";
 import AdminPurchaseInvoice from "./pages/AdminPurchaseInvoice";
 import AdminBarcodeLabels from "./pages/AdminBarcodeLabels";
@@ -70,6 +71,7 @@ function Router() {
       <Route path="/customers" component={AdminCustomers} />
       <Route path="/map" component={AdminMap} />
       <Route path="/store" component={AdminStore} />
+      <Route path="/discount-coupons" component={AdminDiscountCoupons} />
       <Route path="/inventory" component={AdminInventory} />
       <Route path="/admin/inventory" component={AdminInventory} />
       <Route path="/purchases/new" component={AdminPurchaseInvoice} />

@@ -73,7 +73,6 @@ import {
 } from "@/components/ui/table";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import CouponsManager from "@/components/CouponsManager";
 import { useLocation } from "wouter";
 
 type ProductType = "standard" | "bundle" | "manufactured" | "digital" | "service";
@@ -1418,10 +1417,6 @@ export default function AdminStore() {
               <BadgePercent className="w-4 h-4" />
               {t("saleUsageReport")}
             </TabsTrigger>
-            <TabsTrigger value="coupons" className="gap-1.5">
-              <Tag className="w-4 h-4" />
-              {t("couponsTab")}
-            </TabsTrigger>
           </TabsList>
 
         <TabsContent value="products" className="space-y-4 pt-3">
@@ -1655,9 +1650,6 @@ export default function AdminStore() {
             <SaleUsageReport />
           </TabsContent>
 
-          <TabsContent value="coupons" className="space-y-4 pt-3">
-            <CouponsManager />
-          </TabsContent>
         </Tabs>
       </div>
 

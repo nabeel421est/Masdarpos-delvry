@@ -413,6 +413,7 @@ export const adminReferenceMenuSections: AdminReferenceMenuSection[] = [
 
 const adminReferenceRoutes: Partial<Record<TranslationKey, string>> = {
   adminAccountingChart: "/accounting/chart-of-accounts",
+  adminDiscountCouponsList: "/discount-coupons",
   adminUsersCustomers: "/customers",
   adminPointOfSaleSales: "/point-of-sale/sales",
   adminPointOfSaleTerminals: "/point-of-sale/terminals",
