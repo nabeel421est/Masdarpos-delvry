@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -40,7 +41,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import { trpc } from "@/lib/trpc";
 import { BadgePercent, FileText, ListFilter, Loader2, Pencil, Plus, Ticket, Trash2, Truck } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 type CouponRow = {
@@ -87,6 +88,8 @@ export default function CouponsManager() {
   const [samplePreviewOpen, setSamplePreviewOpen] = useState(false);
   const [samplePreviewUrl, setSamplePreviewUrl] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<CouponStatusFilter>("all");
+  const [selectedCouponIds, setSelectedCouponIds] = useState<Set<number>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const invalidate = () => utils.coupons.list.invalidate();
 
@@ -119,6 +122,20 @@ export default function CouponsManager() {
       toast.success(t("deliveryFeeSaved"));
       utils.coupons.getDeliveryFee.invalidate();
       setFeeInput(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const bulkActionMutation = trpc.coupons.bulkAction.useMutation({
+    onSuccess: (result, variables) => {
+      const actionLabel = variables.action === "activate"
+        ? t("couponBulkActivated")
+        : variables.action === "deactivate"
+          ? t("couponBulkDeactivated")
+          : t("couponBulkDeleted");
+      toast.success(`${actionLabel} (${result.affected})`);
+      setSelectedCouponIds(new Set());
+      setBulkDeleteOpen(false);
+      invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -184,6 +201,28 @@ export default function CouponsManager() {
   const filteredCoupons = (coupons ?? []).filter((coupon: CouponRow) =>
     statusFilter === "all" || getCouponStatus(coupon) === statusFilter
   );
+  const visibleCouponIds = useMemo(() => filteredCoupons.map((coupon) => coupon.id), [filteredCoupons]);
+  const selectedVisibleCount = visibleCouponIds.filter((id) => selectedCouponIds.has(id)).length;
+  const allVisibleSelected = visibleCouponIds.length > 0 && selectedVisibleCount === visibleCouponIds.length;
+  const toggleCouponSelection = (id: number, checked: boolean | "indeterminate") => {
+    setSelectedCouponIds((current) => {
+      const next = new Set(current);
+      if (checked === true) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+  const toggleVisibleSelection = (checked: boolean | "indeterminate") => {
+    setSelectedCouponIds((current) => {
+      const next = new Set(current);
+      visibleCouponIds.forEach((id) => checked === true ? next.add(id) : next.delete(id));
+      return next;
+    });
+  };
+  const runBulkAction = (action: "activate" | "deactivate") => {
+    if (selectedCouponIds.size === 0) return;
+    bulkActionMutation.mutate({ ids: Array.from(selectedCouponIds), action });
+  };
 
   // معاينة فاتورة PDF تجريبية مدمجة داخل التطبيق (لا تُرسل لأحد).
   const samplePreviewMutation = trpc.coupons.invoicePreviewSample.useMutation({
@@ -287,6 +326,42 @@ export default function CouponsManager() {
           </span>
         </div>
       )}
+      {selectedCouponIds.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/80 p-3">
+          <span className="me-1 text-sm font-semibold text-indigo-950">
+            {t("couponBulkSelected").replace("{count}", String(selectedCouponIds.size))}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            className="border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50"
+            disabled={bulkActionMutation.isPending}
+            onClick={() => runBulkAction("activate")}
+          >
+            {t("couponBulkActivate")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="border-amber-300 bg-white text-amber-700 hover:bg-amber-50"
+            disabled={bulkActionMutation.isPending}
+            onClick={() => runBulkAction("deactivate")}
+          >
+            {t("couponBulkDeactivate")}
+          </Button>
+          <Button
+            size="sm"
+            variant="destructive"
+            disabled={bulkActionMutation.isPending}
+            onClick={() => setBulkDeleteOpen(true)}
+          >
+            {t("couponBulkDelete")}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelectedCouponIds(new Set())}>
+            {t("couponBulkClear")}
+          </Button>
+        </div>
+      )}
       {isLoading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
@@ -313,6 +388,13 @@ export default function CouponsManager() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10">
+                  <Checkbox
+                    checked={allVisibleSelected ? true : selectedVisibleCount > 0 ? "indeterminate" : false}
+                    onCheckedChange={toggleVisibleSelection}
+                    aria-label={t("couponBulkSelectAll")}
+                  />
+                </TableHead>
                 <TableHead>{t("couponCode")}</TableHead>
                 <TableHead>{t("couponDiscount")}</TableHead>
                 <TableHead>{t("couponMinOrder")}</TableHead>
@@ -325,6 +407,13 @@ export default function CouponsManager() {
             <TableBody>
               {filteredCoupons.map((c: CouponRow) => (
                 <TableRow key={c.id}>
+                  <TableCell className="w-10">
+                    <Checkbox
+                      checked={selectedCouponIds.has(c.id)}
+                      onCheckedChange={(checked) => toggleCouponSelection(c.id, checked)}
+                      aria-label={`${t("couponBulkSelect")}: ${c.code}`}
+                    />
+                  </TableCell>
                   <TableCell>
                     <span className="font-mono font-bold text-sky-700" dir="ltr">
                       {c.code}
@@ -583,6 +672,27 @@ export default function CouponsManager() {
               onClick={() => deleteTarget && removeMutation.mutate({ id: deleteTarget.id })}
             >
               {t("couponDeleteConfirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={(v) => !v && setBulkDeleteOpen(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("couponBulkDeleteConfirmTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("couponBulkDeleteConfirmDesc").replace("{count}", String(selectedCouponIds.size))}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-rose-600 hover:bg-rose-700"
+              disabled={bulkActionMutation.isPending}
+              onClick={() => bulkActionMutation.mutate({ ids: Array.from(selectedCouponIds), action: "delete" })}
+            >
+              {bulkActionMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : t("couponBulkDeleteConfirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -7751,6 +7751,17 @@ const couponsRouter = router({
       await db.deleteCoupon(input.id);
       return { success: true };
     }),
+  bulkAction: adminSessionProcedure
+    .input(
+      z.object({
+        ids: z.array(z.number().int().positive()).min(1).max(200),
+        action: z.enum(["activate", "deactivate", "delete"]),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const result = await db.bulkUpdateCoupons(input.ids, input.action);
+      return { success: true, affected: result.affected };
+    }),
   usageLog: adminSessionProcedure.query(async () => {
     return db.getCouponUsageLog(200);
   }),

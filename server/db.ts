@@ -6005,6 +6005,30 @@ export async function deleteCoupon(id: number) {
   await db.delete(coupons).where(eq(coupons.id, id));
 }
 
+/** تنفيذ إجراء موحّد على مجموعة كوبونات داخل معاملة واحدة. */
+export async function bulkUpdateCoupons(
+  ids: number[],
+  action: "activate" | "deactivate" | "delete"
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const uniqueIds = Array.from(new Set(ids));
+  if (uniqueIds.length === 0) return { affected: 0 };
+
+  await db.transaction(async (tx) => {
+    if (action === "delete") {
+      await tx.delete(coupons).where(inArray(coupons.id, uniqueIds));
+      return;
+    }
+    await tx
+      .update(coupons)
+      .set({ isActive: action === "activate" })
+      .where(inArray(coupons.id, uniqueIds));
+  });
+
+  return { affected: uniqueIds.length };
+}
+
 /** عدد مرات استخدام العميل لكوبون معيّن */
 export async function getCouponUsageCountByCustomer(
   couponId: number,
