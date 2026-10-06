@@ -39,7 +39,7 @@ import {
 import { useLanguage } from "@/contexts/LanguageContext";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import { trpc } from "@/lib/trpc";
-import { BadgePercent, FileText, Loader2, Pencil, Plus, Ticket, Trash2, Truck } from "lucide-react";
+import { BadgePercent, FileText, ListFilter, Loader2, Pencil, Plus, Ticket, Trash2, Truck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -57,6 +57,8 @@ type CouponRow = {
   expiresAt: Date | null;
   isActive: boolean;
 };
+
+type CouponStatusFilter = "all" | "active" | "expired" | "used";
 
 const emptyCoupon = {
   code: "",
@@ -84,6 +86,7 @@ export default function CouponsManager() {
   const [feeInput, setFeeInput] = useState<string | null>(null);
   const [samplePreviewOpen, setSamplePreviewOpen] = useState(false);
   const [samplePreviewUrl, setSamplePreviewUrl] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<CouponStatusFilter>("all");
 
   const invalidate = () => utils.coupons.list.invalidate();
 
@@ -173,6 +176,14 @@ export default function CouponsManager() {
   const saving = createMutation.isPending || updateMutation.isPending;
   const fmtDate = (d: Date | string | null) =>
     d ? new Date(d).toLocaleDateString("en-GB") : "—";
+  const getCouponStatus = (coupon: CouponRow): Exclude<CouponStatusFilter, "all"> | "inactive" => {
+    if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() <= Date.now()) return "expired";
+    if (coupon.usedCount > 0) return "used";
+    return coupon.isActive ? "active" : "inactive";
+  };
+  const filteredCoupons = (coupons ?? []).filter((coupon: CouponRow) =>
+    statusFilter === "all" || getCouponStatus(coupon) === statusFilter
+  );
 
   // معاينة فاتورة PDF تجريبية مدمجة داخل التطبيق (لا تُرسل لأحد).
   const samplePreviewMutation = trpc.coupons.invoicePreviewSample.useMutation({
@@ -254,6 +265,28 @@ export default function CouponsManager() {
           {t("couponAdd")}
         </Button>
       </div>
+      {!isLoading && coupons && coupons.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-100 bg-gradient-to-r from-sky-50/80 to-white p-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-sky-950">
+            <ListFilter className="h-4 w-4 text-sky-600" />
+            {t("couponStatusFilter")}
+          </div>
+          <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as CouponStatusFilter)}>
+            <SelectTrigger className="h-9 w-full bg-white sm:w-52" aria-label={t("couponStatusFilter")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t("couponStatusAll")} ({coupons.length})</SelectItem>
+              <SelectItem value="active">{t("couponStatusActive")} ({coupons.filter((c: CouponRow) => getCouponStatus(c) === "active").length})</SelectItem>
+              <SelectItem value="expired">{t("couponStatusExpired")} ({coupons.filter((c: CouponRow) => getCouponStatus(c) === "expired").length})</SelectItem>
+              <SelectItem value="used">{t("couponStatusUsed")} ({coupons.filter((c: CouponRow) => getCouponStatus(c) === "used").length})</SelectItem>
+            </SelectContent>
+          </Select>
+          <span className="text-xs text-muted-foreground">
+            {t("couponStatusResults").replace("{count}", String(filteredCoupons.length))}
+          </span>
+        </div>
+      )}
       {isLoading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
@@ -267,6 +300,12 @@ export default function CouponsManager() {
               <Plus className="w-4 h-4" />
               {t("couponAdd")}
             </Button>
+          </CardContent>
+        </Card>
+      ) : filteredCoupons.length === 0 ? (
+        <Card className="border-dashed">
+          <CardContent className="py-10 text-center">
+            <p className="text-muted-foreground">{t("couponStatusNoResults")}</p>
           </CardContent>
         </Card>
       ) : (
@@ -284,7 +323,7 @@ export default function CouponsManager() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {coupons.map((c: CouponRow) => (
+              {filteredCoupons.map((c: CouponRow) => (
                 <TableRow key={c.id}>
                   <TableCell>
                     <span className="font-mono font-bold text-sky-700" dir="ltr">
@@ -313,14 +352,14 @@ export default function CouponsManager() {
                   </TableCell>
                   <TableCell dir="ltr">{fmtDate(c.expiresAt)}</TableCell>
                   <TableCell>
-                    {c.isActive ? (
-                      <Badge className="bg-green-100 text-green-700 border-0">
-                        {t("couponActive")}
-                      </Badge>
+                    {getCouponStatus(c) === "expired" ? (
+                      <Badge className="border-0 bg-amber-100 text-amber-700">{t("couponStatusExpired")}</Badge>
+                    ) : getCouponStatus(c) === "used" ? (
+                      <Badge className="border-0 bg-violet-100 text-violet-700">{t("couponStatusUsed")}</Badge>
+                    ) : c.isActive ? (
+                      <Badge className="border-0 bg-green-100 text-green-700">{t("couponActive")}</Badge>
                     ) : (
-                      <Badge className="bg-gray-100 text-gray-600 border-0">
-                        {t("couponInactive")}
-                      </Badge>
+                      <Badge className="border-0 bg-gray-100 text-gray-600">{t("couponInactive")}</Badge>
                     )}
                   </TableCell>
                   <TableCell>
