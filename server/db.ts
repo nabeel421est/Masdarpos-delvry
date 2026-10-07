@@ -5972,6 +5972,13 @@ export async function getAllCoupons() {
   return db.select().from(coupons).orderBy(desc(coupons.createdAt));
 }
 
+export async function getCouponById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(coupons).where(eq(coupons.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
 export async function getCouponByCode(code: string) {
   const db = await getDb();
   if (!db) return null;

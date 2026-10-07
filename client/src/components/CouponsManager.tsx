@@ -40,7 +40,7 @@ import {
 import { useLanguage } from "@/contexts/LanguageContext";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import { trpc } from "@/lib/trpc";
-import { BadgePercent, FileText, ListFilter, Loader2, Pencil, Plus, Ticket, Trash2, Truck } from "lucide-react";
+import { BadgePercent, FileText, Gift, ListFilter, Loader2, Pencil, Plus, Ticket, Trash2, Truck } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -87,6 +87,9 @@ export default function CouponsManager() {
   const [feeInput, setFeeInput] = useState<string | null>(null);
   const [samplePreviewOpen, setSamplePreviewOpen] = useState(false);
   const [samplePreviewUrl, setSamplePreviewUrl] = useState<string | null>(null);
+  const [couponCardOpen, setCouponCardOpen] = useState(false);
+  const [couponCardUrl, setCouponCardUrl] = useState<string | null>(null);
+  const [couponCardCode, setCouponCardCode] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<CouponStatusFilter>("all");
   const [selectedCouponIds, setSelectedCouponIds] = useState<Set<number>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
@@ -238,6 +241,19 @@ export default function CouponsManager() {
     },
   });
 
+  const couponCardMutation = trpc.coupons.couponCardPreview.useMutation({
+    onSuccess: (res) => {
+      const bytes = Uint8Array.from(atob(res.pdfBase64), (c) => c.charCodeAt(0));
+      const blob = new Blob([bytes], { type: "application/pdf" });
+      setCouponCardUrl(URL.createObjectURL(blob));
+      setCouponCardCode(res.code);
+    },
+    onError: (e) => {
+      setCouponCardOpen(false);
+      toast.error(e.message);
+    },
+  });
+
   const openSamplePreview = () => {
     setSamplePreviewUrl(null);
     setSamplePreviewOpen(true);
@@ -247,6 +263,21 @@ export default function CouponsManager() {
   const closeSamplePreview = () => {
     setSamplePreviewOpen(false);
     setSamplePreviewUrl((currentUrl) => {
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+      return null;
+    });
+  };
+
+  const openCouponCard = (coupon: CouponRow) => {
+    setCouponCardUrl(null);
+    setCouponCardCode(coupon.code);
+    setCouponCardOpen(true);
+    couponCardMutation.mutate({ couponId: coupon.id });
+  };
+
+  const closeCouponCard = () => {
+    setCouponCardOpen(false);
+    setCouponCardUrl((currentUrl) => {
       if (currentUrl) URL.revokeObjectURL(currentUrl);
       return null;
     });
@@ -453,6 +484,17 @@ export default function CouponsManager() {
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-1">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7"
+                        title={t("couponPrintCard")}
+                        aria-label={`${t("couponPrintCard")}: ${c.code}`}
+                        disabled={couponCardMutation.isPending}
+                        onClick={() => openCouponCard(c)}
+                      >
+                        {couponCardMutation.isPending && couponCardCode === c.code ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Gift className="w-3.5 h-3.5 text-amber-600" />}
+                      </Button>
                       <Button
                         size="icon"
                         variant="ghost"
@@ -716,6 +758,25 @@ export default function CouponsManager() {
         unavailableLabel={t("invoicePreviewUnavailable")}
         dir={dir}
         onClose={closeSamplePreview}
+      />
+      <PdfPreviewDialog
+        open={couponCardOpen}
+        url={couponCardUrl}
+        loading={couponCardMutation.isPending}
+        title={t("couponCardTitle")}
+        description={t("couponCardDescription")}
+        loadingLabel={t("couponCardLoading")}
+        displayLoadingLabel={t("couponCardDisplaying")}
+        printLabel={t("couponCardPrint")}
+        downloadLabel={t("couponCardDownload")}
+        shareLabel={t("couponCardShare")}
+        sharingLabel={t("couponCardSharing")}
+        shareMessage={t("couponCardShareMessage").replace("{code}", couponCardCode ?? "")}
+        fileName={`coupon-card-${couponCardCode ?? "discount"}.pdf`}
+        closeLabel={t("invoicePreviewClose")}
+        unavailableLabel={t("couponCardUnavailable")}
+        dir={dir}
+        onClose={closeCouponCard}
       />
     </div>
   );

@@ -37,6 +37,7 @@ import {
 import * as wa from "./whatsappService";
 import {
   generateInvoicePdf,
+  generateCouponCardPdf,
   uploadInvoicePdf,
   fetchLogoBase64,
   generateShiftDailyReportPdf,
@@ -7641,6 +7642,25 @@ const couponsRouter = router({
         pdfBase64: pdf.toString("base64"),
         orderNumber: order.orderNumber,
       };
+    }),
+  couponCardPreview: adminSessionProcedure
+    .input(z.object({ couponId: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      const coupon = await db.getCouponById(input.couponId);
+      if (!coupon) throw new TRPCError({ code: "NOT_FOUND", message: "الكوبون غير موجود" });
+      const meta = await buildInvoiceStoreMeta();
+      const pdf = await generateCouponCardPdf({
+        code: coupon.code,
+        description: coupon.description,
+        discountType: coupon.discountType,
+        discountValue: Number(coupon.discountValue),
+        minOrderTotal: coupon.minOrderTotal != null ? Number(coupon.minOrderTotal) : null,
+        expiresAt: coupon.expiresAt,
+        storeName: meta.storeName,
+        storePhone: meta.storePhone,
+        logoBase64: meta.logoBase64,
+      });
+      return { pdfBase64: pdf.toString("base64"), code: coupon.code };
     }),
   // --- إدارة (لوحة التحكم) ---
   list: adminSessionProcedure.query(async () => {

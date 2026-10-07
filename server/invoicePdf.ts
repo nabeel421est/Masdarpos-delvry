@@ -356,6 +356,97 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
   return Buffer.from(buf);
 }
 
+export type CouponCardData = {
+  code: string;
+  description?: string | null;
+  discountType: "percent" | "fixed";
+  discountValue: number;
+  minOrderTotal?: number | null;
+  expiresAt?: Date | null;
+  storeName: string;
+  storePhone?: string | null;
+  logoBase64?: string | null;
+};
+
+/** بطاقة كوبون قابلة للطباعة — تصميم هدية راقٍ مع العربية والإنجليزية. */
+export async function generateCouponCardPdf(data: CouponCardData): Promise<Buffer> {
+  await loadFonts();
+  const width = 420;
+  const height = 260;
+  const discount = data.discountType === "percent"
+    ? `${Number(data.discountValue).toFixed(0)}%`
+    : `${Number(data.discountValue).toFixed(3)} BHD`;
+  const expiry = data.expiresAt
+    ? new Date(data.expiresAt).toLocaleDateString("en-GB", { timeZone: "Asia/Bahrain" })
+    : "No expiry";
+  const logo = data.logoBase64
+    ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [74, 42] as [number, number], alignment: "left" as const }
+    : { text: "M", fontSize: 26, bold: true, color: "#f8d889", alignment: "left" as const };
+  const doc: TDocumentDefinitions = {
+    pageSize: { width, height },
+    pageMargins: [24, 20, 24, 18],
+    background: {
+      canvas: [
+        { type: "rect", x: 0, y: 0, w: width, h: height, color: "#102a43" },
+        { type: "ellipse", x: 382, y: 18, r1: 92, r2: 92, color: "#174a68", fillOpacity: 0.9 },
+        { type: "ellipse", x: 28, y: 250, r1: 70, r2: 70, color: "#0b2035", fillOpacity: 0.85 },
+        { type: "line", x1: 24, y1: 224, x2: width - 24, y2: 224, lineWidth: 1, lineColor: "#d6a84f", dash: { length: 3, space: 3 } },
+      ],
+    },
+    defaultStyle: { font: "Cairo", color: "#ffffff" },
+    content: [
+      {
+        columns: [
+          logo,
+          {
+            stack: [
+              { text: rtl(data.storeName), alignment: "right", fontSize: 12, bold: true, color: "#ffffff" },
+              { text: "EXCLUSIVE CUSTOMER BENEFIT", alignment: "right", fontSize: 6, color: "#f8d889", characterSpacing: 0.7 },
+            ],
+            width: "*",
+          },
+        ],
+      },
+      { text: rtl("بطاقة خصم خاصة"), alignment: "center", fontSize: 19, bold: true, color: "#f8d889", margin: [0, 13, 0, 0] },
+      { text: "SPECIAL DISCOUNT CARD", alignment: "center", fontSize: 8, color: "#d8e7f2", characterSpacing: 1.3, margin: [0, 0, 0, 8] },
+      {
+        table: {
+          widths: ["*"],
+          body: [[
+            {
+              stack: [
+                { text: discount, alignment: "center", fontSize: 31, bold: true, color: "#102a43" },
+                { text: rtl(data.discountType === "percent" ? "خصم من قيمة الطلب" : "خصم ثابت من الطلب"), alignment: "center", fontSize: 8, color: "#486581" },
+              ],
+              fillColor: "#fffdf5",
+              margin: [8, 5, 8, 5],
+            },
+          ]],
+        },
+        layout: { hLineWidth: () => 0, vLineWidth: () => 0 },
+        margin: [42, 0, 42, 7],
+      },
+      {
+        columns: [
+          { stack: [{ text: rtl("رمز الخصم"), fontSize: 7, color: "#b9d2e4", alignment: "right" }, { text: data.code, fontSize: 15, bold: true, color: "#ffffff", characterSpacing: 1.6, alignment: "right" }], width: "*" },
+          { stack: [{ text: rtl("صالح حتى"), fontSize: 7, color: "#b9d2e4", alignment: "left" }, { text: expiry, fontSize: 11, bold: true, color: "#ffffff", alignment: "left" }], width: 125 },
+        ],
+      },
+      {
+        columns: [
+          { text: data.description ? rtl(data.description) : rtl("استمتع بتجربة تسوق مميزة معنا"), fontSize: 7.5, color: "#d8e7f2", alignment: "right", width: "*" },
+          { text: data.minOrderTotal && data.minOrderTotal > 0 ? `${Number(data.minOrderTotal).toFixed(3)} BHD min.` : "No minimum", fontSize: 7, color: "#d8e7f2", alignment: "left", width: 125 },
+        ],
+        margin: [0, 7, 0, 0],
+      },
+      { text: [{ text: rtl("للاستخدام عند الدفع") }, { text: "  •  " }, { text: data.storePhone || "" }], alignment: "center", fontSize: 7, color: "#f8d889", margin: [0, 12, 0, 0] },
+    ],
+  };
+  const pm = pdfmake as unknown as { createPdf: (doc: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };
+  const out = pm.createPdf(doc);
+  return Buffer.from(await out.getBuffer());
+}
+
 /** رفع فاتورة إلى S3 وإرجاع المسار */
 export async function uploadInvoicePdf(orderNumber: string, pdf: Buffer) {
   return storagePut(`invoices/${orderNumber}.pdf`, pdf, "application/pdf");
