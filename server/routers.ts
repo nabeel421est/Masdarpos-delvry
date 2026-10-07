@@ -38,6 +38,7 @@ import * as wa from "./whatsappService";
 import {
   generateInvoicePdf,
   generateCouponCardPdf,
+  generateCouponCardsPdf,
   uploadInvoicePdf,
   fetchLogoBase64,
   generateShiftDailyReportPdf,
@@ -7661,6 +7662,27 @@ const couponsRouter = router({
         logoBase64: meta.logoBase64,
       });
       return { pdfBase64: pdf.toString("base64"), code: coupon.code };
+    }),
+  couponCardsPreview: adminSessionProcedure
+    .input(z.object({ couponIds: z.array(z.number().int().positive()).min(1).max(100) }))
+    .mutation(async ({ input }) => {
+      const uniqueIds = Array.from(new Set(input.couponIds));
+      const coupons = await Promise.all(uniqueIds.map((id) => db.getCouponById(id)));
+      const selected = coupons.filter((coupon): coupon is NonNullable<typeof coupon> => Boolean(coupon));
+      if (!selected.length) throw new TRPCError({ code: "NOT_FOUND", message: "لم يتم العثور على كوبونات محددة" });
+      const meta = await buildInvoiceStoreMeta();
+      const pdf = await generateCouponCardsPdf(selected.map((coupon) => ({
+        code: coupon.code,
+        description: coupon.description,
+        discountType: coupon.discountType,
+        discountValue: Number(coupon.discountValue),
+        minOrderTotal: coupon.minOrderTotal != null ? Number(coupon.minOrderTotal) : null,
+        expiresAt: coupon.expiresAt,
+        storeName: meta.storeName,
+        storePhone: meta.storePhone,
+        logoBase64: meta.logoBase64,
+      })));
+      return { pdfBase64: pdf.toString("base64"), count: selected.length };
     }),
   // --- إدارة (لوحة التحكم) ---
   list: adminSessionProcedure.query(async () => {

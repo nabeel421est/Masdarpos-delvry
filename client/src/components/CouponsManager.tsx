@@ -90,6 +90,9 @@ export default function CouponsManager() {
   const [couponCardOpen, setCouponCardOpen] = useState(false);
   const [couponCardUrl, setCouponCardUrl] = useState<string | null>(null);
   const [couponCardCode, setCouponCardCode] = useState<string | null>(null);
+  const [bulkCardsOpen, setBulkCardsOpen] = useState(false);
+  const [bulkCardsUrl, setBulkCardsUrl] = useState<string | null>(null);
+  const [bulkCardsCount, setBulkCardsCount] = useState(0);
   const [statusFilter, setStatusFilter] = useState<CouponStatusFilter>("all");
   const [selectedCouponIds, setSelectedCouponIds] = useState<Set<number>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
@@ -253,6 +256,16 @@ export default function CouponsManager() {
       toast.error(e.message);
     },
   });
+  const bulkCardsMutation = trpc.coupons.couponCardsPreview.useMutation({
+    onSuccess: (res) => {
+      const bytes = Uint8Array.from(atob(res.pdfBase64), (c) => c.charCodeAt(0));
+      const blob = new Blob([bytes], { type: "application/pdf" });
+      setBulkCardsUrl(URL.createObjectURL(blob));
+      setBulkCardsCount(res.count);
+      setBulkCardsOpen(true);
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const openSamplePreview = () => {
     setSamplePreviewUrl(null);
@@ -278,6 +291,20 @@ export default function CouponsManager() {
   const closeCouponCard = () => {
     setCouponCardOpen(false);
     setCouponCardUrl((currentUrl) => {
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+      return null;
+    });
+  };
+
+  const openBulkCards = () => {
+    setBulkCardsUrl(null);
+    setBulkCardsOpen(true);
+    bulkCardsMutation.mutate({ couponIds: Array.from(selectedCouponIds) });
+  };
+
+  const closeBulkCards = () => {
+    setBulkCardsOpen(false);
+    setBulkCardsUrl((currentUrl) => {
       if (currentUrl) URL.revokeObjectURL(currentUrl);
       return null;
     });
@@ -379,6 +406,16 @@ export default function CouponsManager() {
             onClick={() => runBulkAction("deactivate")}
           >
             {t("couponBulkDeactivate")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="border-sky-300 bg-white text-sky-700 hover:bg-sky-50"
+            disabled={bulkCardsMutation.isPending || bulkActionMutation.isPending}
+            onClick={openBulkCards}
+          >
+            {bulkCardsMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
+            {t("couponBulkPrintCards")}
           </Button>
           <Button
             size="sm"
@@ -777,6 +814,25 @@ export default function CouponsManager() {
         unavailableLabel={t("couponCardUnavailable")}
         dir={dir}
         onClose={closeCouponCard}
+      />
+      <PdfPreviewDialog
+        open={bulkCardsOpen}
+        url={bulkCardsUrl}
+        loading={bulkCardsMutation.isPending}
+        title={t("couponBulkCardsTitle")}
+        description={t("couponBulkCardsDescription").replace("{count}", String(bulkCardsCount || selectedCouponIds.size))}
+        loadingLabel={t("couponBulkCardsLoading")}
+        displayLoadingLabel={t("couponBulkCardsDisplaying")}
+        printLabel={t("couponBulkCardsPrint")}
+        downloadLabel={t("couponBulkCardsDownload")}
+        shareLabel={t("couponBulkCardsShare")}
+        sharingLabel={t("couponCardSharing")}
+        shareMessage={t("couponBulkCardsShareMessage").replace("{count}", String(bulkCardsCount || selectedCouponIds.size))}
+        fileName="discount-coupon-cards.pdf"
+        closeLabel={t("invoicePreviewClose")}
+        unavailableLabel={t("couponBulkCardsUnavailable")}
+        dir={dir}
+        onClose={closeBulkCards}
       />
     </div>
   );

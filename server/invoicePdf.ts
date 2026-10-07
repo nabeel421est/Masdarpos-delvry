@@ -368,11 +368,8 @@ export type CouponCardData = {
   logoBase64?: string | null;
 };
 
-/** بطاقة كوبون قابلة للطباعة — تصميم هدية راقٍ مع العربية والإنجليزية. */
-export async function generateCouponCardPdf(data: CouponCardData): Promise<Buffer> {
-  await loadFonts();
+function couponCardContent(data: CouponCardData): Content[] {
   const width = 420;
-  const height = 260;
   const discount = data.discountType === "percent"
     ? `${Number(data.discountValue).toFixed(0)}%`
     : `${Number(data.discountValue).toFixed(3)} BHD`;
@@ -382,19 +379,7 @@ export async function generateCouponCardPdf(data: CouponCardData): Promise<Buffe
   const logo = data.logoBase64
     ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [74, 42] as [number, number], alignment: "left" as const }
     : { text: "M", fontSize: 26, bold: true, color: "#f8d889", alignment: "left" as const };
-  const doc: TDocumentDefinitions = {
-    pageSize: { width, height },
-    pageMargins: [24, 20, 24, 18],
-    background: {
-      canvas: [
-        { type: "rect", x: 0, y: 0, w: width, h: height, color: "#102a43" },
-        { type: "ellipse", x: 382, y: 18, r1: 92, r2: 92, color: "#174a68", fillOpacity: 0.9 },
-        { type: "ellipse", x: 28, y: 250, r1: 70, r2: 70, color: "#0b2035", fillOpacity: 0.85 },
-        { type: "line", x1: 24, y1: 224, x2: width - 24, y2: 224, lineWidth: 1, lineColor: "#d6a84f", dash: { length: 3, space: 3 } },
-      ],
-    },
-    defaultStyle: { font: "Cairo", color: "#ffffff" },
-    content: [
+  return [
       {
         columns: [
           logo,
@@ -440,7 +425,51 @@ export async function generateCouponCardPdf(data: CouponCardData): Promise<Buffe
         margin: [0, 7, 0, 0],
       },
       { text: [{ text: rtl("للاستخدام عند الدفع") }, { text: "  •  " }, { text: data.storePhone || "" }], alignment: "center", fontSize: 7, color: "#f8d889", margin: [0, 12, 0, 0] },
-    ],
+    ];
+}
+
+/** بطاقة كوبون قابلة للطباعة — تصميم هدية راقٍ مع العربية والإنجليزية. */
+export async function generateCouponCardPdf(data: CouponCardData): Promise<Buffer> {
+  await loadFonts();
+  const doc: TDocumentDefinitions = {
+    pageSize: { width: 420, height: 260 },
+    pageMargins: [24, 20, 24, 18],
+    background: {
+      canvas: [
+        { type: "rect", x: 0, y: 0, w: 420, h: 260, color: "#102a43" },
+        { type: "ellipse", x: 382, y: 18, r1: 92, r2: 92, color: "#174a68", fillOpacity: 0.9 },
+        { type: "ellipse", x: 28, y: 250, r1: 70, r2: 70, color: "#0b2035", fillOpacity: 0.85 },
+        { type: "line", x1: 24, y1: 224, x2: 396, y2: 224, lineWidth: 1, lineColor: "#d6a84f", dash: { length: 3, space: 3 } },
+      ],
+    },
+    defaultStyle: { font: "Cairo", color: "#ffffff" },
+    content: couponCardContent(data),
+  };
+  const pm = pdfmake as unknown as { createPdf: (doc: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };
+  const out = pm.createPdf(doc);
+  return Buffer.from(await out.getBuffer());
+}
+
+/** ملف واحد متعدد الصفحات، صفحة مستقلة لكل بطاقة كوبون محددة. */
+export async function generateCouponCardsPdf(data: CouponCardData[]): Promise<Buffer> {
+  await loadFonts();
+  const doc: TDocumentDefinitions = {
+    pageSize: { width: 420, height: 260 },
+    pageMargins: [24, 20, 24, 18],
+    background: (currentPage: number) => ({
+      canvas: [
+        { type: "rect", x: 0, y: 0, w: 420, h: 260, color: "#102a43" },
+        { type: "ellipse", x: 382, y: 18, r1: 92, r2: 92, color: "#174a68", fillOpacity: 0.9 },
+        { type: "ellipse", x: 28, y: 250, r1: 70, r2: 70, color: "#0b2035", fillOpacity: 0.85 },
+        { type: "line", x1: 24, y1: 224, x2: 396, y2: 224, lineWidth: 1, lineColor: "#d6a84f", dash: { length: 3, space: 3 } },
+      ],
+      opacity: currentPage > 0 ? 1 : 1,
+    }),
+    defaultStyle: { font: "Cairo", color: "#ffffff" },
+    content: data.flatMap((coupon, index) => [
+      ...(index > 0 ? [{ text: "", pageBreak: "before" as const }] : []),
+      ...couponCardContent(coupon),
+    ]),
   };
   const pm = pdfmake as unknown as { createPdf: (doc: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };
   const out = pm.createPdf(doc);

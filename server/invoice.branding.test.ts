@@ -37,4 +37,16 @@ describe("هوية قالب فاتورة العميل", () => {
     expect(routerSource).toContain("const cashTendered");
     expect(routerSource).toContain("ولا يُسمح بالزيادة إلا نقداً");
   });
+
+  it("يوفر توليداً جماعياً لبطاقات الكوبونات المحددة", () => {
+    const invoiceSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const couponsSource = readFileSync(resolve(process.cwd(), "client/src/components/CouponsManager.tsx"), "utf8");
+    expect(invoiceSource).toContain("generateCouponCardsPdf");
+    expect(invoiceSource).toContain("pageBreak: \"before\"");
+    expect(routerSource).toContain("couponCardsPreview");
+    expect(routerSource).toContain("z.array(z.number().int().positive()).min(1).max(100)");
+    expect(couponsSource).toContain("couponBulkPrintCards");
+    expect(couponsSource).toContain("discount-coupon-cards.pdf");
+  });
 });
