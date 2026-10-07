@@ -7645,7 +7645,16 @@ const couponsRouter = router({
       };
     }),
   couponCardPreview: adminSessionProcedure
-    .input(z.object({ couponId: z.number().int().positive() }))
+    .input(z.object({
+      couponId: z.number().int().positive(),
+      theme: z.object({
+        style: z.enum(["luxury", "modern", "minimal"]),
+        primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+        accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+        backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+        cardColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      }).optional(),
+    }))
     .mutation(async ({ input }) => {
       const coupon = await db.getCouponById(input.couponId);
       if (!coupon) throw new TRPCError({ code: "NOT_FOUND", message: "الكوبون غير موجود" });
@@ -7660,11 +7669,21 @@ const couponsRouter = router({
         storeName: meta.storeName,
         storePhone: meta.storePhone,
         logoBase64: meta.logoBase64,
+        theme: input.theme,
       });
       return { pdfBase64: pdf.toString("base64"), code: coupon.code };
     }),
   couponCardsPreview: adminSessionProcedure
-    .input(z.object({ couponIds: z.array(z.number().int().positive()).min(1).max(100) }))
+    .input(z.object({
+      couponIds: z.array(z.number().int().positive()).min(1).max(100),
+      theme: z.object({
+        style: z.enum(["luxury", "modern", "minimal"]),
+        primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+        accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+        backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+        cardColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      }),
+    }))
     .mutation(async ({ input }) => {
       const uniqueIds = Array.from(new Set(input.couponIds));
       const coupons = await Promise.all(uniqueIds.map((id) => db.getCouponById(id)));
@@ -7681,6 +7700,7 @@ const couponsRouter = router({
         storeName: meta.storeName,
         storePhone: meta.storePhone,
         logoBase64: meta.logoBase64,
+        theme: input.theme,
       })));
       return { pdfBase64: pdf.toString("base64"), count: selected.length };
     }),

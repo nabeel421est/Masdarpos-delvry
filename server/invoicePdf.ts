@@ -366,10 +366,28 @@ export type CouponCardData = {
   storeName: string;
   storePhone?: string | null;
   logoBase64?: string | null;
+  theme?: CouponCardTheme;
+};
+
+export type CouponCardTheme = {
+  style: "luxury" | "modern" | "minimal";
+  primaryColor: string;
+  accentColor: string;
+  backgroundColor: string;
+  cardColor: string;
+};
+
+const DEFAULT_COUPON_CARD_THEME: CouponCardTheme = {
+  style: "luxury",
+  primaryColor: "#102a43",
+  accentColor: "#f8d889",
+  backgroundColor: "#102a43",
+  cardColor: "#fffdf5",
 };
 
 function couponCardContent(data: CouponCardData): Content[] {
   const width = 420;
+  const theme = { ...DEFAULT_COUPON_CARD_THEME, ...data.theme };
   const discount = data.discountType === "percent"
     ? `${Number(data.discountValue).toFixed(0)}%`
     : `${Number(data.discountValue).toFixed(3)} BHD`;
@@ -378,7 +396,8 @@ function couponCardContent(data: CouponCardData): Content[] {
     : "No expiry";
   const logo = data.logoBase64
     ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [74, 42] as [number, number], alignment: "left" as const }
-    : { text: "M", fontSize: 26, bold: true, color: "#f8d889", alignment: "left" as const };
+    : { text: "M", fontSize: 26, bold: true, color: theme.accentColor, alignment: "left" as const };
+  const titleSize = theme.style === "minimal" ? 17 : theme.style === "modern" ? 21 : 19;
   return [
       {
         columns: [
@@ -386,13 +405,13 @@ function couponCardContent(data: CouponCardData): Content[] {
           {
             stack: [
               { text: rtl(data.storeName), alignment: "right", fontSize: 12, bold: true, color: "#ffffff" },
-              { text: "EXCLUSIVE CUSTOMER BENEFIT", alignment: "right", fontSize: 6, color: "#f8d889", characterSpacing: 0.7 },
+              { text: "EXCLUSIVE CUSTOMER BENEFIT", alignment: "right", fontSize: 6, color: theme.accentColor, characterSpacing: 0.7 },
             ],
             width: "*",
           },
         ],
       },
-      { text: rtl("بطاقة خصم خاصة"), alignment: "center", fontSize: 19, bold: true, color: "#f8d889", margin: [0, 13, 0, 0] },
+      { text: rtl("بطاقة خصم خاصة"), alignment: "center", fontSize: titleSize, bold: true, color: theme.accentColor, margin: [0, 13, 0, 0] },
       { text: "SPECIAL DISCOUNT CARD", alignment: "center", fontSize: 8, color: "#d8e7f2", characterSpacing: 1.3, margin: [0, 0, 0, 8] },
       {
         table: {
@@ -400,10 +419,10 @@ function couponCardContent(data: CouponCardData): Content[] {
           body: [[
             {
               stack: [
-                { text: discount, alignment: "center", fontSize: 31, bold: true, color: "#102a43" },
+                { text: discount, alignment: "center", fontSize: 31, bold: true, color: theme.primaryColor },
                 { text: rtl(data.discountType === "percent" ? "خصم من قيمة الطلب" : "خصم ثابت من الطلب"), alignment: "center", fontSize: 8, color: "#486581" },
               ],
-              fillColor: "#fffdf5",
+              fillColor: theme.cardColor,
               margin: [8, 5, 8, 5],
             },
           ]],
@@ -424,8 +443,26 @@ function couponCardContent(data: CouponCardData): Content[] {
         ],
         margin: [0, 7, 0, 0],
       },
-      { text: [{ text: rtl("للاستخدام عند الدفع") }, { text: "  •  " }, { text: data.storePhone || "" }], alignment: "center", fontSize: 7, color: "#f8d889", margin: [0, 12, 0, 0] },
+      { text: [{ text: rtl("للاستخدام عند الدفع") }, { text: "  •  " }, { text: data.storePhone || "" }], alignment: "center", fontSize: 7, color: theme.accentColor, margin: [0, 12, 0, 0] },
     ];
+}
+
+function couponCardBackground(themeInput?: CouponCardTheme): Content {
+  const theme = { ...DEFAULT_COUPON_CARD_THEME, ...themeInput };
+  const decorations = theme.style === "minimal"
+    ? [{ type: "line" as const, x1: 24, y1: 224, x2: 396, y2: 224, lineWidth: 1, lineColor: theme.accentColor, dash: { length: 3, space: 3 } }]
+    : theme.style === "modern"
+      ? [
+          { type: "ellipse" as const, x: 382, y: 18, r1: 92, r2: 92, color: theme.primaryColor, fillOpacity: 0.78 },
+          { type: "ellipse" as const, x: 28, y: 190, r1: 70, r2: 70, color: theme.accentColor, fillOpacity: 0.22 },
+          { type: "line" as const, x1: 24, y1: 224, x2: 396, y2: 224, lineWidth: 2, lineColor: theme.accentColor },
+        ]
+      : [
+          { type: "ellipse" as const, x: 382, y: 18, r1: 92, r2: 92, color: theme.primaryColor, fillOpacity: 0.9 },
+          { type: "ellipse" as const, x: 28, y: 190, r1: 70, r2: 70, color: theme.primaryColor, fillOpacity: 0.85 },
+          { type: "line" as const, x1: 24, y1: 224, x2: 396, y2: 224, lineWidth: 1, lineColor: theme.accentColor, dash: { length: 3, space: 3 } },
+        ];
+  return { canvas: [{ type: "rect", x: 0, y: 0, w: 420, h: 260, color: theme.backgroundColor }, ...decorations] };
 }
 
 /** بطاقة كوبون قابلة للطباعة — تصميم هدية راقٍ مع العربية والإنجليزية. */
@@ -433,17 +470,10 @@ export async function generateCouponCardPdf(data: CouponCardData): Promise<Buffe
   await loadFonts();
   const doc: TDocumentDefinitions = {
     pageSize: { width: 420, height: 260 },
-    pageMargins: [24, 20, 24, 18],
-    background: {
-      canvas: [
-        { type: "rect", x: 0, y: 0, w: 420, h: 260, color: "#102a43" },
-        { type: "ellipse", x: 382, y: 18, r1: 92, r2: 92, color: "#174a68", fillOpacity: 0.9 },
-        { type: "ellipse", x: 28, y: 250, r1: 70, r2: 70, color: "#0b2035", fillOpacity: 0.85 },
-        { type: "line", x1: 24, y1: 224, x2: 396, y2: 224, lineWidth: 1, lineColor: "#d6a84f", dash: { length: 3, space: 3 } },
-      ],
-    },
+    pageMargins: [0, 0, 0, 0],
+    background: couponCardBackground(data.theme),
     defaultStyle: { font: "Cairo", color: "#ffffff" },
-    content: couponCardContent(data),
+    content: [{ stack: couponCardContent(data), margin: [24, 20, 24, 18] as [number, number, number, number] }],
   };
   const pm = pdfmake as unknown as { createPdf: (doc: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };
   const out = pm.createPdf(doc);
@@ -455,20 +485,12 @@ export async function generateCouponCardsPdf(data: CouponCardData[]): Promise<Bu
   await loadFonts();
   const doc: TDocumentDefinitions = {
     pageSize: { width: 420, height: 260 },
-    pageMargins: [24, 20, 24, 18],
-    background: (currentPage: number) => ({
-      canvas: [
-        { type: "rect", x: 0, y: 0, w: 420, h: 260, color: "#102a43" },
-        { type: "ellipse", x: 382, y: 18, r1: 92, r2: 92, color: "#174a68", fillOpacity: 0.9 },
-        { type: "ellipse", x: 28, y: 250, r1: 70, r2: 70, color: "#0b2035", fillOpacity: 0.85 },
-        { type: "line", x1: 24, y1: 224, x2: 396, y2: 224, lineWidth: 1, lineColor: "#d6a84f", dash: { length: 3, space: 3 } },
-      ],
-      opacity: currentPage > 0 ? 1 : 1,
-    }),
+    pageMargins: [0, 0, 0, 0],
+    background: couponCardBackground(data[0]?.theme),
     defaultStyle: { font: "Cairo", color: "#ffffff" },
     content: data.flatMap((coupon, index) => [
       ...(index > 0 ? [{ text: "", pageBreak: "before" as const }] : []),
-      ...couponCardContent(coupon),
+      { stack: couponCardContent(coupon), margin: [24, 20, 24, 18] as [number, number, number, number] },
     ]),
   };
   const pm = pdfmake as unknown as { createPdf: (doc: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };

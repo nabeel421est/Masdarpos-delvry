@@ -61,6 +61,24 @@ type CouponRow = {
 
 type CouponStatusFilter = "all" | "active" | "expired" | "used";
 
+type CouponCardTheme = {
+  style: "luxury" | "modern" | "minimal";
+  primaryColor: string;
+  accentColor: string;
+  backgroundColor: string;
+  cardColor: string;
+};
+
+const defaultCouponCardTheme: CouponCardTheme = {
+  style: "luxury",
+  primaryColor: "#102a43",
+  accentColor: "#f8d889",
+  backgroundColor: "#102a43",
+  cardColor: "#fffdf5",
+};
+
+type CustomizationMode = "single" | "bulk" | null;
+
 const emptyCoupon = {
   code: "",
   description: "",
@@ -93,6 +111,10 @@ export default function CouponsManager() {
   const [bulkCardsOpen, setBulkCardsOpen] = useState(false);
   const [bulkCardsUrl, setBulkCardsUrl] = useState<string | null>(null);
   const [bulkCardsCount, setBulkCardsCount] = useState(0);
+  const [customizationOpen, setCustomizationOpen] = useState(false);
+  const [customizationMode, setCustomizationMode] = useState<CustomizationMode>(null);
+  const [customizationCouponId, setCustomizationCouponId] = useState<number | null>(null);
+  const [cardTheme, setCardTheme] = useState<CouponCardTheme>(defaultCouponCardTheme);
   const [statusFilter, setStatusFilter] = useState<CouponStatusFilter>("all");
   const [selectedCouponIds, setSelectedCouponIds] = useState<Set<number>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
@@ -284,8 +306,9 @@ export default function CouponsManager() {
   const openCouponCard = (coupon: CouponRow) => {
     setCouponCardUrl(null);
     setCouponCardCode(coupon.code);
-    setCouponCardOpen(true);
-    couponCardMutation.mutate({ couponId: coupon.id });
+    setCustomizationCouponId(coupon.id);
+    setCustomizationMode("single");
+    setCustomizationOpen(true);
   };
 
   const closeCouponCard = () => {
@@ -297,9 +320,22 @@ export default function CouponsManager() {
   };
 
   const openBulkCards = () => {
+    setCustomizationCouponId(null);
+    setCustomizationMode("bulk");
+    setCustomizationOpen(true);
+  };
+
+  const generateBulkCards = () => {
+    setCustomizationOpen(false);
+    if (customizationMode === "single" && customizationCouponId) {
+      setCouponCardUrl(null);
+      setCouponCardOpen(true);
+      couponCardMutation.mutate({ couponId: customizationCouponId, theme: cardTheme });
+      return;
+    }
     setBulkCardsUrl(null);
     setBulkCardsOpen(true);
-    bulkCardsMutation.mutate({ couponIds: Array.from(selectedCouponIds) });
+    bulkCardsMutation.mutate({ couponIds: Array.from(selectedCouponIds), theme: cardTheme });
   };
 
   const closeBulkCards = () => {
@@ -776,6 +812,71 @@ export default function CouponsManager() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={customizationOpen} onOpenChange={setCustomizationOpen}>
+        <DialogContent className="sm:max-w-lg" dir={dir}>
+          <DialogHeader>
+            <DialogTitle>{t("couponCardCustomizeTitle")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-5">
+            <p className="text-sm text-muted-foreground">{t("couponCardCustomizeDescription").replace("{count}", String(customizationMode === "single" ? 1 : selectedCouponIds.size))}</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-2 sm:col-span-2">
+                <Label>{t("couponCardDesignStyle")}</Label>
+                <Select
+                  value={cardTheme.style}
+                  onValueChange={(value) => setCardTheme((current) => ({ ...current, style: value as CouponCardTheme["style"] }))}
+                >
+                  <SelectTrigger aria-label={t("couponCardDesignStyle")}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="luxury">{t("couponCardStyleLuxury")}</SelectItem>
+                    <SelectItem value="modern">{t("couponCardStyleModern")}</SelectItem>
+                    <SelectItem value="minimal">{t("couponCardStyleMinimal")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div
+                className="flex min-h-10 items-center justify-center rounded-lg border-2 text-xs font-semibold"
+                style={{ backgroundColor: cardTheme.backgroundColor, borderColor: cardTheme.accentColor, color: cardTheme.accentColor }}
+              >
+                {t("couponCardLivePreview")}
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {([
+                ["primaryColor", "couponCardPrimaryColor"],
+                ["accentColor", "couponCardAccentColor"],
+                ["backgroundColor", "couponCardBackgroundColor"],
+                ["cardColor", "couponCardPanelColor"],
+              ] as const).map(([key, labelKey]) => (
+                <div key={key} className="flex items-center justify-between gap-3 rounded-xl border bg-muted/20 p-3">
+                  <div className="min-w-0">
+                    <Label htmlFor={`coupon-${key}`} className="text-sm">{t(labelKey)}</Label>
+                    <p className="font-mono text-[11px] text-muted-foreground" dir="ltr">{cardTheme[key]}</p>
+                  </div>
+                  <Input
+                    id={`coupon-${key}`}
+                    type="color"
+                    value={cardTheme[key]}
+                    onChange={(event) => setCardTheme((current) => ({ ...current, [key]: event.target.value }))}
+                    className="h-10 w-14 cursor-pointer p-1"
+                    aria-label={t(labelKey)}
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" onClick={() => setCustomizationOpen(false)}>{t("cancel")}</Button>
+              <Button onClick={generateBulkCards} className="gap-2" disabled={bulkCardsMutation.isPending}>
+                {bulkCardsMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
+                {t("couponCardGenerateFile")}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <PdfPreviewDialog
         open={samplePreviewOpen}

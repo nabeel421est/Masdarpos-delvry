@@ -49,4 +49,16 @@ describe("هوية قالب فاتورة العميل", () => {
     expect(couponsSource).toContain("couponBulkPrintCards");
     expect(couponsSource).toContain("discount-coupon-cards.pdf");
   });
+
+  it("يمرر ألوان الهوية ونمط التصميم إلى ملف البطاقات", () => {
+    const invoiceSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const couponsSource = readFileSync(resolve(process.cwd(), "client/src/components/CouponsManager.tsx"), "utf8");
+    expect(invoiceSource).toContain("CouponCardTheme");
+    expect(invoiceSource).toContain("couponCardBackground");
+    expect(routerSource).toContain("primaryColor: z.string().regex");
+    expect(routerSource).toContain("theme: input.theme");
+    expect(couponsSource).toContain("couponCardCustomizeTitle");
+    expect(couponsSource).toContain("type=\"color\"");
+  });
 });
