@@ -5,6 +5,7 @@
 import pdfmake from "pdfmake";
 import type { TDocumentDefinitions, Content } from "pdfmake/interfaces";
 import { getMposPrintBranding, type MposPrintBranding } from "./mposPrintBranding";
+import { DEFAULT_COUPON_CARD_THEME, getCouponCardTheme, type CouponCardTheme } from "./couponCardTheme";
 import { storagePut, storageGetSignedUrl } from "./storage";
 
 // مسارات الخطوط في تخزين المشروع (رُفعت عبر manus-upload-file --webdev)
@@ -369,22 +370,6 @@ export type CouponCardData = {
   theme?: CouponCardTheme;
 };
 
-export type CouponCardTheme = {
-  style: "luxury" | "modern" | "minimal";
-  primaryColor: string;
-  accentColor: string;
-  backgroundColor: string;
-  cardColor: string;
-};
-
-const DEFAULT_COUPON_CARD_THEME: CouponCardTheme = {
-  style: "luxury",
-  primaryColor: "#102a43",
-  accentColor: "#f8d889",
-  backgroundColor: "#102a43",
-  cardColor: "#fffdf5",
-};
-
 function couponCardContent(data: CouponCardData): Content[] {
   const width = 420;
   const theme = { ...DEFAULT_COUPON_CARD_THEME, ...data.theme };
@@ -468,12 +453,14 @@ function couponCardBackground(themeInput?: CouponCardTheme): Content {
 /** بطاقة كوبون قابلة للطباعة — تصميم هدية راقٍ مع العربية والإنجليزية. */
 export async function generateCouponCardPdf(data: CouponCardData): Promise<Buffer> {
   await loadFonts();
+  const theme = data.theme ?? await getCouponCardTheme();
+  const themedData = { ...data, theme };
   const doc: TDocumentDefinitions = {
     pageSize: { width: 420, height: 260 },
     pageMargins: [0, 0, 0, 0],
-    background: couponCardBackground(data.theme),
+    background: couponCardBackground(theme),
     defaultStyle: { font: "Cairo", color: "#ffffff" },
-    content: [{ stack: couponCardContent(data), margin: [24, 20, 24, 18] as [number, number, number, number] }],
+    content: [{ stack: couponCardContent(themedData), margin: [24, 20, 24, 18] as [number, number, number, number] }],
   };
   const pm = pdfmake as unknown as { createPdf: (doc: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };
   const out = pm.createPdf(doc);
@@ -483,12 +470,14 @@ export async function generateCouponCardPdf(data: CouponCardData): Promise<Buffe
 /** ملف واحد متعدد الصفحات، صفحة مستقلة لكل بطاقة كوبون محددة. */
 export async function generateCouponCardsPdf(data: CouponCardData[]): Promise<Buffer> {
   await loadFonts();
+  const defaultTheme = data[0]?.theme ?? await getCouponCardTheme();
+  const themedData = data.map((coupon) => ({ ...coupon, theme: coupon.theme ?? defaultTheme }));
   const doc: TDocumentDefinitions = {
     pageSize: { width: 420, height: 260 },
     pageMargins: [0, 0, 0, 0],
-    background: couponCardBackground(data[0]?.theme),
+    background: couponCardBackground(defaultTheme),
     defaultStyle: { font: "Cairo", color: "#ffffff" },
-    content: data.flatMap((coupon, index) => [
+    content: themedData.flatMap((coupon, index) => [
       ...(index > 0 ? [{ text: "", pageBreak: "before" as const }] : []),
       { stack: couponCardContent(coupon), margin: [24, 20, 24, 18] as [number, number, number, number] },
     ]),

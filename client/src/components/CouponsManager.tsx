@@ -41,7 +41,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import { trpc } from "@/lib/trpc";
 import { BadgePercent, FileText, Gift, ListFilter, Loader2, Pencil, Plus, Ticket, Trash2, Truck } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 type CouponRow = {
@@ -115,11 +115,17 @@ export default function CouponsManager() {
   const [customizationMode, setCustomizationMode] = useState<CustomizationMode>(null);
   const [customizationCouponId, setCustomizationCouponId] = useState<number | null>(null);
   const [cardTheme, setCardTheme] = useState<CouponCardTheme>(defaultCouponCardTheme);
+  const [saveAsDefault, setSaveAsDefault] = useState(true);
   const [statusFilter, setStatusFilter] = useState<CouponStatusFilter>("all");
   const [selectedCouponIds, setSelectedCouponIds] = useState<Set<number>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const invalidate = () => utils.coupons.list.invalidate();
+  const { data: savedCardTheme } = trpc.coupons.couponCardTheme.useQuery();
+
+  useEffect(() => {
+    if (savedCardTheme) setCardTheme(savedCardTheme);
+  }, [savedCardTheme]);
 
   const createMutation = trpc.coupons.create.useMutation({
     onSuccess: () => {
@@ -164,6 +170,14 @@ export default function CouponsManager() {
       setSelectedCouponIds(new Set());
       setBulkDeleteOpen(false);
       invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const saveCardThemeMutation = trpc.coupons.setCouponCardTheme.useMutation({
+    onSuccess: (saved) => {
+      setCardTheme(saved);
+      utils.coupons.couponCardTheme.setData(undefined, saved);
+      toast.success(t("couponCardDefaultSaved"));
     },
     onError: (e) => toast.error(e.message),
   });
@@ -325,7 +339,14 @@ export default function CouponsManager() {
     setCustomizationOpen(true);
   };
 
-  const generateBulkCards = () => {
+  const generateBulkCards = async () => {
+    if (saveAsDefault) {
+      try {
+        await saveCardThemeMutation.mutateAsync(cardTheme);
+      } catch {
+        return;
+      }
+    }
     setCustomizationOpen(false);
     if (customizationMode === "single" && customizationCouponId) {
       setCouponCardUrl(null);
@@ -866,6 +887,13 @@ export default function CouponsManager() {
                   />
                 </div>
               ))}
+            </div>
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-sky-100 bg-sky-50/70 p-3">
+              <div>
+                <Label htmlFor="coupon-save-default" className="text-sm font-semibold">{t("couponCardSaveAsDefault")}</Label>
+                <p className="text-xs text-muted-foreground">{t("couponCardSaveAsDefaultDescription")}</p>
+              </div>
+              <Switch id="coupon-save-default" checked={saveAsDefault} onCheckedChange={setSaveAsDefault} />
             </div>
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="outline" onClick={() => setCustomizationOpen(false)}>{t("cancel")}</Button>

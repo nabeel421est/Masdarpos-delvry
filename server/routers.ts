@@ -50,6 +50,7 @@ import {
   MPOS_PRINT_BRANDING_SETTING_KEY,
   mposPrintBrandingSchema,
 } from "./mposPrintBranding";
+import { couponCardThemeSchema, getCouponCardTheme, setCouponCardTheme } from "./couponCardTheme";
 import { calculateClassifiedTax } from "./services/taxEngine";
 import { awardRewardPoints, getAvailableRewardRedemption, getCustomerRewards, listRewardTiers, markRewardRedemptionUsed, redeemCustomerReward, replaceRewardTiers } from "./rewards";
 import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
@@ -7647,18 +7648,13 @@ const couponsRouter = router({
   couponCardPreview: adminSessionProcedure
     .input(z.object({
       couponId: z.number().int().positive(),
-      theme: z.object({
-        style: z.enum(["luxury", "modern", "minimal"]),
-        primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-        accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-        backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-        cardColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-      }).optional(),
+      theme: couponCardThemeSchema.optional(),
     }))
     .mutation(async ({ input }) => {
       const coupon = await db.getCouponById(input.couponId);
       if (!coupon) throw new TRPCError({ code: "NOT_FOUND", message: "الكوبون غير موجود" });
       const meta = await buildInvoiceStoreMeta();
+      const theme = input.theme ?? await getCouponCardTheme();
       const pdf = await generateCouponCardPdf({
         code: coupon.code,
         description: coupon.description,
@@ -7669,20 +7665,14 @@ const couponsRouter = router({
         storeName: meta.storeName,
         storePhone: meta.storePhone,
         logoBase64: meta.logoBase64,
-        theme: input.theme,
+        theme,
       });
       return { pdfBase64: pdf.toString("base64"), code: coupon.code };
     }),
   couponCardsPreview: adminSessionProcedure
     .input(z.object({
       couponIds: z.array(z.number().int().positive()).min(1).max(100),
-      theme: z.object({
-        style: z.enum(["luxury", "modern", "minimal"]),
-        primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-        accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-        backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-        cardColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-      }),
+      theme: couponCardThemeSchema.optional(),
     }))
     .mutation(async ({ input }) => {
       const uniqueIds = Array.from(new Set(input.couponIds));
@@ -7690,6 +7680,7 @@ const couponsRouter = router({
       const selected = coupons.filter((coupon): coupon is NonNullable<typeof coupon> => Boolean(coupon));
       if (!selected.length) throw new TRPCError({ code: "NOT_FOUND", message: "لم يتم العثور على كوبونات محددة" });
       const meta = await buildInvoiceStoreMeta();
+      const theme = input.theme ?? await getCouponCardTheme();
       const pdf = await generateCouponCardsPdf(selected.map((coupon) => ({
         code: coupon.code,
         description: coupon.description,
@@ -7700,10 +7691,14 @@ const couponsRouter = router({
         storeName: meta.storeName,
         storePhone: meta.storePhone,
         logoBase64: meta.logoBase64,
-        theme: input.theme,
+        theme,
       })));
       return { pdfBase64: pdf.toString("base64"), count: selected.length };
     }),
+  couponCardTheme: adminSessionProcedure.query(() => getCouponCardTheme()),
+  setCouponCardTheme: adminSessionProcedure
+    .input(couponCardThemeSchema)
+    .mutation(async ({ input }) => setCouponCardTheme(input)),
   // --- إدارة (لوحة التحكم) ---
   list: adminSessionProcedure.query(async () => {
     return db.getAllCoupons();

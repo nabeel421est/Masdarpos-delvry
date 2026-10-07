@@ -56,8 +56,8 @@ describe("هوية قالب فاتورة العميل", () => {
     const couponsSource = readFileSync(resolve(process.cwd(), "client/src/components/CouponsManager.tsx"), "utf8");
     expect(invoiceSource).toContain("CouponCardTheme");
     expect(invoiceSource).toContain("couponCardBackground");
-    expect(routerSource).toContain("primaryColor: z.string().regex");
-    expect(routerSource).toContain("theme: input.theme");
+    expect(routerSource).toContain("couponCardThemeSchema");
+    expect(routerSource).toContain("theme = input.theme ?? await getCouponCardTheme()");
     expect(couponsSource).toContain("couponCardCustomizeTitle");
     expect(couponsSource).toContain("type=\"color\"");
   });
