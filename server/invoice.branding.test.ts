@@ -85,4 +85,14 @@ describe("هوية قالب فاتورة العميل", () => {
     expect(couponsSource).toContain("couponCardCardGap");
     expect(couponsSource).toContain("couponCardCutGuides");
   });
+
+  it("يوفر معاينة حية لشبكة البطاقات قبل الطباعة", () => {
+    const couponsSource = readFileSync(resolve(process.cwd(), "client/src/components/CouponsManager.tsx"), "utf8");
+    const translationsSource = readFileSync(resolve(process.cwd(), "client/src/i18n/translations.ts"), "utf8");
+    expect(couponsSource).toContain("couponPagePreviewLayouts");
+    expect(couponsSource).toContain("couponPreviewCards");
+    expect(couponsSource).toContain("gridTemplateColumns");
+    expect(couponsSource).toContain("couponCardLiveLayoutPreview");
+    expect(translationsSource).toContain("couponCardLiveLayoutPreviewDescription");
+  });
 });

@@ -85,6 +85,13 @@ const defaultCouponCardTheme: CouponCardTheme = {
   cardColor: "#fffdf5",
 };
 
+const couponPagePreviewLayouts: Record<CouponCardPageLayout, { widthMm: number; heightMm: number; columns: number; rows: number }> = {
+  a4: { widthMm: 210, heightMm: 297, columns: 2, rows: 3 },
+  letter: { widthMm: 216, heightMm: 279, columns: 2, rows: 3 },
+  a5: { widthMm: 148, heightMm: 210, columns: 2, rows: 2 },
+  thermal: { widthMm: 148, heightMm: 92, columns: 1, rows: 1 },
+};
+
 type CustomizationMode = "single" | "bulk" | null;
 
 const emptyCoupon = {
@@ -131,6 +138,11 @@ export default function CouponsManager() {
   const [statusFilter, setStatusFilter] = useState<CouponStatusFilter>("all");
   const [selectedCouponIds, setSelectedCouponIds] = useState<Set<number>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+
+  const couponPreviewLayout = couponPagePreviewLayouts[pageLayout];
+  const couponPreviewMargin = Math.min(18, Math.max(0, (printSettings.pageMarginMm / couponPreviewLayout.widthMm) * 100));
+  const couponPreviewGap = Math.min(12, Math.max(0, (printSettings.cardGapMm / couponPreviewLayout.widthMm) * 100));
+  const couponPreviewCards = couponPreviewLayout.columns * couponPreviewLayout.rows;
 
   const invalidate = () => utils.coupons.list.invalidate();
   const { data: cardTemplatesData } = trpc.coupons.couponCardTemplates.useQuery();
@@ -982,6 +994,56 @@ export default function CouponsManager() {
                   <span>{t("couponCardCutGuides")}</span>
                   <Switch checked={printSettings.showCutGuides} onCheckedChange={(checked) => setPrintSettings((current) => ({ ...current, showCutGuides: checked }))} aria-label={t("couponCardCutGuides")} />
                 </label>
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-100/80 p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-800">{t("couponCardLiveLayoutPreview")}</p>
+                      <p className="text-[11px] text-slate-500">{t("couponCardLiveLayoutPreviewDescription")}</p>
+                    </div>
+                    <Badge variant="outline" className="bg-white text-[10px]">{couponPreviewCards} {t("couponCardPreviewCardsPerPage")}</Badge>
+                  </div>
+                  <div
+                    className="mx-auto w-full max-w-[310px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-inner transition-[aspect-ratio] duration-200"
+                    style={{ aspectRatio: `${couponPreviewLayout.widthMm} / ${couponPreviewLayout.heightMm}` }}
+                    aria-label={t("couponCardLiveLayoutPreview")}
+                  >
+                    <div
+                      className="grid h-full w-full transition-[padding,gap] duration-200"
+                      style={{
+                        gridTemplateColumns: `repeat(${couponPreviewLayout.columns}, minmax(0, 1fr))`,
+                        gridTemplateRows: `repeat(${couponPreviewLayout.rows}, minmax(0, 1fr))`,
+                        padding: `${couponPreviewMargin}%`,
+                        gap: `${couponPreviewGap}%`,
+                        backgroundColor: "#f8fafc",
+                      }}
+                    >
+                      {Array.from({ length: couponPreviewCards }, (_, index) => (
+                        <div
+                          key={index}
+                          className="relative flex min-h-0 flex-col justify-center overflow-hidden rounded-[3px] px-1 py-1 text-center transition-[box-shadow] duration-200"
+                          style={{
+                            backgroundColor: cardTheme.backgroundColor,
+                            border: printSettings.showCutGuides ? "1px dashed #64748b" : "1px solid transparent",
+                            boxShadow: printSettings.showCutGuides ? "0 0 0 1px rgba(148,163,184,.18)" : "none",
+                          }}
+                        >
+                          <span className="truncate text-[7px] font-bold" style={{ color: cardTheme.accentColor }}>{t("couponCardPreviewStore")}</span>
+                          <span className="truncate text-[8px] font-bold" style={{ color: cardTheme.accentColor }}>{t("couponCardPreviewTitle")}</span>
+                          <span
+                            className="mx-auto my-1 h-2 w-4/5 rounded-[1px]"
+                            style={{ backgroundColor: cardTheme.cardColor, backgroundImage: "repeating-linear-gradient(90deg, #102a43 0 1px, transparent 1px 3px)" }}
+                          />
+                          <span className="truncate text-[6px]" style={{ color: "#d8e7f2" }}>SAVE-CODE</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-slate-500">
+                    <span>{t("couponCardPreviewMargin")}: {printSettings.pageMarginMm} mm</span>
+                    <span>{t("couponCardPreviewGap")}: {printSettings.cardGapMm} mm</span>
+                    <span className={printSettings.showCutGuides ? "text-slate-700" : "text-slate-400"}>{printSettings.showCutGuides ? t("couponCardPreviewGuidesOn") : t("couponCardPreviewGuidesOff")}</span>
+                  </div>
+                </div>
               </div>
             ) : null}
             <div className="space-y-3 rounded-xl border border-sky-100 bg-sky-50/70 p-3">
