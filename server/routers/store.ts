@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { publicProcedure, router } from "../_core/trpc";
 import { adminSessionProcedure } from "../adminProcedures";
 import * as db from "../db";
+import * as wa from "../whatsappService";
 import { storagePut } from "../storage";
 
 /** شريحة تسعير حسب الكمية */
@@ -129,6 +130,8 @@ const inventoryMovementType = z.enum([
 
 const purchaseOrderInput = z.object({
   supplierName: z.string().max(200).optional().nullable(),
+  supplierPhone: z.string().max(40).optional().nullable(),
+  source: z.enum(["manual", "low_stock"]).default("manual"),
   notes: z.string().max(5000).optional().nullable(),
   items: z
     .array(
@@ -512,10 +515,18 @@ export const storeRouter = router({
     /** قائمة مستندات التوريد وبنود كل مستند. */
     list: adminSessionProcedure.query(async () => db.getPurchaseOrders()),
 
+    lowStockSuggestions: adminSessionProcedure.query(async () => db.getLowStockPurchaseSuggestions()),
+
+    report: adminSessionProcedure
+      .input(z.object({ fromTs: z.number().int().optional().nullable(), toTs: z.number().int().optional().nullable() }).optional())
+      .query(async ({ input }) => db.getPurchaseOrderReport(input?.fromTs ? new Date(input.fromTs) : null, input?.toTs ? new Date(input.toTs) : null)),
+
     create: adminSessionProcedure.input(purchaseOrderInput).mutation(async ({ input, ctx }) => {
       try {
-        return await db.createPurchaseOrder({
+        const created = await db.createPurchaseOrder({
           supplierName: input.supplierName,
+          supplierPhone: input.supplierPhone,
+          source: input.source,
           notes: input.notes,
           createdByAdminId: ctx.admin.id,
           items: input.items.map((item) => ({
@@ -524,6 +535,16 @@ export const storeRouter = router({
             unitCost: item.unitCost != null ? String(item.unitCost) : null,
           })),
         });
+        let whatsappStatus: "sent" | "failed" | "skipped" = "skipped";
+        if (input.supplierPhone?.trim() && wa.isWhatsAppConfigured()) {
+          const orderLines = created.items.map((item) => `• ${item.productName} × ${item.quantity}${item.unitCost ? ` — ${item.unitCost} BHD` : ""}`).join("\n");
+          const message = `طلب شراء جديد | New Purchase Request\nالمرجع: ${created.reference}\nالمورد: ${input.supplierName ?? "غير محدد"}\n\nالأصناف:\n${orderLines}\n\nيرجى تأكيد التوفر وموعد التسليم.\nPlease confirm availability and delivery date.`;
+          whatsappStatus = await wa.trySendWhatsAppMessage(input.supplierPhone.trim(), message, "purchase_order") ? "sent" : "failed";
+          await db.updatePurchaseOrderCommunication(created.id, whatsappStatus);
+        } else {
+          await db.updatePurchaseOrderCommunication(created.id, whatsappStatus);
+        }
+        return { ...created, whatsappStatus };
       } catch (error) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -542,6 +563,16 @@ export const storeRouter = router({
             code: "BAD_REQUEST",
             message: error instanceof Error ? error.message : "تعذر استلام أمر التوريد",
           });
+        }
+      }),
+
+    confirm: adminSessionProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        try {
+          return await db.confirmPurchaseOrder(input.id);
+        } catch (error) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "تعذر تأكيد طلب الشراء" });
         }
       }),
 

@@ -87,6 +87,24 @@ const movementStyles: Record<string, string> = {
   return: "bg-cyan-50 text-cyan-700 border-cyan-200",
 };
 
+const purchaseStatusKeys = {
+  draft: "purchaseStatusDraft",
+  sent: "purchaseStatusSent",
+  confirmed: "purchaseStatusConfirmed",
+  partially_received: "purchaseStatusPartial",
+  received: "purchaseStatusReceived",
+  cancelled: "inventoryCancelled",
+} as const;
+
+const purchaseStatusStyles: Record<string, string> = {
+  draft: "bg-amber-100 text-amber-700 hover:bg-amber-100",
+  sent: "bg-sky-100 text-sky-700 hover:bg-sky-100",
+  confirmed: "bg-violet-100 text-violet-700 hover:bg-violet-100",
+  partially_received: "bg-orange-100 text-orange-700 hover:bg-orange-100",
+  received: "bg-emerald-100 text-emerald-700 hover:bg-emerald-100",
+  cancelled: "bg-slate-100 text-slate-600 hover:bg-slate-100",
+};
+
 function formatDate(value: Date | string | null | undefined, locale: string) {
   if (!value) return "—";
   return new Date(value).toLocaleString(locale === "ar" ? "ar-BH" : "en-GB", {
@@ -105,7 +123,9 @@ export default function AdminInventory() {
   const [movementType, setMovementType] = useState("all");
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   const [purchaseSupplier, setPurchaseSupplier] = useState("");
+  const [purchaseSupplierPhone, setPurchaseSupplierPhone] = useState("");
   const [purchaseNotes, setPurchaseNotes] = useState("");
+  const [purchaseSource, setPurchaseSource] = useState<"manual" | "low_stock">("manual");
   const [purchaseLines, setPurchaseLines] = useState<PurchaseLine[]>([emptyPurchaseLine()]);
   const [adjustProduct, setAdjustProduct] = useState("");
   const [adjustQuantity, setAdjustQuantity] = useState("");
@@ -142,18 +162,24 @@ export default function AdminInventory() {
   );
   const { data: movements = [], isLoading: isMovementsLoading } = trpc.store.inventory.movements.useQuery(movementInput);
   const { data: purchaseOrders = [], isLoading: isPurchaseLoading } = trpc.store.purchaseOrders.list.useQuery();
+  const { data: lowStockSuggestions = [] } = trpc.store.purchaseOrders.lowStockSuggestions.useQuery();
+  const { data: purchaseReport } = trpc.store.purchaseOrders.report.useQuery(undefined, { refetchInterval: 30000 });
 
   const refreshInventory = () => {
     utils.store.inventory.summary.invalidate();
     utils.store.inventory.movements.invalidate();
     utils.store.purchaseOrders.list.invalidate();
+    utils.store.purchaseOrders.report.invalidate();
+    utils.store.purchaseOrders.lowStockSuggestions.invalidate();
   };
   const createPurchaseMutation = trpc.store.purchaseOrders.create.useMutation({
     onSuccess: ({ reference }) => {
       toast.success(`${t("inventoryPurchaseCreated")} ${reference}`);
       setPurchaseOpen(false);
       setPurchaseSupplier("");
+      setPurchaseSupplierPhone("");
       setPurchaseNotes("");
+      setPurchaseSource("manual");
       setPurchaseLines([emptyPurchaseLine()]);
       refreshInventory();
     },
@@ -162,6 +188,13 @@ export default function AdminInventory() {
   const receivePurchaseMutation = trpc.store.purchaseOrders.receive.useMutation({
     onSuccess: () => {
       toast.success(t("inventoryPurchaseReceived"));
+      refreshInventory();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const confirmPurchaseMutation = trpc.store.purchaseOrders.confirm.useMutation({
+    onSuccess: () => {
+      toast.success(t("purchaseConfirm"));
       refreshInventory();
     },
     onError: (error) => toast.error(error.message),
@@ -202,9 +235,23 @@ export default function AdminInventory() {
   });
 
   const tracked = summary.filter((product) => product.isTracked);
-  const lowStock = tracked.filter((product) => (product.stockQuantity ?? 0) > 0 && (product.stockQuantity ?? 0) <= 5);
+  const lowStock = tracked.filter((product) => product.reorderPoint != null && (product.stockQuantity ?? 0) <= product.reorderPoint);
   const outOfStock = tracked.filter((product) => product.stockQuantity === 0);
   const unlimited = summary.filter((product) => !product.isTracked);
+
+  const openNewPurchase = () => {
+    if (lowStockSuggestions.length > 0) {
+      const first = lowStockSuggestions[0];
+      setPurchaseSupplier(first.supplierName ?? "");
+      setPurchaseSupplierPhone(first.supplierPhone ?? "");
+      setPurchaseSource("low_stock");
+      setPurchaseLines(lowStockSuggestions.map((item) => ({ productId: String(item.productId), quantity: String(item.suggestedQuantity), unitCost: item.unitCost ? String(item.unitCost) : "" })));
+    } else {
+      setPurchaseSource("manual");
+      setPurchaseLines([emptyPurchaseLine()]);
+    }
+    setPurchaseOpen(true);
+  };
 
   const submitPurchase = () => {
     const items = purchaseLines
@@ -220,6 +267,8 @@ export default function AdminInventory() {
     }
     createPurchaseMutation.mutate({
       supplierName: purchaseSupplier.trim() || null,
+      supplierPhone: purchaseSupplierPhone.trim() || null,
+      source: purchaseSource,
       notes: purchaseNotes.trim() || null,
       items,
     });
@@ -486,7 +535,7 @@ export default function AdminInventory() {
             <Button variant="secondary" className="bg-white/95 text-emerald-800 hover:bg-white" onClick={() => { selectInventoryTab("count"); openBarcodeScanner("count"); }}>
               <ScanLine className="h-4 w-4" /> {t("inventoryScanBarcode")}
             </Button>
-            <Button className="bg-emerald-950 text-white hover:bg-emerald-900" onClick={() => setPurchaseOpen(true)}>
+            <Button className="bg-emerald-950 text-white hover:bg-emerald-900" onClick={openNewPurchase}>
               <Plus className="h-4 w-4" /> {t("inventoryNewPurchase")}
             </Button>
           </div>
@@ -535,7 +584,7 @@ export default function AdminInventory() {
                     {summary.map((product) => {
                       const quantity = product.stockQuantity;
                       const isOut = product.isTracked && quantity === 0;
-                      const isLow = product.isTracked && (quantity ?? 0) > 0 && (quantity ?? 0) <= 5;
+                      const isLow = product.isTracked && product.reorderPoint != null && (quantity ?? 0) <= product.reorderPoint;
                       return (
                         <div key={product.id} className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg print:break-inside-avoid">
                           <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500" />
@@ -566,8 +615,18 @@ export default function AdminInventory() {
           </TabsContent>
 
           <TabsContent value="purchases" className="m-0 space-y-4">
-            <div className="flex justify-end print:hidden"><Button className="bg-emerald-600 hover:bg-emerald-700" onClick={() => setPurchaseOpen(true)}><Plus className="h-4 w-4" />{t("inventoryNewPurchase")}</Button></div>
-            {isPurchaseLoading ? <div className="grid lg:grid-cols-2 gap-4">{Array.from({ length: 4 }).map((_, index) => <div key={index} className="h-44 rounded-2xl bg-muted animate-pulse" />)}</div> : purchaseOrders.length === 0 ? <Card><CardContent className="py-16 text-center text-muted-foreground"><Truck className="h-10 w-10 mx-auto mb-3 opacity-30" /><p>{t("inventoryNoPurchaseOrders")}</p></CardContent></Card> : <div className="grid lg:grid-cols-2 gap-4">{purchaseOrders.map((order) => <Card key={order.id} className="overflow-hidden border-emerald-100"><CardContent className="p-0"><div className="p-5 flex flex-wrap gap-3 items-start justify-between border-b border-emerald-50"><div><p className="text-xs text-muted-foreground font-mono">{order.reference}</p><h3 className="font-bold mt-1">{order.supplierName || t("inventoryUnspecifiedSupplier")}</h3><p className="text-xs text-muted-foreground mt-1">{formatDate(order.createdAt, language)}</p></div><Badge className={order.status === "received" ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100" : order.status === "cancelled" ? "bg-slate-100 text-slate-600 hover:bg-slate-100" : "bg-amber-100 text-amber-700 hover:bg-amber-100"}>{order.status === "received" ? t("inventoryReceived") : order.status === "cancelled" ? t("inventoryCancelled") : t("inventoryDraft")}</Badge></div><div className="p-5 space-y-2">{order.items.map((item) => <div key={item.id} className="flex justify-between gap-4 text-sm"><span className="truncate">{item.productName}</span><span className="font-bold whitespace-nowrap">× {item.quantity}</span></div>)}{order.notes && <p className="mt-3 pt-3 border-t border-dashed text-xs text-muted-foreground line-clamp-2">{order.notes}</p>}<div className="pt-4 mt-4 border-t flex gap-2 print:hidden">{order.status === "draft" && <><Button className="flex-1 bg-emerald-600 hover:bg-emerald-700" size="sm" disabled={receivePurchaseMutation.isPending} onClick={() => receivePurchaseMutation.mutate({ id: order.id })}>{receivePurchaseMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUpFromLine className="h-4 w-4" />}{t("inventoryReceive")}</Button><Button variant="outline" size="sm" className="text-rose-600 hover:text-rose-700" disabled={cancelPurchaseMutation.isPending} onClick={() => cancelPurchaseMutation.mutate({ id: order.id })}>{t("inventoryCancel")}</Button></>}</div></div></CardContent></Card>)}</div>}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+              {[
+                [t("purchaseStatusDraft"), purchaseReport?.totals.draft ?? 0, "bg-amber-50 text-amber-800"],
+                [t("purchaseStatusSent"), purchaseReport?.totals.sent ?? 0, "bg-sky-50 text-sky-800"],
+                [t("purchaseStatusConfirmed"), purchaseReport?.totals.confirmed ?? 0, "bg-violet-50 text-violet-800"],
+                [t("purchaseStatusPartial"), purchaseReport?.totals.partiallyReceived ?? 0, "bg-orange-50 text-orange-800"],
+                [t("purchaseStatusReceived"), purchaseReport?.totals.received ?? 0, "bg-emerald-50 text-emerald-800"],
+              ].map(([label, value, tone]) => <Card key={String(label)} className={`${tone} border-0`}><CardContent className="p-4"><p className="text-xs font-semibold opacity-80">{label}</p><p className="mt-1 text-2xl font-black">{value}</p></CardContent></Card>)}
+            </div>
+            <Card className="border-emerald-100 bg-gradient-to-r from-emerald-50 via-teal-50 to-cyan-50"><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="text-sm font-bold text-emerald-950">{t("purchaseReportTitle")}</p><p className="text-xs text-emerald-800/80">{t("purchaseReportHint")}</p></div><div className="flex gap-5 text-sm"><span><b className="text-lg">{purchaseReport?.totals.all ?? 0}</b> {t("purchaseReportOrders")}</span><span><b className="text-lg">{purchaseReport?.totals.quantity ?? 0}</b> {t("purchaseReportUnits")}</span><span><b className="text-lg">{Number(purchaseReport?.totals.value ?? 0).toFixed(3)}</b> BHD</span></div></CardContent></Card>
+            <div className="flex justify-end print:hidden"><Button className="bg-emerald-600 hover:bg-emerald-700" onClick={openNewPurchase}><Plus className="h-4 w-4" />{t("inventoryNewPurchase")}</Button></div>
+            {isPurchaseLoading ? <div className="grid lg:grid-cols-2 gap-4">{Array.from({ length: 4 }).map((_, index) => <div key={index} className="h-44 rounded-2xl bg-muted animate-pulse" />)}</div> : purchaseOrders.length === 0 ? <Card><CardContent className="py-16 text-center text-muted-foreground"><Truck className="h-10 w-10 mx-auto mb-3 opacity-30" /><p>{t("inventoryNoPurchaseOrders")}</p></CardContent></Card> : <div className="grid lg:grid-cols-2 gap-4">{purchaseOrders.map((order) => <Card key={order.id} className="overflow-hidden border-emerald-100"><CardContent className="p-0"><div className="p-5 flex flex-wrap gap-3 items-start justify-between border-b border-emerald-50"><div><p className="text-xs text-muted-foreground font-mono">{order.reference}</p><h3 className="font-bold mt-1">{order.supplierName || t("inventoryUnspecifiedSupplier")}</h3><p className="text-xs text-muted-foreground mt-1">{formatDate(order.createdAt, language)}</p></div><div className="flex flex-wrap gap-2 justify-end"><Badge className={purchaseStatusStyles[order.status] ?? purchaseStatusStyles.draft}>{t(purchaseStatusKeys[order.status as keyof typeof purchaseStatusKeys] ?? "purchaseStatusDraft")}</Badge>{order.whatsappStatus === "sent" && <Badge variant="outline" className="border-emerald-200 text-emerald-700">WhatsApp ✓</Badge>}{order.whatsappStatus === "failed" && <Badge variant="outline" className="border-rose-200 text-rose-700">WhatsApp !</Badge>}</div></div><div className="p-5 space-y-2">{order.items.map((item) => <div key={item.id} className="flex justify-between gap-4 text-sm"><span className="truncate">{item.productName}</span><span className="font-bold whitespace-nowrap">× {item.quantity}</span></div>)}{order.notes && <p className="mt-3 pt-3 border-t border-dashed text-xs text-muted-foreground line-clamp-2">{order.notes}</p>}<div className="pt-4 mt-4 border-t flex gap-2 print:hidden">{["draft", "sent", "confirmed", "partially_received"].includes(order.status) && <>{["draft", "sent"].includes(order.status) && <Button variant="outline" className="border-violet-200 text-violet-700 hover:bg-violet-50" size="sm" disabled={confirmPurchaseMutation.isPending} onClick={() => confirmPurchaseMutation.mutate({ id: order.id })}>{confirmPurchaseMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}{t("purchaseConfirm")}</Button>}<Button className="flex-1 bg-emerald-600 hover:bg-emerald-700" size="sm" disabled={receivePurchaseMutation.isPending} onClick={() => receivePurchaseMutation.mutate({ id: order.id })}>{receivePurchaseMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUpFromLine className="h-4 w-4" />}{t("inventoryReceive")}</Button>{order.status === "draft" && <Button variant="outline" size="sm" className="text-rose-600 hover:text-rose-700" disabled={cancelPurchaseMutation.isPending} onClick={() => cancelPurchaseMutation.mutate({ id: order.id })}>{t("inventoryCancel")}</Button>}</>}</div></div></CardContent></Card>)}</div>}
           </TabsContent>
 
           <TabsContent value="count" className="m-0 grid xl:grid-cols-2 gap-5">
@@ -613,7 +672,8 @@ export default function AdminInventory() {
       <Dialog open={purchaseOpen} onOpenChange={setPurchaseOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" dir={dir}>
           <DialogHeader><DialogTitle className="flex gap-2 items-center"><Truck className="h-5 w-5 text-emerald-600" />{t("inventoryNewPurchase")}</DialogTitle><DialogDescription>{t("inventoryPurchaseDialogHint")}</DialogDescription></DialogHeader>
-          <div className="grid sm:grid-cols-2 gap-4 py-2"><div className="space-y-2"><Label>{t("inventorySupplier")}</Label><Input value={purchaseSupplier} onChange={(event) => setPurchaseSupplier(event.target.value)} placeholder={t("inventorySupplierPlaceholder")} /></div><div className="space-y-2"><Label>{t("inventoryNoteOptional")}</Label><Input value={purchaseNotes} onChange={(event) => setPurchaseNotes(event.target.value)} /></div></div>
+          <div className="grid gap-4 py-2 sm:grid-cols-3"><div className="space-y-2"><Label>{t("inventorySupplier")}</Label><Input value={purchaseSupplier} onChange={(event) => setPurchaseSupplier(event.target.value)} placeholder={t("inventorySupplierPlaceholder")} /></div><div className="space-y-2"><Label>{t("purchaseSupplierPhone")}</Label><Input dir="ltr" value={purchaseSupplierPhone} onChange={(event) => setPurchaseSupplierPhone(event.target.value)} placeholder="+973…" /></div><div className="space-y-2"><Label>{t("inventoryNoteOptional")}</Label><Input value={purchaseNotes} onChange={(event) => setPurchaseNotes(event.target.value)} /></div></div>
+          {purchaseSource === "low_stock" && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{t("purchaseAutoFilledHint")} ({purchaseLines.length})</div>}
           <div className="space-y-3"><div className="flex items-center justify-between"><Label>{t("inventoryPurchaseItems")}</Label><Button variant="outline" size="sm" onClick={() => setPurchaseLines((lines) => [...lines, emptyPurchaseLine()])}><Plus className="h-4 w-4" />{t("inventoryAddItem")}</Button></div>{purchaseLines.map((line, index) => <div key={index} className="grid grid-cols-[1fr_88px_92px_36px] gap-2 items-end rounded-xl bg-emerald-50/60 p-3"><div className="space-y-1"><Label className="text-xs">{t("inventoryProduct")}</Label><Select value={line.productId} onValueChange={(value) => updatePurchaseLine(index, { productId: value })}><SelectTrigger><SelectValue placeholder={t("inventoryChooseProduct")} /></SelectTrigger><SelectContent>{summary.map((product) => <SelectItem key={product.id} value={String(product.id)}>{product.name}</SelectItem>)}</SelectContent></Select></div><div className="space-y-1"><Label className="text-xs">{t("inventoryQuantity")}</Label><Input type="number" min="1" value={line.quantity} onChange={(event) => updatePurchaseLine(index, { quantity: event.target.value })} /></div><div className="space-y-1"><Label className="text-xs">{t("inventoryUnitCost")}</Label><Input type="number" min="0" step="0.001" value={line.unitCost} onChange={(event) => updatePurchaseLine(index, { unitCost: event.target.value })} /></div><Button variant="ghost" size="icon" className="text-rose-600" disabled={purchaseLines.length === 1} onClick={() => setPurchaseLines((lines) => lines.filter((_, lineIndex) => lineIndex !== index))}><Trash2 className="h-4 w-4" /></Button></div>)}</div>
           <div className="flex justify-end gap-2 pt-4"><Button variant="outline" onClick={() => setPurchaseOpen(false)}>{t("cancel")}</Button><Button className="bg-emerald-600 hover:bg-emerald-700" disabled={createPurchaseMutation.isPending} onClick={submitPurchase}>{createPurchaseMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t("inventoryCreatePurchase")}</Button></div>
         </DialogContent>

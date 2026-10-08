@@ -711,7 +711,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const { data: purchaseOrders = [] } = trpc.store.purchaseOrders.list.useQuery(undefined, {
     refetchInterval: 30000,
   });
-  const openPurchaseOrdersCount = purchaseOrders.filter((order) => order.status === "draft").length;
+  const openPurchaseOrdersCount = purchaseOrders.filter((order) => ["draft", "sent", "confirmed", "partially_received"].includes(order.status)).length;
   const { data: sidebarIdentity } = trpc.settings.sidebarIdentity.useQuery();
   useEffect(() => {
     const savedColor = sidebarIdentity?.activeColor;

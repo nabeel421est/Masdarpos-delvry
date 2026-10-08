@@ -5674,6 +5674,8 @@ export async function applyInventoryCounts(data: {
 
 type PurchaseOrderInput = {
   supplierName?: string | null;
+  supplierPhone?: string | null;
+  source?: "manual" | "low_stock";
   notes?: string | null;
   createdByAdminId?: number | null;
   items: { productId: number; quantity: number; unitCost?: string | null }[];
@@ -5709,6 +5711,8 @@ export async function createPurchaseOrder(data: PurchaseOrderInput) {
     const result = await tx.insert(purchaseOrders).values({
       reference,
       supplierName: data.supplierName?.trim() || null,
+      supplierPhone: data.supplierPhone?.trim() || null,
+      source: data.source ?? "manual",
       notes: data.notes?.trim() || null,
       totalQuantity,
       createdByAdminId: data.createdByAdminId ?? null,
@@ -5723,7 +5727,16 @@ export async function createPurchaseOrder(data: PurchaseOrderInput) {
         unitCost: item.unitCost ?? null,
       }))
     );
-    return { id, reference };
+    return {
+      id,
+      reference,
+      items: data.items.map(item => ({
+        productId: item.productId,
+        productName: productsById.get(item.productId)!.name,
+        quantity: item.quantity,
+        unitCost: item.unitCost ?? null,
+      })),
+    };
   });
 }
 
@@ -5750,6 +5763,41 @@ export async function getPurchaseOrders() {
   }));
 }
 
+/** أصناف وصلت إلى حد إعادة الطلب، مع المورد الأساسي، لتعبئة طلب شراء جديد تلقائياً. */
+export async function getLowStockPurchaseSuggestions() {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({
+      productId: storeProducts.id,
+      productName: storeProducts.name,
+      stockQuantity: storeProducts.stockQuantity,
+      reorderPoint: storeProducts.reorderPoint,
+      unitCost: storeProducts.costPrice,
+      supplierName: storeProductSuppliers.supplierName,
+      supplierPhone: storeProductSuppliers.phone,
+      supplierIsPrimary: storeProductSuppliers.isPrimary,
+    })
+    .from(storeProducts)
+    .leftJoin(storeProductSuppliers, eq(storeProductSuppliers.productId, storeProducts.id))
+    .where(and(eq(storeProducts.isActive, true), isNotNull(storeProducts.reorderPoint), lte(storeProducts.stockQuantity, storeProducts.reorderPoint)));
+  const byProduct = new Map<number, (typeof rows)[number]>();
+  for (const row of rows) {
+    const existing = byProduct.get(row.productId);
+    if (!existing || row.supplierIsPrimary) byProduct.set(row.productId, row);
+  }
+  return Array.from(byProduct.values()).map(row => ({
+    ...row,
+    suggestedQuantity: Math.max(1, Number(row.reorderPoint ?? 0) * 2 - Number(row.stockQuantity ?? 0)),
+  }));
+}
+
+export async function updatePurchaseOrderCommunication(id: number, status: "sent" | "failed" | "skipped") {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(purchaseOrders).set({ whatsappStatus: status, ...(status === "sent" ? { status: "sent" as const, sentAt: new Date() } : {}) }).where(eq(purchaseOrders.id, id));
+}
+
 /** استلام أمر التوريد مرة واحدة: يرفع الرصيد ويسجل حركة شراء لكل بند ضمن معاملة واحدة. */
 export async function receivePurchaseOrder(
   id: number,
@@ -5764,7 +5812,7 @@ export async function receivePurchaseOrder(
       .where(eq(purchaseOrders.id, id))
       .limit(1);
     if (!order) throw new Error("أمر التوريد غير موجود");
-    if (order.status !== "draft")
+    if (!["draft", "sent", "confirmed", "partially_received"].includes(order.status))
       throw new Error("لا يمكن استلام أمر توريد تم استلامه أو إلغاؤه");
     const items = await tx
       .select()
@@ -5814,6 +5862,17 @@ export async function receivePurchaseOrder(
   });
 }
 
+/** تأكيد طلب أرسله النظام للمورد قبل تحويله إلى مستلم. */
+export async function confirmPurchaseOrder(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const [order] = await db.select({ id: purchaseOrders.id, status: purchaseOrders.status }).from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1);
+  if (!order) throw new Error("أمر التوريد غير موجود");
+  if (!["draft", "sent"].includes(order.status)) throw new Error("لا يمكن تأكيد هذا الطلب في مرحلته الحالية");
+  await db.update(purchaseOrders).set({ status: "confirmed" }).where(eq(purchaseOrders.id, id));
+  return { success: true };
+}
+
 /** إلغاء مسودة توريد لا تؤثر في الرصيد بعد استلامها. */
 export async function cancelPurchaseOrder(id: number) {
   const db = await getDb();
@@ -5831,6 +5890,31 @@ export async function cancelPurchaseOrder(id: number) {
     .set({ status: "cancelled" })
     .where(eq(purchaseOrders.id, id));
   return { success: true };
+}
+
+/** إحصاءات طلبات الشراء حسب المرحلة والمورد للفترة المحددة. */
+export async function getPurchaseOrderReport(from?: Date | null, to?: Date | null) {
+  const db = await getDb();
+  if (!db) return { totals: { all: 0, draft: 0, sent: 0, confirmed: 0, partiallyReceived: 0, received: 0, cancelled: 0, quantity: 0, value: 0 }, suppliers: [] };
+  const conditions = [] as any[];
+  if (from) conditions.push(gte(purchaseOrders.createdAt, from));
+  if (to) conditions.push(lte(purchaseOrders.createdAt, to));
+  const ordersRows = await db.select().from(purchaseOrders).where(conditions.length ? and(...conditions) : undefined);
+  const ids = ordersRows.map(order => order.id);
+  const itemRows = ids.length ? await db.select().from(purchaseOrderItems).where(inArray(purchaseOrderItems.purchaseOrderId, ids)) : [];
+  const valueByOrder = new Map<number, number>();
+  for (const item of itemRows) valueByOrder.set(item.purchaseOrderId, (valueByOrder.get(item.purchaseOrderId) ?? 0) + Number(item.unitCost ?? 0) * item.quantity);
+  const totals = { all: ordersRows.length, draft: 0, sent: 0, confirmed: 0, partiallyReceived: 0, received: 0, cancelled: 0, quantity: ordersRows.reduce((sum, order) => sum + order.totalQuantity, 0), value: 0 };
+  const suppliers = new Map<string, { supplierName: string; orders: number; quantity: number; value: number }>();
+  for (const order of ordersRows) {
+    if (order.status === "partially_received") totals.partiallyReceived += 1;
+    else totals[order.status] += 1;
+    totals.value += valueByOrder.get(order.id) ?? 0;
+    const key = order.supplierName || "غير محدد";
+    const row = suppliers.get(key) ?? { supplierName: key, orders: 0, quantity: 0, value: 0 };
+    row.orders += 1; row.quantity += order.totalQuantity; row.value += valueByOrder.get(order.id) ?? 0; suppliers.set(key, row);
+  }
+  return { totals, suppliers: Array.from(suppliers.values()).sort((a, b) => b.value - a.value) };
 }
 
 /** تقرير مبيعات المتجر: تجميع storeItems من الطلبات (غير الملغاة) ضمن نطاق زمني اختياري */
