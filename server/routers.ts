@@ -50,7 +50,16 @@ import {
   MPOS_PRINT_BRANDING_SETTING_KEY,
   mposPrintBrandingSchema,
 } from "./mposPrintBranding";
-import { couponCardThemeSchema, getCouponCardTheme, setCouponCardTheme } from "./couponCardTheme";
+import {
+  activateCouponCardTemplate,
+  couponCardTemplateSchema,
+  couponCardThemeSchema,
+  deleteCouponCardTemplate,
+  getCouponCardTheme,
+  getCouponCardTemplates,
+  saveCouponCardTemplate,
+  setCouponCardTheme,
+} from "./couponCardTheme";
 import { calculateClassifiedTax } from "./services/taxEngine";
 import { awardRewardPoints, getAvailableRewardRedemption, getCustomerRewards, listRewardTiers, markRewardRedemptionUsed, redeemCustomerReward, replaceRewardTiers } from "./rewards";
 import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
@@ -7696,6 +7705,22 @@ const couponsRouter = router({
       return { pdfBase64: pdf.toString("base64"), count: selected.length };
     }),
   couponCardTheme: adminSessionProcedure.query(() => getCouponCardTheme()),
+  couponCardTemplates: adminSessionProcedure.query(() => getCouponCardTemplates()),
+  saveCouponCardTemplate: adminSessionProcedure
+    .input(couponCardTemplateSchema)
+    .mutation(async ({ input }) => saveCouponCardTemplate(input)),
+  activateCouponCardTemplate: adminSessionProcedure
+    .input(z.object({ id: z.string().min(1).max(80) }))
+    .mutation(async ({ input }) => activateCouponCardTemplate(input.id)),
+  deleteCouponCardTemplate: adminSessionProcedure
+    .input(z.object({ id: z.string().min(1).max(80) }))
+    .mutation(async ({ input }) => {
+      try {
+        return await deleteCouponCardTemplate(input.id);
+      } catch (error) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "تعذر حذف القالب" });
+      }
+    }),
   setCouponCardTheme: adminSessionProcedure
     .input(couponCardThemeSchema)
     .mutation(async ({ input }) => setCouponCardTheme(input)),

@@ -575,6 +575,12 @@ export default function MasdarPosSale() {
       toast.success(isArabic ? `تمت إضافة ${product.name}` : `${product.nameEn || product.name} added`);
       return;
     }
+    const couponCode = barcode.trim().toUpperCase();
+    if (couponCode && activeTerminalId && subtotal > 0 && isOnline) {
+      setCouponInput(couponCode);
+      validateCouponMutation.mutate({ terminalId: activeTerminalId, couponCode, subtotal });
+      return;
+    }
     setSearch(barcode.trim());
     window.setTimeout(() => searchInputRef.current?.focus(), 0);
     toast.error(isArabic ? "لم يتم العثور على منتج بهذا الباركود" : "No product was found for this barcode");
@@ -589,7 +595,14 @@ export default function MasdarPosSale() {
       addProduct(exactBarcode);
       return;
     }
-    if (searchResults.length === 1) addProduct(searchResults[0]);
+    if (searchResults.length === 1) {
+      addProduct(searchResults[0]);
+      return;
+    }
+    if (entered && activeTerminalId && subtotal > 0 && isOnline) {
+      setCouponInput(search.trim().toUpperCase());
+      validateCouponMutation.mutate({ terminalId: activeTerminalId, couponCode: search.trim().toUpperCase(), subtotal });
+    }
   };
 
   const applyCoupon = () => {

@@ -4,6 +4,7 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import pdfmake from "pdfmake";
 import type { TDocumentDefinitions, Content } from "pdfmake/interfaces";
+import bwipjs from "bwip-js";
 import { getMposPrintBranding, type MposPrintBranding } from "./mposPrintBranding";
 import { DEFAULT_COUPON_CARD_THEME, getCouponCardTheme, type CouponCardTheme } from "./couponCardTheme";
 import { storagePut, storageGetSignedUrl } from "./storage";
@@ -370,12 +371,22 @@ export type CouponCardData = {
   theme?: CouponCardTheme;
 };
 
-function couponCardContent(data: CouponCardData): Content[] {
+async function couponBarcodeDataUrl(code: string): Promise<string> {
+  const png = await bwipjs.toBuffer({
+    bcid: "code128",
+    text: code,
+    scale: 3,
+    height: 14,
+    includetext: false,
+    backgroundcolor: "FFFFFF",
+  });
+  return `data:image/png;base64,${Buffer.from(png).toString("base64")}`;
+}
+
+async function couponCardContent(data: CouponCardData): Promise<Content[]> {
   const width = 420;
   const theme = { ...DEFAULT_COUPON_CARD_THEME, ...data.theme };
-  const discount = data.discountType === "percent"
-    ? `${Number(data.discountValue).toFixed(0)}%`
-    : `${Number(data.discountValue).toFixed(3)} BHD`;
+  const barcode = await couponBarcodeDataUrl(data.code);
   const expiry = data.expiresAt
     ? new Date(data.expiresAt).toLocaleDateString("en-GB", { timeZone: "Asia/Bahrain" })
     : "No expiry";
@@ -399,20 +410,13 @@ function couponCardContent(data: CouponCardData): Content[] {
       { text: rtl("بطاقة خصم خاصة"), alignment: "center", fontSize: titleSize, bold: true, color: theme.accentColor, margin: [0, 13, 0, 0] },
       { text: "SPECIAL DISCOUNT CARD", alignment: "center", fontSize: 8, color: "#d8e7f2", characterSpacing: 1.3, margin: [0, 0, 0, 8] },
       {
-        table: {
-          widths: ["*"],
-          body: [[
-            {
-              stack: [
-                { text: discount, alignment: "center", fontSize: 31, bold: true, color: theme.primaryColor },
-                { text: rtl(data.discountType === "percent" ? "خصم من قيمة الطلب" : "خصم ثابت من الطلب"), alignment: "center", fontSize: 8, color: "#486581" },
-              ],
-              fillColor: theme.cardColor,
-              margin: [8, 5, 8, 5],
-            },
-          ]],
-        },
-        layout: { hLineWidth: () => 0, vLineWidth: () => 0 },
+        stack: [
+          { text: rtl("امسح الباركود لتطبيق الخصم مباشرة"), alignment: "center", fontSize: 9, bold: true, color: theme.primaryColor, margin: [0, 2, 0, 5] },
+          { image: barcode, fit: [320, 58] as [number, number], alignment: "center" as const, margin: [8, 3, 8, 3] },
+          { text: data.code, alignment: "center", fontSize: 11, bold: true, color: theme.primaryColor, characterSpacing: 1.6, margin: [0, 3, 0, 0] },
+          { text: "SCAN TO APPLY DISCOUNT", alignment: "center", fontSize: 6.5, color: "#486581", characterSpacing: 0.8 },
+        ],
+        fillColor: theme.cardColor,
         margin: [42, 0, 42, 7],
       },
       {
@@ -460,7 +464,7 @@ export async function generateCouponCardPdf(data: CouponCardData): Promise<Buffe
     pageMargins: [0, 0, 0, 0],
     background: couponCardBackground(theme),
     defaultStyle: { font: "Cairo", color: "#ffffff" },
-    content: [{ stack: couponCardContent(themedData), margin: [24, 20, 24, 18] as [number, number, number, number] }],
+    content: [{ stack: await couponCardContent(themedData), margin: [24, 20, 24, 18] as [number, number, number, number] }],
   };
   const pm = pdfmake as unknown as { createPdf: (doc: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };
   const out = pm.createPdf(doc);
@@ -477,11 +481,13 @@ export async function generateCouponCardsPdf(data: CouponCardData[]): Promise<Bu
     pageMargins: [0, 0, 0, 0],
     background: couponCardBackground(defaultTheme),
     defaultStyle: { font: "Cairo", color: "#ffffff" },
-    content: themedData.flatMap((coupon, index) => [
-      ...(index > 0 ? [{ text: "", pageBreak: "before" as const }] : []),
-      { stack: couponCardContent(coupon), margin: [24, 20, 24, 18] as [number, number, number, number] },
-    ]),
+    content: [],
   };
+  const cardContent = await Promise.all(themedData.map((coupon) => couponCardContent(coupon)));
+  doc.content = cardContent.flatMap((content, index) => [
+    ...(index > 0 ? [{ text: "", pageBreak: "before" as const }] : []),
+    { stack: content, margin: [24, 20, 24, 18] as [number, number, number, number] },
+  ]);
   const pm = pdfmake as unknown as { createPdf: (doc: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };
   const out = pm.createPdf(doc);
   return Buffer.from(await out.getBuffer());

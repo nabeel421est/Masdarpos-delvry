@@ -69,6 +69,8 @@ type CouponCardTheme = {
   cardColor: string;
 };
 
+type CouponCardTemplate = CouponCardTheme & { id: string; name: string };
+
 const defaultCouponCardTheme: CouponCardTheme = {
   style: "luxury",
   primaryColor: "#102a43",
@@ -115,17 +117,26 @@ export default function CouponsManager() {
   const [customizationMode, setCustomizationMode] = useState<CustomizationMode>(null);
   const [customizationCouponId, setCustomizationCouponId] = useState<number | null>(null);
   const [cardTheme, setCardTheme] = useState<CouponCardTheme>(defaultCouponCardTheme);
-  const [saveAsDefault, setSaveAsDefault] = useState(true);
+  const [cardTemplates, setCardTemplates] = useState<CouponCardTemplate[]>([]);
+  const [activeTemplateId, setActiveTemplateId] = useState("");
+  const [templateName, setTemplateName] = useState("");
   const [statusFilter, setStatusFilter] = useState<CouponStatusFilter>("all");
   const [selectedCouponIds, setSelectedCouponIds] = useState<Set<number>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const invalidate = () => utils.coupons.list.invalidate();
-  const { data: savedCardTheme } = trpc.coupons.couponCardTheme.useQuery();
+  const { data: cardTemplatesData } = trpc.coupons.couponCardTemplates.useQuery();
 
   useEffect(() => {
-    if (savedCardTheme) setCardTheme(savedCardTheme);
-  }, [savedCardTheme]);
+    if (!cardTemplatesData) return;
+    setCardTemplates(cardTemplatesData.templates);
+    setActiveTemplateId(cardTemplatesData.activeId);
+    const active = cardTemplatesData.templates.find((item) => item.id === cardTemplatesData.activeId) ?? cardTemplatesData.templates[0];
+    if (active) {
+      setCardTheme(active);
+      setTemplateName(active.name);
+    }
+  }, [cardTemplatesData]);
 
   const createMutation = trpc.coupons.create.useMutation({
     onSuccess: () => {
@@ -173,11 +184,34 @@ export default function CouponsManager() {
     },
     onError: (e) => toast.error(e.message),
   });
-  const saveCardThemeMutation = trpc.coupons.setCouponCardTheme.useMutation({
+  const saveTemplateMutation = trpc.coupons.saveCouponCardTemplate.useMutation({
     onSuccess: (saved) => {
-      setCardTheme(saved);
-      utils.coupons.couponCardTheme.setData(undefined, saved);
-      toast.success(t("couponCardDefaultSaved"));
+      setCardTemplates(saved.templates);
+      setActiveTemplateId(saved.activeId);
+      const active = saved.templates.find((item) => item.id === saved.activeId);
+      if (active) setTemplateName(active.name);
+      utils.coupons.couponCardTemplates.setData(undefined, saved);
+      toast.success(t("couponCardTemplateSaved"));
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const activateTemplateMutation = trpc.coupons.activateCouponCardTemplate.useMutation({
+    onSuccess: (saved) => {
+      setCardTemplates(saved.templates);
+      setActiveTemplateId(saved.activeId);
+      utils.coupons.couponCardTemplates.setData(undefined, saved);
+      toast.success(t("couponCardTemplateActivated"));
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteTemplateMutation = trpc.coupons.deleteCouponCardTemplate.useMutation({
+    onSuccess: (saved) => {
+      setCardTemplates(saved.templates);
+      setActiveTemplateId(saved.activeId);
+      const active = saved.templates.find((item) => item.id === saved.activeId);
+      if (active) { setCardTheme(active); setTemplateName(active.name); }
+      utils.coupons.couponCardTemplates.setData(undefined, saved);
+      toast.success(t("couponCardTemplateDeleted"));
     },
     onError: (e) => toast.error(e.message),
   });
@@ -339,14 +373,33 @@ export default function CouponsManager() {
     setCustomizationOpen(true);
   };
 
-  const generateBulkCards = async () => {
-    if (saveAsDefault) {
-      try {
-        await saveCardThemeMutation.mutateAsync(cardTheme);
-      } catch {
-        return;
-      }
+  const selectCardTemplate = (id: string) => {
+    const selected = cardTemplates.find((item) => item.id === id);
+    if (!selected) return;
+    setCardTheme(selected);
+    setTemplateName(selected.name);
+    setActiveTemplateId(id);
+    activateTemplateMutation.mutate({ id });
+  };
+
+  const saveCardTemplate = (asNew: boolean) => {
+    const name = templateName.trim();
+    if (!name) {
+      toast.error(t("couponCardTemplateNameRequired"));
+      return;
     }
+    saveTemplateMutation.mutate({
+      ...(asNew ? {} : { id: activeTemplateId || undefined }),
+      name,
+      style: cardTheme.style,
+      primaryColor: cardTheme.primaryColor,
+      accentColor: cardTheme.accentColor,
+      backgroundColor: cardTheme.backgroundColor,
+      cardColor: cardTheme.cardColor,
+    });
+  };
+
+  const generateBulkCards = async () => {
     setCustomizationOpen(false);
     if (customizationMode === "single" && customizationCouponId) {
       setCouponCardUrl(null);
@@ -888,12 +941,26 @@ export default function CouponsManager() {
                 </div>
               ))}
             </div>
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-sky-100 bg-sky-50/70 p-3">
-              <div>
-                <Label htmlFor="coupon-save-default" className="text-sm font-semibold">{t("couponCardSaveAsDefault")}</Label>
-                <p className="text-xs text-muted-foreground">{t("couponCardSaveAsDefaultDescription")}</p>
+            <div className="space-y-3 rounded-xl border border-sky-100 bg-sky-50/70 p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <Label className="text-sm font-semibold">{t("couponCardTemplateSwitcher")}</Label>
+                  <p className="text-xs text-muted-foreground">{t("couponCardTemplateSwitcherDescription")}</p>
+                </div>
+                <Badge variant="secondary">{cardTemplates.length}</Badge>
               </div>
-              <Switch id="coupon-save-default" checked={saveAsDefault} onCheckedChange={setSaveAsDefault} />
+              <Select value={activeTemplateId} onValueChange={selectCardTemplate} disabled={!cardTemplates.length || activateTemplateMutation.isPending}>
+                <SelectTrigger aria-label={t("couponCardTemplateSwitcher")}><SelectValue placeholder={t("couponCardTemplateSelectPlaceholder")} /></SelectTrigger>
+                <SelectContent>
+                  {cardTemplates.map((template) => <SelectItem key={template.id} value={template.id}>{template.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
+                <Input value={templateName} onChange={(event) => setTemplateName(event.target.value)} placeholder={t("couponCardTemplateNamePlaceholder")} aria-label={t("couponCardTemplateName")} />
+                <Button type="button" variant="outline" onClick={() => saveCardTemplate(false)} disabled={saveTemplateMutation.isPending}>{t("couponCardTemplateUpdate")}</Button>
+                <Button type="button" variant="outline" onClick={() => saveCardTemplate(true)} disabled={saveTemplateMutation.isPending}>{t("couponCardTemplateSaveNew")}</Button>
+                <Button type="button" variant="ghost" className="text-rose-600 hover:text-rose-700" onClick={() => { if (activeTemplateId && window.confirm(t("couponCardTemplateDeleteConfirm"))) deleteTemplateMutation.mutate({ id: activeTemplateId }); }} disabled={!activeTemplateId || cardTemplates.length <= 1 || deleteTemplateMutation.isPending} aria-label={t("couponCardTemplateDelete")}><Trash2 className="h-4 w-4" /></Button>
+              </div>
             </div>
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="outline" onClick={() => setCustomizationOpen(false)}>{t("cancel")}</Button>
