@@ -71,6 +71,11 @@ type CouponCardTheme = {
 
 type CouponCardTemplate = CouponCardTheme & { id: string; name: string };
 type CouponCardPageLayout = "a4" | "letter" | "a5" | "thermal";
+type CouponCardPrintSettings = {
+  pageMarginMm: number;
+  cardGapMm: number;
+  showCutGuides: boolean;
+};
 
 const defaultCouponCardTheme: CouponCardTheme = {
   style: "luxury",
@@ -122,6 +127,7 @@ export default function CouponsManager() {
   const [activeTemplateId, setActiveTemplateId] = useState("");
   const [templateName, setTemplateName] = useState("");
   const [pageLayout, setPageLayout] = useState<CouponCardPageLayout>("a4");
+  const [printSettings, setPrintSettings] = useState<CouponCardPrintSettings>({ pageMarginMm: 8, cardGapMm: 4, showCutGuides: true });
   const [statusFilter, setStatusFilter] = useState<CouponStatusFilter>("all");
   const [selectedCouponIds, setSelectedCouponIds] = useState<Set<number>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
@@ -411,7 +417,7 @@ export default function CouponsManager() {
     }
     setBulkCardsUrl(null);
     setBulkCardsOpen(true);
-    bulkCardsMutation.mutate({ couponIds: Array.from(selectedCouponIds), theme: cardTheme, pageLayout });
+    bulkCardsMutation.mutate({ couponIds: Array.from(selectedCouponIds), theme: cardTheme, pageLayout, printSettings });
   };
 
   const closeBulkCards = () => {
@@ -956,6 +962,26 @@ export default function CouponsManager() {
                     <SelectItem value="thermal">{t("couponCardPaperThermal")}</SelectItem>
                   </SelectContent>
                 </Select>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="coupon-page-margin" className="text-xs">{t("couponCardPageMargin")}</Label>
+                    <div className="mt-1 flex items-center gap-2">
+                      <Input id="coupon-page-margin" type="number" min="0" max="30" step="1" value={printSettings.pageMarginMm} onChange={(event) => setPrintSettings((current) => ({ ...current, pageMarginMm: Math.min(30, Math.max(0, Number(event.target.value) || 0)) }))} dir="ltr" />
+                      <span className="text-xs text-muted-foreground">mm</span>
+                    </div>
+                  </div>
+                  <div>
+                    <Label htmlFor="coupon-card-gap" className="text-xs">{t("couponCardCardGap")}</Label>
+                    <div className="mt-1 flex items-center gap-2">
+                      <Input id="coupon-card-gap" type="number" min="0" max="20" step="1" value={printSettings.cardGapMm} onChange={(event) => setPrintSettings((current) => ({ ...current, cardGapMm: Math.min(20, Math.max(0, Number(event.target.value) || 0)) }))} dir="ltr" />
+                      <span className="text-xs text-muted-foreground">mm</span>
+                    </div>
+                  </div>
+                </div>
+                <label className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-white/70 px-3 py-2 text-xs">
+                  <span>{t("couponCardCutGuides")}</span>
+                  <Switch checked={printSettings.showCutGuides} onCheckedChange={(checked) => setPrintSettings((current) => ({ ...current, showCutGuides: checked }))} aria-label={t("couponCardCutGuides")} />
+                </label>
               </div>
             ) : null}
             <div className="space-y-3 rounded-xl border border-sky-100 bg-sky-50/70 p-3">

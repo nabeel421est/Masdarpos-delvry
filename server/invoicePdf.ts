@@ -372,6 +372,17 @@ export type CouponCardData = {
 };
 
 export type CouponCardPageLayout = "a4" | "letter" | "a5" | "thermal";
+export type CouponCardPrintSettings = {
+  pageMarginMm: number;
+  cardGapMm: number;
+  showCutGuides: boolean;
+};
+
+export const DEFAULT_COUPON_CARD_PRINT_SETTINGS: CouponCardPrintSettings = {
+  pageMarginMm: 8,
+  cardGapMm: 4,
+  showCutGuides: true,
+};
 
 export const COUPON_CARD_PAGE_LAYOUTS: Record<CouponCardPageLayout, {
   width: number;
@@ -510,13 +521,19 @@ export async function generateCouponCardPdf(data: CouponCardData): Promise<Buffe
 }
 
 /** ملف متعدد الصفحات، يوزع البطاقات على شبكة حسب حجم الورق المختار. */
-export async function generateCouponCardsPdf(data: CouponCardData[], pageLayout: CouponCardPageLayout = "a4"): Promise<Buffer> {
+export async function generateCouponCardsPdf(
+  data: CouponCardData[],
+  pageLayout: CouponCardPageLayout = "a4",
+  printSettings: Partial<CouponCardPrintSettings> = {},
+): Promise<Buffer> {
   await loadFonts();
   const defaultTheme = data[0]?.theme ?? await getCouponCardTheme();
   const themedData = data.map((coupon) => ({ ...coupon, theme: coupon.theme ?? defaultTheme }));
   const layout = COUPON_CARD_PAGE_LAYOUTS[pageLayout];
-  const pageMargin = pageLayout === "thermal" ? 0 : 22;
-  const gap = pageLayout === "thermal" ? 0 : 8;
+  const settings = { ...DEFAULT_COUPON_CARD_PRINT_SETTINGS, ...printSettings };
+  const mm = (value: number) => value * 2.83465;
+  const pageMargin = pageLayout === "thermal" ? 0 : mm(settings.pageMarginMm);
+  const gap = pageLayout === "thermal" ? 0 : mm(settings.cardGapMm);
   const cardWidth = (layout.width - pageMargin * 2 - gap * (layout.columns - 1)) / layout.columns;
   const cardHeight = (layout.height - pageMargin * 2 - gap * (layout.rows - 1)) / layout.rows;
   const cardsPerPage = layout.columns * layout.rows;
@@ -546,7 +563,14 @@ export async function generateCouponCardsPdf(data: CouponCardData[], pageLayout:
         heights: Array.from({ length: layout.rows }, () => cardHeight),
         body: rows,
       },
-      layout: { hLineWidth: () => 0, vLineWidth: () => 0 },
+      layout: {
+        hLineWidth: () => settings.showCutGuides ? 0.45 : 0,
+        vLineWidth: () => settings.showCutGuides ? 0.45 : 0,
+        hLineColor: () => settings.showCutGuides ? "#94a3b8" : "#ffffff",
+        vLineColor: () => settings.showCutGuides ? "#94a3b8" : "#ffffff",
+        hLineStyle: () => settings.showCutGuides ? { dash: { length: 2, space: 2 } } : undefined,
+        vLineStyle: () => settings.showCutGuides ? { dash: { length: 2, space: 2 } } : undefined,
+      },
       ...(pageIndex > 0 ? { pageBreak: "before" as const } : {}),
     } as Content);
   }

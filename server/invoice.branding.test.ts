@@ -73,4 +73,16 @@ describe("هوية قالب فاتورة العميل", () => {
     expect(couponsSource).toContain("couponCardPaperA4");
     expect(couponsSource).toContain("pageLayout");
   });
+
+  it("يدعم تخصيص الهوامش والمسافات وخطوط القص", () => {
+    const invoiceSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const couponsSource = readFileSync(resolve(process.cwd(), "client/src/components/CouponsManager.tsx"), "utf8");
+    expect(invoiceSource).toContain("pageMarginMm");
+    expect(invoiceSource).toContain("cardGapMm");
+    expect(invoiceSource).toContain("showCutGuides");
+    expect(routerSource).toContain("printSettings");
+    expect(couponsSource).toContain("couponCardCardGap");
+    expect(couponsSource).toContain("couponCardCutGuides");
+  });
 });
