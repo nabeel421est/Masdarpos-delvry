@@ -61,4 +61,16 @@ describe("هوية قالب فاتورة العميل", () => {
     expect(couponsSource).toContain("couponCardCustomizeTitle");
     expect(couponsSource).toContain("type=\"color\"");
   });
+
+  it("يوفر أحجام ورق متعددة وتخطيطاً شبكياً للبطاقات الجماعية", () => {
+    const invoiceSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
+    const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
+    const couponsSource = readFileSync(resolve(process.cwd(), "client/src/components/CouponsManager.tsx"), "utf8");
+    expect(invoiceSource).toContain("COUPON_CARD_PAGE_LAYOUTS");
+    expect(invoiceSource).toContain("cardsPerPage");
+    expect(invoiceSource).toContain("pageLayout: CouponCardPageLayout");
+    expect(routerSource).toContain('pageLayout: z.enum(["a4", "letter", "a5", "thermal"])');
+    expect(couponsSource).toContain("couponCardPaperA4");
+    expect(couponsSource).toContain("pageLayout");
+  });
 });

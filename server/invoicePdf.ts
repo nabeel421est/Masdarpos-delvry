@@ -371,6 +371,20 @@ export type CouponCardData = {
   theme?: CouponCardTheme;
 };
 
+export type CouponCardPageLayout = "a4" | "letter" | "a5" | "thermal";
+
+export const COUPON_CARD_PAGE_LAYOUTS: Record<CouponCardPageLayout, {
+  width: number;
+  height: number;
+  columns: number;
+  rows: number;
+}> = {
+  a4: { width: 595.28, height: 841.89, columns: 2, rows: 3 },
+  letter: { width: 612, height: 792, columns: 2, rows: 3 },
+  a5: { width: 419.53, height: 595.28, columns: 2, rows: 2 },
+  thermal: { width: 420, height: 260, columns: 1, rows: 1 },
+};
+
 async function couponBarcodeDataUrl(code: string): Promise<string> {
   const png = await bwipjs.toBuffer({
     bcid: "code128",
@@ -436,6 +450,30 @@ async function couponCardContent(data: CouponCardData): Promise<Content[]> {
     ];
 }
 
+/** محتوى مختصر للبطاقات الشبكية حتى تبقى النصوص والباركود داخل حدود كل بطاقة. */
+async function couponGridCardContent(data: CouponCardData, width: number, height: number): Promise<Content[]> {
+  const theme = { ...DEFAULT_COUPON_CARD_THEME, ...data.theme };
+  const scale = Math.max(0.58, Math.min(1, width / 270, height / 245));
+  const barcode = await couponBarcodeDataUrl(data.code);
+  const expiry = data.expiresAt
+    ? new Date(data.expiresAt).toLocaleDateString("en-GB", { timeZone: "Asia/Bahrain" })
+    : "No expiry";
+  const fs = (value: number) => Math.max(4.5, Number((value * scale).toFixed(1)));
+  return [
+    { text: rtl(data.storeName), alignment: "center", fontSize: fs(10), bold: true, color: theme.accentColor, noWrap: true },
+    { text: rtl("بطاقة خصم خاصة"), alignment: "center", fontSize: fs(15), bold: true, color: theme.accentColor, margin: [0, fs(5), 0, 0] },
+    { text: "SPECIAL DISCOUNT CARD", alignment: "center", fontSize: fs(5.5), color: "#d8e7f2", characterSpacing: 0.6, margin: [0, 0, 0, fs(4)] },
+    { image: barcode, fit: [Math.max(130, width - 34), Math.max(28, fs(35))] as [number, number], alignment: "center" as const, margin: [0, fs(2), 0, fs(2)] },
+    { text: data.code, alignment: "center", fontSize: fs(9), bold: true, color: theme.accentColor, characterSpacing: 0.8, noWrap: true },
+    { text: rtl("امسح لتطبيق الخصم"), alignment: "center", fontSize: fs(6.5), color: "#d8e7f2", margin: [0, fs(2), 0, fs(4)] },
+    { columns: [
+      { stack: [{ text: rtl("صالح حتى"), fontSize: fs(5), color: "#b9d2e4" }, { text: expiry, fontSize: fs(7), bold: true, color: "#ffffff" }], width: "*" },
+      { text: data.minOrderTotal && data.minOrderTotal > 0 ? `${Number(data.minOrderTotal).toFixed(3)} BHD min.` : "No minimum", fontSize: fs(5.5), color: "#d8e7f2", alignment: "right" as const, width: "auto" },
+    ] },
+    { text: data.description ? rtl(data.description) : rtl("استمتع بتجربة تسوق مميزة معنا"), fontSize: fs(6), color: "#d8e7f2", alignment: "center", noWrap: false, margin: [0, fs(4), 0, 0] },
+  ];
+}
+
 function couponCardBackground(themeInput?: CouponCardTheme): Content {
   const theme = { ...DEFAULT_COUPON_CARD_THEME, ...themeInput };
   const decorations = theme.style === "minimal"
@@ -471,23 +509,53 @@ export async function generateCouponCardPdf(data: CouponCardData): Promise<Buffe
   return Buffer.from(await out.getBuffer());
 }
 
-/** ملف واحد متعدد الصفحات، صفحة مستقلة لكل بطاقة كوبون محددة. */
-export async function generateCouponCardsPdf(data: CouponCardData[]): Promise<Buffer> {
+/** ملف متعدد الصفحات، يوزع البطاقات على شبكة حسب حجم الورق المختار. */
+export async function generateCouponCardsPdf(data: CouponCardData[], pageLayout: CouponCardPageLayout = "a4"): Promise<Buffer> {
   await loadFonts();
   const defaultTheme = data[0]?.theme ?? await getCouponCardTheme();
   const themedData = data.map((coupon) => ({ ...coupon, theme: coupon.theme ?? defaultTheme }));
+  const layout = COUPON_CARD_PAGE_LAYOUTS[pageLayout];
+  const pageMargin = pageLayout === "thermal" ? 0 : 22;
+  const gap = pageLayout === "thermal" ? 0 : 8;
+  const cardWidth = (layout.width - pageMargin * 2 - gap * (layout.columns - 1)) / layout.columns;
+  const cardHeight = (layout.height - pageMargin * 2 - gap * (layout.rows - 1)) / layout.rows;
+  const cardsPerPage = layout.columns * layout.rows;
+  const pages = Array.from({ length: Math.ceil(themedData.length / cardsPerPage) }, (_, pageIndex) =>
+    themedData.slice(pageIndex * cardsPerPage, (pageIndex + 1) * cardsPerPage)
+  );
+  const pageContent: Content[] = [];
+  for (let pageIndex = 0; pageIndex < pages.length; pageIndex += 1) {
+    const pageCards = pages[pageIndex];
+    const cardContents = await Promise.all(pageCards.map((coupon: CouponCardData) => couponGridCardContent(coupon, cardWidth - 10, cardHeight - 10)));
+    const rows: Content[][] = [];
+    for (let rowIndex = 0; rowIndex < layout.rows; rowIndex += 1) {
+      const row: Content[] = [];
+      for (let columnIndex = 0; columnIndex < layout.columns; columnIndex += 1) {
+        const index = rowIndex * layout.columns + columnIndex;
+        row.push({
+          stack: cardContents[index] ?? [],
+          margin: [gap / 2 + 5, gap / 2 + 5, gap / 2 + 5, gap / 2 + 5] as [number, number, number, number],
+          fillColor: defaultTheme.backgroundColor,
+        } as Content);
+      }
+      rows.push(row);
+    }
+    pageContent.push({
+      table: {
+        widths: Array.from({ length: layout.columns }, () => cardWidth),
+        heights: Array.from({ length: layout.rows }, () => cardHeight),
+        body: rows,
+      },
+      layout: { hLineWidth: () => 0, vLineWidth: () => 0 },
+      ...(pageIndex > 0 ? { pageBreak: "before" as const } : {}),
+    } as Content);
+  }
   const doc: TDocumentDefinitions = {
-    pageSize: { width: 420, height: 260 },
-    pageMargins: [0, 0, 0, 0],
-    background: couponCardBackground(defaultTheme),
+    pageSize: { width: layout.width, height: layout.height },
+    pageMargins: [pageMargin, pageMargin, pageMargin, pageMargin],
     defaultStyle: { font: "Cairo", color: "#ffffff" },
-    content: [],
+    content: pageContent,
   };
-  const cardContent = await Promise.all(themedData.map((coupon) => couponCardContent(coupon)));
-  doc.content = cardContent.flatMap((content, index) => [
-    ...(index > 0 ? [{ text: "", pageBreak: "before" as const }] : []),
-    { stack: content, margin: [24, 20, 24, 18] as [number, number, number, number] },
-  ]);
   const pm = pdfmake as unknown as { createPdf: (doc: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };
   const out = pm.createPdf(doc);
   return Buffer.from(await out.getBuffer());

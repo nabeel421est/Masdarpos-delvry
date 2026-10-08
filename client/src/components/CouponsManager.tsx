@@ -70,6 +70,7 @@ type CouponCardTheme = {
 };
 
 type CouponCardTemplate = CouponCardTheme & { id: string; name: string };
+type CouponCardPageLayout = "a4" | "letter" | "a5" | "thermal";
 
 const defaultCouponCardTheme: CouponCardTheme = {
   style: "luxury",
@@ -120,6 +121,7 @@ export default function CouponsManager() {
   const [cardTemplates, setCardTemplates] = useState<CouponCardTemplate[]>([]);
   const [activeTemplateId, setActiveTemplateId] = useState("");
   const [templateName, setTemplateName] = useState("");
+  const [pageLayout, setPageLayout] = useState<CouponCardPageLayout>("a4");
   const [statusFilter, setStatusFilter] = useState<CouponStatusFilter>("all");
   const [selectedCouponIds, setSelectedCouponIds] = useState<Set<number>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
@@ -409,7 +411,7 @@ export default function CouponsManager() {
     }
     setBulkCardsUrl(null);
     setBulkCardsOpen(true);
-    bulkCardsMutation.mutate({ couponIds: Array.from(selectedCouponIds), theme: cardTheme });
+    bulkCardsMutation.mutate({ couponIds: Array.from(selectedCouponIds), theme: cardTheme, pageLayout });
   };
 
   const closeBulkCards = () => {
@@ -941,6 +943,21 @@ export default function CouponsManager() {
                 </div>
               ))}
             </div>
+            {customizationMode === "bulk" ? (
+              <div className="rounded-xl border border-amber-100 bg-amber-50/70 p-3">
+                <Label className="text-sm font-semibold">{t("couponCardPaperSize")}</Label>
+                <p className="mt-1 text-xs text-muted-foreground">{t("couponCardPaperSizeDescription")}</p>
+                <Select value={pageLayout} onValueChange={(value) => setPageLayout(value as CouponCardPageLayout)}>
+                  <SelectTrigger className="mt-2" aria-label={t("couponCardPaperSize")}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="a4">{t("couponCardPaperA4")}</SelectItem>
+                    <SelectItem value="letter">{t("couponCardPaperLetter")}</SelectItem>
+                    <SelectItem value="a5">{t("couponCardPaperA5")}</SelectItem>
+                    <SelectItem value="thermal">{t("couponCardPaperThermal")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
             <div className="space-y-3 rounded-xl border border-sky-100 bg-sky-50/70 p-3">
               <div className="flex items-center justify-between gap-3">
                 <div>

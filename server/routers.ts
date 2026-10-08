@@ -44,6 +44,7 @@ import {
   generateShiftDailyReportPdf,
   uploadShiftDailyReportPdf,
   type InvoiceItem,
+  type CouponCardPageLayout,
 } from "./invoicePdf";
 import {
   getMposPrintBranding,
@@ -7682,6 +7683,7 @@ const couponsRouter = router({
     .input(z.object({
       couponIds: z.array(z.number().int().positive()).min(1).max(100),
       theme: couponCardThemeSchema.optional(),
+      pageLayout: z.enum(["a4", "letter", "a5", "thermal"]).default("a4"),
     }))
     .mutation(async ({ input }) => {
       const uniqueIds = Array.from(new Set(input.couponIds));
@@ -7701,7 +7703,7 @@ const couponsRouter = router({
         storePhone: meta.storePhone,
         logoBase64: meta.logoBase64,
         theme,
-      })));
+      })), input.pageLayout as CouponCardPageLayout);
       return { pdfBase64: pdf.toString("base64"), count: selected.length };
     }),
   couponCardTheme: adminSessionProcedure.query(() => getCouponCardTheme()),
