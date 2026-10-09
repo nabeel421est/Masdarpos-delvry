@@ -5798,6 +5798,12 @@ export async function updatePurchaseOrderCommunication(id: number, status: "sent
   await db.update(purchaseOrders).set({ whatsappStatus: status, ...(status === "sent" ? { status: "sent" as const, sentAt: new Date() } : {}) }).where(eq(purchaseOrders.id, id));
 }
 
+export async function updatePurchaseInvoiceWhatsApp(id: number, status: "sent" | "failed" | "skipped", error?: string | null) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(purchaseOrders).set({ invoiceWhatsappStatus: status, invoiceWhatsappLastError: error?.slice(0, 500) || null }).where(eq(purchaseOrders.id, id));
+}
+
 export async function getPurchaseOrderById(id: number) {
   const orders = await getPurchaseOrders();
   return orders.find(order => order.id === id) ?? null;

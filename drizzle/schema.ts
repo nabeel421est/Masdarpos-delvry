@@ -956,6 +956,7 @@ export const purchaseOrders = mysqlTable("purchase_orders", {
   status: mysqlEnum("status", ["draft", "sent", "confirmed", "partially_received", "received", "cancelled"]).default("draft").notNull(),
   source: mysqlEnum("source", ["manual", "low_stock"]).default("manual").notNull(),
   whatsappStatus: mysqlEnum("whatsappStatus", ["not_sent", "sent", "failed", "skipped"]).default("not_sent").notNull(),
+  whatsappLastError: text("whatsappLastError"),
   notes: text("notes"),
   totalQuantity: int("totalQuantity").default(0).notNull(),
   createdByAdminId: int("createdByAdminId"),
@@ -964,6 +965,8 @@ export const purchaseOrders = mysqlTable("purchase_orders", {
   invoiceNumber: varchar("invoiceNumber", { length: 40 }),
   invoiceConvertedAt: timestamp("invoiceConvertedAt"),
   invoicePdfUrl: text("invoicePdfUrl"),
+  invoiceWhatsappStatus: mysqlEnum("invoiceWhatsappStatus", ["not_sent", "sent", "failed", "skipped"]).default("not_sent").notNull(),
+  invoiceWhatsappLastError: text("invoiceWhatsappLastError"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

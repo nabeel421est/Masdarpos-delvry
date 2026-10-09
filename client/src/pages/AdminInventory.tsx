@@ -206,7 +206,7 @@ export default function AdminInventory() {
     onError: (error) => toast.error(error.message),
   });
   const convertPurchaseMutation = trpc.store.purchaseOrders.convertToInvoice.useMutation({
-    onSuccess: ({ invoiceNumber, alreadyConverted, invoicePdfUrl }) => { toast.success(`${alreadyConverted ? t("purchaseAlreadyConverted") : t("purchaseConverted")} ${invoiceNumber}`); refreshInventory(); if (invoicePdfUrl) window.open(invoicePdfUrl, "_blank", "noopener,noreferrer"); },
+    onSuccess: ({ invoiceNumber, alreadyConverted, invoicePdfUrl, invoiceWhatsappStatus }) => { toast.success(`${alreadyConverted ? t("purchaseAlreadyConverted") : t("purchaseConverted")} ${invoiceNumber}`); if (invoiceWhatsappStatus === "sent") toast.success("تم إرسال فاتورة PDF للمورد عبر واتساب"); else if (invoiceWhatsappStatus === "failed") toast.warning("تم إنشاء الفاتورة، لكن تعذر إرسالها عبر واتساب"); else toast.info("تم إنشاء الفاتورة دون إرسالها لعدم توفر رقم المورد"); refreshInventory(); if (invoicePdfUrl) window.open(invoicePdfUrl, "_blank", "noopener,noreferrer"); },
     onError: (error) => toast.error(error.message),
   });
   const partialReceiveMutation = trpc.store.purchaseOrders.receive.useMutation({

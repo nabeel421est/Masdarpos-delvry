@@ -612,7 +612,7 @@ export const storeRouter = router({
           const converted = await db.convertPurchaseOrderToInvoice(input.id);
           const order = await db.getPurchaseOrderById(input.id);
           if (!order) throw new Error("أمر التوريد غير موجود");
-          if (order.invoicePdfUrl) return { ...converted, invoicePdfUrl: order.invoicePdfUrl };
+          if (order.invoicePdfUrl) return { ...converted, invoicePdfUrl: order.invoicePdfUrl, invoiceWhatsappStatus: order.invoiceWhatsappStatus === "sent" ? "sent" as const : order.invoiceWhatsappStatus === "failed" ? "failed" as const : "skipped" as const };
           const meta = await purchaseInvoiceStoreMeta();
           const pdf = await generatePurchaseInvoicePdf({
             invoiceNumber: converted.invoiceNumber,
@@ -626,7 +626,27 @@ export const storeRouter = router({
           });
           const uploaded = await uploadPurchaseInvoicePdf(converted.invoiceNumber, pdf);
           await db.setPurchaseOrderInvoicePdfUrl(input.id, uploaded.url);
-          return { ...converted, invoicePdfUrl: uploaded.url };
+          let invoiceWhatsappStatus: "sent" | "failed" | "skipped" = "skipped";
+          if (!order.supplierPhone?.trim()) {
+            await db.updatePurchaseInvoiceWhatsApp(input.id, "skipped", "لا يوجد رقم هاتف للمورد");
+          } else {
+            try {
+              await wa.sendWhatsAppDocument(
+                order.supplierPhone.trim(),
+                pdf.toString("base64"),
+                `${converted.invoiceNumber}.pdf`,
+                `فاتورة مشتريات | Purchase Invoice\nرقم الفاتورة: ${converted.invoiceNumber}\nالمرجع: ${order.reference}\nالمتجر: ${meta.storeName}`,
+                "purchase_invoice"
+              );
+              invoiceWhatsappStatus = "sent";
+              await db.updatePurchaseInvoiceWhatsApp(input.id, "sent");
+            } catch (sendError) {
+              const message = sendError instanceof Error ? sendError.message : "تعذر إرسال فاتورة المشتريات عبر واتساب";
+              invoiceWhatsappStatus = "failed";
+              await db.updatePurchaseInvoiceWhatsApp(input.id, "failed", message);
+            }
+          }
+          return { ...converted, invoicePdfUrl: uploaded.url, invoiceWhatsappStatus };
         } catch (error) {
           throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "تعذر تحويل الطلب إلى فاتورة مشتريات" });
         }
