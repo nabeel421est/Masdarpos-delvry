@@ -5798,10 +5798,16 @@ export async function updatePurchaseOrderCommunication(id: number, status: "sent
   await db.update(purchaseOrders).set({ whatsappStatus: status, ...(status === "sent" ? { status: "sent" as const, sentAt: new Date() } : {}) }).where(eq(purchaseOrders.id, id));
 }
 
-/** استلام أمر التوريد مرة واحدة: يرفع الرصيد ويسجل حركة شراء لكل بند ضمن معاملة واحدة. */
+export async function getPurchaseOrderById(id: number) {
+  const orders = await getPurchaseOrders();
+  return orders.find(order => order.id === id) ?? null;
+}
+
+/** استلام كميات محددة لكل بند، مع تحديث الرصيد وحركة الشراء بشكل ذري. */
 export async function receivePurchaseOrder(
   id: number,
-  adminId?: number | null
+  adminId?: number | null,
+  requestedItems?: { itemId: number; quantity: number }[]
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
@@ -5819,7 +5825,13 @@ export async function receivePurchaseOrder(
       .from(purchaseOrderItems)
       .where(eq(purchaseOrderItems.purchaseOrderId, id));
     if (items.length === 0) throw new Error("لا يحتوي أمر التوريد على بنود");
-    for (const item of items) {
+    const requested = new Map((requestedItems ?? items.map(item => ({ itemId: item.id, quantity: item.quantity - item.receivedQuantity }))).map(item => [item.itemId, item.quantity]));
+    if (requested.size !== (requestedItems ?? items).length) throw new Error("لا يمكن تكرار بند الاستلام");
+    const selected = items.map(item => ({ item, quantity: requested.get(item.id) ?? 0 })).filter(row => row.quantity > 0);
+    if (selected.length === 0) throw new Error("أدخل كمية مستلمة لبند واحد على الأقل");
+    for (const { item, quantity } of selected) {
+      const remaining = item.quantity - item.receivedQuantity;
+      if (!Number.isInteger(quantity) || quantity <= 0 || quantity > remaining) throw new Error(`كمية الاستلام للصنف ${item.productName} تتجاوز الكمية المتبقية`);
       const [product] = await tx
         .select({
           id: storeProducts.id,
@@ -5833,7 +5845,7 @@ export async function receivePurchaseOrder(
           `الصنف المرتبط بالتوريد غير موجود: ${item.productName}`
         );
       const quantityBefore = product.stockQuantity ?? 0;
-      const quantityAfter = quantityBefore + item.quantity;
+      const quantityAfter = quantityBefore + quantity;
       await tx
         .update(storeProducts)
         .set({ stockQuantity: quantityAfter })
@@ -5841,7 +5853,7 @@ export async function receivePurchaseOrder(
       await tx.insert(inventoryMovements).values({
         productId: item.productId,
         movementType: "purchase",
-        quantity: item.quantity,
+        quantity,
         quantityBefore,
         quantityAfter,
         referenceType: "purchase_order",
@@ -5851,14 +5863,31 @@ export async function receivePurchaseOrder(
       });
       await tx
         .update(purchaseOrderItems)
-        .set({ receivedQuantity: item.quantity })
+        .set({ receivedQuantity: item.receivedQuantity + quantity })
         .where(eq(purchaseOrderItems.id, item.id));
     }
+    const updatedItems = await tx.select().from(purchaseOrderItems).where(eq(purchaseOrderItems.purchaseOrderId, id));
+    const fullyReceived = updatedItems.every(item => item.receivedQuantity >= item.quantity);
     await tx
       .update(purchaseOrders)
-      .set({ status: "received", receivedAt: new Date() })
+      .set({ status: fullyReceived ? "received" : "partially_received", ...(fullyReceived ? { receivedAt: new Date() } : {}) })
       .where(eq(purchaseOrders.id, id));
-    return { success: true, receivedItems: items.length };
+    return { success: true, receivedItems: selected.length, fullyReceived };
+  });
+}
+
+/** يحول الطلب المكتمل إلى مرجع فاتورة مشتريات مرة واحدة فقط. */
+export async function convertPurchaseOrderToInvoice(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.transaction(async tx => {
+    const [order] = await tx.select().from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1);
+    if (!order) throw new Error("أمر التوريد غير موجود");
+    if (order.status !== "received") throw new Error("يجب استلام جميع بنود الطلب قبل تحويله إلى فاتورة");
+    if (order.invoiceNumber) return { success: true, invoiceNumber: order.invoiceNumber, alreadyConverted: true };
+    const invoiceNumber = `PINV-${Date.now().toString().slice(-8)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+    await tx.update(purchaseOrders).set({ invoiceNumber, invoiceConvertedAt: new Date() }).where(eq(purchaseOrders.id, id));
+    return { success: true, invoiceNumber, alreadyConverted: false };
   });
 }
 

@@ -484,6 +484,13 @@
       "when": 1791489661822,
       "tag": "0068_daffy_grey_gargoyle",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "5",
+      "when": 1791515364553,
+      "tag": "0069_good_wilson_fisk",
+      "breakpoints": true
     }
   ]
 }

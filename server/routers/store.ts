@@ -554,15 +554,44 @@ export const storeRouter = router({
     }),
 
     receive: adminSessionProcedure
-      .input(z.object({ id: z.number().int().positive() }))
+      .input(z.object({ id: z.number().int().positive(), items: z.array(z.object({ itemId: z.number().int().positive(), quantity: z.number().int().positive() })).max(500).optional() }))
       .mutation(async ({ input, ctx }) => {
         try {
-          return await db.receivePurchaseOrder(input.id, ctx.admin.id);
+          return await db.receivePurchaseOrder(input.id, ctx.admin.id, input.items);
         } catch (error) {
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: error instanceof Error ? error.message : "تعذر استلام أمر التوريد",
           });
+        }
+      }),
+
+    resendWhatsApp: adminSessionProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        try {
+          const order = await db.getPurchaseOrderById(input.id);
+          if (!order) throw new Error("أمر التوريد غير موجود");
+          if (!order.supplierPhone?.trim()) throw new Error("لا يوجد رقم واتساب للمورد");
+          if (!wa.isWhatsAppConfigured()) throw new Error("خدمة واتساب غير مهيأة حالياً");
+          const orderLines = order.items.map(item => `• ${item.productName} × ${item.quantity}${item.unitCost ? ` — ${item.unitCost} BHD` : ""}`).join("\n");
+          const message = `طلب شراء جديد | New Purchase Request\nالمرجع: ${order.reference}\nالمورد: ${order.supplierName ?? "غير محدد"}\n\nالأصناف:\n${orderLines}\n\nيرجى تأكيد التوفر وموعد التسليم.\nPlease confirm availability and delivery date.`;
+          const sent = await wa.trySendWhatsAppMessage(order.supplierPhone.trim(), message, "purchase_order");
+          await db.updatePurchaseOrderCommunication(order.id, sent ? "sent" : "failed");
+          if (!sent) throw new Error("تعذر إعادة إرسال طلب الشراء عبر واتساب");
+          return { success: true };
+        } catch (error) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "تعذر إعادة إرسال الطلب" });
+        }
+      }),
+
+    convertToInvoice: adminSessionProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ input }) => {
+        try {
+          return await db.convertPurchaseOrderToInvoice(input.id);
+        } catch (error) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "تعذر تحويل الطلب إلى فاتورة مشتريات" });
         }
       }),
 
