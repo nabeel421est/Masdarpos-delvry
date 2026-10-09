@@ -5891,6 +5891,12 @@ export async function convertPurchaseOrderToInvoice(id: number) {
   });
 }
 
+export async function setPurchaseOrderInvoicePdfUrl(id: number, url: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(purchaseOrders).set({ invoicePdfUrl: url }).where(eq(purchaseOrders.id, id));
+}
+
 /** تأكيد طلب أرسله النظام للمورد قبل تحويله إلى مستلم. */
 export async function confirmPurchaseOrder(id: number) {
   const db = await getDb();

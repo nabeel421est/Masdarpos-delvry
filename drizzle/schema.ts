@@ -963,6 +963,7 @@ export const purchaseOrders = mysqlTable("purchase_orders", {
   receivedAt: timestamp("receivedAt"),
   invoiceNumber: varchar("invoiceNumber", { length: 40 }),
   invoiceConvertedAt: timestamp("invoiceConvertedAt"),
+  invoicePdfUrl: text("invoicePdfUrl"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

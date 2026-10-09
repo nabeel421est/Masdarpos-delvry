@@ -5,6 +5,26 @@ import { adminSessionProcedure } from "../adminProcedures";
 import * as db from "../db";
 import * as wa from "../whatsappService";
 import { storagePut } from "../storage";
+import { fetchLogoBase64, generatePurchaseInvoicePdf, uploadPurchaseInvoicePdf } from "../invoicePdf";
+
+async function purchaseInvoiceStoreMeta() {
+  let storeName = "المتجر";
+  let storePhone: string | null = null;
+  let storeAddress: string | null = null;
+  let taxNumber: string | null = null;
+  try {
+    const raw = await db.getAppSetting("store_info");
+    if (raw) {
+      const value = JSON.parse(raw) as { name?: string; phone?: string; address?: string; taxNumber?: string; tax_number?: string };
+      storeName = value.name || storeName;
+      storePhone = value.phone || null;
+      storeAddress = value.address || null;
+      taxNumber = value.taxNumber || value.tax_number || null;
+    }
+  } catch { /* use safe defaults */ }
+  const logo = await db.getAppSetting("app_logo_url").catch(() => null);
+  return { storeName, storePhone, storeAddress, taxNumber, logoBase64: await fetchLogoBase64(logo).catch(() => null) };
+}
 
 /** شريحة تسعير حسب الكمية */
 const tierSchema = z.object({
@@ -589,7 +609,24 @@ export const storeRouter = router({
       .input(z.object({ id: z.number().int().positive() }))
       .mutation(async ({ input }) => {
         try {
-          return await db.convertPurchaseOrderToInvoice(input.id);
+          const converted = await db.convertPurchaseOrderToInvoice(input.id);
+          const order = await db.getPurchaseOrderById(input.id);
+          if (!order) throw new Error("أمر التوريد غير موجود");
+          if (order.invoicePdfUrl) return { ...converted, invoicePdfUrl: order.invoicePdfUrl };
+          const meta = await purchaseInvoiceStoreMeta();
+          const pdf = await generatePurchaseInvoicePdf({
+            invoiceNumber: converted.invoiceNumber,
+            reference: order.reference,
+            createdAt: order.invoiceConvertedAt ?? new Date(),
+            ...meta,
+            supplierName: order.supplierName,
+            supplierPhone: order.supplierPhone,
+            items: order.items,
+            status: order.status,
+          });
+          const uploaded = await uploadPurchaseInvoicePdf(converted.invoiceNumber, pdf);
+          await db.setPurchaseOrderInvoicePdfUrl(input.id, uploaded.url);
+          return { ...converted, invoicePdfUrl: uploaded.url };
         } catch (error) {
           throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "تعذر تحويل الطلب إلى فاتورة مشتريات" });
         }

@@ -590,6 +590,57 @@ export async function uploadInvoicePdf(orderNumber: string, pdf: Buffer) {
   return storagePut(`invoices/${orderNumber}.pdf`, pdf, "application/pdf");
 }
 
+export type PurchaseInvoicePdfData = {
+  invoiceNumber: string;
+  reference: string;
+  createdAt: Date;
+  storeName: string;
+  storePhone?: string | null;
+  storeAddress?: string | null;
+  taxNumber?: string | null;
+  logoBase64?: string | null;
+  supplierName?: string | null;
+  supplierPhone?: string | null;
+  items: Array<{ productName: string; quantity: number; receivedQuantity: number; unitCost?: string | number | null }>;
+  status: string;
+};
+
+/** فاتورة مشتريات رسمية ثنائية اللغة، تُنشأ عند تحويل أمر التوريد المكتمل. */
+export async function generatePurchaseInvoicePdf(data: PurchaseInvoicePdfData): Promise<Buffer> {
+  await loadFonts();
+  const total = data.items.reduce((sum, item) => sum + Number(item.unitCost ?? 0) * item.quantity, 0);
+  const receivedTotal = data.items.reduce((sum, item) => sum + Number(item.unitCost ?? 0) * item.receivedQuantity, 0);
+  const date = new Date(data.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Bahrain", dateStyle: "short", timeStyle: "short" });
+  const rows = data.items.map((item) => [
+    { text: fmt(Number(item.unitCost ?? 0) * item.quantity), alignment: "center" as const },
+    { text: fmt(Number(item.unitCost ?? 0)), alignment: "center" as const },
+    { text: `${item.receivedQuantity}/${item.quantity}`, alignment: "center" as const },
+    { text: rtl(item.productName), alignment: "right" as const },
+  ]);
+  const line = (label: string, value: string, bold = false) => ({ columns: [{ text: value, alignment: "left" as const, bold }, { text: rtl(label), alignment: "right" as const, bold }], margin: [0, 3, 0, 3] as [number, number, number, number] });
+  const doc: TDocumentDefinitions = {
+    pageSize: "A4",
+    pageMargins: [42, 36, 42, 42],
+    defaultStyle: { font: "Cairo", fontSize: 9, color: "#172033" },
+    content: [
+      { columns: [data.logoBase64 ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [72, 72], width: 82 } : { text: "", width: 82 }, { stack: [{ text: rtl(data.storeName), alignment: "center", fontSize: 22, bold: true, color: BRAND.primaryDark }, data.storeAddress ? { text: rtl(data.storeAddress), alignment: "center", fontSize: 9, color: BRAND.muted } : ""] }], columnGap: 8, margin: [0, 0, 0, 3] },
+      { text: rtl("فاتورة مشتريات | PURCHASE INVOICE"), alignment: "center", fontSize: 12, bold: true, color: BRAND.primary },
+      { text: [data.taxNumber ? rtl(`الرقم الضريبي: ${data.taxNumber}`) : "", data.storePhone ? `  |  ${data.storePhone}` : ""], alignment: "center", color: BRAND.muted, margin: [0, 4, 0, 14] },
+      { canvas: [{ type: "line", x1: 0, y1: 0, x2: 510, y2: 0, lineWidth: 2, lineColor: BRAND.primary }] },
+      { columns: [{ stack: [line("رقم الفاتورة | Invoice No.", data.invoiceNumber, true), line("المرجع | Reference", data.reference), line("التاريخ | Date", date)] }, { stack: [line("المورد | Supplier", data.supplierName || "غير محدد", true), line("الهاتف | Phone", data.supplierPhone || "—"), line("الحالة | Status", data.status === "received" ? "مستلم | Received" : data.status)] }], columnGap: 24, margin: [0, 14, 0, 16] },
+      { table: { headerRows: 1, widths: ["auto", "auto", 58, "*"], body: [[{ text: rtl("الإجمالي | Total"), bold: true, alignment: "center" }, { text: rtl("تكلفة الوحدة | Unit Cost"), bold: true, alignment: "center" }, { text: rtl("المستلم/المطلوب | Received/Ordered"), bold: true, alignment: "center" }, { text: rtl("الصنف | Item"), bold: true, alignment: "right" }], ...rows] }, layout: { fillColor: (row: number) => row === 0 ? BRAND.light : row % 2 ? "#ffffff" : "#f8fafc", hLineColor: () => BRAND.border, vLineColor: () => "#e2e8f0", paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 7, paddingBottom: () => 7 } },
+      { stack: [line("إجمالي الطلب | Ordered total", fmt(total)), line("قيمة المستلم | Received value", fmt(receivedTotal)), { canvas: [{ type: "line", x1: 0, y1: 0, x2: 510, y2: 0, lineWidth: 1, lineColor: BRAND.border }] }, line("الإجمالي المستحق | Total", fmt(receivedTotal), true)], margin: [0, 16, 0, 0] },
+      { text: rtl("تم إنشاء هذه الفاتورة رسمياً من أمر شراء مكتمل الاستلام. | This invoice was generated from a fully received purchase order."), alignment: "center", fontSize: 8, color: BRAND.muted, margin: [0, 28, 0, 0] },
+    ],
+  };
+  const pm = pdfmake as unknown as { createPdf: (definition: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };
+  return Buffer.from(await pm.createPdf(doc).getBuffer());
+}
+
+export async function uploadPurchaseInvoicePdf(invoiceNumber: string, pdf: Buffer) {
+  return storagePut(`purchase-invoices/${invoiceNumber}.pdf`, pdf, "application/pdf");
+}
+
 export type ShiftDailyReportData = {
   reportNumber: string;
   createdAt: Date;

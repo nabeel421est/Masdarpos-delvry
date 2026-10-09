@@ -206,7 +206,7 @@ export default function AdminInventory() {
     onError: (error) => toast.error(error.message),
   });
   const convertPurchaseMutation = trpc.store.purchaseOrders.convertToInvoice.useMutation({
-    onSuccess: ({ invoiceNumber, alreadyConverted }) => { toast.success(`${alreadyConverted ? t("purchaseAlreadyConverted") : t("purchaseConverted")} ${invoiceNumber}`); refreshInventory(); },
+    onSuccess: ({ invoiceNumber, alreadyConverted, invoicePdfUrl }) => { toast.success(`${alreadyConverted ? t("purchaseAlreadyConverted") : t("purchaseConverted")} ${invoiceNumber}`); refreshInventory(); if (invoicePdfUrl) window.open(invoicePdfUrl, "_blank", "noopener,noreferrer"); },
     onError: (error) => toast.error(error.message),
   });
   const partialReceiveMutation = trpc.store.purchaseOrders.receive.useMutation({
