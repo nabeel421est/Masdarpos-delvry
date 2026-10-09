@@ -266,6 +266,9 @@ export const storeRouter = router({
     .input(z.object({ productId: z.number().int().positive() }))
     .query(async ({ input }) => db.getStoreProductSuppliers(input.productId)),
 
+  /** قائمة الموردين الفريدة المحفوظة مسبقاً لاستخدامها في بطاقات الأصناف. */
+  listSavedSuppliers: adminSessionProcedure.query(async () => db.listSavedStoreSuppliers()),
+
   /** مواد الصنف التجميعي أو التصنيعي لإظهارها وتعديلها في معالج الإدارة. */
   listProductCompositeItems: adminSessionProcedure
     .input(z.object({ productId: z.number().int().positive() }))

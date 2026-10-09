@@ -5197,6 +5197,26 @@ export async function getStoreProductSuppliers(productId: number) {
     );
 }
 
+/** قائمة فريدة بالموردين المحفوظين في بطاقات الأصناف، مع رقم الهاتف المتاح. */
+export async function listSavedStoreSuppliers() {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({ supplierName: storeProductSuppliers.supplierName, phone: storeProductSuppliers.phone })
+    .from(storeProductSuppliers)
+    .orderBy(storeProductSuppliers.supplierName);
+  const unique = new Map<string, { supplierName: string; phone: string | null }>();
+  for (const row of rows) {
+    const key = row.supplierName.trim().toLocaleLowerCase();
+    if (!key) continue;
+    const current = unique.get(key);
+    if (!current || (!current.phone && row.phone)) {
+      unique.set(key, { supplierName: row.supplierName, phone: row.phone });
+    }
+  }
+  return Array.from(unique.values());
+}
+
 /** استبدال قائمة الموردين كاملة ضمن معاملة واحدة بعد حفظ الصنف. */
 export async function replaceStoreProductSuppliers(
   productId: number,
