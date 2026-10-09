@@ -200,6 +200,21 @@ export default function AdminInventory() {
     },
     onError: (error) => toast.error(error.message),
   });
+  const autoCreateLowStockMutation = trpc.store.purchaseOrders.autoCreateLowStock.useMutation({
+    onSuccess: ({ created }) => {
+      if (created.length > 0) {
+        toast.success(`${t("purchaseAutoCreated")} (${created.length})`);
+        refreshInventory();
+      }
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const autoSyncStarted = useRef(false);
+  useEffect(() => {
+    if (autoSyncStarted.current) return;
+    autoSyncStarted.current = true;
+    autoCreateLowStockMutation.mutate();
+  }, []);
   const receivePurchaseMutation = trpc.store.purchaseOrders.receive.useMutation({
     onSuccess: () => {
       toast.success(t("inventoryPurchaseReceived"));

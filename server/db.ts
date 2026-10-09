@@ -5380,6 +5380,7 @@ export async function decrementStoreStock(
       });
     }
   });
+  await ensureLowStockPurchaseOrders();
 }
 /** زيادة عداد المباع من كمية العرض (فقط للأصناف ذات saleQuantity محددة، مع سقف عند الكمية المحددة) */
 export async function incrementSaleSoldCount(
@@ -5525,7 +5526,7 @@ export async function adjustStoreStock(data: {
   }
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.transaction(async tx => {
+  const result = await db.transaction(async tx => {
     const [product] = await tx
       .select({
         id: storeProducts.id,
@@ -5563,6 +5564,8 @@ export async function adjustStoreStock(data: {
       quantityChange: actualChange,
     };
   });
+  await ensureLowStockPurchaseOrders(data.adminId);
+  return result;
 }
 
 /** اعتماد كمية فعلية بعد الجرد مع حفظ الفرق في سجل تدقيق واضح. */
@@ -5577,7 +5580,7 @@ export async function setInventoryCount(data: {
   }
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.transaction(async tx => {
+  const result = await db.transaction(async tx => {
     const [product] = await tx
       .select({
         id: storeProducts.id,
@@ -5611,6 +5614,8 @@ export async function setInventoryCount(data: {
       quantityChange,
     };
   });
+  await ensureLowStockPurchaseOrders(data.adminId);
+  return result;
 }
 
 /**
@@ -5639,7 +5644,7 @@ export async function applyInventoryCounts(data: {
 
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  return db.transaction(async tx => {
+  const result = await db.transaction(async tx => {
     const products = await tx
       .select({
         id: storeProducts.id,
@@ -5690,6 +5695,8 @@ export async function applyInventoryCounts(data: {
     }
     return { applied };
   });
+  await ensureLowStockPurchaseOrders(data.adminId);
+  return result;
 }
 
 type PurchaseOrderInput = {
@@ -5816,6 +5823,39 @@ export async function getLowStockPurchaseSuggestions() {
     suggestedQuantity: row.reorderQuantity ?? Math.max(1, Number(row.reorderPoint ?? 0) * 2 - Number(row.stockQuantity ?? 0)),
     suggestedUnitLabel: row.purchaseUnitLabel || row.unitLabel || null,
   }));
+}
+
+/** إنشاء طلبات إعادة توريد تلقائياً، مجمعة حسب المورد الأساسي، دون تكرار طلب مفتوح للصنف. */
+export async function ensureLowStockPurchaseOrders(adminId?: number | null) {
+  const db = await getDb();
+  if (!db) return { created: [] as { id: number; reference: string; supplierName: string }[], skipped: 0 };
+  const [suggestions, openOrders, openItems] = await Promise.all([
+    getLowStockPurchaseSuggestions(),
+    db.select({ id: purchaseOrders.id, status: purchaseOrders.status }).from(purchaseOrders).where(inArray(purchaseOrders.status, ["draft", "sent", "confirmed", "partially_received"])),
+    db.select({ purchaseOrderId: purchaseOrderItems.purchaseOrderId, productId: purchaseOrderItems.productId }).from(purchaseOrderItems),
+  ]);
+  const openOrderIds = new Set(openOrders.map(order => order.id));
+  const alreadyRequested = new Set(openItems.filter(item => openOrderIds.has(item.purchaseOrderId)).map(item => item.productId));
+  const groups = new Map<string, { supplierName: string; supplierPhone: string | null; items: { productId: number; quantity: number; purchaseUnitLabel: string | null; unitCost: string | null }[] }>();
+  let skipped = 0;
+  for (const item of suggestions) {
+    if (alreadyRequested.has(item.productId) || !item.supplierName?.trim()) {
+      skipped += 1;
+      continue;
+    }
+    const supplierName = item.supplierName.trim();
+    const supplierPhone = item.supplierPhone?.trim() || null;
+    const key = `${supplierName.toLocaleLowerCase()}|${supplierPhone ?? ""}`;
+    const group = groups.get(key) ?? { supplierName, supplierPhone, items: [] };
+    group.items.push({ productId: item.productId, quantity: item.suggestedQuantity, purchaseUnitLabel: item.suggestedUnitLabel, unitCost: item.unitCost ? String(item.unitCost) : null });
+    groups.set(key, group);
+  }
+  const created: { id: number; reference: string; supplierName: string }[] = [];
+  for (const group of Array.from(groups.values())) {
+    const order = await createPurchaseOrder({ supplierName: group.supplierName, supplierPhone: group.supplierPhone, source: "low_stock", notes: "تم الإنشاء تلقائياً عند بلوغ حد إعادة الطلب", createdByAdminId: adminId ?? null, items: group.items });
+    created.push({ id: order.id, reference: order.reference, supplierName: group.supplierName });
+  }
+  return { created, skipped };
 }
 
 export async function updatePurchaseOrderCommunication(id: number, status: "sent" | "failed" | "skipped") {

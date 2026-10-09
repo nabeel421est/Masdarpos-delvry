@@ -547,6 +547,32 @@ export const storeRouter = router({
 
     lowStockSuggestions: adminSessionProcedure.query(async () => db.getLowStockPurchaseSuggestions()),
 
+    autoCreateLowStock: adminSessionProcedure.mutation(async ({ ctx }) => {
+      const result = await db.ensureLowStockPurchaseOrders(ctx.admin.id);
+      for (const created of result.created) {
+        const order = await db.getPurchaseOrderById(created.id);
+        if (!order?.supplierPhone?.trim()) {
+          await db.updatePurchaseOrderCommunication(created.id, "skipped");
+          continue;
+        }
+        if (!wa.isWhatsAppConfigured()) {
+          await db.updatePurchaseOrderCommunication(created.id, "skipped");
+          continue;
+        }
+        const orderLines = order.items
+          .map(item => `• ${item.productName} × ${item.quantity}${item.purchaseUnitLabel ? ` (${item.purchaseUnitLabel})` : ""}`)
+          .join("\n");
+        const message = `طلب إعادة توريد تلقائي | Automatic Reorder\nالمرجع: ${order.reference}\nالمورد: ${order.supplierName ?? "غير محدد"}\n\nالأصناف:\n${orderLines}\n\nتم إنشاء الطلب لأن الرصيد بلغ حد إعادة الطلب.\nThe order was created automatically because stock reached its reorder point.`;
+        try {
+          const sent = await wa.trySendWhatsAppMessage(order.supplierPhone.trim(), message, "purchase_order");
+          await db.updatePurchaseOrderCommunication(created.id, sent ? "sent" : "failed");
+        } catch {
+          await db.updatePurchaseOrderCommunication(created.id, "failed");
+        }
+      }
+      return result;
+    }),
+
     report: adminSessionProcedure
       .input(z.object({ fromTs: z.number().int().optional().nullable(), toTs: z.number().int().optional().nullable() }).optional())
       .query(async ({ input }) => db.getPurchaseOrderReport(input?.fromTs ? new Date(input.fromTs) : null, input?.toTs ? new Date(input.toTs) : null)),
