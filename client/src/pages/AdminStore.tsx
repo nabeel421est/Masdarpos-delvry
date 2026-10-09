@@ -100,6 +100,8 @@ type ProductRow = {
   outOfStockBehavior: "badge" | "hide";
   costPrice: string | null;
   unitLabel: string | null;
+  purchaseUnitLabel: string | null;
+  reorderQuantity: number | null;
   unitConversions: string | null;
   barcode: string | null;
   tierPrices: string | null;
@@ -146,6 +148,8 @@ const emptyForm = {
   outOfStockBehavior: "badge" as "badge" | "hide",
   costPrice: "",
   unitLabel: "",
+  purchaseUnitLabel: "",
+  reorderQuantity: "",
   unitConversions: [] as UnitConversionForm[],
   barcode: "",
   tiers: [] as TierForm[],
@@ -383,6 +387,8 @@ export default function AdminStore() {
       outOfStockBehavior: p.outOfStockBehavior ?? "badge",
       costPrice: p.costPrice != null ? String(Number(p.costPrice)) : "",
       unitLabel: p.unitLabel ?? "",
+      purchaseUnitLabel: p.purchaseUnitLabel ?? "",
+      reorderQuantity: p.reorderQuantity != null ? String(p.reorderQuantity) : "",
       unitConversions,
       barcode: p.barcode ?? "",
       tiers,
@@ -757,6 +763,8 @@ export default function AdminStore() {
       outOfStockBehavior: form.outOfStockBehavior,
       costPrice,
       unitLabel: form.unitLabel.trim() || null,
+      purchaseUnitLabel: form.purchaseUnitLabel.trim() || null,
+      reorderQuantity: form.reorderQuantity.trim() ? Number(form.reorderQuantity) : null,
       unitConversions: cleanUnitConversions.length > 0 ? cleanUnitConversions : null,
       barcode: form.barcode.trim() || null,
       tierPrices: sortedTiers.length > 0 ? sortedTiers : null,
@@ -1354,6 +1362,8 @@ export default function AdminStore() {
                     <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4"><Label className="text-emerald-900">{t("storeStockQuantity")}</Label><Input type="number" min="0" dir="ltr" value={form.stockQuantity} onChange={(event) => setForm((value) => ({ ...value, stockQuantity: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] text-emerald-800/70">{t("storeStockHint")}</p></div>
                     <div className="rounded-2xl border border-sky-200 bg-sky-50/60 p-4"><Label className="text-sky-900">{t("storeMaxPerOrder")}</Label><Input type="number" min="1" dir="ltr" value={form.maxPerOrder} onChange={(event) => setForm((value) => ({ ...value, maxPerOrder: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] text-sky-800/70">{t("storeMaxPerOrderHint")}</p></div>
                     <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4"><Label className="text-amber-900">{t("storeReorderPoint")}</Label><Input type="number" min="0" dir="ltr" value={form.reorderPoint} onChange={(event) => setForm((value) => ({ ...value, reorderPoint: event.target.value }))} placeholder={t("storeReorderPointPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] leading-relaxed text-amber-800/70">{t("storeStockAlertHint")}</p></div>
+                    <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4"><Label className="text-indigo-900">{t("storePurchaseQuantity")}</Label><Input type="number" min="1" dir="ltr" value={form.reorderQuantity} onChange={(event) => setForm((value) => ({ ...value, reorderQuantity: event.target.value }))} placeholder={t("storePurchaseQuantityPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] leading-relaxed text-indigo-800/70">{t("storePurchaseQuantityHint")}</p></div>
+                    <div className="rounded-2xl border border-cyan-200 bg-cyan-50/70 p-4"><Label className="text-cyan-900">{t("storePurchaseUnit")}</Label><Input value={form.purchaseUnitLabel} onChange={(event) => setForm((value) => ({ ...value, purchaseUnitLabel: event.target.value }))} placeholder={t("storePurchaseUnitPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] leading-relaxed text-cyan-800/70">{t("storePurchaseUnitHint")}</p></div>
                     <div className="flex items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4"><div><Label className="text-amber-950">{t("storeStockAlertEnabled")}</Label><p className="mt-1 max-w-xs text-[11px] leading-relaxed text-amber-800/70">{t("storeStockAlertHint")}</p></div><Switch checked={form.stockAlertEnabled} onCheckedChange={(value) => setForm((current) => ({ ...current, stockAlertEnabled: value }))} /></div>
                     <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 sm:col-span-2"><Label>{t("storeOutOfStockBehavior")}</Label><Select value={form.outOfStockBehavior} onValueChange={(value) => setForm((current) => ({ ...current, outOfStockBehavior: value as "badge" | "hide" }))}><SelectTrigger className="h-11"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="badge">{t("storeOobBadge")}</SelectItem><SelectItem value="hide">{t("storeOobHide")}</SelectItem></SelectContent></Select><p className="text-[11px] text-muted-foreground">{t("storeStockHint")}</p></div>
                   </div>
@@ -1545,6 +1555,7 @@ export default function AdminStore() {
                           <TableCell className="py-3"><Badge variant="outline" className="border-violet-200 bg-violet-50 text-violet-700">{productTypeLabel}</Badge></TableCell>
                           <TableCell className="py-3"><div dir="ltr" className="whitespace-nowrap"><p className={`font-bold ${p.salePrice != null ? "text-rose-600" : "text-sky-700"}`}>{Number(p.salePrice ?? p.price).toFixed(3)} {t("currencyBHD")}</p>{p.salePrice != null && <p className="text-[11px] text-muted-foreground line-through">{Number(p.price).toFixed(3)}</p>}</div></TableCell>
                           <TableCell className="py-3"><Badge variant="outline" className={stockClass}>{stockLabel}</Badge>{p.salePrice != null && p.saleQuantity != null && p.saleQuantity > 0 && <p className="mt-1 text-[10px] text-muted-foreground">{t("storeSaleProgressLabel")} {Math.min(p.saleSoldCount, p.saleQuantity)}/{p.saleQuantity}</p>}</TableCell>
+                          <TableCell className="py-3"><p className="max-w-36 truncate text-xs font-semibold text-indigo-800">{t("storeSupplierSummaryPending")}</p><p className="mt-1 text-[10px] text-muted-foreground">{p.reorderQuantity ?? "—"} {p.purchaseUnitLabel || p.unitLabel || ""}</p></TableCell>
                           <TableCell className="py-3"><div className="flex items-center gap-2"><Badge className={p.isActive ? "bg-emerald-600 text-white hover:bg-emerald-600" : "bg-slate-500 text-white hover:bg-slate-500"}>{p.isActive ? t("storeStatusActive") : t("storeHidden")}</Badge><Switch checked={p.isActive} onCheckedChange={(value) => toggleMutation.mutate({ id: p.id, isActive: value })} aria-label={p.isActive ? t("storeStatusActive") : t("storeHidden")} /></div></TableCell>
                           <TableCell className="py-3"><div className="flex items-center gap-1"><Button size="icon" variant="outline" className="h-8 w-8 border-sky-200 text-sky-700 hover:bg-sky-50" aria-label={t("storeEditProduct")} onClick={() => openEdit(p as ProductRow)}><Pencil className="h-3.5 w-3.5" /></Button><Button size="icon" variant="outline" className="h-8 w-8 border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700" aria-label={t("delete")} onClick={() => setDeleteTarget(p as ProductRow)}><Trash2 className="h-3.5 w-3.5" /></Button></div></TableCell>
                         </TableRow>

@@ -601,7 +601,7 @@ export type PurchaseInvoicePdfData = {
   logoBase64?: string | null;
   supplierName?: string | null;
   supplierPhone?: string | null;
-  items: Array<{ productName: string; quantity: number; receivedQuantity: number; unitCost?: string | number | null }>;
+  items: Array<{ productName: string; quantity: number; receivedQuantity: number; purchaseUnitLabel?: string | null; unitCost?: string | number | null }>;
   status: string;
 };
 
@@ -614,7 +614,7 @@ export async function generatePurchaseInvoicePdf(data: PurchaseInvoicePdfData): 
   const rows = data.items.map((item) => [
     { text: fmt(Number(item.unitCost ?? 0) * item.quantity), alignment: "center" as const },
     { text: fmt(Number(item.unitCost ?? 0)), alignment: "center" as const },
-    { text: `${item.receivedQuantity}/${item.quantity}`, alignment: "center" as const },
+    { text: `${item.receivedQuantity}/${item.quantity}${item.purchaseUnitLabel ? `\n${rtl(item.purchaseUnitLabel)}` : ""}`, alignment: "center" as const },
     { text: rtl(item.productName), alignment: "right" as const },
   ]);
   const line = (label: string, value: string, bold = false) => ({ columns: [{ text: value, alignment: "left" as const, bold }, { text: rtl(label), alignment: "right" as const, bold }], margin: [0, 3, 0, 3] as [number, number, number, number] });

@@ -868,6 +868,10 @@ export const storeProducts = mysqlTable("store_products", {
   costPrice: decimal("costPrice", { precision: 10, scale: 3 }),
   /** وحدة بيع الصنف، مثل حبة أو كرتون أو كغ */
   unitLabel: varchar("unitLabel", { length: 40 }),
+  /** وحدة التوريد التي يطلب بها الصنف من المورد، مثل كرتون أو صندوق */
+  purchaseUnitLabel: varchar("purchaseUnitLabel", { length: 40 }),
+  /** كمية التوريد المقترحة تلقائياً عند بلوغ حد إعادة الطلب */
+  reorderQuantity: int("reorderQuantity"),
   /** معاملات الوحدات البديلة نسبةً إلى وحدة البيع الأساسية — JSON: [{label, factor}] مثل كرتون = 12 حبة */
   unitConversions: text("unitConversions"),
   /** رقم الباركود (اختياري) */
@@ -979,6 +983,8 @@ export const purchaseOrderItems = mysqlTable("purchase_order_items", {
   productId: int("productId").notNull(),
   productName: varchar("productName", { length: 200 }).notNull(),
   quantity: int("quantity").notNull(),
+  /** وحدة الطلب وقت إنشاء المستند، لتبقى الرسالة والفاتورة التاريخية دقيقة */
+  purchaseUnitLabel: varchar("purchaseUnitLabel", { length: 40 }),
   receivedQuantity: int("receivedQuantity").default(0).notNull(),
   unitCost: decimal("unitCost", { precision: 10, scale: 3 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

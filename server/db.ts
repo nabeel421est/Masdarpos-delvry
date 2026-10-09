@@ -5678,7 +5678,7 @@ type PurchaseOrderInput = {
   source?: "manual" | "low_stock";
   notes?: string | null;
   createdByAdminId?: number | null;
-  items: { productId: number; quantity: number; unitCost?: string | null }[];
+  items: { productId: number; quantity: number; purchaseUnitLabel?: string | null; unitCost?: string | null }[];
 };
 
 /** إنشاء أمر توريد بمستند مستقل وبنود تحمل لقطة من أسماء الأصناف. */
@@ -5689,7 +5689,7 @@ export async function createPurchaseOrder(data: PurchaseOrderInput) {
   if (!db) throw new Error("Database not available");
   const ids = Array.from(new Set(data.items.map(item => item.productId)));
   const products = await db
-    .select({ id: storeProducts.id, name: storeProducts.name })
+    .select({ id: storeProducts.id, name: storeProducts.name, purchaseUnitLabel: storeProducts.purchaseUnitLabel, unitLabel: storeProducts.unitLabel })
     .from(storeProducts)
     .where(inArray(storeProducts.id, ids));
   const productsById = new Map(products.map(product => [product.id, product]));
@@ -5724,6 +5724,7 @@ export async function createPurchaseOrder(data: PurchaseOrderInput) {
         productId: item.productId,
         productName: productsById.get(item.productId)!.name,
         quantity: item.quantity,
+        purchaseUnitLabel: item.purchaseUnitLabel?.trim() || productsById.get(item.productId)!.purchaseUnitLabel || productsById.get(item.productId)!.unitLabel || null,
         unitCost: item.unitCost ?? null,
       }))
     );
@@ -5734,6 +5735,7 @@ export async function createPurchaseOrder(data: PurchaseOrderInput) {
         productId: item.productId,
         productName: productsById.get(item.productId)!.name,
         quantity: item.quantity,
+        purchaseUnitLabel: item.purchaseUnitLabel?.trim() || productsById.get(item.productId)!.purchaseUnitLabel || productsById.get(item.productId)!.unitLabel || null,
         unitCost: item.unitCost ?? null,
       })),
     };
@@ -5773,10 +5775,13 @@ export async function getLowStockPurchaseSuggestions() {
       productName: storeProducts.name,
       stockQuantity: storeProducts.stockQuantity,
       reorderPoint: storeProducts.reorderPoint,
+      reorderQuantity: storeProducts.reorderQuantity,
       unitCost: storeProducts.costPrice,
       supplierName: storeProductSuppliers.supplierName,
       supplierPhone: storeProductSuppliers.phone,
       supplierIsPrimary: storeProductSuppliers.isPrimary,
+      purchaseUnitLabel: storeProducts.purchaseUnitLabel,
+      unitLabel: storeProducts.unitLabel,
     })
     .from(storeProducts)
     .leftJoin(storeProductSuppliers, eq(storeProductSuppliers.productId, storeProducts.id))
@@ -5788,7 +5793,8 @@ export async function getLowStockPurchaseSuggestions() {
   }
   return Array.from(byProduct.values()).map(row => ({
     ...row,
-    suggestedQuantity: Math.max(1, Number(row.reorderPoint ?? 0) * 2 - Number(row.stockQuantity ?? 0)),
+    suggestedQuantity: row.reorderQuantity ?? Math.max(1, Number(row.reorderPoint ?? 0) * 2 - Number(row.stockQuantity ?? 0)),
+    suggestedUnitLabel: row.purchaseUnitLabel || row.unitLabel || null,
   }));
 }
 

@@ -75,6 +75,8 @@ const productInput = z.object({
   outOfStockBehavior: z.enum(["badge", "hide"]).default("badge"),
   costPrice: z.number().min(0).max(9999999).optional().nullable(),
   unitLabel: z.string().trim().max(40).optional().nullable(),
+  purchaseUnitLabel: z.string().trim().max(40).optional().nullable(),
+  reorderQuantity: z.number().int().min(1).max(9999999).optional().nullable(),
   unitConversions: z.array(unitConversionSchema).max(6).optional().nullable(),
   barcode: z.string().max(64).optional().nullable(),
   tierPrices: z.array(tierSchema).max(3).optional().nullable(),
@@ -158,6 +160,7 @@ const purchaseOrderInput = z.object({
       z.object({
         productId: z.number().int().positive(),
         quantity: z.number().int().min(1).max(9999999),
+        purchaseUnitLabel: z.string().trim().max(40).optional().nullable(),
         unitCost: z.number().min(0).max(9999999).optional().nullable(),
       })
     )
@@ -295,6 +298,8 @@ export const storeRouter = router({
       outOfStockBehavior: input.outOfStockBehavior,
       costPrice: input.costPrice != null ? String(input.costPrice) : null,
       unitLabel: input.unitLabel?.trim() || null,
+      purchaseUnitLabel: input.purchaseUnitLabel?.trim() || null,
+      reorderQuantity: input.reorderQuantity ?? null,
       unitConversions: unitConversionsToJson(input.unitConversions),
       barcode: input.barcode?.trim() || null,
       tierPrices: tiersToJson(input.tierPrices),
@@ -359,6 +364,8 @@ export const storeRouter = router({
         outOfStockBehavior: input.outOfStockBehavior,
         costPrice: input.costPrice != null ? String(input.costPrice) : null,
         unitLabel: input.unitLabel?.trim() || null,
+        purchaseUnitLabel: input.purchaseUnitLabel?.trim() || null,
+        reorderQuantity: input.reorderQuantity ?? null,
         unitConversions: unitConversionsToJson(input.unitConversions),
         barcode: input.barcode?.trim() || null,
         tierPrices: tiersToJson(input.tierPrices),
@@ -552,6 +559,7 @@ export const storeRouter = router({
           items: input.items.map((item) => ({
             productId: item.productId,
             quantity: item.quantity,
+            purchaseUnitLabel: item.purchaseUnitLabel,
             unitCost: item.unitCost != null ? String(item.unitCost) : null,
           })),
         });
