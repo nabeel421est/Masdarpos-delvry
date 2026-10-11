@@ -760,16 +760,16 @@ export default function MasdarPosPaymentSplit() {
     return <div className="min-h-screen bg-white" />;
 
   return (
-    <div className="min-h-[100svh] bg-white font-sans text-[#17212a]" dir={dir}>
+    <div className="min-h-[100svh] bg-[linear-gradient(135deg,#eaf5fb_0%,#f7fbfd_52%,#e8f7f1_100%)] font-sans text-[#17212a]" dir={dir}>
       <main
-        className="mx-auto flex min-h-[100svh] w-full max-w-[660px] flex-col overflow-hidden bg-white"
+        className="mx-auto flex min-h-[100svh] w-full max-w-[720px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.18)] sm:my-3 sm:min-h-[calc(100svh-1.5rem)] sm:rounded-2xl"
         aria-label={isArabic ? "دفع فاتورة البيع" : "Sale invoice payment"}
       >
-        <header className="grid h-[42px] shrink-0 grid-cols-[1fr_1.9fr] bg-gradient-to-l from-[#216596] to-[#348dcc] text-white">
+        <header className="grid h-[68px] shrink-0 grid-cols-[1fr_2fr] border-b-2 border-[#174f7b] bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc] text-white">
           <button
             type="button"
             onClick={() => navigate(saleUrl)}
-            className="flex items-center justify-center gap-1 bg-[#e91d68] text-[15px] font-semibold transition-colors hover:bg-[#d9165c]"
+            className="flex items-center justify-center gap-1 bg-[#e91d68] text-[15px] font-semibold transition-colors hover:bg-[#d9165c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
           >
             <X className="h-4 w-4" strokeWidth={2.4} />
             {isArabic ? "إغلاق" : "Close"}
@@ -785,10 +785,10 @@ export default function MasdarPosPaymentSplit() {
               : `Offline mode — cash sales are saved on this device and synced when online${offlineSalesCount ? ` · ${offlineSalesCount} queued` : ""}`}
           </div>
         ) : null}
-        <section className="space-y-3 px-4 py-3">
+        <section className="mx-3 mt-3 space-y-3 rounded-2xl border border-[#c9deed] bg-[#f7fbfd] p-3 shadow-sm sm:mx-4">
           <div className="grid grid-cols-[auto_1fr] items-center gap-4 text-[15px] font-semibold">
             <span>{isArabic ? "اختيار محطة" : "Select terminal"}</span>
-            <span className="flex h-[32px] items-center justify-between border border-[#8ab8d8] bg-sky-50 px-2 text-[14px] font-medium text-[#15496e]">
+              <span className="flex h-[38px] items-center justify-between rounded-lg border border-[#8ab8d8] bg-sky-50 px-3 text-[14px] font-medium text-[#15496e]">
               {currentTerminal
                 ? `${currentTerminal.name}${currentTerminal.code ? ` (${currentTerminal.code})` : ""}`
                 : isArabic
@@ -799,7 +799,7 @@ export default function MasdarPosPaymentSplit() {
           </div>
           <div className="grid grid-cols-[auto_1fr] items-center gap-4 text-[15px] font-semibold">
             <span>{isArabic ? "قالب الفاتورة" : "Invoice template"}</span>
-            <span className="flex h-[32px] items-center justify-between border border-[#8ab8d8] bg-white px-2 text-[14px] font-medium text-[#235f8b]">
+            <span className="flex h-[38px] items-center justify-between rounded-lg border border-[#8ab8d8] bg-white px-3 text-[14px] font-medium text-[#235f8b]">
               {isArabic
                 ? "فاتورة ضريبية مبسطة مع الشعار"
                 : "Simplified tax invoice with logo"}
@@ -808,7 +808,7 @@ export default function MasdarPosPaymentSplit() {
           </div>
         </section>
         {selectedCustomer && isOnline ? (
-          <section className="mx-4 mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[#6d5315]">
+          <section className="mx-3 mb-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3 text-[#6d5315] shadow-sm sm:mx-4">
             <div className="flex items-center justify-between gap-2 text-[12px] font-bold">
               <span className="flex items-center gap-1.5"><Sparkles className="h-4 w-4" />{isArabic ? `نقاط ${selectedCustomer.name}` : `${selectedCustomer.name}'s rewards`}</span>
               <span className="rounded-full bg-white px-2 py-0.5 font-mono">{customerRewardsQuery.data?.points ?? 0} {isArabic ? "نقطة" : "pts"}</span>
@@ -821,7 +821,7 @@ export default function MasdarPosPaymentSplit() {
             {rewardDiscount > 0 ? <p className="mt-1 text-center text-[11px] font-bold text-emerald-700">{isArabic ? `خصم المكافأة: ${money(rewardDiscount)} د.ب` : `Reward discount: ${money(rewardDiscount)} BHD`}</p> : null}
           </section>
         ) : null}
-        <section className="mx-4 flex flex-1 flex-col rounded-sm border border-slate-100 bg-[#f5f8fa] px-4 py-3">
+        <section className="mx-3 mt-2 flex flex-1 flex-col rounded-2xl border border-[#c9deed] bg-[#f5f8fa] px-3 py-3 shadow-sm sm:mx-4 sm:px-4">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[13px] font-bold text-[#235f8b]">
               {isArabic ? "قيمة الدفعة المحددة" : "Selected payment amount"}
@@ -833,7 +833,7 @@ export default function MasdarPosPaymentSplit() {
             </span>
           </div>
           <div
-            className="mt-2 grid h-[50px] grid-cols-[1fr_3fr_1fr] overflow-hidden rounded-md border border-[#9fc5de] bg-white shadow-sm"
+            className="mt-2 grid h-[56px] grid-cols-[1fr_3fr_1fr] overflow-hidden rounded-xl border border-[#9fc5de] bg-white shadow-sm"
             dir="ltr"
           >
             <button
@@ -853,7 +853,7 @@ export default function MasdarPosPaymentSplit() {
               }
               disabled={isDeferred || !activeLine}
               inputMode="decimal"
-              className="min-w-0 bg-white text-center font-mono text-[27px] font-semibold text-[#173c5c] outline-none focus:bg-sky-50 disabled:text-slate-400"
+              className="min-w-0 bg-white text-center font-mono text-[29px] font-semibold text-[#173c5c] outline-none focus:bg-sky-50 disabled:text-slate-400"
               aria-label={
                 isArabic
                   ? "مبلغ الدفعة المحددة؛ يبدأ بإجمالي الفاتورة"
@@ -890,7 +890,7 @@ export default function MasdarPosPaymentSplit() {
                       activeLine && selectMethod(activeLine.id, method.id)
                     }
                     disabled={isDeferred || !activeLine}
-                    className={`flex h-[36px] items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold shadow-sm disabled:opacity-45 ${active ? "border-[#216596] bg-[#216596] text-white" : "border-white bg-white text-[#34556d]"}`}
+                    className={`flex h-[38px] items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold shadow-sm transition-transform active:scale-[0.98] disabled:opacity-45 ${active ? "border-[#216596] bg-[#216596] text-white" : "border-white bg-white text-[#34556d]"}`}
                   >
                     <Icon className="h-3.5 w-3.5" />
                     {method.label}
@@ -1032,7 +1032,7 @@ export default function MasdarPosPaymentSplit() {
             </p>
           ) : null}
           {!isDeferred ? (
-            <div className="mt-3 rounded-lg border border-[#c9deed] bg-white p-2">
+            <div className="mt-3 rounded-xl border border-[#c9deed] bg-white p-3 shadow-sm">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[12px] font-bold text-[#235f8b]">
                   {isArabic
@@ -1073,7 +1073,7 @@ export default function MasdarPosPaymentSplit() {
                 {paymentLines.map((line, index) => (
                   <div
                     key={line.id}
-                    className={`grid grid-cols-[minmax(0,1fr)_82px_auto_auto] items-center gap-1.5 rounded-md border p-1.5 ${line.id === activeLine?.id ? "border-[#6da8ce] bg-sky-50" : "border-slate-100 bg-white"}`}
+                    className={`grid grid-cols-[minmax(0,1fr)_82px_auto_auto] items-center gap-1.5 rounded-lg border p-2 ${line.id === activeLine?.id ? "border-[#6da8ce] bg-sky-50 shadow-sm" : "border-slate-100 bg-white"}`}
                   >
                     <select
                       value={line.method}
@@ -1151,7 +1151,8 @@ export default function MasdarPosPaymentSplit() {
             </div>
           ) : null}
         </section>
-        <section className="px-4 pt-3">
+        <section className="mx-3 px-0 pt-3 sm:mx-4">
+          <div className="rounded-2xl border border-[#c9deed] bg-white p-3 shadow-sm">
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -1159,7 +1160,7 @@ export default function MasdarPosPaymentSplit() {
                 setFulfillmentType("instant");
                 setDriverId(null);
               }}
-              className={`flex h-11 items-center justify-center gap-2 rounded-md border text-[14px] font-semibold ${fulfillmentType === "instant" ? "border-[#216596] bg-sky-50 text-[#216596]" : "border-slate-200 bg-white text-slate-500"}`}
+              className={`flex h-11 items-center justify-center gap-2 rounded-lg border text-[14px] font-semibold transition-colors ${fulfillmentType === "instant" ? "border-[#216596] bg-sky-50 text-[#216596]" : "border-slate-200 bg-white text-slate-500"}`}
             >
               <Banknote className="h-4 w-4" />
               {isArabic ? "فوراً" : "Instant"}
@@ -1167,7 +1168,7 @@ export default function MasdarPosPaymentSplit() {
             <button
               type="button"
               onClick={() => setFulfillmentType("delivery")}
-              className={`flex h-11 items-center justify-center gap-2 rounded-md border text-[14px] font-semibold ${fulfillmentType === "delivery" ? "border-[#216596] bg-sky-50 text-[#216596]" : "border-slate-200 bg-white text-slate-500"}`}
+              className={`flex h-11 items-center justify-center gap-2 rounded-lg border text-[14px] font-semibold transition-colors ${fulfillmentType === "delivery" ? "border-[#216596] bg-sky-50 text-[#216596]" : "border-slate-200 bg-white text-slate-500"}`}
             >
               <Truck className="h-4 w-4" />
               {isArabic ? "طلبات التوصيل" : "Delivery orders"}
@@ -1246,7 +1247,7 @@ export default function MasdarPosPaymentSplit() {
               )}
             </div>
           ) : null}
-          <div className="mt-2 grid overflow-hidden rounded-md border border-[#d5e1e8] text-[15px]">
+          <div className="mt-3 grid overflow-hidden rounded-xl border border-[#d5e1e8] text-[15px] shadow-sm">
             {[
               [isArabic ? "عدد الأصناف" : "Items", String(itemCount)],
               [isArabic ? "إجمالي المستحق" : "Amount due", money(total)],
@@ -1282,7 +1283,7 @@ export default function MasdarPosPaymentSplit() {
               </div>
             ) : null}
           </div>
-          <label className="mt-3 block text-end text-[13px] font-semibold text-[#34556d]">
+          <label className="mt-3 block rounded-xl border border-[#c9deed] bg-white p-3 text-end text-[13px] font-semibold text-[#34556d] shadow-sm">
             {isArabic ? "ملاحظة البيع" : "Sale note"}
             <textarea
               value={notes}
@@ -1290,13 +1291,14 @@ export default function MasdarPosPaymentSplit() {
               className="mt-1 h-[64px] w-full resize-none rounded-md border border-slate-100 bg-[#f6f8f9] p-2 text-sm font-normal outline-none focus:ring-2 focus:ring-[#348dcc]/30"
             />
           </label>
+          </div>
         </section>
-        <footer className="p-4 pt-5">
+        <footer className="border-t border-sky-100 bg-[#f7fbfd] p-3 pt-4 sm:p-4">
           <button
             type="button"
             onClick={() => completeTransaction()}
             disabled={completeSaleMutation.isPending || paymentCompleted}
-            className={`flex h-[68px] w-full items-center justify-center gap-2 rounded-md text-[17px] font-semibold text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] transition-all duration-200 disabled:cursor-wait disabled:opacity-65 ${paymentCompleted ? "bg-gradient-to-l from-emerald-600 to-emerald-500 ring-4 ring-emerald-200" : "bg-gradient-to-l from-[#5eaf69] to-[#86cc8e]"}`}
+            className={`flex h-[68px] w-full items-center justify-center gap-2 rounded-xl text-[17px] font-semibold text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] transition-all duration-200 active:scale-[0.99] disabled:cursor-wait disabled:opacity-65 ${paymentCompleted ? "bg-gradient-to-l from-emerald-600 to-emerald-500 ring-4 ring-emerald-200" : "bg-gradient-to-l from-[#5eaf69] to-[#86cc8e]"}`}
           >
             <CheckCircle2
               className={`h-5 w-5 ${paymentCompleted ? "animate-pulse" : ""}`}

@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const readSource = (relativePath: string) =>
+  readFileSync(fileURLToPath(new URL(`../${relativePath}`, import.meta.url)), "utf8");
+
+describe("هوية واجهات فواتير المبيعات", () => {
+  it("يحافظ على عقد شاشة البيع ويطبق حاوية النموذج الجديدة", () => {
+    const source = readSource("client/src/pages/MasdarPosSale.tsx");
+
+    expect(source).toContain("mpos-sale-item-header");
+    expect(source).toContain("handleProceedToPayment");
+    expect(source).toContain("saveCurrentDraft");
+    expect(source).toContain("requestInvoiceCancellation");
+    expect(source).toContain("sm:rounded-2xl");
+    expect(source).toContain("Invoice summary");
+  });
+
+  it("يحافظ على الدفع المقسم والمكافآت ومعاينة الفاتورة داخل التصميم الجديد", () => {
+    const source = readSource("client/src/pages/MasdarPosPaymentSplit.tsx");
+
+    expect(source).toContain("completeTransaction");
+    expect(source).toContain("paymentLines");
+    expect(source).toContain("rewardDiscount");
+    expect(source).toContain("PdfPreviewDialog");
+    expect(source).toContain("max-w-[720px]");
+    expect(source).toContain("Sale invoice payment");
+  });
+});
