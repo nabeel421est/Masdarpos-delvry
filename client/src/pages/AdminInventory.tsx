@@ -513,6 +513,16 @@ export default function AdminInventory() {
   const validExcelRows = excelRows.filter((row) => !row.error && row.productId != null && row.countedQuantity != null);
   const invalidExcelRows = excelRows.length - validExcelRows.length;
   const isExcelReady = excelRows.length > 0 && invalidExcelRows === 0;
+  const purchaseTotals = purchaseLines.reduce(
+    (totals, line) => {
+      const quantity = Number(line.quantity) || 0;
+      const unitCost = Number(line.unitCost) || 0;
+      totals.quantity += quantity;
+      totals.value += quantity * unitCost;
+      return totals;
+    },
+    { quantity: 0, value: 0 },
+  );
 
   const selectInventoryTab = (tab: string) => {
     const nextTab = inventoryTabs.includes(tab as (typeof inventoryTabs)[number])
@@ -725,12 +735,87 @@ export default function AdminInventory() {
         </DialogContent>
       </Dialog>
       <Dialog open={purchaseOpen} onOpenChange={setPurchaseOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" dir={dir}>
-          <DialogHeader><DialogTitle className="flex gap-2 items-center"><Truck className="h-5 w-5 text-emerald-600" />{t("inventoryNewPurchase")}</DialogTitle><DialogDescription>{t("inventoryPurchaseDialogHint")}</DialogDescription></DialogHeader>
-          <div className="grid gap-4 py-2 sm:grid-cols-3"><div className="space-y-2"><Label>{t("inventorySupplier")}</Label><Input value={purchaseSupplier} onChange={(event) => setPurchaseSupplier(event.target.value)} placeholder={t("inventorySupplierPlaceholder")} /></div><div className="space-y-2"><Label>{t("purchaseSupplierPhone")}</Label><Input dir="ltr" value={purchaseSupplierPhone} onChange={(event) => setPurchaseSupplierPhone(event.target.value)} placeholder="+973…" /></div><div className="space-y-2"><Label>{t("inventoryNoteOptional")}</Label><Input value={purchaseNotes} onChange={(event) => setPurchaseNotes(event.target.value)} /></div></div>
-          {purchaseSource === "low_stock" && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{t("purchaseAutoFilledHint")} ({purchaseLines.length})</div>}
-          <div className="space-y-3"><div className="flex items-center justify-between"><Label>{t("inventoryPurchaseItems")}</Label><Button variant="outline" size="sm" onClick={() => setPurchaseLines((lines) => [...lines, emptyPurchaseLine()])}><Plus className="h-4 w-4" />{t("inventoryAddItem")}</Button></div>{purchaseLines.map((line, index) => <div key={index} className="grid gap-2 rounded-xl bg-emerald-50/60 p-3 sm:grid-cols-[1fr_88px_120px_92px_36px]"><div className="space-y-1"><Label className="text-xs">{t("inventoryProduct")}</Label><Select value={line.productId} onValueChange={(value) => { const product = summary.find((item) => String(item.id) === value); updatePurchaseLine(index, { productId: value, purchaseUnitLabel: product?.purchaseUnitLabel ?? product?.unitLabel ?? "" }); }}><SelectTrigger><SelectValue placeholder={t("inventoryChooseProduct")} /></SelectTrigger><SelectContent>{summary.map((product) => <SelectItem key={product.id} value={String(product.id)}>{product.name}</SelectItem>)}</SelectContent></Select></div><div className="space-y-1"><Label className="text-xs">{t("inventoryQuantity")}</Label><Input type="number" min="1" value={line.quantity} onChange={(event) => updatePurchaseLine(index, { quantity: event.target.value })} /></div><div className="space-y-1"><Label className="text-xs">{t("storePurchaseUnit")}</Label><Input value={line.purchaseUnitLabel} onChange={(event) => updatePurchaseLine(index, { purchaseUnitLabel: event.target.value })} /></div><div className="space-y-1"><Label className="text-xs">{t("inventoryUnitCost")}</Label><Input type="number" min="0" step="0.001" value={line.unitCost} onChange={(event) => updatePurchaseLine(index, { unitCost: event.target.value })} /></div><Button variant="ghost" size="icon" className="text-rose-600" disabled={purchaseLines.length === 1} onClick={() => setPurchaseLines((lines) => lines.filter((_, lineIndex) => lineIndex !== index))}><Trash2 className="h-4 w-4" /></Button></div>)}</div>
-          <div className="flex justify-end gap-2 pt-4"><Button variant="outline" onClick={() => setPurchaseOpen(false)}>{t("cancel")}</Button><Button className="bg-emerald-600 hover:bg-emerald-700" disabled={createPurchaseMutation.isPending} onClick={submitPurchase}>{createPurchaseMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t("inventoryCreatePurchase")}</Button></div>
+        <DialogContent className="max-w-5xl max-h-[94vh] overflow-y-auto border-0 bg-[#f8fafc] p-0 shadow-2xl" dir={dir}>
+          <div className="overflow-hidden rounded-[18px] bg-white text-[#172b4d]">
+            <div className="flex items-center justify-between border-b border-[#e6eaf0] bg-white px-5 py-4">
+              <DialogTitle className="flex items-center gap-2 text-[18px] font-extrabold text-[#2878b8]">
+                <Plus className="h-5 w-5 rounded-full bg-[#2878b8] p-0.5 text-white" />
+                {language === "ar" ? "إضافة طلب شراء خارجي" : "Add external purchase order"}
+              </DialogTitle>
+              <Button type="button" className="h-8 rounded-md bg-[#35bb8a] px-3 text-xs font-bold text-white shadow-sm hover:bg-[#2aa879]" onClick={() => toast.info(language === "ar" ? "ميزة مسح الفاتورة قيد الإعداد" : "Invoice OCR is coming soon")}>
+                <ScanLine className="h-4 w-4" />
+                {language === "ar" ? "مسح الفاتورة (OCR)" : "Invoice OCR"}
+              </Button>
+            </div>
+            <div className="space-y-5 p-5 md:p-7">
+              <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+                <div className="space-y-2 lg:col-span-2">
+                  <Label className="text-xs font-bold">{language === "ar" ? "مركز التكلفة *" : "Cost center *"}</Label>
+                  <Input className="h-10 border-[#dce2e8] bg-white" placeholder={language === "ar" ? "مركز التكلفة" : "Cost center"} />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold">{language === "ar" ? "الفرع *" : "Branch *"}</Label>
+                  <Select defaultValue="main"><SelectTrigger className="h-10 border-[#dce2e8]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="main">{language === "ar" ? "المعرض رقم 1" : "Branch 1"}</SelectItem></SelectContent></Select>
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold">{language === "ar" ? "الحالة *" : "Status *"}</Label>
+                  <Select defaultValue="draft"><SelectTrigger className="h-10 border-[#dce2e8]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="draft">{t("purchaseStatusDraft")}</SelectItem><SelectItem value="sent">{t("purchaseStatusSent")}</SelectItem></SelectContent></Select>
+                </div>
+              </div>
+
+              <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+                <div className="space-y-2 lg:col-span-2"><Label className="text-xs font-bold">{language === "ar" ? "المورد *" : "Supplier *"}</Label><div className="flex gap-2"><Select value={purchaseSupplier || undefined} onValueChange={setPurchaseSupplier}><SelectTrigger className="h-10 flex-1 border-[#dce2e8]"><SelectValue placeholder={t("inventorySupplierPlaceholder")} /></SelectTrigger><SelectContent>{Array.from(new Set(lowStockSuggestions.map((item) => item.supplierName).filter(Boolean))).map((supplier) => <SelectItem key={supplier} value={supplier!}>{supplier}</SelectItem>)}<SelectItem value="manual">{language === "ar" ? "إدخال مورد جديد" : "Enter new supplier"}</SelectItem></SelectContent></Select><Input className="h-10 w-36 border-[#dce2e8]" value={purchaseSupplier} onChange={(event) => setPurchaseSupplier(event.target.value)} placeholder={language === "ar" ? "اسم المورد" : "Supplier name"} /></div></div>
+                <div className="space-y-2"><Label className="text-xs font-bold">{t("purchaseSupplierPhone")}</Label><Input dir="ltr" className="h-10 border-[#dce2e8]" value={purchaseSupplierPhone} onChange={(event) => setPurchaseSupplierPhone(event.target.value)} placeholder="+973…" /></div>
+                <div className="space-y-2"><Label className="text-xs font-bold">{language === "ar" ? "التاريخ" : "Date"}</Label><Input type="datetime-local" className="h-10 border-[#dce2e8]" defaultValue={new Date().toISOString().slice(0, 16)} /></div>
+              </div>
+
+              <div className="grid gap-5 md:grid-cols-2">
+                <div className="space-y-2"><Label className="text-xs font-bold">{language === "ar" ? "الرقم المرجعي" : "Reference number"}</Label><Input className="h-10 border-[#dce2e8]" placeholder={language === "ar" ? "رقم المرجع" : "Reference number"} /></div>
+                <div className="space-y-2"><Label className="text-xs font-bold">{language === "ar" ? "رقم فاتورة الشراء" : "Purchase invoice number"}</Label><Input className="h-10 border-[#dce2e8]" placeholder={language === "ar" ? "رقم فاتورة الشراء" : "Purchase invoice number"} /></div>
+              </div>
+
+              <div className="grid gap-5 md:grid-cols-2">
+                <div className="space-y-2"><Label className="text-xs font-bold">{language === "ar" ? "العملة" : "Currency"}</Label><Select defaultValue="bhd"><SelectTrigger className="h-10 border-[#dce2e8]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="bhd">دينار بحريني BHD</SelectItem></SelectContent></Select></div>
+                <div className="flex items-end gap-2"><Button type="button" variant="outline" className="h-10 flex-1 border-[#dce2e8] bg-white font-bold" onClick={() => toast.info(language === "ar" ? "يمكن اختيار الأصناف مباشرة من جدول الأصناف" : "Products can be selected directly from the item table")}><Boxes className="h-4 w-4 text-[#2878b8]" />{language === "ar" ? "إضافة الأصناف حسب الفئات الرئيسية" : "Add by main categories"}</Button><Button type="button" variant="outline" className="h-10 flex-1 border-[#dce2e8] bg-white font-bold" onClick={() => toast.info(language === "ar" ? "يمكن اختيار الأصناف مباشرة من جدول الأصناف" : "Products can be selected directly from the item table")}><ClipboardList className="h-4 w-4 text-[#2878b8]" />{language === "ar" ? "إضافة الأصناف حسب العلامة التجارية" : "Add by brand"}</Button></div>
+              </div>
+
+              <section className="overflow-hidden rounded-xl border border-[#d9e1e8] shadow-sm">
+                <div className="flex flex-wrap items-center gap-2 border-b border-[#d9e1e8] bg-[#f7fafc] p-3">
+                  <Button type="button" size="icon" variant="outline" className="h-9 w-9 border-[#9ec6e3] text-[#2878b8]" onClick={() => setPurchaseLines((lines) => [...lines, emptyPurchaseLine()])}><Plus className="h-5 w-5" /></Button>
+                  <Button type="button" size="sm" className="h-9 bg-[#2878b8] text-white hover:bg-[#226a9f]" onClick={() => setPurchaseLines((lines) => [...lines, emptyPurchaseLine()])}><Plus className="h-4 w-4" />{language === "ar" ? "إضافة مفردة" : "Add single"}</Button>
+                  <div className="ms-auto flex items-center gap-2 text-xs font-semibold text-slate-500"><Barcode className="h-5 w-5 text-[#2878b8]" />{language === "ar" ? "اسم الصنف - الباركود" : "Item name - barcode"}</div>
+                </div>
+                <div className="overflow-x-auto">
+                  <div className="grid min-w-[720px] grid-cols-[1fr_125px_110px_120px_115px] bg-[#378dcc] text-white">
+                    <div className="px-3 py-3 text-end text-sm font-extrabold">{language === "ar" ? "الصنف" : "Item"}</div><div className="px-3 py-3 text-center text-sm font-extrabold">{language === "ar" ? "الوحدة (الكود)" : "Unit (code)"}</div><div className="px-3 py-3 text-center text-sm font-extrabold">{language === "ar" ? "الكمية" : "Quantity"}</div><div className="px-3 py-3 text-center text-sm font-extrabold">{language === "ar" ? "صافي التكلفة" : "Net cost"}</div><div className="px-3 py-3 text-center text-sm font-extrabold">{language === "ar" ? "الإجمالي" : "Total"}</div>
+                  </div>
+                  {purchaseLines.map((line, index) => { const product = summary.find((item) => String(item.id) === line.productId); const lineTotal = (Number(line.quantity) || 0) * (Number(line.unitCost) || 0); return <div key={index} className="grid min-w-[720px] grid-cols-[1fr_125px_110px_120px_115px] items-center border-b border-[#e5e9ed] bg-white text-sm"><div className="p-2"><Select value={line.productId} onValueChange={(value) => { const selected = summary.find((item) => String(item.id) === value); updatePurchaseLine(index, { productId: value, purchaseUnitLabel: selected?.purchaseUnitLabel ?? selected?.unitLabel ?? "" }); }}><SelectTrigger className="h-9 border-[#dce2e8]"><SelectValue placeholder={t("inventoryChooseProduct")} /></SelectTrigger><SelectContent>{summary.map((item) => <SelectItem key={item.id} value={String(item.id)}>{item.name}{item.barcode ? ` (${item.barcode})` : ""}</SelectItem>)}</SelectContent></Select></div><Input className="mx-2 h-9 border-[#dce2e8] text-center" value={line.purchaseUnitLabel} onChange={(event) => updatePurchaseLine(index, { purchaseUnitLabel: event.target.value })} /><Input className="mx-2 h-9 border-[#dce2e8] text-center" type="number" min="1" value={line.quantity} onChange={(event) => updatePurchaseLine(index, { quantity: event.target.value })} /><Input className="mx-2 h-9 border-[#dce2e8] text-center" type="number" min="0" step="0.001" value={line.unitCost} onChange={(event) => updatePurchaseLine(index, { unitCost: event.target.value })} /><div className="flex items-center justify-center gap-1 font-bold text-[#172b4d]">{lineTotal.toFixed(3)} <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-rose-500" disabled={purchaseLines.length === 1} onClick={() => setPurchaseLines((lines) => lines.filter((_, lineIndex) => lineIndex !== index))}><Trash2 className="h-3.5 w-3.5" /></Button></div></div>; })}
+                </div>
+                {purchaseSource === "low_stock" && <div className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">{t("purchaseAutoFilledHint")} ({purchaseLines.length})</div>}
+              </section>
+
+              <div className="grid gap-5 md:grid-cols-3">
+                <div className="space-y-2"><Label className="text-xs font-bold">{language === "ar" ? "نوع الخصم" : "Discount type"}</Label><Select defaultValue="fixed"><SelectTrigger className="h-10 border-[#dce2e8]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="fixed">{language === "ar" ? "قيمة ثابتة" : "Fixed amount"}</SelectItem><SelectItem value="percent">{language === "ar" ? "نسبة مئوية" : "Percentage"}</SelectItem></SelectContent></Select></div>
+                <div className="space-y-2"><Label className="text-xs font-bold">{language === "ar" ? "قيمة الخصم" : "Discount value"}</Label><Input className="h-10 border-[#dce2e8]" placeholder="0.000" /></div>
+                <div className="space-y-2"><Label className="text-xs font-bold">{language === "ar" ? "مركز التكلفة - الضريبة" : "Tax cost center"}</Label><Input className="h-10 border-[#dce2e8]" placeholder={language === "ar" ? "مركز التكلفة" : "Cost center"} /></div>
+              </div>
+
+              <div className="grid gap-5 md:grid-cols-2">
+                <div className="space-y-2"><Label className="text-xs font-bold">{language === "ar" ? "شروط الدفع" : "Payment terms"}</Label><Input className="h-10 border-[#dce2e8]" value={purchaseNotes} onChange={(event) => setPurchaseNotes(event.target.value)} placeholder={language === "ar" ? "شروط الدفع" : "Payment terms"} /></div>
+                <div className="space-y-2"><Label className="text-xs font-bold">{language === "ar" ? "مركز التكلفة - الخصم" : "Discount cost center"}</Label><Input className="h-10 border-[#dce2e8]" placeholder={language === "ar" ? "مركز التكلفة" : "Cost center"} /></div>
+              </div>
+
+              <div className="space-y-2"><Label className="text-xs font-bold">{language === "ar" ? "إرفاق المستندات" : "Attach documents"}</Label><div className="flex h-11 items-center rounded-md border border-[#dce2e8] bg-white px-3 text-xs text-slate-400"><Button type="button" variant="outline" size="sm" className="me-3 h-8 border-[#9ec6e3] text-[#2878b8]" onClick={() => toast.info(language === "ar" ? "سيتم دعم إرفاق المستندات قريباً" : "Document attachments are coming soon")}><Upload className="h-4 w-4" />{language === "ar" ? "تصفح" : "Browse"}</Button>{language === "ar" ? "الملفات المسموحة: PDF, JPG, PNG, DOCX, XLSX" : "Allowed files: PDF, JPG, PNG, DOCX, XLSX"}</div></div>
+
+              <div className="rounded-xl border border-[#d9e1e8] bg-[#fafafa] p-4"><div className="flex items-center justify-between border-b border-[#e5e9ed] pb-3"><span className="font-bold">{language === "ar" ? "توزيع الخصم على الأصناف" : "Distribute discount across items"}</span><input type="checkbox" className="h-4 w-4 accent-[#2878b8]" /></div><div className="mt-4 grid gap-4 md:grid-cols-3"><div><Label className="text-xs font-bold">{language === "ar" ? "المبلغ" : "Amount"}</Label><Input className="mt-2 h-10 border-[#dce2e8]" value={purchaseTotals.value.toFixed(3)} readOnly /></div><div className="flex items-end gap-2"><input type="checkbox" className="mb-3 h-4 w-4 accent-[#2878b8]" /><Label className="mb-2 text-xs font-bold">{language === "ar" ? "آجل" : "Credit"}</Label></div><div className="flex items-end gap-2"><input type="checkbox" className="mb-3 h-4 w-4 accent-[#2878b8]" defaultChecked /><Label className="mb-2 text-xs font-bold">{language === "ar" ? "الدفع بواسطة نقداً" : "Paid by cash"}</Label></div></div></div>
+
+              <div className="space-y-2"><Label className="text-xs font-bold">{language === "ar" ? "الملاحظات" : "Notes"}</Label><Textarea className="min-h-[92px] resize-y border-[#dce2e8]" value={purchaseNotes} onChange={(event) => setPurchaseNotes(event.target.value)} placeholder={language === "ar" ? "اكتب الملاحظات هنا..." : "Write notes here..."} /></div>
+
+              <div className="grid grid-cols-2 gap-2 overflow-hidden rounded-lg border border-[#d9e1e8] bg-[#f6f7f8] text-center text-xs md:grid-cols-6"><div className="p-3"><span className="block text-slate-500">{language === "ar" ? "الأصناف" : "Items"}</span><b className="mt-1 block text-sm">{purchaseLines.length}</b></div><div className="p-3"><span className="block text-slate-500">{language === "ar" ? "إجمالي البيع" : "Gross total"}</span><b className="mt-1 block text-sm">{purchaseTotals.value.toFixed(3)} BHD</b></div><div className="p-3"><span className="block text-slate-500">{language === "ar" ? "إجمالي الربح" : "Profit"}</span><b className="mt-1 block text-sm">0.000 BHD</b></div><div className="p-3"><span className="block text-slate-500">{language === "ar" ? "نسبة الخصم" : "Discount"}</span><b className="mt-1 block text-sm">0.000 BHD</b></div><div className="p-3"><span className="block text-slate-500">{language === "ar" ? "الشحن" : "Shipping"}</span><b className="mt-1 block text-sm">0.000 BHD</b></div><div className="bg-[#e9edf0] p-3"><span className="block text-slate-500">{language === "ar" ? "المجموع" : "Total"}</span><b className="mt-1 block text-base text-[#172b4d]">{purchaseTotals.value.toFixed(3)} BHD</b></div></div>
+
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#e5e9ed] pt-5"><Button variant="outline" className="min-w-28 border-[#cbd5df]" onClick={() => setPurchaseOpen(false)}>{t("cancel")}</Button><Button className="min-w-40 bg-[#2878b8] text-white hover:bg-[#226a9f]" disabled={createPurchaseMutation.isPending} onClick={submitPurchase}>{createPurchaseMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{language === "ar" ? "حفظ أمر التوريد" : "Save purchase order"}</Button></div>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
       <Dialog open={partialReceiveOrderId !== null} onOpenChange={(open) => { if (!open) { setPartialReceiveOrderId(null); setPartialReceiveQuantities({}); } }}>
