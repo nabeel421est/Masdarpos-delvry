@@ -6261,6 +6261,17 @@ const settingsRouter = router({
       return { success: true };
     }),
 
+  // إداري: التحكم في إنشاء طلبات إعادة التوريد تلقائياً لهذا المتجر.
+  autoPurchaseOrders: adminSessionProcedure.query(async () => ({
+    enabled: await db.getAutoPurchaseOrdersEnabled(),
+  })),
+  setAutoPurchaseOrders: adminSessionProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input }) => ({
+      success: true,
+      enabled: await db.setAutoPurchaseOrdersEnabled(input.enabled),
+    })),
+
   // إداري: هوية العنصر النشط في قائمة لوحة التحكم.
   sidebarIdentity: adminSessionProcedure.query(async () => {
     const activeColor = (

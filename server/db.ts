@@ -2855,6 +2855,23 @@ export async function setAppSetting(key: string, value: string) {
     .onDuplicateKeyUpdate({ set: { settingValue: value } });
 }
 
+const AUTO_PURCHASE_ORDERS_SETTING_KEY = "auto_purchase_orders_enabled";
+
+/** الإعداد مفعّل افتراضياً حتى لا يتغير سلوك المتجر الحالي بعد التحديث. */
+export function parseAutoPurchaseOrdersEnabled(raw: string | null | undefined) {
+  if (raw == null || raw.trim() === "") return true;
+  return !["0", "false", "off", "disabled", "no"].includes(raw.trim().toLowerCase());
+}
+
+export async function getAutoPurchaseOrdersEnabled() {
+  return parseAutoPurchaseOrdersEnabled(await getAppSetting(AUTO_PURCHASE_ORDERS_SETTING_KEY));
+}
+
+export async function setAutoPurchaseOrdersEnabled(enabled: boolean) {
+  await setAppSetting(AUTO_PURCHASE_ORDERS_SETTING_KEY, enabled ? "true" : "false");
+  return enabled;
+}
+
 // ==================== TAX CONTROL PLANE ====================
 const DEFAULT_TAX_SETTINGS = {
   id: 0,
@@ -5828,7 +5845,9 @@ export async function getLowStockPurchaseSuggestions() {
 /** إنشاء طلبات إعادة توريد تلقائياً، مجمعة حسب المورد الأساسي، دون تكرار طلب مفتوح للصنف. */
 export async function ensureLowStockPurchaseOrders(adminId?: number | null) {
   const db = await getDb();
-  if (!db) return { created: [] as { id: number; reference: string; supplierName: string }[], skipped: 0 };
+  const emptyResult = { enabled: false, created: [] as { id: number; reference: string; supplierName: string }[], skipped: 0 };
+  if (!db) return emptyResult;
+  if (!(await getAutoPurchaseOrdersEnabled())) return emptyResult;
   const [suggestions, openOrders, openItems] = await Promise.all([
     getLowStockPurchaseSuggestions(),
     db.select({ id: purchaseOrders.id, status: purchaseOrders.status }).from(purchaseOrders).where(inArray(purchaseOrders.status, ["draft", "sent", "confirmed", "partially_received"])),
@@ -5855,7 +5874,7 @@ export async function ensureLowStockPurchaseOrders(adminId?: number | null) {
     const order = await createPurchaseOrder({ supplierName: group.supplierName, supplierPhone: group.supplierPhone, source: "low_stock", notes: "تم الإنشاء تلقائياً عند بلوغ حد إعادة الطلب", createdByAdminId: adminId ?? null, items: group.items });
     created.push({ id: order.id, reference: order.reference, supplierName: group.supplierName });
   }
-  return { created, skipped };
+  return { enabled: true, created, skipped };
 }
 
 export async function updatePurchaseOrderCommunication(id: number, status: "sent" | "failed" | "skipped") {

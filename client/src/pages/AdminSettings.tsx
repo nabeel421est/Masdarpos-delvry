@@ -233,6 +233,9 @@ function SettingsContent() {
       {/* الفروع */}
       <BranchesCard />
 
+      {/* الإنشاء التلقائي لطلبات الشراء */}
+      <AutoPurchaseOrdersSettingsCard />
+
       {/* شعار النظام المخصص */}
       <AppLogoSettingsCard />
 
@@ -277,6 +280,85 @@ function SettingsContent() {
       {/* منطقة الخطر — حذف البيانات التجريبية */}
       <DangerZoneCard />
     </div>
+  );
+}
+
+function AutoPurchaseOrdersSettingsCard() {
+  const { language } = useLanguage();
+  const isArabic = language === "ar";
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.settings.autoPurchaseOrders.useQuery();
+  const [enabled, setEnabled] = useState(true);
+  const [initialized, setInitialized] = useState(false);
+
+  useEffect(() => {
+    if (data && !initialized) {
+      setEnabled(data.enabled);
+      setInitialized(true);
+    }
+  }, [data, initialized]);
+
+  const saveMutation = trpc.settings.setAutoPurchaseOrders.useMutation({
+    onSuccess: async saved => {
+      setEnabled(saved.enabled);
+      await utils.settings.autoPurchaseOrders.invalidate();
+      toast.success(
+        isArabic
+          ? "تم حفظ إعداد طلبات الشراء التلقائية."
+          : "Automatic purchase order setting saved."
+      );
+    },
+    onError: error => toast.error(error.message),
+  });
+  const hasUnsavedChange = data ? enabled !== data.enabled : false;
+
+  return (
+    <Card className="overflow-hidden border-amber-100 shadow-sm">
+      <CardHeader className="border-b border-amber-100 bg-[linear-gradient(135deg,#fffbeb_0%,#ffffff_62%,#fef3c7_100%)]">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Store className="h-4 w-4 text-amber-600" />
+          {isArabic ? "طلبات الشراء التلقائية" : "Automatic purchase orders"}
+        </CardTitle>
+        <CardDescription className="text-xs leading-relaxed">
+          {isArabic
+            ? "عند انخفاض رصيد صنف إلى حد إعادة الطلب، يمكن للنظام إنشاء طلب توريد تلقائياً حسب المورد الأساسي وكمية التوريد المحفوظة لهذا المتجر."
+            : "When an item's stock reaches its reorder point, the system can create a purchase order using its primary supplier and saved order quantity for this store."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4 pt-5">
+        <div className={`flex items-center justify-between gap-4 rounded-xl border p-4 transition-colors ${enabled ? "border-emerald-200 bg-emerald-50/60" : "border-slate-200 bg-slate-50"}`}>
+          <div>
+            <p className="text-sm font-semibold text-slate-800">
+              {isArabic ? "تفعيل إنشاء طلبات إعادة التوريد" : "Enable automatic reorder creation"}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {enabled
+                ? (isArabic ? "مفعّل — ستُنشأ الطلبات تلقائياً عند تحقق شرط الحد الأدنى." : "Enabled — orders will be created when the reorder condition is met.")
+                : (isArabic ? "متوقف — لن تُنشأ طلبات تلقائية، مع بقاء الإنشاء اليدوي متاحاً." : "Disabled — automatic orders are paused; manual creation remains available.")}
+            </p>
+          </div>
+          <Switch
+            checked={enabled}
+            disabled={isLoading || saveMutation.isPending}
+            onCheckedChange={value => setEnabled(value)}
+            aria-label={isArabic ? "تفعيل طلبات الشراء التلقائية" : "Enable automatic purchase orders"}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+          <Button
+            type="button"
+            onClick={() => saveMutation.mutate({ enabled })}
+            disabled={isLoading || saveMutation.isPending || !hasUnsavedChange}
+            className="bg-amber-600 text-white hover:bg-amber-700"
+          >
+            {saveMutation.isPending
+              ? (isArabic ? "جارٍ الحفظ..." : "Saving...")
+              : (isArabic ? "حفظ إعداد الطلبات التلقائية" : "Save automatic order setting")}
+          </Button>
+          {hasUnsavedChange ? <span className="text-xs font-medium text-amber-700">{isArabic ? "توجد تغييرات غير محفوظة" : "Unsaved changes"}</span> : null}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
