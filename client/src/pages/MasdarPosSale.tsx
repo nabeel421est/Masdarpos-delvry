@@ -185,13 +185,15 @@ export default function MasdarPosSale() {
 
   const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
   const canUseOffline = !isOnline && hasOfflineSession;
-  const productsQuery = trpc.store.listAll.useQuery(undefined, { enabled: isAuthenticated && isOnline });
-  const customersQuery = trpc.customers.list.useQuery(undefined, { enabled: isAuthenticated && isOnline });
+  const referenceDataQuery = trpc.pos.referenceData.useQuery(undefined, {
+    enabled: isAuthenticated && isOnline,
+    staleTime: 30_000,
+  });
   const cashiersQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated && isOnline });
   const taxSettingsQuery = trpc.taxes.settings.useQuery(undefined, { enabled: isAuthenticated && isOnline });
   const offlineSyncMutation = trpc.pos.completeSale.useMutation();
-  const products = (productsQuery.data ?? offlineReferenceData?.products ?? []) as PosSearchProduct[];
-  const customers = (customersQuery.data ?? offlineReferenceData?.customers ?? []) as PosCustomer[];
+  const products = (referenceDataQuery.data?.products ?? offlineReferenceData?.products ?? []) as PosSearchProduct[];
+  const customers = (referenceDataQuery.data?.customers ?? offlineReferenceData?.customers ?? []) as PosCustomer[];
   const requestedTerminalId = useMemo(() => {
     const value = new URLSearchParams(location.split("?")[1] ?? "").get("terminalId");
     const parsed = Number(value);
@@ -257,14 +259,14 @@ export default function MasdarPosSale() {
   }, []);
 
   useEffect(() => {
-    if (!isOnline || !isAuthenticated || !productsQuery.data || !customersQuery.data || !cashiersQuery.data) return;
+    if (!isOnline || !isAuthenticated || !referenceDataQuery.data || !cashiersQuery.data) return;
     void cacheMposReferenceData({
-      products: productsQuery.data,
-      customers: customersQuery.data,
+      products: referenceDataQuery.data.products,
+      customers: referenceDataQuery.data.customers,
       terminals: cashiersQuery.data,
-      taxSettings: taxSettingsQuery.data,
+      taxSettings: referenceDataQuery.data.taxSettings,
     }).catch(() => {});
-  }, [cashiersQuery.data, customersQuery.data, isAuthenticated, isOnline, productsQuery.data, taxSettingsQuery.data]);
+  }, [cashiersQuery.data, isAuthenticated, isOnline, referenceDataQuery.data]);
 
   const offlineSyncingRef = useRef(false);
   useEffect(() => {
@@ -750,6 +752,14 @@ export default function MasdarPosSale() {
           <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 shadow-sm ${isOnline ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}><Wifi className="h-3 w-3" />{isOnline ? (isArabic ? "متصل" : "Online") : (isArabic ? `بدون اتصال · ${offlineSalesCount} بانتظار المزامنة` : `Offline · ${offlineSalesCount} queued`)}</span>
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 shadow-sm"><ShoppingCart className="h-3 w-3 text-[#216596]" />{cart.reduce((sum, item) => sum + item.quantity, 0)}</span>
         </section>
+        {referenceDataQuery.isError && isOnline ? (
+          <div className="mx-2 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-[9px] text-rose-800" role="alert">
+            <span className="min-w-0 truncate">{isArabic ? "تعذر تحميل المنتجات والعملاء. تحقق من الاتصال ثم أعد المحاولة." : "Products and customers could not be loaded. Check the connection and retry."}</span>
+            <button type="button" onClick={() => void referenceDataQuery.refetch()} disabled={referenceDataQuery.isFetching} className="shrink-0 rounded-md bg-rose-700 px-2 py-1 font-bold text-white disabled:opacity-60">
+              {referenceDataQuery.isFetching ? (isArabic ? "جارٍ…" : "Loading…") : (isArabic ? "إعادة المحاولة" : "Retry")}
+            </button>
+          </div>
+        ) : null}
 
         <section className="mpos-sale-customer mx-2 mt-2 grid h-[54px] shrink-0 grid-cols-[52px_1fr] overflow-hidden rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
           <button type="button" onClick={notifyFutureStep} className="grid place-items-center border-e border-slate-100 bg-[#f7f7f7] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "إضافة" : "Add"}>

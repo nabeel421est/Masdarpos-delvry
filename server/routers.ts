@@ -298,6 +298,8 @@ const posRouter = router({
       }))
     );
   }),
+  /** يجمع مرجع المنتجات والعملاء تحت صلاحية POS حتى لا تفشل الشاشة بسبب صلاحية راوتر فرعي. */
+  referenceData: adminSessionProcedure.query(async () => db.getMposReferenceData()),
   /** تحقق كلمة مرور المدير قبل تنفيذ إجراء حساس داخل شاشة البيع. */
   verifyAdminPin: adminSessionProcedure
     .input(z.object({ pin: z.string().trim().min(1).max(128) }))

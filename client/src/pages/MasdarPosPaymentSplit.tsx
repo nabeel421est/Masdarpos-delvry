@@ -39,6 +39,17 @@ type PaymentContext = {
   discount?: number;
   couponCode?: string;
 };
+type PosCustomer = {
+  id: number;
+  name: string;
+  phone: string;
+  city: string | null;
+  area: string | null;
+  hasDeferredAccount: boolean;
+  deferredBalance: string;
+  deferredCreditLimit: string | null;
+  rewardPoints: number;
+};
 type CompletedInvoice = {
   invoiceNumber: string;
   invoiceUrl: string | null;
@@ -232,6 +243,10 @@ export default function MasdarPosPaymentSplit() {
 
   const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
   const canUseOffline = !isOnline && hasOfflineSession;
+  const referenceDataQuery = trpc.pos.referenceData.useQuery(undefined, {
+    enabled: isAuthenticated && isOnline,
+    staleTime: 30_000,
+  });
   // استخدم نفس قائمة المحطات التشغيلية التي تعتمدها شاشة البيع، لا قائمة الإدارة الشاملة.
   const terminalsQuery = trpc.pos.terminals.useQuery(undefined, {
     enabled: isAuthenticated && isOnline,
@@ -242,9 +257,6 @@ export default function MasdarPosPaymentSplit() {
   });
   const driversQuery = trpc.drivers.list.useQuery(undefined, {
     enabled: isAuthenticated && isOnline && fulfillmentType === "delivery",
-  });
-  const customersQuery = trpc.customers.list.useQuery(undefined, {
-    enabled: isAuthenticated && isOnline,
   });
   // قد يعود المسار من جهاز أو متصفح بمعرف قديم؛ بعد تحميل القائمة نعيد ربط الفاتورة بالمحطة التشغيلية ذات الوردية المفتوحة.
   const requestedTerminalId =
@@ -285,8 +297,8 @@ export default function MasdarPosPaymentSplit() {
   const customerId = (context?.customerId ?? routeCustomerId) || undefined;
   const selectedCustomer = useMemo(
     () =>
-      ((customersQuery.data ?? offlineReferenceData?.customers ?? []) as NonNullable<typeof customersQuery.data>).find(customer => customer.id === customerId),
-    [customerId, customersQuery.data, offlineReferenceData?.customers]
+      ((referenceDataQuery.data?.customers ?? offlineReferenceData?.customers ?? []) as PosCustomer[]).find(customer => customer.id === customerId),
+    [customerId, offlineReferenceData?.customers, referenceDataQuery.data?.customers]
   );
   const customerRewardsQuery = trpc.rewards.customerForAdmin.useQuery(
     { customerId: customerId ?? 0 },
@@ -373,14 +385,14 @@ export default function MasdarPosPaymentSplit() {
   }, [admin]);
 
   useEffect(() => {
-    if (!isOnline || !isAuthenticated || !terminalsQuery.data || !customersQuery.data) return;
+    if (!isOnline || !isAuthenticated || !terminalsQuery.data || !referenceDataQuery.data) return;
     void cacheMposReferenceData({
-      products: offlineReferenceData?.products ?? [],
-      customers: customersQuery.data,
+      products: referenceDataQuery.data.products,
+      customers: referenceDataQuery.data.customers,
       terminals: terminalsQuery.data,
-      taxSettings: offlineReferenceData?.taxSettings,
+      taxSettings: referenceDataQuery.data.taxSettings,
     }).catch(() => {});
-  }, [customersQuery.data, isAuthenticated, isOnline, offlineReferenceData?.products, offlineReferenceData?.taxSettings, terminalsQuery.data]);
+  }, [isAuthenticated, isOnline, referenceDataQuery.data, terminalsQuery.data]);
 
   useEffect(() => {
     if (!loading && !isAuthenticated && !canUseOffline) navigate("/masdar-pos/login");

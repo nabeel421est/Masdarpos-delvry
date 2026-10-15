@@ -3440,6 +3440,16 @@ export async function listPosTerminals() {
     .orderBy(posTerminals.name, posTerminals.id);
 }
 
+/** بيانات المرجع التي تحتاجها شاشة MPos في طلب واحد وبصلاحية POS. */
+export async function getMposReferenceData() {
+  const [products, customers, taxSettings] = await Promise.all([
+    getAllStoreProducts(),
+    listAllCustomers(),
+    getTaxSettings(),
+  ]);
+  return { products, customers, taxSettings };
+}
+
 export async function listAllPosTerminals() {
   const db = await getDb();
   if (!db) return [];
