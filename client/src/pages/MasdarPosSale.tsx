@@ -761,7 +761,7 @@ export default function MasdarPosSale() {
           </div>
         ) : null}
 
-        <section className="mpos-sale-customer mx-2 mt-2 grid h-[54px] shrink-0 grid-cols-[52px_1fr] overflow-hidden rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
+        <section className="mpos-sale-customer mx-2 mt-2 grid h-[54px] shrink-0 grid-cols-[52px_1fr] overflow-visible rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
           <button type="button" onClick={notifyFutureStep} className="grid place-items-center border-e border-slate-100 bg-[#f7f7f7] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "إضافة" : "Add"}>
             <Plus className="h-8 w-8" strokeWidth={2.1} />
           </button>
@@ -808,7 +808,7 @@ export default function MasdarPosSale() {
           </div>
         </section>
 
-        <section className="mpos-sale-search mx-2 mt-2 grid h-[64px] shrink-0 grid-cols-[52px_1fr] overflow-hidden rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "بحث المنتجات" : "Product search"}>
+        <section className="mpos-sale-search mx-2 mt-2 grid h-[64px] shrink-0 grid-cols-[52px_1fr] overflow-visible rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "بحث المنتجات" : "Product search"}>
           <button type="button" onClick={() => setBarcodeScannerOpen(true)} className="grid place-items-center border-e border-slate-200 bg-white text-slate-950 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "قارئ الباركود بالكاميرا" : "Camera barcode reader"}>
             <Barcode className="h-9 w-9" strokeWidth={1.35} />
           </button>
