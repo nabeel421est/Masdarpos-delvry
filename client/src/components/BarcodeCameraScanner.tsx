@@ -16,6 +16,11 @@ type BarcodeCameraScannerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDetected: (barcode: string) => void;
+  title?: string;
+  description?: string;
+  manualLabel?: string;
+  placeholder?: string;
+  useLabel?: string;
 };
 
 type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
@@ -24,7 +29,7 @@ type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
  * قارئ باركود متجاوب يعتمد كاميرا الجهاز الخلفية عند توفرها.
  * يطلب الإذن من حدث نقر مباشر، وهو الشرط الذي تفرضه متصفحات الهاتف لإظهار نافذة السماح.
  */
-export default function BarcodeCameraScanner({ open, onOpenChange, onDetected }: BarcodeCameraScannerProps) {
+export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, title, description, manualLabel, placeholder, useLabel }: BarcodeCameraScannerProps) {
   const { t, dir } = useLanguage();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
@@ -121,9 +126,9 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected }:
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl text-white">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/15"><ScanLine className="h-5 w-5" /></span>
-              {t("inventoryBarcodeScanner")}
+              {title ?? t("inventoryBarcodeScanner")}
             </DialogTitle>
-            <DialogDescription className="text-emerald-50">{t("inventoryBarcodeScannerHint")}</DialogDescription>
+            <DialogDescription className="text-emerald-50">{description ?? t("inventoryBarcodeScannerHint")}</DialogDescription>
           </DialogHeader>
         </div>
 
@@ -137,10 +142,10 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected }:
           </div>
 
           <form onSubmit={submitManual} className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">
-            <Label htmlFor="manual-barcode" className="flex items-center gap-2 font-semibold text-emerald-900"><Keyboard className="h-4 w-4" />{t("inventoryBarcodeManual")}</Label>
+            <Label htmlFor="manual-barcode" className="flex items-center gap-2 font-semibold text-emerald-900"><Keyboard className="h-4 w-4" />{manualLabel ?? t("inventoryBarcodeManual")}</Label>
             <div className="mt-2 flex gap-2">
-              <Input id="manual-barcode" value={manualValue} onChange={(event) => setManualValue(event.target.value)} placeholder={t("inventoryBarcodePlaceholder")} inputMode="numeric" autoComplete="off" />
-              <Button type="submit" className="shrink-0 bg-emerald-600 hover:bg-emerald-700" disabled={!manualValue.trim()}>{t("inventoryUseBarcode")}</Button>
+              <Input id="manual-barcode" value={manualValue} onChange={(event) => setManualValue(event.target.value)} placeholder={placeholder ?? t("inventoryBarcodePlaceholder")} inputMode="numeric" autoComplete="off" />
+              <Button type="submit" className="shrink-0 bg-emerald-600 hover:bg-emerald-700" disabled={!manualValue.trim()}>{useLabel ?? t("inventoryUseBarcode")}</Button>
             </div>
           </form>
         </div>

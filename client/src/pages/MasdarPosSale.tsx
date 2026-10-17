@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArchiveRestore, Barcode, ClipboardList, Gauge, KeyRound, Menu, Plus, ReceiptText, ShieldCheck, ShoppingCart, Trash2, Wifi } from "lucide-react";
+import { ArchiveRestore, Barcode, Camera, ClipboardList, Gauge, KeyRound, Menu, Plus, ReceiptText, ShieldCheck, ShoppingCart, Trash2, Wifi } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -201,6 +201,7 @@ export default function MasdarPosSale() {
   const [newCustomer, setNewCustomer] = useState<NewCustomerForm>(EMPTY_NEW_CUSTOMER);
   const [newCustomerLocation, setNewCustomerLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [countrySearch, setCountrySearch] = useState("");
+  const [customerScannerOpen, setCustomerScannerOpen] = useState(false);
   const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
@@ -640,6 +641,41 @@ export default function MasdarPosSale() {
     setCustomerMenuOpen(false);
   };
 
+  const normalizePhone = (value: string) => value.replace(/[^0-9]/g, "");
+  const handleCustomerSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const entered = customerSearch.trim().toLocaleLowerCase();
+    const phone = normalizePhone(entered);
+    const exact = customers.find((customer) =>
+      (phone.length >= 6 && normalizePhone(customer.phone ?? "") === phone) ||
+      String(customer.id) === entered,
+    );
+    if (exact) {
+      selectCustomer(exact);
+      toast.success(isArabic ? `تم اختيار ${exact.name}` : `${exact.name} selected`);
+    } else if (entered) {
+      toast.error(isArabic ? "لم يتم العثور على عميل بهذا الرقم." : "No customer was found with this number.");
+    }
+  };
+
+  const handleCustomerCardDetected = (value: string) => {
+    const entered = value.trim().toLocaleLowerCase();
+    const phone = normalizePhone(entered);
+    const customer = customers.find((candidate) =>
+      (phone.length >= 6 && normalizePhone(candidate.phone ?? "") === phone) ||
+      String(candidate.id) === entered,
+    );
+    if (customer) {
+      selectCustomer(customer);
+      toast.success(isArabic ? `تم اختيار العميل ${customer.name}` : `${customer.name} selected`);
+      return;
+    }
+    setCustomerSearch(value.trim());
+    setCustomerMenuOpen(true);
+    toast.error(isArabic ? "لم يتم العثور على بطاقة عميل بهذا الرقم." : "No customer card was found with this number.");
+  };
+
   const handleBarcodeDetected = (barcode: string) => {
     const normalizedBarcode = barcode.trim().toLocaleLowerCase();
     const product = products.find((item) => item.barcode?.trim().toLocaleLowerCase() === normalizedBarcode);
@@ -833,7 +869,7 @@ export default function MasdarPosSale() {
           </div>
         ) : null}
 
-        <section className="mpos-sale-customer mx-2 mt-2 grid h-[54px] shrink-0 grid-cols-[52px_1fr] overflow-visible rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
+        <section className="mpos-sale-customer mx-2 mt-2 grid h-[54px] shrink-0 grid-cols-[52px_1fr_46px] overflow-visible rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
           <button type="button" onClick={() => setNewCustomerOpen(true)} className="grid place-items-center border-e border-slate-100 bg-[#f7f7f7] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "إضافة عميل جديد" : "Add new customer"}>
             <Plus className="h-8 w-8" strokeWidth={2.1} />
           </button>
@@ -845,6 +881,7 @@ export default function MasdarPosSale() {
                 setSelectedCustomerId(null);
                 setCustomerMenuOpen(true);
               }}
+              onKeyDown={handleCustomerSearchKeyDown}
               onFocus={() => setCustomerMenuOpen(true)}
               placeholder={labels.cash}
               className="h-full w-full border-0 bg-white px-3 text-end text-[17px] font-medium tracking-wide text-slate-900 outline-none placeholder:text-slate-500 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35"
@@ -878,6 +915,9 @@ export default function MasdarPosSale() {
               </div>
             )}
           </div>
+          <button type="button" onClick={() => setCustomerScannerOpen(true)} className="grid place-items-center border-s border-slate-100 bg-[#f7fbfd] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "مسح بطاقة العميل" : "Scan customer card"} title={isArabic ? "مسح بطاقة العميل بالكاميرا" : "Scan customer card with camera"}>
+            <Camera className="h-5 w-5" strokeWidth={2.1} />
+          </button>
         </section>
 
         <section className="mpos-sale-search mx-2 mt-2 grid h-[64px] shrink-0 grid-cols-[52px_1fr] overflow-visible rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "بحث المنتجات" : "Product search"}>
@@ -1067,6 +1107,16 @@ export default function MasdarPosSale() {
         open={barcodeScannerOpen}
         onOpenChange={setBarcodeScannerOpen}
         onDetected={handleBarcodeDetected}
+      />
+      <BarcodeCameraScanner
+        open={customerScannerOpen}
+        onOpenChange={setCustomerScannerOpen}
+        onDetected={handleCustomerCardDetected}
+        title={isArabic ? "مسح بطاقة العميل" : "Scan customer card"}
+        description={isArabic ? "وجّه الكاميرا إلى باركود بطاقة العميل أو أدخل رقم الهاتف يدوياً." : "Point the camera at the customer card barcode or enter the phone number manually."}
+        manualLabel={isArabic ? "رقم الهاتف أو رمز البطاقة" : "Phone number or card code"}
+        placeholder={isArabic ? "أدخل رقم الهاتف" : "Enter phone number"}
+        useLabel={isArabic ? "اختيار العميل" : "Select customer"}
       />
       <Dialog open={newCustomerOpen} onOpenChange={(open) => { if (!createCustomerMutation.isPending) setNewCustomerOpen(open); }}>
         <DialogContent dir={dir} className="max-h-[92dvh] max-w-[calc(100%-1.5rem)] overflow-y-auto border-[#9cb7c5] bg-[#fbfdfe] p-0 text-slate-900 shadow-[0_18px_48px_rgba(20,71,112,0.25)] sm:max-w-[520px]">
