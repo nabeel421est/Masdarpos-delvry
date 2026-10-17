@@ -8,6 +8,8 @@ import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
 import { cacheMposReferenceData, listOfflineSales, markOfflineSaleAttempt, readMposReferenceData, removeOfflineSale } from "@/lib/mposOfflineStore";
 import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
+import { LocationPicker } from "@/components/LocationPicker";
+import { COUNTRIES } from "@/lib/countries";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getAppliedQuantityTier, parseTiers, resolveQuantityTierPricing } from "@shared/storePricing";
 
@@ -40,6 +42,32 @@ type PosCustomer = {
   hasDeferredAccount: boolean;
   deferredBalance: string;
   rewardPoints: number;
+};
+
+type NewCustomerForm = {
+  name: string;
+  phone: string;
+  password: string;
+  country: string;
+  city: string;
+  flat: string;
+  building: string;
+  road: string;
+  block: string;
+  area: string;
+};
+
+const EMPTY_NEW_CUSTOMER: NewCustomerForm = {
+  name: "",
+  phone: "",
+  password: "",
+  country: "البحرين",
+  city: "",
+  flat: "",
+  building: "",
+  road: "",
+  block: "",
+  area: "",
 };
 
 type PosDraftPayload = {
@@ -169,6 +197,10 @@ export default function MasdarPosSale() {
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
   const [customerMenuOpen, setCustomerMenuOpen] = useState(false);
+  const [newCustomerOpen, setNewCustomerOpen] = useState(false);
+  const [newCustomer, setNewCustomer] = useState<NewCustomerForm>(EMPTY_NEW_CUSTOMER);
+  const [newCustomerLocation, setNewCustomerLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [countrySearch, setCountrySearch] = useState("");
   const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
@@ -211,6 +243,20 @@ export default function MasdarPosSale() {
   }, [cashiersQuery.data, offlineReferenceData?.terminals, requestedTerminalId]);
   const activeTerminalId = activeTerminal?.id ?? 0;
   const utils = trpc.useUtils();
+  const createCustomerMutation = trpc.customers.adminCreate.useMutation({
+    onSuccess: (customer) => {
+      toast.success(isArabic ? `تمت إضافة العميل ${customer.name} واختياره للفاتورة.` : `${customer.name} was added and selected for the invoice.`);
+      void utils.pos.referenceData.invalidate();
+      setSelectedCustomerId(customer.id);
+      setCustomerSearch(customer.name);
+      setCustomerMenuOpen(false);
+      setNewCustomerOpen(false);
+      setNewCustomer(EMPTY_NEW_CUSTOMER);
+      setNewCustomerLocation(null);
+      setCountrySearch("");
+    },
+    onError: (error) => toast.error(error.message),
+  });
   const customerRewardsQuery = trpc.rewards.customerForAdmin.useQuery(
     { customerId: selectedCustomerId ?? 0 },
     { enabled: isAuthenticated && isOnline && Boolean(selectedCustomerId) },
@@ -223,6 +269,11 @@ export default function MasdarPosSale() {
     },
     onError: (error) => toast.error(error.message),
   });
+  const filteredCountries = useMemo(() => {
+    const needle = countrySearch.trim().toLocaleLowerCase();
+    if (!needle) return COUNTRIES.slice(0, 12);
+    return COUNTRIES.filter((country) => `${country.ar} ${country.en} ${country.code}`.toLocaleLowerCase().includes(needle)).slice(0, 12);
+  }, [countrySearch]);
   const draftsQuery = trpc.pos.drafts.useQuery(
     { terminalId: activeTerminalId },
     { enabled: isAuthenticated && isOnline && activeTerminalId > 0, refetchOnWindowFocus: false },
@@ -328,6 +379,27 @@ export default function MasdarPosSale() {
 
   const notifyFutureStep = () => {
     toast.info(isArabic ? "ستتوفر هذه الخطوة ضمن مراحل شاشة البيع القادمة." : "This action will be enabled in the next sale-screen steps.");
+  };
+
+  const submitNewCustomer = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!newCustomerLocation) {
+      toast.error(isArabic ? "حدد موقع العميل على الخريطة أولاً." : "Choose the customer's location on the map first.");
+      return;
+    }
+    createCustomerMutation.mutate({
+      ...newCustomer,
+      name: newCustomer.name.trim(),
+      phone: newCustomer.phone.trim(),
+      city: newCustomer.city.trim(),
+      flat: newCustomer.flat.trim(),
+      building: newCustomer.building.trim(),
+      road: newCustomer.road.trim(),
+      block: newCustomer.block.trim(),
+      area: newCustomer.area.trim(),
+      locationLat: newCustomerLocation.lat,
+      locationLng: newCustomerLocation.lng,
+    });
   };
 
   const searchResults = useMemo(() => {
@@ -762,7 +834,7 @@ export default function MasdarPosSale() {
         ) : null}
 
         <section className="mpos-sale-customer mx-2 mt-2 grid h-[54px] shrink-0 grid-cols-[52px_1fr] overflow-visible rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
-          <button type="button" onClick={notifyFutureStep} className="grid place-items-center border-e border-slate-100 bg-[#f7f7f7] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "إضافة" : "Add"}>
+          <button type="button" onClick={() => setNewCustomerOpen(true)} className="grid place-items-center border-e border-slate-100 bg-[#f7f7f7] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "إضافة عميل جديد" : "Add new customer"}>
             <Plus className="h-8 w-8" strokeWidth={2.1} />
           </button>
           <div ref={customerPickerRef} className="relative min-w-0" dir={dir}>
@@ -996,6 +1068,49 @@ export default function MasdarPosSale() {
         onOpenChange={setBarcodeScannerOpen}
         onDetected={handleBarcodeDetected}
       />
+      <Dialog open={newCustomerOpen} onOpenChange={(open) => { if (!createCustomerMutation.isPending) setNewCustomerOpen(open); }}>
+        <DialogContent dir={dir} className="max-h-[92dvh] max-w-[calc(100%-1.5rem)] overflow-y-auto border-[#9cb7c5] bg-[#fbfdfe] p-0 text-slate-900 shadow-[0_18px_48px_rgba(20,71,112,0.25)] sm:max-w-[520px]">
+          <DialogHeader className="border-b border-[#c8d9e2] bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc] px-5 py-4 text-white">
+            <DialogTitle className="flex items-center gap-2 text-[18px] text-white"><Plus className="h-5 w-5" />{isArabic ? "إضافة بيانات عميل" : "Add customer details"}</DialogTitle>
+            <DialogDescription className="text-[11px] text-sky-100">{isArabic ? "أدخل البيانات المطلوبة ليتم حفظ العميل واختياره مباشرة للفاتورة." : "Enter the required details to save and select the customer for this invoice."}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitNewCustomer} className="space-y-3 p-4 sm:p-5">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {([
+                ["name", isArabic ? "اسم العميل" : "Customer name", "text"],
+                ["phone", isArabic ? "رقم الهاتف" : "Phone number", "tel"],
+                ["password", isArabic ? "كلمة مرور العميل" : "Customer password", "password"],
+                ["city", isArabic ? "المدينة" : "City", "text"],
+                ["area", isArabic ? "المنطقة" : "Area", "text"],
+                ["block", isArabic ? "المجمع" : "Block", "text"],
+                ["road", isArabic ? "الطريق / الشارع" : "Road / street", "text"],
+                ["building", isArabic ? "المبنى / الفيلا" : "Building / villa", "text"],
+                ["flat", isArabic ? "الشقة" : "Apartment", "text"],
+              ] as const).map(([field, label, type]) => (
+                <label key={field} className="space-y-1 text-end text-[11px] font-semibold text-[#43545d]">
+                  <span>{label}</span>
+                  <input required value={newCustomer[field]} type={type} onChange={(event) => setNewCustomer((current) => ({ ...current, [field]: event.target.value }))} className="h-10 w-full rounded-md border border-[#c9d9e0] bg-white px-2 text-sm outline-none focus:border-[#2f89c2] focus:ring-2 focus:ring-[#2f89c2]/20" />
+                </label>
+              ))}
+            </div>
+            <div className="relative space-y-1 text-end text-[11px] font-semibold text-[#43545d]">
+              <span>{isArabic ? "الدولة" : "Country"}</span>
+              <input required value={newCustomer.country} onChange={(event) => { setNewCustomer((current) => ({ ...current, country: event.target.value })); setCountrySearch(event.target.value); }} onFocus={() => setCountrySearch(newCustomer.country)} placeholder={isArabic ? "ابحث عن الدولة" : "Search country"} className="h-10 w-full rounded-md border border-[#c9d9e0] bg-white px-2 text-sm outline-none focus:border-[#2f89c2] focus:ring-2 focus:ring-[#2f89c2]/20" />
+              {countrySearch ? <div className="absolute inset-x-0 top-full z-10 mt-1 max-h-40 overflow-y-auto rounded-md border border-[#b7d4e9] bg-white shadow-lg">
+                {filteredCountries.map((country) => <button key={country.code} type="button" onClick={() => { setNewCustomer((current) => ({ ...current, country: isArabic ? country.ar : country.en })); setCountrySearch(""); }} className="block w-full border-b border-slate-100 px-2 py-2 text-end text-xs hover:bg-sky-50">{isArabic ? country.ar : country.en} <span className="font-mono text-[10px] text-slate-400">{country.code}</span></button>)}
+              </div> : null}
+            </div>
+            <div className="rounded-lg border border-[#c9deed] bg-white p-2.5">
+              <p className="mb-2 text-end text-[11px] font-bold text-[#235f8b]">{isArabic ? "الموقع الدقيق للعميل" : "Customer precise location"}</p>
+              <LocationPicker value={newCustomerLocation} onChange={setNewCustomerLocation} hint={isArabic ? "اضغط على الخريطة لتحديد الموقع" : "Tap the map to choose the location"} />
+            </div>
+            <DialogFooter className="grid grid-cols-2 gap-2 border-t border-[#e0e9ed] pt-3 sm:grid-cols-2">
+              <button type="button" onClick={() => setNewCustomerOpen(false)} className="h-10 rounded-md border border-[#b5c7d0] bg-white text-[13px] font-semibold text-[#536872] transition hover:bg-[#f3f7f9]">{isArabic ? "إلغاء" : "Cancel"}</button>
+              <button type="submit" disabled={createCustomerMutation.isPending} className="h-10 rounded-md bg-[#2f89c2] text-[13px] font-bold text-white transition hover:bg-[#1f73aa] disabled:cursor-wait disabled:opacity-70">{createCustomerMutation.isPending ? (isArabic ? "جارٍ الحفظ…" : "Saving…") : (isArabic ? "حفظ واختيار العميل" : "Save and select")}</button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       <Dialog open={couponDialogOpen} onOpenChange={setCouponDialogOpen}>
         <DialogContent dir={dir} className="max-w-[calc(100%-2rem)] border-[#b7d4e9] bg-white p-4 text-slate-900 shadow-[0_18px_48px_rgba(20,71,112,0.25)] sm:max-w-[360px]">
           <DialogHeader className="gap-1 text-start">
