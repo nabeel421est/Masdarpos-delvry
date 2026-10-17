@@ -843,15 +843,15 @@ export default function MasdarPosSale() {
   return (
     <div className="min-h-[100dvh] bg-[linear-gradient(135deg,#eaf5fb_0%,#f7fbfd_52%,#e8f7f1_100%)] text-slate-950" dir={dir}>
       <main className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl">
-        <header className="mpos-sale-toolbar grid h-[72px] shrink-0 grid-cols-3 border-b-2 border-[#174f7b] bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc]" dir="ltr" aria-label="MPos sale toolbar">
+        <header className="mpos-sale-toolbar grid h-[86px] shrink-0 grid-cols-4 border-b-2 border-[#174f7b] bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc]" dir="ltr" aria-label="MPos sale toolbar">
           <button
             type="button"
             onClick={() => navigate("/masdar-pos")}
             className="flex items-center justify-center border-e border-white/20 bg-[#235f8b] transition-colors hover:bg-[#1e537a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
             aria-label={isArabic ? "العودة إلى بوابة MPos" : "Back to MPos portal"}
           >
-            <span className="grid h-[52px] w-[52px] place-items-center rounded-full border-2 border-[#d2e5e8] bg-[#e7f0f1] shadow-[0_2px_0_rgba(0,0,0,0.14)]">
-              <Gauge className="h-10 w-10 text-[#488c70]" strokeWidth={1.8} />
+            <span className="grid h-[64px] w-[64px] place-items-center rounded-full border-2 border-[#d2e5e8] bg-[#e7f0f1] shadow-[0_2px_0_rgba(0,0,0,0.14)]">
+              <Gauge className="h-12 w-12 text-[#488c70]" strokeWidth={1.8} />
             </span>
           </button>
           <button
@@ -860,23 +860,18 @@ export default function MasdarPosSale() {
             className="flex items-center justify-center border-e border-white/20 bg-[#235f8b] transition-colors hover:bg-[#1e537a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
             aria-label={isArabic ? "سجل عمليات البيع" : "Sales log"}
           >
-            <span className="grid h-[52px] w-[52px] place-items-center rounded-full bg-[#fc927c] shadow-[0_2px_0_rgba(0,0,0,0.14)]">
-              <ReceiptText className="h-9 w-9 text-[#eafbf8]" strokeWidth={2.1} />
+            <span className="grid h-[64px] w-[64px] place-items-center rounded-full bg-[#fc927c] shadow-[0_2px_0_rgba(0,0,0,0.14)]">
+              <ReceiptText className="h-11 w-11 text-[#eafbf8]" strokeWidth={2.1} />
             </span>
           </button>
-          <div className="flex items-center justify-between bg-[#216596] px-2">
-            <button type="button" onClick={() => setDraftsOpen(true)} className="relative grid h-[48px] w-[42px] place-items-center border-2 border-[#173a27] bg-[#d8f0be] text-[#1c2632] transition-colors hover:bg-[#cbe6ac] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label={isArabic ? `المسودات، ${draftsQuery.data?.length ?? 0}` : `Drafts, ${draftsQuery.data?.length ?? 0}`}>
-              <ClipboardList className="h-7 w-7" strokeWidth={2.1} />
-              {(draftsQuery.data?.length ?? 0) > 0 ? <span className="absolute -right-1 -top-1 grid h-3 min-w-3 place-items-center rounded-full bg-[#e91d68] px-0.5 text-[7px] font-black leading-none text-white">{draftsQuery.data?.length}</span> : null}
-            </button>
-            {canReviewCancellationAudits ? <button type="button" onClick={() => setCancellationAuditOpen(true)} className="grid h-[44px] w-[38px] place-items-center border border-white/30 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label={isArabic ? "سجل إلغاءات الفواتير" : "Invoice cancellation audit log"}><ShieldCheck className="h-6 w-6" strokeWidth={2.2} /></button> : null}
-            <button
-              type="button"
-              onClick={() => navigate("/masdar-pos")}
-              className="grid h-12 w-12 place-items-center text-white transition-transform duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              aria-label={isArabic ? "القائمة" : "Menu"}
-            >
-              <Menu className="h-10 w-10" strokeWidth={2.6} />
+          <button type="button" onClick={() => setDraftsOpen(true)} className="relative grid place-items-center border-e border-white/20 bg-[#d8f0be] text-[#1c2632] transition-colors hover:bg-[#cbe6ac] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white" aria-label={isArabic ? `المسودات، ${draftsQuery.data?.length ?? 0}` : `Drafts, ${draftsQuery.data?.length ?? 0}`}>
+            <ClipboardList className="h-10 w-10" strokeWidth={2.1} />
+            {(draftsQuery.data?.length ?? 0) > 0 ? <span className="absolute end-2 top-2 grid h-4 min-w-4 place-items-center rounded-full bg-[#e91d68] px-0.5 text-[8px] font-black leading-none text-white">{draftsQuery.data?.length}</span> : null}
+          </button>
+          <div className="flex items-center justify-center gap-1 bg-[#216596] px-1">
+            {canReviewCancellationAudits ? <button type="button" onClick={() => setCancellationAuditOpen(true)} className="grid h-12 w-10 place-items-center rounded-lg border border-white/30 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label={isArabic ? "سجل إلغاءات الفواتير" : "Invoice cancellation audit log"}><ShieldCheck className="h-7 w-7" strokeWidth={2.2} /></button> : null}
+            <button type="button" onClick={() => navigate("/masdar-pos")} className="grid h-14 w-full place-items-center text-white transition-transform duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label={isArabic ? "القائمة" : "Menu"}>
+              <Menu className="h-11 w-11" strokeWidth={2.6} />
             </button>
           </div>
         </header>
@@ -895,9 +890,9 @@ export default function MasdarPosSale() {
           </div>
         ) : null}
 
-        <section className="mpos-sale-customer mx-2 mt-2 grid h-[54px] shrink-0 grid-cols-[52px_1fr_46px] overflow-visible rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
+        <section className="mpos-sale-customer mx-2 mt-2 grid h-[68px] shrink-0 grid-cols-[58px_1fr_52px] overflow-visible rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
           <button type="button" onClick={() => setNewCustomerOpen(true)} className="grid place-items-center border-e border-slate-100 bg-[#f7f7f7] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "إضافة عميل جديد" : "Add new customer"}>
-            <Plus className="h-8 w-8" strokeWidth={2.1} />
+            <Plus className="h-10 w-10" strokeWidth={2.1} />
           </button>
           <div ref={customerPickerRef} className="relative min-w-0" dir={dir}>
             <input
@@ -910,7 +905,7 @@ export default function MasdarPosSale() {
               onKeyDown={handleCustomerSearchKeyDown}
               onFocus={() => setCustomerMenuOpen(true)}
               placeholder={labels.customerSearch}
-              className="h-full w-full border-0 bg-white px-3 text-end text-[17px] font-medium tracking-wide text-slate-900 outline-none placeholder:text-slate-500 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35"
+              className="h-full w-full border-0 bg-white px-4 text-end text-[22px] font-semibold tracking-wide text-slate-900 outline-none placeholder:text-[19px] placeholder:font-normal placeholder:text-slate-400 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35"
               aria-label={labels.customerSearch}
               autoComplete="off"
             />
@@ -942,13 +937,13 @@ export default function MasdarPosSale() {
             )}
           </div>
           <button type="button" onClick={() => setCustomerScannerOpen(true)} className="grid place-items-center border-s border-slate-100 bg-[#f7fbfd] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "مسح بطاقة العميل" : "Scan customer card"} title={isArabic ? "مسح بطاقة العميل بالكاميرا" : "Scan customer card with camera"}>
-            <Camera className="h-5 w-5" strokeWidth={2.1} />
+            <Camera className="h-7 w-7" strokeWidth={2.1} />
           </button>
         </section>
 
-        <section className="mpos-sale-search mx-2 mt-2 grid h-[64px] shrink-0 grid-cols-[52px_1fr] overflow-visible rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "بحث المنتجات" : "Product search"}>
+        <section className="mpos-sale-search mx-2 mt-2 grid h-[86px] shrink-0 grid-cols-[58px_1fr] overflow-visible rounded-xl border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "بحث المنتجات" : "Product search"}>
           <button type="button" onClick={() => setBarcodeScannerOpen(true)} className="grid place-items-center border-e border-slate-200 bg-white text-slate-950 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "قارئ الباركود بالكاميرا" : "Camera barcode reader"}>
-            <Barcode className="h-9 w-9" strokeWidth={1.35} />
+            <Barcode className="h-11 w-11" strokeWidth={1.35} />
           </button>
           <div className="relative min-w-0">
             <input
@@ -958,7 +953,7 @@ export default function MasdarPosSale() {
               onChange={(event) => setSearch(event.target.value)}
               onKeyDown={handleSearchKeyDown}
               placeholder={labels.search}
-              className="h-full w-full border-0 bg-white px-3 text-end text-[18px] font-light text-slate-800 outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35"
+              className="h-full w-full border-0 bg-white px-4 text-end text-[23px] font-medium text-slate-800 outline-none placeholder:text-[20px] placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35"
               aria-label={labels.search}
               autoComplete="off"
             />
@@ -985,7 +980,7 @@ export default function MasdarPosSale() {
           </div>
         </section>
 
-        <section className="mpos-sale-item-header mx-2 mt-2 grid h-[42px] shrink-0 grid-cols-[1.65fr_1fr_1fr] overflow-hidden rounded-t-xl bg-[#348dcc] text-center text-[17px] font-medium text-white shadow-[0_1px_1px_rgba(28,113,172,0.2)]" aria-label={isArabic ? "عناوين أصناف الفاتورة" : "Invoice item headers"}>
+        <section className="mpos-sale-item-header mx-2 mt-2 grid h-[52px] shrink-0 grid-cols-[1.65fr_1fr_1fr] overflow-hidden rounded-t-xl bg-[#348dcc] text-center text-[19px] font-semibold text-white shadow-[0_1px_1px_rgba(28,113,172,0.2)]" aria-label={isArabic ? "عناوين أصناف الفاتورة" : "Invoice item headers"}>
           <div className="flex items-center justify-center">{labels.product}</div>
           <div className="flex items-center justify-center">{labels.quantity}</div>
           <div className="flex items-center justify-center">{labels.total}</div>
