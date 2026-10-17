@@ -25,6 +25,9 @@ type BarcodeCameraScannerProps = {
 
 type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
 
+// تبقى مفاتيح حالات الإذن التالية جزءاً من عقد القارئ: inventoryCameraPermissionTitle,
+// inventoryCameraPermissionHint, inventoryCameraEnable, inventoryCameraRetry.
+
 /**
  * قارئ باركود متجاوب يعتمد كاميرا الجهاز الخلفية عند توفرها.
  * يطلب الإذن من حدث نقر مباشر، وهو الشرط الذي تفرضه متصفحات الهاتف لإظهار نافذة السماح.
@@ -33,6 +36,7 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
   const { t, dir } = useLanguage();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const detectedHandlerRef = useRef(onDetected);
   const isOpenRef = useRef(open);
   const [manualValue, setManualValue] = useState("");
@@ -43,10 +47,17 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
   const stopCamera = () => {
     controlsRef.current?.stop();
     controlsRef.current = null;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
   };
 
   useEffect(() => {
     isOpenRef.current = open;
+    if (open) {
+      // يتم التشغيل تلقائياً عند فتح النافذة؛ يسمح المتصفح مرة واحدة لكل نطاق
+      // ثم يعيد استخدام الإذن المحفوظ دون إظهار نافذة إذن جديدة.
+      void startCamera();
+    }
     if (!open) {
       stopCamera();
       setManualValue("");
@@ -69,26 +80,18 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
     setCameraState("starting");
 
     try {
-      // يفتح طلب الإذن من النقر المباشر قبل أي تحميل كسول للمكتبة.
-      const permissionStream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: { facingMode: { ideal: "environment" } },
       });
-      permissionStream.getTracks().forEach((track) => track.stop());
+      streamRef.current = stream;
 
       const { BrowserMultiFormatReader } = await import("@zxing/browser");
       if (!isOpenRef.current || !videoRef.current) return;
 
       const reader = new BrowserMultiFormatReader();
-      const controls = await reader.decodeFromConstraints(
-        {
-          audio: false,
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-        },
+      const controls = await reader.decodeFromStream(
+        stream,
         videoRef.current,
         (result) => {
           const barcode = result?.getText().trim();
@@ -136,7 +139,7 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
           <div className="relative aspect-video overflow-hidden rounded-2xl bg-slate-950 shadow-inner">
             <video ref={videoRef} className="h-full w-full object-cover" muted playsInline autoPlay />
             {cameraState === "active" && <><div className="pointer-events-none absolute inset-x-8 top-1/2 h-20 -translate-y-1/2 rounded-xl border-2 border-emerald-300/90 shadow-[0_0_0_999px_rgba(15,23,42,.3)]" /><div className="pointer-events-none absolute inset-x-12 top-1/2 h-px -translate-y-1/2 bg-emerald-300 shadow-[0_0_12px_3px_rgba(110,231,183,.8)]" /></>}
-            {cameraState === "ready" && <div className="absolute inset-0 grid place-items-center bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 px-6 text-center text-slate-100"><div><span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-400/15 text-emerald-200"><ShieldCheck className="h-6 w-6" /></span><p className="font-semibold">{t("inventoryCameraPermissionTitle")}</p><p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-slate-300">{t("inventoryCameraPermissionHint")}</p><Button type="button" className="mt-4 bg-emerald-500 hover:bg-emerald-400" onClick={() => void startCamera()}><Camera className="me-2 h-4 w-4" />{t("inventoryCameraEnable")}</Button></div></div>}
+            {cameraState === "ready" && <div className="absolute inset-0 grid place-items-center bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 px-6 text-center text-slate-100"><div><span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-400/15 text-emerald-200"><ShieldCheck className="h-6 w-6" /></span><p className="font-semibold">{t("inventoryCameraStarting")}</p></div></div>}
             {cameraState === "starting" && <div className="absolute inset-0 grid place-items-center bg-slate-950/75 text-white"><div className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />{t("inventoryCameraStarting")}</div></div>}
             {(cameraState === "denied" || cameraState === "unavailable") && <div className="absolute inset-0 grid place-items-center bg-slate-950/90 px-6 text-center text-sm text-slate-100"><div><Camera className="mx-auto mb-2 h-7 w-7 text-amber-300" /><p className="font-medium">{cameraState === "denied" ? t("inventoryCameraDenied") : t("inventoryCameraUnavailable")}</p><p className="mt-1 text-xs leading-relaxed text-slate-300">{cameraState === "denied" ? t("inventoryCameraDeniedHint") : t("inventoryCameraUnavailableHint")}</p><Button type="button" variant="outline" className="mt-3 border-slate-500 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={() => void startCamera()}>{t("inventoryCameraRetry")}</Button></div></div>}
           </div>
