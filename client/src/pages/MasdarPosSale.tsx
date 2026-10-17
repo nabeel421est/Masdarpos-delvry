@@ -9,6 +9,7 @@ import { trpc } from "@/lib/trpc";
 import { cacheMposReferenceData, listOfflineSales, markOfflineSaleAttempt, readMposReferenceData, removeOfflineSale } from "@/lib/mposOfflineStore";
 import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
 import { LocationPicker } from "@/components/LocationPicker";
+import PhoneInput, { composePhone } from "@/components/PhoneInput";
 import { COUNTRIES } from "@/lib/countries";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getAppliedQuantityTier, parseTiers, resolveQuantityTierPricing } from "@shared/storePricing";
@@ -202,6 +203,7 @@ export default function MasdarPosSale() {
   const [newCustomerLocation, setNewCustomerLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [countrySearch, setCountrySearch] = useState("");
   const [customerScannerOpen, setCustomerScannerOpen] = useState(false);
+  const [newCustomerDialCountry, setNewCustomerDialCountry] = useState("BH");
   const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
@@ -253,6 +255,7 @@ export default function MasdarPosSale() {
       setCustomerMenuOpen(false);
       setNewCustomerOpen(false);
       setNewCustomer(EMPTY_NEW_CUSTOMER);
+      setNewCustomerDialCountry("BH");
       setNewCustomerLocation(null);
       setCountrySearch("");
     },
@@ -384,6 +387,10 @@ export default function MasdarPosSale() {
 
   const submitNewCustomer = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (newCustomer.phone.replace(/\D/g, "").length < 5) {
+      toast.error(isArabic ? "أدخل رقم هاتف صحيحاً." : "Enter a valid phone number.");
+      return;
+    }
     if (!newCustomerLocation) {
       toast.error(isArabic ? "حدد موقع العميل على الخريطة أولاً." : "Choose the customer's location on the map first.");
       return;
@@ -391,7 +398,7 @@ export default function MasdarPosSale() {
     createCustomerMutation.mutate({
       ...newCustomer,
       name: newCustomer.name.trim(),
-      phone: newCustomer.phone.trim(),
+      phone: composePhone(newCustomerDialCountry, newCustomer.phone.trim()),
       city: newCustomer.city.trim(),
       flat: newCustomer.flat.trim(),
       building: newCustomer.building.trim(),
@@ -414,13 +421,32 @@ export default function MasdarPosSale() {
   }, [products, search]);
 
   const customerSearchResults = useMemo(() => {
-    const needle = customerSearch.trim().toLocaleLowerCase();
-    const matchingCustomers = !needle
-      ? customers
-      : customers.filter((customer) => [customer.name, customer.phone, customer.city, customer.area]
-        .filter(Boolean)
-        .some((value) => String(value).toLocaleLowerCase().includes(needle)));
-    return matchingCustomers.slice(0, 6);
+    const rawNeedle = customerSearch.trim();
+    const needle = rawNeedle.toLocaleLowerCase();
+    const phoneNeedle = rawNeedle.replace(/\D/g, "");
+    const ranked = customers.map((customer) => {
+      const name = String(customer.name ?? "").toLocaleLowerCase();
+      const phone = String(customer.phone ?? "").toLocaleLowerCase();
+      const normalizedPhone = phone.replace(/\D/g, "");
+      const city = String(customer.city ?? "").toLocaleLowerCase();
+      const area = String(customer.area ?? "").toLocaleLowerCase();
+      let score = rawNeedle ? -1 : 0;
+      if (rawNeedle) {
+        if (phoneNeedle.length >= 3 && normalizedPhone === phoneNeedle) score = 1000;
+        else if (phoneNeedle.length >= 3 && normalizedPhone.startsWith(phoneNeedle)) score = 850 - phoneNeedle.length;
+        else if (phoneNeedle.length >= 3 && normalizedPhone.includes(phoneNeedle)) score = 700 - normalizedPhone.indexOf(phoneNeedle);
+        else if (name === needle) score = 650;
+        else if (name.startsWith(needle)) score = 560;
+        else if (name.includes(needle)) score = 460 - name.indexOf(needle);
+        else if (phone.includes(needle) || city.includes(needle) || area.includes(needle)) score = 300;
+      }
+      return { customer, score };
+    });
+    return ranked
+      .filter(({ score }) => score >= 0)
+      .sort((a, b) => b.score - a.score || a.customer.name.localeCompare(b.customer.name))
+      .slice(0, 6)
+      .map(({ customer }) => customer);
   }, [customerSearch, customers]);
 
   const selectedCustomer = useMemo(
@@ -779,7 +805,7 @@ export default function MasdarPosSale() {
   const labels = isArabic
     ? {
       cash: "CASH",
-      customerSearch: "اختر أو ابحث عن عميل",
+      customerSearch: "ابحث باسم العميل أو رقم الهاتف",
       customerPhone: "الهاتف",
       noCustomers: "لا يوجد عملاء مطابقون",
       search: "كود المنتج / اسم المنتج",
@@ -797,7 +823,7 @@ export default function MasdarPosSale() {
       }
     : {
       cash: "CASH",
-      customerSearch: "Select or search a customer",
+      customerSearch: "Search by customer name or phone",
       customerPhone: "Phone",
       noCustomers: "No matching customers",
       search: "Product code / product name",
@@ -883,7 +909,7 @@ export default function MasdarPosSale() {
               }}
               onKeyDown={handleCustomerSearchKeyDown}
               onFocus={() => setCustomerMenuOpen(true)}
-              placeholder={labels.cash}
+              placeholder={labels.customerSearch}
               className="h-full w-full border-0 bg-white px-3 text-end text-[17px] font-medium tracking-wide text-slate-900 outline-none placeholder:text-slate-500 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35"
               aria-label={labels.customerSearch}
               autoComplete="off"
@@ -896,7 +922,7 @@ export default function MasdarPosSale() {
             )}
             {customerMenuOpen && (
               <div className="absolute inset-x-0 top-full z-30 border border-[#b7d4e9] bg-white text-end shadow-[0_4px_10px_rgba(22,67,101,0.18)]" role="listbox" aria-label={labels.customerSearch}>
-                {customerSearchResults.length ? customerSearchResults.map((customer) => (
+                {customerSearchResults.length ? customerSearchResults.map((customer, index) => (
                   <button
                     key={customer.id}
                     type="button"
@@ -906,7 +932,7 @@ export default function MasdarPosSale() {
                     onClick={() => selectCustomer(customer)}
                     className="grid w-full grid-cols-[1fr_auto] items-center gap-2 border-b border-slate-100 px-2 py-1 text-[8px] last:border-b-0 hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none"
                   >
-                    <span className="min-w-0 text-end"><span className="block truncate font-semibold text-slate-900">{customer.name}</span><span className="block truncate font-mono text-[7px] text-slate-500" dir="ltr">{customer.phone || labels.customerPhone}</span></span>
+                    <span className="min-w-0 text-end"><span className="flex items-center justify-end gap-1 truncate font-semibold text-slate-900">{index === 0 && customerSearch.trim() ? <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[6px] font-bold text-emerald-700">{isArabic ? "الأقرب" : "Best match"}</span> : null}<span className="truncate">{customer.name}</span></span><span className="block truncate font-mono text-[7px] text-slate-500" dir="ltr">{customer.phone || labels.customerPhone}</span></span>
                     <span className="flex flex-col items-end gap-0.5 whitespace-nowrap text-[7px]"><span className="font-mono text-[#216596]">{isArabic ? `الرصيد: ${toMoney(Number(customer.deferredBalance ?? 0))}` : `Balance: ${toMoney(Number(customer.deferredBalance ?? 0))}`}</span><span className="font-mono text-[#8a5b06]">{isArabic ? `النقاط: ${customer.rewardPoints ?? 0}` : `Points: ${customer.rewardPoints ?? 0}`}</span></span>
                   </button>
                 )) : (
@@ -1128,7 +1154,6 @@ export default function MasdarPosSale() {
             <div className="grid gap-3 sm:grid-cols-2">
               {([
                 ["name", isArabic ? "اسم العميل" : "Customer name", "text"],
-                ["phone", isArabic ? "رقم الهاتف" : "Phone number", "tel"],
                 ["password", isArabic ? "كلمة مرور العميل" : "Customer password", "password"],
                 ["city", isArabic ? "المدينة" : "City", "text"],
                 ["area", isArabic ? "المنطقة" : "Area", "text"],
@@ -1143,6 +1168,18 @@ export default function MasdarPosSale() {
                 </label>
               ))}
             </div>
+            <label className="block space-y-1 text-end text-[11px] font-semibold text-[#43545d]">
+              <span>{isArabic ? "رقم الهاتف" : "Phone number"}</span>
+              <PhoneInput
+                dialCountry={newCustomerDialCountry}
+                onDialCountryChange={setNewCustomerDialCountry}
+                value={newCustomer.phone}
+                onChange={(value) => setNewCustomer((current) => ({ ...current, phone: value }))}
+                id="mpos-new-customer-phone"
+                placeholder={isArabic ? "أدخل الرقم المحلي" : "Enter local number"}
+                inputClassName="h-10"
+              />
+            </label>
             <div className="relative space-y-1 text-end text-[11px] font-semibold text-[#43545d]">
               <span>{isArabic ? "الدولة" : "Country"}</span>
               <input required value={newCustomer.country} onChange={(event) => { setNewCustomer((current) => ({ ...current, country: event.target.value })); setCountrySearch(event.target.value); }} onFocus={() => setCountrySearch(newCustomer.country)} placeholder={isArabic ? "ابحث عن الدولة" : "Search country"} className="h-10 w-full rounded-md border border-[#c9d9e0] bg-white px-2 text-sm outline-none focus:border-[#2f89c2] focus:ring-2 focus:ring-[#2f89c2]/20" />
