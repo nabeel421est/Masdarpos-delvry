@@ -842,8 +842,8 @@ export default function MasdarPosSale() {
 
   return (
     <div className="min-h-[100dvh] bg-[linear-gradient(135deg,#eaf5fb_0%,#f7fbfd_52%,#e8f7f1_100%)] text-slate-950" dir={dir}>
-      <main className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl">
-        <header className="mpos-sale-toolbar grid h-[86px] shrink-0 grid-cols-4 border-b-2 border-[#174f7b] bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc]" dir="ltr" aria-label="MPos sale toolbar">
+      <main className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl md:max-w-[920px] lg:max-w-[1080px] xl:max-w-[1320px]">
+        <header className="mpos-sale-toolbar grid h-[86px] shrink-0 grid-cols-4 border-b-2 border-[#174f7b] bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc] md:h-[104px] xl:h-[118px]" dir="ltr" aria-label="MPos sale toolbar">
           <button
             type="button"
             onClick={() => navigate("/masdar-pos")}
@@ -890,9 +890,9 @@ export default function MasdarPosSale() {
           </div>
         ) : null}
 
-        <section className="mpos-sale-customer mx-2 mt-2 grid h-[34px] shrink-0 grid-cols-[40px_1fr_38px] overflow-visible rounded-lg border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
+        <section className="mpos-sale-customer mx-2 mt-2 grid h-[34px] shrink-0 grid-cols-[40px_1fr_38px] overflow-visible rounded-lg border border-[#c9deed] bg-white shadow-sm md:mx-4 md:mt-3 md:h-[52px] md:grid-cols-[64px_1fr_64px] md:rounded-xl xl:mx-6 xl:h-[60px] xl:grid-cols-[76px_1fr_76px]" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
           <button type="button" onClick={() => setNewCustomerOpen(true)} className="grid place-items-center border-e border-slate-100 bg-[#f7f7f7] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "إضافة عميل جديد" : "Add new customer"}>
-            <Plus className="h-6 w-6" strokeWidth={2.1} />
+            <Plus className="h-6 w-6 md:h-8 md:w-8 xl:h-9 xl:w-9" strokeWidth={2.1} />
           </button>
           <div ref={customerPickerRef} className="relative min-w-0" dir={dir}>
             <input
@@ -905,7 +905,7 @@ export default function MasdarPosSale() {
               onKeyDown={handleCustomerSearchKeyDown}
               onFocus={() => setCustomerMenuOpen(true)}
               placeholder={labels.customerSearch}
-              className="h-full w-full border-0 bg-white px-3 text-end text-[13px] font-semibold tracking-wide text-slate-900 outline-none placeholder:text-[12px] placeholder:font-normal placeholder:text-slate-400 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35"
+              className="h-full w-full border-0 bg-white px-3 text-end text-[13px] font-semibold tracking-wide text-slate-900 outline-none placeholder:text-[12px] placeholder:font-normal placeholder:text-slate-400 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35 md:px-5 md:text-[20px] md:placeholder:text-[17px] xl:px-6 xl:text-[24px] xl:placeholder:text-[20px]"
               aria-label={labels.customerSearch}
               autoComplete="off"
             />
@@ -937,13 +937,13 @@ export default function MasdarPosSale() {
             )}
           </div>
           <button type="button" onClick={() => setCustomerScannerOpen(true)} className="grid place-items-center border-s border-slate-100 bg-[#f7fbfd] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "مسح بطاقة العميل" : "Scan customer card"} title={isArabic ? "مسح بطاقة العميل بالكاميرا" : "Scan customer card with camera"}>
-            <Camera className="h-5 w-5" strokeWidth={2.1} />
+            <Camera className="h-5 w-5 md:h-7 md:w-7 xl:h-8 xl:w-8" strokeWidth={2.1} />
           </button>
         </section>
 
-        <section className="mpos-sale-search mx-2 mt-2 grid h-[43px] shrink-0 grid-cols-[40px_1fr] overflow-visible rounded-lg border border-[#c9deed] bg-white shadow-sm" dir="ltr" aria-label={isArabic ? "بحث المنتجات" : "Product search"}>
+        <section className="mpos-sale-search mx-2 mt-2 grid h-[43px] shrink-0 grid-cols-[40px_1fr] overflow-visible rounded-lg border border-[#c9deed] bg-white shadow-sm md:mx-4 md:mt-3 md:h-[64px] md:grid-cols-[64px_1fr] md:rounded-xl xl:mx-6 xl:h-[74px] xl:grid-cols-[76px_1fr]" dir="ltr" aria-label={isArabic ? "بحث المنتجات" : "Product search"}>
           <button type="button" onClick={() => setBarcodeScannerOpen(true)} className="grid place-items-center border-e border-slate-200 bg-white text-slate-950 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "قارئ الباركود بالكاميرا" : "Camera barcode reader"}>
-            <Barcode className="h-6 w-6" strokeWidth={1.35} />
+            <Barcode className="h-6 w-6 md:h-9 md:w-9 xl:h-10 xl:w-10" strokeWidth={1.35} />
           </button>
           <div className="relative min-w-0">
             <input
@@ -953,7 +953,7 @@ export default function MasdarPosSale() {
               onChange={(event) => setSearch(event.target.value)}
               onKeyDown={handleSearchKeyDown}
               placeholder={labels.search}
-              className="h-full w-full border-0 bg-white px-4 text-end text-[23px] font-medium text-slate-800 outline-none placeholder:text-[20px] placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35"
+              className="h-full w-full border-0 bg-white px-4 text-end text-[23px] font-medium text-slate-800 outline-none placeholder:text-[20px] placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35 md:px-6 md:text-[28px] md:placeholder:text-[23px] xl:px-8 xl:text-[34px] xl:placeholder:text-[28px]"
               aria-label={labels.search}
               autoComplete="off"
             />
@@ -980,13 +980,13 @@ export default function MasdarPosSale() {
           </div>
         </section>
 
-        <section className="mpos-sale-item-header mx-2 mt-2 grid h-[52px] shrink-0 grid-cols-[1.65fr_1fr_1fr] overflow-hidden rounded-t-xl bg-[#348dcc] text-center text-[19px] font-semibold text-white shadow-[0_1px_1px_rgba(28,113,172,0.2)]" aria-label={isArabic ? "عناوين أصناف الفاتورة" : "Invoice item headers"}>
+        <section className="mpos-sale-item-header mx-2 mt-2 grid h-[52px] shrink-0 grid-cols-[1.65fr_1fr_1fr] overflow-hidden rounded-t-xl bg-[#348dcc] text-center text-[19px] font-semibold text-white shadow-[0_1px_1px_rgba(28,113,172,0.2)] md:mx-4 md:mt-3 md:h-[60px] md:text-[22px] xl:mx-6 xl:h-[68px] xl:text-[26px]" aria-label={isArabic ? "عناوين أصناف الفاتورة" : "Invoice item headers"}>
           <div className="flex items-center justify-center">{labels.product}</div>
           <div className="flex items-center justify-center">{labels.quantity}</div>
           <div className="flex items-center justify-center">{labels.total}</div>
         </section>
 
-        <section className="mpos-sale-items mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain border-x border-b border-[#c9deed] bg-white" aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"}>
+        <section className="mpos-sale-items mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain border-x border-b border-[#c9deed] bg-white md:mx-4 xl:mx-6" aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"}>
           {!cart.length ? (
             <button type="button" onClick={() => searchInputRef.current?.focus()} className="flex h-full min-h-[180px] w-full flex-col items-center justify-center gap-2 bg-[radial-gradient(circle_at_top,#eff9ff,transparent_60%)] px-8 text-center transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]">
               <span className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-[#dff3ff] to-[#effcf4] text-[#2774a9] shadow-[0_10px_24px_rgba(39,116,169,0.16)]"><ShoppingCart className="h-7 w-7" /></span>
