@@ -216,6 +216,8 @@ export default function MasdarPosPaymentSplit() {
   const [rewardCouponCode, setRewardCouponCode] = useState<string | null>(null);
   const [rewardCodeInput, setRewardCodeInput] = useState("");
   const [rewardScannerOpen, setRewardScannerOpen] = useState(false);
+  const [rewardSuccessVisible, setRewardSuccessVisible] = useState(false);
+  const [rewardSuccessMessage, setRewardSuccessMessage] = useState("");
   const [paymentLines, setPaymentLines] = useState<PaymentLine[]>(() => [
     makeLine(total),
   ]);
@@ -239,11 +241,25 @@ export default function MasdarPosPaymentSplit() {
     typeof window === "undefined" ? { state: "checking" } : detectApplePaySupport()
   );
   const invoiceSoundTimerRef = useRef<number | null>(null);
+  const rewardSuccessTimerRef = useRef<number | null>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
   useEffect(() => {
     setApplePaySupport(detectApplePaySupport());
   }, []);
+
+  useEffect(() => () => {
+    if (rewardSuccessTimerRef.current) window.clearTimeout(rewardSuccessTimerRef.current);
+  }, []);
+
+  const showRewardSuccess = (code: string | null, discountAmount: number) => {
+    playMposTone(880, 0.12, 0.045);
+    window.setTimeout(() => playMposTone(1175, 0.16, 0.04), 95);
+    setRewardSuccessMessage(code ? (isArabic ? `تم تطبيق المكافأة — ${code}` : `Reward applied — ${code}`) : (isArabic ? `تم تطبيق خصم المكافأة ${money(discountAmount)} د.ب` : `Reward discount applied: ${money(discountAmount)} BHD`));
+    setRewardSuccessVisible(true);
+    if (rewardSuccessTimerRef.current) window.clearTimeout(rewardSuccessTimerRef.current);
+    rewardSuccessTimerRef.current = window.setTimeout(() => setRewardSuccessVisible(false), 3200);
+  };
 
   const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
   const canUseOffline = !isOnline && hasOfflineSession;
@@ -325,6 +341,7 @@ export default function MasdarPosPaymentSplit() {
       setRewardDiscount(Number(reward.discountAmount ?? 0));
       setRewardPointsUsed(Number(customerRewardsQuery.data?.redemptions?.find(item => item.id === reward.id)?.points ?? 0));
       setRewardCouponCode(reward.couponCode ?? null);
+      showRewardSuccess(reward.couponCode ?? null, Number(reward.discountAmount ?? 0));
       toast.success(reward.discountAmount > 0 ? `تم تطبيق خصم المكافأة: ${Number(reward.discountAmount).toFixed(3)} د.ب` : `كود المكافأة: ${reward.couponCode ?? "—"}`);
     },
     onError: error => toast.error(error.message),
@@ -336,6 +353,7 @@ export default function MasdarPosPaymentSplit() {
       setRewardPointsUsed(Number(reward.points ?? 0));
       setRewardCouponCode(reward.couponCode ?? rewardCodeInput.trim());
       setRewardCodeInput(reward.couponCode ?? rewardCodeInput.trim());
+      showRewardSuccess(reward.couponCode ?? rewardCodeInput.trim(), Number(reward.discountAmount ?? 0));
       toast.success(reward.discountAmount > 0 ? `تم تطبيق خصم المكافأة: ${Number(reward.discountAmount).toFixed(3)} د.ب` : "تم التحقق من كود المكافأة");
     },
     onError: error => toast.error(error.message),
@@ -854,6 +872,7 @@ export default function MasdarPosPaymentSplit() {
               {customerRewardsQuery.data.redemptions.slice(0, 3).map(redemption => <div key={redemption.id} className="flex items-center justify-between gap-2 rounded bg-white px-2 py-1 text-[11px]"><span>{redemption.couponCode || redemption.rewardType}</span><button type="button" disabled={applyRewardMutation.isPending || rewardRedemptionId !== null} onClick={() => applyRewardMutation.mutate({ customerId: selectedCustomer.id, redemptionId: redemption.id, subtotal: total })} className="rounded bg-[#216596] px-2 py-1 font-semibold text-white disabled:opacity-50">{isArabic ? "تطبيق" : "Apply"}</button></div>)}
             </div> : <button type="button" disabled={redeemRewardMutation.isPending || (customerRewardsQuery.data?.points ?? 0) <= 0} onClick={() => redeemRewardMutation.mutate({ customerId: selectedCustomer.id, subtotal: total })} className="mt-2 w-full rounded bg-[#216596] px-2 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50">{redeemRewardMutation.isPending ? (isArabic ? "جارِ الاستبدال…" : "Redeeming…") : (isArabic ? "استبدال النقاط" : "Redeem points")}</button>}
             {rewardDiscount > 0 ? <p className="mt-1 text-center text-[11px] font-bold text-emerald-700">{isArabic ? `خصم المكافأة: ${money(rewardDiscount)} د.ب` : `Reward discount: ${money(rewardDiscount)} BHD`}</p> : null}
+            {rewardSuccessVisible ? <div role="status" className="mt-2 flex items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-100 px-3 py-2 text-center text-[12px] font-black text-emerald-800 animate-in fade-in zoom-in-95 duration-200"><CheckCircle2 className="h-4 w-4 shrink-0" />{rewardSuccessMessage}</div> : null}
           </section>
         ) : null}
         <BarcodeCameraScanner open={rewardScannerOpen} onOpenChange={setRewardScannerOpen} onDetected={code => { setRewardCodeInput(code.toUpperCase()); if (selectedCustomer) applyRewardCodeMutation.mutate({ customerId: selectedCustomer.id, couponCode: code.trim(), subtotal: total }); }} title={isArabic ? "مسح كود المكافأة" : "Scan reward code"} description={isArabic ? "وجّه الكاميرا إلى باركود بطاقة المكافأة" : "Point the camera at the reward card barcode"} manualLabel={isArabic ? "إدخال الكود يدوياً" : "Enter code manually"} placeholder={isArabic ? "كود المكافأة" : "Reward code"} useLabel={isArabic ? "استخدام الكود" : "Use code"} />
