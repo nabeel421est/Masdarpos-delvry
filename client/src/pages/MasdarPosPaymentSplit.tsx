@@ -261,6 +261,16 @@ export default function MasdarPosPaymentSplit() {
     rewardSuccessTimerRef.current = window.setTimeout(() => setRewardSuccessVisible(false), 3200);
   };
 
+  const clearAppliedReward = () => {
+    setRewardRedemptionId(null);
+    setRewardDiscount(0);
+    setRewardPointsUsed(0);
+    setRewardCouponCode(null);
+    setRewardCodeInput("");
+    setRewardSuccessVisible(false);
+    toast.success(isArabic ? "تمت إزالة كود المكافأة" : "Reward code removed");
+  };
+
   const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
   const canUseOffline = !isOnline && hasOfflineSession;
   const referenceDataQuery = trpc.pos.referenceData.useQuery(undefined, {
@@ -859,7 +869,7 @@ export default function MasdarPosPaymentSplit() {
               <span className="rounded-full bg-white px-2 py-0.5 font-mono">{customerRewardsQuery.data?.points ?? 0} {isArabic ? "نقطة" : "pts"}</span>
             </div>
             {customerRewardsQuery.data?.tier ? <p className="mt-1 text-[11px]">{isArabic ? `المستوى: ${customerRewardsQuery.data.tier.name}` : `Tier: ${customerRewardsQuery.data.tier.name}`}</p> : null}
-            {rewardCouponCode ? <p className="mt-1 rounded bg-white px-2 py-1 text-center font-mono text-[12px] font-bold tracking-wider">{isArabic ? `كود المكافأة: ${rewardCouponCode}` : `Reward code: ${rewardCouponCode}`}</p> : null}
+            {rewardCouponCode || rewardRedemptionId !== null ? <div className="mt-1 flex items-center gap-2 rounded bg-white px-2 py-1"><p className="min-w-0 flex-1 truncate text-center font-mono text-[12px] font-bold tracking-wider">{rewardCouponCode ? (isArabic ? `كود المكافأة: ${rewardCouponCode}` : `Reward code: ${rewardCouponCode}`) : (isArabic ? "مكافأة مطبقة" : "Reward applied")}</p>{rewardRedemptionId !== null ? <button type="button" onClick={clearAppliedReward} className="flex shrink-0 items-center gap-1 rounded-md border border-rose-200 px-2 py-1 text-[10px] font-bold text-rose-700 transition hover:bg-rose-50" aria-label={isArabic ? "إزالة كود المكافأة" : "Remove reward code"}><X className="h-3 w-3" />{isArabic ? "إزالة" : "Remove"}</button> : null}</div> : null}
             <div className="mt-2 rounded-xl border border-amber-200 bg-white/80 p-2">
               <p className="mb-1 text-[11px] font-semibold">{isArabic ? "إدخال كود المكافأة" : "Enter reward code"}</p>
               <div className="flex gap-2">
