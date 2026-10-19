@@ -779,6 +779,7 @@ export default function MasdarPosSale() {
         terminalId: activeTerminalId,
         customerId: selectedCustomer?.id ?? null,
         items: cart.map((item) => ({ productId: item.id, quantity: getLinePricing(item).baseQuantity })),
+        subtotal,
         discount: manualDiscount,
         couponCode: appliedCouponCode || undefined,
       }));

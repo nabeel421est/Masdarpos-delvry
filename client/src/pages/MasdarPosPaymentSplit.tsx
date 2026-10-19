@@ -38,6 +38,7 @@ type PaymentContext = {
   terminalId?: number | null;
   customerId?: number | null;
   items: Array<{ productId: number; quantity: number }>;
+  subtotal?: number;
   discount?: number;
   couponCode?: string;
 };
@@ -334,6 +335,22 @@ export default function MasdarPosPaymentSplit() {
     { customerId: customerId ?? 0 },
     { enabled: isAuthenticated && isOnline && Boolean(customerId) },
   );
+  const rewardProgramQuery = trpc.rewards.program.useQuery(undefined, { enabled: isAuthenticated && isOnline, staleTime: 30_000 });
+  const rewardEarningTiersQuery = trpc.rewards.earningTiers.useQuery(undefined, { enabled: isAuthenticated && isOnline, staleTime: 30_000 });
+  const nextRewardTierHint = useMemo(() => {
+    const program = rewardProgramQuery.data?.[0];
+    const tiers = (rewardEarningTiersQuery.data ?? []).filter(tier => tier.isActive).sort((a, b) => Number(a.minAmount) - Number(b.minAmount));
+    if (!program || !tiers.length) return null;
+    const basisAmount = program.earningType === "invoice_total" ? total : Number(context?.subtotal ?? total);
+    const nextTier = tiers.find(tier => Number(tier.minAmount) > basisAmount);
+    if (!nextTier) return null;
+    const unitAmount = Math.max(0.001, Number(program.earningUnitAmount ?? 1));
+    const basePoints = Number(program.earningType === "percent" ? basisAmount * Number(program.earningValue) / 100 : basisAmount / unitAmount * Number(program.earningValue));
+    const currentMultiplier = tiers.filter(tier => Number(tier.minAmount) <= basisAmount).at(-1)?.pointsMultiplier ?? 1;
+    const nextPoints = Number(program.earningType === "percent" ? Number(nextTier.minAmount) * Number(program.earningValue) / 100 : Number(nextTier.minAmount) / unitAmount * Number(program.earningValue)) * Number(nextTier.pointsMultiplier);
+    const extraPoints = Math.max(0, Math.floor(nextPoints) - Math.floor(basePoints * Number(currentMultiplier)));
+    return { remaining: Math.max(0, Number(nextTier.minAmount) - basisAmount), extraPoints, minAmount: Number(nextTier.minAmount) };
+  }, [context?.subtotal, isOnline, rewardEarningTiersQuery.data, rewardProgramQuery.data, total]);
   const redeemRewardMutation = trpc.rewards.redeemForCustomer.useMutation({
     onSuccess: reward => {
       setRewardRedemptionId(reward.id);
@@ -869,6 +886,7 @@ export default function MasdarPosPaymentSplit() {
               <span className="rounded-full bg-white px-2 py-0.5 font-mono">{customerRewardsQuery.data?.points ?? 0} {isArabic ? "نقطة" : "pts"}</span>
             </div>
             {customerRewardsQuery.data?.tier ? <p className="mt-1 text-[11px]">{isArabic ? `المستوى: ${customerRewardsQuery.data.tier.name}` : `Tier: ${customerRewardsQuery.data.tier.name}`}</p> : null}
+            {nextRewardTierHint ? <div className="mt-2 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-[11px] font-semibold text-violet-900" role="status"><p>{isArabic ? `أضف ${money(nextRewardTierHint.remaining)} د.ب للوصول إلى شريحة ${money(nextRewardTierHint.minAmount)} د.ب` : `Add ${money(nextRewardTierHint.remaining)} BHD to reach the ${money(nextRewardTierHint.minAmount)} BHD tier`}</p><p className="mt-0.5 font-black text-fuchsia-700">{isArabic ? `ستحصل على ${nextRewardTierHint.extraPoints} نقطة إضافية` : `You will earn ${nextRewardTierHint.extraPoints} extra points`}</p></div> : null}
             {rewardCouponCode || rewardRedemptionId !== null ? <div className="mt-1 flex items-center gap-2 rounded bg-white px-2 py-1"><p className="min-w-0 flex-1 truncate text-center font-mono text-[12px] font-bold tracking-wider">{rewardCouponCode ? (isArabic ? `كود المكافأة: ${rewardCouponCode}` : `Reward code: ${rewardCouponCode}`) : (isArabic ? "مكافأة مطبقة" : "Reward applied")}</p>{rewardRedemptionId !== null ? <button type="button" onClick={clearAppliedReward} className="flex shrink-0 items-center gap-1 rounded-md border border-rose-200 px-2 py-1 text-[10px] font-bold text-rose-700 transition hover:bg-rose-50" aria-label={isArabic ? "إزالة كود المكافأة" : "Remove reward code"}><X className="h-3 w-3" />{isArabic ? "إزالة" : "Remove"}</button> : null}</div> : null}
             <div className="mt-2 rounded-xl border border-amber-200 bg-white/80 p-2">
               <p className="mb-1 text-[11px] font-semibold">{isArabic ? "إدخال كود المكافأة" : "Enter reward code"}</p>
