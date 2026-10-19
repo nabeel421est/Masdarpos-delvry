@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRewardPointsNotification, calculateRewardPoints, resolveRewardTier } from "./rewards";
+import { buildRewardPointsNotification, calculateRewardPoints, resolveRewardTier, resolveRewardEarningMultiplier } from "./rewards";
 
 describe("customer rewards", () => {
   it("calculates fixed points from the sale amount", () => {
@@ -13,6 +13,10 @@ describe("customer rewards", () => {
   });
   it("calculates points by the configured base amount", () => {
     expect(calculateRewardPoints({ earningType: "invoice_total", earningValue: "5", earningUnitAmount: "10" }, 42.4)).toBe(21);
+  });
+  it("selects the highest eligible earning multiplier", () => {
+    expect(resolveRewardEarningMultiplier([{ minAmount: 0, pointsMultiplier: 1 }, { minAmount: 50, pointsMultiplier: 2 }, { minAmount: 100, pointsMultiplier: 3 }], 125)).toBe(3);
+    expect(resolveRewardEarningMultiplier([{ minAmount: 0, pointsMultiplier: 1 }, { minAmount: 50, pointsMultiplier: 2 }], 49.99)).toBe(1);
   });
   it("does not award points for zero or negative amounts", () => {
     expect(calculateRewardPoints({ earningType: "fixed", earningValue: "10" }, 0)).toBe(0);

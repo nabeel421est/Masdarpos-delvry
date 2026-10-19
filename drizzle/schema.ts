@@ -144,6 +144,19 @@ export const rewardPrograms = mysqlTable("reward_programs", {
 export type RewardProgram = typeof rewardPrograms.$inferSelect;
 export type InsertRewardProgram = typeof rewardPrograms.$inferInsert;
 
+// شرائح كسب النقاط: يُطبق أعلى معامل مؤهل حسب قيمة الفاتورة المحتسبة.
+export const rewardEarningTiers = mysqlTable("reward_earning_tiers", {
+  id: int("id").autoincrement().primaryKey(),
+  minAmount: decimal("minAmount", { precision: 12, scale: 3 }).default("0.000").notNull(),
+  pointsMultiplier: decimal("pointsMultiplier", { precision: 10, scale: 3 }).default("1.000").notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type RewardEarningTier = typeof rewardEarningTiers.$inferSelect;
+export type InsertRewardEarningTier = typeof rewardEarningTiers.$inferInsert;
+
 // مستويات الولاء: يحدد الحد الأدنى من إجمالي النقاط المكتسبة لكل شارة.
 export const rewardTiers = mysqlTable("reward_tiers", {
   id: int("id").autoincrement().primaryKey(),

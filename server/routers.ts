@@ -63,7 +63,7 @@ import {
   setCouponCardTheme,
 } from "./couponCardTheme";
 import { calculateClassifiedTax } from "./services/taxEngine";
-import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getAvailableRewardRedemptionByCode, getCustomerRewards, listRewardTiers, redeemCustomerReward, replaceRewardTiers } from "./rewards";
+import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getAvailableRewardRedemptionByCode, getCustomerRewards, listRewardEarningTiers, listRewardTiers, redeemCustomerReward, replaceRewardEarningTiers, replaceRewardTiers } from "./rewards";
 import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
 import {
   createTapApplePayCharge,
@@ -9302,6 +9302,7 @@ const taxRouter = router({
 const rewardsRouter = router({
   program: adminSessionProcedure.query(() => listRewardPrograms()),
   tiers: adminSessionProcedure.query(() => listRewardTiers()),
+  earningTiers: adminSessionProcedure.query(() => listRewardEarningTiers()),
   ledger: adminSessionProcedure.query(() => listRewardLedger()),
   redemptions: adminSessionProcedure.query(() => listRewardRedemptions()),
   saveProgram: adminSessionProcedure
@@ -9345,6 +9346,16 @@ const rewardsRouter = router({
         if (sorted[index].minEarnedPoints <= sorted[index - 1].minEarnedPoints) throw new TRPCError({ code: "BAD_REQUEST", message: "حدود المستويات يجب أن تكون متزايدة وغير متكررة" });
       }
       await replaceRewardTiers(sorted.map((tier) => ({ ...tier, discountValue: tier.discountValue.toFixed(3) })));
+      return { success: true };
+    }),
+  saveEarningTiers: adminSessionProcedure
+    .input(z.object({ tiers: z.array(z.object({ minAmount: z.number().min(0).max(100000000), pointsMultiplier: z.number().positive().max(100000), sortOrder: z.number().int().min(0).max(1000), isActive: z.boolean() })).min(1).max(20) }))
+    .mutation(async ({ input }) => {
+      const sorted = [...input.tiers].sort((a, b) => a.minAmount - b.minAmount);
+      for (let index = 1; index < sorted.length; index += 1) {
+        if (sorted[index].minAmount <= sorted[index - 1].minAmount) throw new TRPCError({ code: "BAD_REQUEST", message: "حدود الشرائح يجب أن تكون متزايدة وغير متكررة" });
+      }
+      await replaceRewardEarningTiers(sorted.map(tier => ({ ...tier, minAmount: tier.minAmount.toFixed(3), pointsMultiplier: tier.pointsMultiplier.toFixed(3) })));
       return { success: true };
     }),
   customer: publicProcedure

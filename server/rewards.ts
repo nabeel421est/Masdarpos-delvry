@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "./db";
-import { customers, notifications, rewardLedger, rewardPrograms, rewardRedemptions, rewardTiers } from "../drizzle/schema";
+import { customers, notifications, rewardEarningTiers, rewardLedger, rewardPrograms, rewardRedemptions, rewardTiers } from "../drizzle/schema";
 import * as push from "./push";
 import * as wa from "./whatsappService";
 
@@ -42,6 +42,19 @@ export async function replaceRewardTiers(tiers: Array<typeof rewardTiers.$inferI
   if (tiers.length) await db.insert(rewardTiers).values(tiers);
 }
 
+export async function listRewardEarningTiers() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(rewardEarningTiers).orderBy(rewardEarningTiers.minAmount);
+}
+
+export async function replaceRewardEarningTiers(tiers: Array<typeof rewardEarningTiers.$inferInsert>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(rewardEarningTiers);
+  if (tiers.length) await db.insert(rewardEarningTiers).values(tiers);
+}
+
 export async function getActiveRewardProgram() {
   const db = await getDb();
   if (!db) return null;
@@ -49,11 +62,25 @@ export async function getActiveRewardProgram() {
   return program ?? null;
 }
 
-export function calculateRewardPoints(program: { earningType: "fixed" | "invoice_total" | "percent"; earningValue: string | number; earningUnitAmount?: string | number }, amount: number) {
+export function resolveRewardEarningMultiplier<T extends { minAmount: number | string; pointsMultiplier: number | string }>(tiers: T[], amount: number) {
+  return [...tiers]
+    .filter(tier => Number(tier.minAmount) <= amount)
+    .sort((a, b) => Number(b.minAmount) - Number(a.minAmount))[0]
+    ? Number([...tiers].filter(tier => Number(tier.minAmount) <= amount).sort((a, b) => Number(b.minAmount) - Number(a.minAmount))[0].pointsMultiplier)
+    : 1;
+}
+
+async function getActiveRewardEarningTiers() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(rewardEarningTiers).where(eq(rewardEarningTiers.isActive, true)).orderBy(rewardEarningTiers.minAmount);
+}
+
+export function calculateRewardPoints(program: { earningType: "fixed" | "invoice_total" | "percent"; earningValue: string | number; earningUnitAmount?: string | number }, amount: number, multiplier = 1) {
   if (amount <= 0) return 0;
   const value = Number(program.earningValue);
   const unitAmount = Math.max(0.001, Number(program.earningUnitAmount ?? 1));
-  return Math.max(0, Math.floor(program.earningType === "percent" ? amount * value / 100 : amount / unitAmount * value));
+  return Math.max(0, Math.floor((program.earningType === "percent" ? amount * value / 100 : amount / unitAmount * value) * Math.max(0, multiplier)));
 }
 
 export function buildRewardPointsNotification(change: "earned" | "redeemed", points: number, balance: number, referenceLabel?: string) {
@@ -89,7 +116,9 @@ export async function awardRewardPoints(input: { customerId?: number | null; amo
     ? Number(input.total ?? input.amount ?? 0)
     : Number(input.subtotal ?? input.amount ?? 0);
   if (calculationAmount < Number(program.minimumSpend)) return { points: 0, alreadyAwarded: false };
-  const points = calculateRewardPoints(program, calculationAmount);
+  const earningTiers = await getActiveRewardEarningTiers();
+  const pointsMultiplier = resolveRewardEarningMultiplier(earningTiers, calculationAmount);
+  const points = calculateRewardPoints(program, calculationAmount, pointsMultiplier);
   if (!points) return { points: 0, alreadyAwarded: false };
   const existing = await db.select({ id: rewardLedger.id }).from(rewardLedger).where(eq(rewardLedger.referenceKey, input.referenceKey)).limit(1);
   if (existing.length) return { points: 0, alreadyAwarded: true };
