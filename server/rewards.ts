@@ -143,16 +143,13 @@ export async function redeemCustomerReward(customerId: number) {
   if (!db) throw new Error("Database not available");
   const program = await getActiveRewardProgram();
   if (!program) throw new Error("برنامج المكافآت غير مفعّل");
-  const [customer] = await db.select({ rewardPoints: customers.rewardPoints }).from(customers).where(eq(customers.id, customerId)).limit(1);
-  if (!customer || customer.rewardPoints < program.rewardThreshold) throw new Error("لا يملك العميل نقاطاً كافية لاستبدال المكافأة");
+  const pointsBalance = await getRewardLedgerBalance(customerId);
+  const [reserved] = await db.select({ total: sql<number>`COALESCE(SUM(${rewardRedemptions.points}), 0)` }).from(rewardRedemptions).where(and(eq(rewardRedemptions.customerId, customerId), eq(rewardRedemptions.status, "available")));
+  const availablePoints = pointsBalance - Number(reserved?.total ?? 0);
+  if (availablePoints < program.rewardThreshold) throw new Error("لا يملك العميل نقاطاً كافية لاستبدال المكافأة");
   const couponCode = program.rewardCouponCode ? `${program.rewardCouponCode}-${customerId}-${Date.now()}` : null;
-  await db.update(customers).set({ rewardPoints: sql`${customers.rewardPoints} - ${program.rewardThreshold}` }).where(eq(customers.id, customerId));
-  await db.insert(rewardLedger).values({ customerId, points: -program.rewardThreshold, entryType: "redeemed", referenceKey: `redeem-${customerId}-${Date.now()}`, referenceLabel: "استبدال مكافأة", note: program.name });
   const result = await db.insert(rewardRedemptions).values({ customerId, programId: program.id, points: program.rewardThreshold, rewardType: program.rewardType, rewardValue: String(program.rewardValue), productId: program.rewardProductId, couponCode });
-  const pointsRemaining = await getRewardLedgerBalance(customerId);
-  await db.update(customers).set({ rewardPoints: pointsRemaining }).where(eq(customers.id, customerId));
-  await notifyRewardPointsChange({ customerId, change: "redeemed", points: program.rewardThreshold, balance: pointsRemaining, referenceLabel: String(result[0].insertId) });
-  return { id: Number(result[0].insertId), pointsRemaining, pointsUsed: program.rewardThreshold, rewardType: program.rewardType, rewardValue: Number(program.rewardValue), couponCode };
+  return { id: Number(result[0].insertId), pointsRemaining: pointsBalance, pointsUsed: program.rewardThreshold, rewardType: program.rewardType, rewardValue: Number(program.rewardValue), couponCode };
 }
 
 export async function getAvailableRewardRedemption(id: number, customerId: number) {
@@ -170,4 +167,18 @@ export async function markRewardRedemptionUsed(id: number) {
   const db = await getDb();
   if (!db) return;
   await db.update(rewardRedemptions).set({ status: "used", usedAt: new Date() }).where(and(eq(rewardRedemptions.id, id), eq(rewardRedemptions.status, "available")));
+}
+
+/** اعتماد الاستبدال بعد نجاح البيع فقط؛ إنشاء الكود لا يخصم النقاط. */
+export async function consumeRewardRedemption(id: number, customerId: number, referenceKey: string, referenceLabel: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const redemption = await getAvailableRewardRedemption(id, customerId);
+  if (!redemption) throw new Error("مكافأة العميل غير متاحة أو تم استخدامها مسبقاً");
+  await db.insert(rewardLedger).values({ customerId, points: -redemption.points, entryType: "redeemed", referenceKey: `reward-use-${referenceKey}-${id}`, referenceLabel, note: "استخدام كود مكافأة" });
+  await markRewardRedemptionUsed(id);
+  const pointsRemaining = await getRewardLedgerBalance(customerId);
+  await db.update(customers).set({ rewardPoints: pointsRemaining }).where(eq(customers.id, customerId));
+  await notifyRewardPointsChange({ customerId, change: "redeemed", points: redemption.points, balance: pointsRemaining, referenceLabel });
+  return { pointsUsed: redemption.points, pointsRemaining };
 }

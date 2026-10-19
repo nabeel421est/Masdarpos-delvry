@@ -63,7 +63,7 @@ import {
   setCouponCardTheme,
 } from "./couponCardTheme";
 import { calculateClassifiedTax } from "./services/taxEngine";
-import { awardRewardPoints, getAvailableRewardRedemption, getCustomerRewards, listRewardTiers, markRewardRedemptionUsed, redeemCustomerReward, replaceRewardTiers } from "./rewards";
+import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getCustomerRewards, listRewardTiers, redeemCustomerReward, replaceRewardTiers } from "./rewards";
 import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
 import {
   createTapApplePayCharge,
@@ -1381,7 +1381,7 @@ const posRouter = router({
         : await db.createPosSale(salePayload);
       const earnedReward = await awardRewardPoints({
         customerId: customer?.id,
-        amount: total,
+        amount: subtotal,
         referenceKey: `pos-sale-${saleId}`,
         referenceLabel: invoiceNumber,
       });
@@ -1395,7 +1395,9 @@ const posRouter = router({
           discountAmount: couponDiscount.toFixed(3),
         });
       }
-      if (rewardRedemption) await markRewardRedemptionUsed(rewardRedemption.id);
+      if (rewardRedemption) {
+        await consumeRewardRedemption(rewardRedemption.id, customer!.id, `pos-sale-${saleId}`, invoiceNumber);
+      }
       await db.decrementStoreStock(
         verifiedItems.map(item => ({
           productId: item.productId,
