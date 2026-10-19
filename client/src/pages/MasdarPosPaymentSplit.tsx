@@ -186,6 +186,7 @@ function playMposTone(frequency: number, duration: number, volume: number) {
 }
 
 export default function MasdarPosPaymentSplit() {
+  const utils = trpc.useUtils();
   const { dir } = useLanguage();
   const { admin, isAuthenticated, loading } = useAdminAuth();
   const [location, navigate] = useLocation();
@@ -611,6 +612,8 @@ export default function MasdarPosPaymentSplit() {
   const completeSaleMutation = trpc.pos.completeSale.useMutation({
     onSuccess: result => {
       if (syncingOfflineRef.current) return;
+      void utils.pos.referenceData.invalidate();
+      if (customerId) void utils.rewards.customerForAdmin.invalidate({ customerId });
       showCompletedInvoice(result);
     },
     onError: error => {

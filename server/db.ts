@@ -828,7 +828,8 @@ export async function listAllCustomers() {
       hasDeferredAccount: customers.hasDeferredAccount,
       deferredBalance: customers.deferredBalance,
       deferredCreditLimit: customers.deferredCreditLimit,
-      rewardPoints: customers.rewardPoints,
+      // اعرض الرصيد الفعلي من السجل حتى لا تبقى قائمة MPos على قيمة مخزنة قديمة.
+      rewardPoints: sql<number>`COALESCE((SELECT SUM(${rewardLedger.points}) FROM ${rewardLedger} WHERE ${rewardLedger.customerId} = ${customers.id}), 0)`,
       adminProfile: customers.adminProfile,
       createdAt: customers.createdAt,
       ordersCount: sql<number>`COUNT(${orders.id})`,
