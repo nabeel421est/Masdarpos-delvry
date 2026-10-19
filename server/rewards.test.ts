@@ -8,6 +8,9 @@ describe("customer rewards", () => {
   it("calculates percentage points deterministically", () => {
     expect(calculateRewardPoints({ earningType: "percent", earningValue: "10" }, 99.99)).toBe(9);
   });
+  it("calculates invoice-total points using the configured points per currency", () => {
+    expect(calculateRewardPoints({ earningType: "invoice_total", earningValue: "5" }, 42.4)).toBe(212);
+  });
   it("does not award points for zero or negative amounts", () => {
     expect(calculateRewardPoints({ earningType: "fixed", earningValue: "10" }, 0)).toBe(0);
     expect(calculateRewardPoints({ earningType: "fixed", earningValue: "10" }, -5)).toBe(0);

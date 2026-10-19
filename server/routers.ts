@@ -1381,7 +1381,8 @@ const posRouter = router({
         : await db.createPosSale(salePayload);
       const earnedReward = await awardRewardPoints({
         customerId: customer?.id,
-        amount: subtotal,
+        subtotal,
+        total,
         referenceKey: `pos-sale-${saleId}`,
         referenceLabel: invoiceNumber,
       });
@@ -4269,7 +4270,8 @@ const ordersRouter = router({
         });
         await awardRewardPoints({
           customerId: order.customerId,
-          amount: Number(order.grandTotal ?? order.subtotal ?? 0) + Number(order.deliveryFee ?? 0),
+          subtotal: Number(order.subtotal ?? 0),
+          total: Number(order.grandTotal ?? order.subtotal ?? 0) + Number(order.deliveryFee ?? 0),
           referenceKey: `delivery-order-${order.id}`,
           referenceLabel: order.orderNumber,
         });
@@ -9306,7 +9308,7 @@ const rewardsRouter = router({
     .input(z.object({
       id: z.number().int().positive().optional(),
       name: z.string().trim().min(2).max(160),
-      earningType: z.enum(["fixed", "percent"]),
+      earningType: z.enum(["fixed", "invoice_total", "percent"]),
       earningValue: z.number().min(0).max(100000),
       minimumSpend: z.number().min(0).max(1000000),
       rewardThreshold: z.number().int().positive().max(100000000),

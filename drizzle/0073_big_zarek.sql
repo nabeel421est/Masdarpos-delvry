@@ -1,0 +1,1 @@
+ALTER TABLE `reward_programs` MODIFY COLUMN `earningType` enum('fixed','invoice_total','percent') NOT NULL DEFAULT 'fixed';

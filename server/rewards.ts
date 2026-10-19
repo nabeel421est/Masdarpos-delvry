@@ -49,7 +49,7 @@ export async function getActiveRewardProgram() {
   return program ?? null;
 }
 
-export function calculateRewardPoints(program: { earningType: "fixed" | "percent"; earningValue: string | number }, amount: number) {
+export function calculateRewardPoints(program: { earningType: "fixed" | "invoice_total" | "percent"; earningValue: string | number }, amount: number) {
   if (amount <= 0) return 0;
   const value = Number(program.earningValue);
   return Math.max(0, Math.floor(program.earningType === "percent" ? amount * value / 100 : amount * value));
@@ -78,19 +78,23 @@ async function notifyRewardPointsChange(input: { customerId: number; change: "ea
   ]);
 }
 
-export async function awardRewardPoints(input: { customerId?: number | null; amount: number; referenceKey: string; referenceLabel: string }) {
-  if (!input.customerId || input.amount <= 0) return { points: 0, alreadyAwarded: false };
+export async function awardRewardPoints(input: { customerId?: number | null; amount?: number; subtotal?: number; total?: number; referenceKey: string; referenceLabel: string }) {
+  if (!input.customerId) return { points: 0, alreadyAwarded: false };
   const db = await getDb();
   if (!db) return { points: 0, alreadyAwarded: false };
   const program = await getActiveRewardProgram();
-  if (!program || input.amount < Number(program.minimumSpend)) return { points: 0, alreadyAwarded: false };
-  const points = calculateRewardPoints(program, input.amount);
+  if (!program) return { points: 0, alreadyAwarded: false };
+  const calculationAmount = program.earningType === "invoice_total"
+    ? Number(input.total ?? input.amount ?? 0)
+    : Number(input.subtotal ?? input.amount ?? 0);
+  if (calculationAmount < Number(program.minimumSpend)) return { points: 0, alreadyAwarded: false };
+  const points = calculateRewardPoints(program, calculationAmount);
   if (!points) return { points: 0, alreadyAwarded: false };
   const existing = await db.select({ id: rewardLedger.id }).from(rewardLedger).where(eq(rewardLedger.referenceKey, input.referenceKey)).limit(1);
   if (existing.length) return { points: 0, alreadyAwarded: true };
   const previousTier = await getCustomerTier(input.customerId);
   try {
-    await db.insert(rewardLedger).values({ customerId: input.customerId, points, entryType: "earned", referenceKey: input.referenceKey, referenceLabel: input.referenceLabel, amount: input.amount.toFixed(3), note: `منح ${points} نقطة` });
+    await db.insert(rewardLedger).values({ customerId: input.customerId, points, entryType: "earned", referenceKey: input.referenceKey, referenceLabel: input.referenceLabel, amount: calculationAmount.toFixed(3), note: `منح ${points} نقطة` });
     await db.update(customers).set({ rewardPoints: sql`${customers.rewardPoints} + ${points}` }).where(eq(customers.id, input.customerId));
     const nextTier = await getCustomerTier(input.customerId);
     const upgraded = Boolean(nextTier.tier && nextTier.tier.id !== previousTier.tier?.id && nextTier.tier.minEarnedPoints > (previousTier.tier?.minEarnedPoints ?? -1));
