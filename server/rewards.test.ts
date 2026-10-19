@@ -11,6 +11,9 @@ describe("customer rewards", () => {
   it("calculates invoice-total points using the configured points per currency", () => {
     expect(calculateRewardPoints({ earningType: "invoice_total", earningValue: "5" }, 42.4)).toBe(212);
   });
+  it("calculates points by the configured base amount", () => {
+    expect(calculateRewardPoints({ earningType: "invoice_total", earningValue: "5", earningUnitAmount: "10" }, 42.4)).toBe(21);
+  });
   it("does not award points for zero or negative amounts", () => {
     expect(calculateRewardPoints({ earningType: "fixed", earningValue: "10" }, 0)).toBe(0);
     expect(calculateRewardPoints({ earningType: "fixed", earningValue: "10" }, -5)).toBe(0);

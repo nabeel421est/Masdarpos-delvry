@@ -49,10 +49,11 @@ export async function getActiveRewardProgram() {
   return program ?? null;
 }
 
-export function calculateRewardPoints(program: { earningType: "fixed" | "invoice_total" | "percent"; earningValue: string | number }, amount: number) {
+export function calculateRewardPoints(program: { earningType: "fixed" | "invoice_total" | "percent"; earningValue: string | number; earningUnitAmount?: string | number }, amount: number) {
   if (amount <= 0) return 0;
   const value = Number(program.earningValue);
-  return Math.max(0, Math.floor(program.earningType === "percent" ? amount * value / 100 : amount * value));
+  const unitAmount = Math.max(0.001, Number(program.earningUnitAmount ?? 1));
+  return Math.max(0, Math.floor(program.earningType === "percent" ? amount * value / 100 : amount / unitAmount * value));
 }
 
 export function buildRewardPointsNotification(change: "earned" | "redeemed", points: number, balance: number, referenceLabel?: string) {
