@@ -147,7 +147,7 @@ export async function redeemCustomerReward(customerId: number) {
   const [reserved] = await db.select({ total: sql<number>`COALESCE(SUM(${rewardRedemptions.points}), 0)` }).from(rewardRedemptions).where(and(eq(rewardRedemptions.customerId, customerId), eq(rewardRedemptions.status, "available")));
   const availablePoints = pointsBalance - Number(reserved?.total ?? 0);
   if (availablePoints < program.rewardThreshold) throw new Error("لا يملك العميل نقاطاً كافية لاستبدال المكافأة");
-  const couponCode = program.rewardCouponCode ? `${program.rewardCouponCode}-${customerId}-${Date.now()}` : null;
+  const couponCode = `${program.rewardCouponCode?.trim() || "REWARD"}-${customerId}-${Date.now()}`;
   const result = await db.insert(rewardRedemptions).values({ customerId, programId: program.id, points: program.rewardThreshold, rewardType: program.rewardType, rewardValue: String(program.rewardValue), productId: program.rewardProductId, couponCode });
   return { id: Number(result[0].insertId), pointsRemaining: pointsBalance, pointsUsed: program.rewardThreshold, rewardType: program.rewardType, rewardValue: Number(program.rewardValue), couponCode };
 }
@@ -158,6 +158,17 @@ export async function getAvailableRewardRedemption(id: number, customerId: numbe
   const [redemption] = await db.select().from(rewardRedemptions).where(and(
     eq(rewardRedemptions.id, id),
     eq(rewardRedemptions.customerId, customerId),
+    eq(rewardRedemptions.status, "available"),
+  )).limit(1);
+  return redemption ?? null;
+}
+
+export async function getAvailableRewardRedemptionByCode(couponCode: string, customerId: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const [redemption] = await db.select().from(rewardRedemptions).where(and(
+    eq(rewardRedemptions.customerId, customerId),
+    eq(rewardRedemptions.couponCode, couponCode.trim()),
     eq(rewardRedemptions.status, "available"),
   )).limit(1);
   return redemption ?? null;

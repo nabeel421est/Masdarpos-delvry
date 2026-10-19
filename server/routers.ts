@@ -63,7 +63,7 @@ import {
   setCouponCardTheme,
 } from "./couponCardTheme";
 import { calculateClassifiedTax } from "./services/taxEngine";
-import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getCustomerRewards, listRewardTiers, redeemCustomerReward, replaceRewardTiers } from "./rewards";
+import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getAvailableRewardRedemptionByCode, getCustomerRewards, listRewardTiers, redeemCustomerReward, replaceRewardTiers } from "./rewards";
 import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
 import {
   createTapApplePayCharge,
@@ -9379,6 +9379,18 @@ const rewardsRouter = router({
           ? Math.min(input.subtotal, input.subtotal * Number(redemption.rewardValue) / 100)
           : 0;
       return { id: redemption.id, rewardType: redemption.rewardType, discountAmount, couponCode: redemption.couponCode };
+    }),
+  applyCodeForCustomer: adminSessionProcedure
+    .input(z.object({ customerId: z.number().int().positive(), couponCode: z.string().trim().min(1).max(80), subtotal: z.number().min(0) }))
+    .mutation(async ({ input }) => {
+      const redemption = await getAvailableRewardRedemptionByCode(input.couponCode, input.customerId);
+      if (!redemption) throw new TRPCError({ code: "BAD_REQUEST", message: "كود المكافأة غير موجود أو مستخدم أو لا يخص هذا العميل" });
+      const discountAmount = redemption.rewardType === "fixed_discount"
+        ? Math.min(input.subtotal, Number(redemption.rewardValue))
+        : redemption.rewardType === "percent_discount"
+          ? Math.min(input.subtotal, input.subtotal * Number(redemption.rewardValue) / 100)
+          : 0;
+      return { id: redemption.id, rewardType: redemption.rewardType, discountAmount, points: redemption.points, couponCode: redemption.couponCode };
     }),
   redeem: publicProcedure
     .input(z.object({ token: z.string().min(10) }))
