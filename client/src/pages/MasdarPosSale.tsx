@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArchiveRestore, Barcode, Camera, ClipboardList, Gauge, KeyRound, Menu, Plus, ReceiptText, ShieldCheck, ShoppingCart, Trash2, Wifi } from "lucide-react";
+import { ArchiveRestore, Barcode, Camera, ClipboardList, Gauge, KeyRound, Menu, Plus, ReceiptText, RefreshCw, ShieldCheck, ShoppingCart, Trash2, Wifi } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -273,6 +273,14 @@ export default function MasdarPosSale() {
     },
     onError: (error) => toast.error(error.message),
   });
+  const refreshCustomerBalance = async () => {
+    if (!isOnline) {
+      toast.info(isArabic ? "تحديث الرصيد يحتاج إلى اتصال بالإنترنت" : "Balance refresh requires an internet connection");
+      return;
+    }
+    await Promise.all([referenceDataQuery.refetch(), selectedCustomerId ? customerRewardsQuery.refetch() : Promise.resolve()]);
+    toast.success(isArabic ? "تم تحديث بيانات العميل ورصيد النقاط" : "Customer data and points balance refreshed");
+  };
   const filteredCountries = useMemo(() => {
     const needle = countrySearch.trim().toLocaleLowerCase();
     if (!needle) return COUNTRIES.slice(0, 12);
@@ -891,7 +899,7 @@ export default function MasdarPosSale() {
           </div>
         ) : null}
 
-        <section className="mpos-sale-customer mx-2 mt-2 grid h-[34px] shrink-0 grid-cols-[40px_1fr_38px] overflow-visible rounded-lg border border-[#c9deed] bg-white shadow-sm md:mx-4 md:mt-3 md:h-[52px] md:grid-cols-[64px_1fr_64px] md:rounded-xl xl:mx-6 xl:h-[60px] xl:grid-cols-[76px_1fr_76px]" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
+        <section className="mpos-sale-customer mx-2 mt-2 grid h-[34px] shrink-0 grid-cols-[40px_1fr_38px_38px] overflow-visible rounded-lg border border-[#c9deed] bg-white shadow-sm md:mx-4 md:mt-3 md:h-[52px] md:grid-cols-[64px_1fr_64px_64px] md:rounded-xl xl:mx-6 xl:h-[60px] xl:grid-cols-[76px_1fr_76px_76px]" dir="ltr" aria-label={isArabic ? "إجراءات الفاتورة" : "Invoice actions"}>
           <button type="button" onClick={() => setNewCustomerOpen(true)} className="grid place-items-center border-e border-slate-100 bg-[#f7f7f7] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "إضافة عميل جديد" : "Add new customer"}>
             <Plus className="h-6 w-6 md:h-8 md:w-8 xl:h-9 xl:w-9" strokeWidth={2.1} />
           </button>
@@ -937,6 +945,9 @@ export default function MasdarPosSale() {
               </div>
             )}
           </div>
+          <button type="button" onClick={() => void refreshCustomerBalance()} disabled={referenceDataQuery.isFetching || customerRewardsQuery.isFetching || !isOnline} className="grid place-items-center border-s border-slate-100 bg-[#f7fbfd] text-[#2774a9] transition-colors hover:bg-sky-50 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "تحديث رصيد العميل" : "Refresh customer balance"} title={isArabic ? "تحديث بيانات العميل ورصيد النقاط" : "Refresh customer data and points balance"}>
+            <RefreshCw className={`h-4 w-4 md:h-6 md:w-6 xl:h-7 xl:w-7 ${referenceDataQuery.isFetching || customerRewardsQuery.isFetching ? "animate-spin" : ""}`} strokeWidth={2.1} />
+          </button>
           <button type="button" onClick={() => setCustomerScannerOpen(true)} className="grid place-items-center border-s border-slate-100 bg-[#f7fbfd] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "مسح بطاقة العميل" : "Scan customer card"} title={isArabic ? "مسح بطاقة العميل بالكاميرا" : "Scan customer card with camera"}>
             <Camera className="h-5 w-5 md:h-7 md:w-7 xl:h-8 xl:w-8" strokeWidth={2.1} />
           </button>
