@@ -49,6 +49,7 @@ import AddToHomeScreenBanner from "./components/AddToHomeScreenBanner";
 import ManifestPortalSync from "./components/ManifestPortalSync";
 import PortalSplashScreen from "./components/PortalSplashScreen";
 import VersionUpdateNotice from "./components/VersionUpdateNotice";
+import DesktopUpdateNotice from "./components/DesktopUpdateNotice";
 
 function Router() {
   return (
@@ -113,6 +114,7 @@ function App() {
             <PortalSplashScreen />
             <AddToHomeScreenBanner />
             <VersionUpdateNotice />
+            <DesktopUpdateNotice />
           </TooltipProvider>
         </LanguageProvider>
       </ThemeProvider>
