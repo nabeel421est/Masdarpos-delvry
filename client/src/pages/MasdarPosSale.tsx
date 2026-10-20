@@ -265,6 +265,10 @@ export default function MasdarPosSale() {
     { customerId: selectedCustomerId ?? 0 },
     { enabled: isAuthenticated && isOnline && Boolean(selectedCustomerId) },
   );
+  useEffect(() => {
+    if (!selectedCustomerId || !isAuthenticated || !isOnline) return;
+    void customerRewardsQuery.refetch();
+  }, [customerRewardsQuery.refetch, isAuthenticated, isOnline, selectedCustomerId]);
   const redeemCustomerRewardMutation = trpc.rewards.redeemForCustomer.useMutation({
     onSuccess: (reward) => {
       if (reward.discountAmount > 0) setDiscountInput(String(reward.discountAmount.toFixed(3)));
