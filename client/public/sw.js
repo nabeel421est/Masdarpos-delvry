@@ -15,6 +15,16 @@ const VIBRATION_PATTERNS = {
   general: [200, 100, 200],
 };
 
+// clients.navigate/openWindow يتطلبان رابطاً صالحاً؛ حوّل مسارات التطبيق النسبية
+// مثل /customer?tab=rewards إلى رابط مطلق قبل تمريره إلى Web Push.
+function normalizeNotificationUrl(value) {
+  try {
+    return new URL(typeof value === "string" && value.trim() ? value : "/", self.location.origin).toString();
+  } catch {
+    return `${self.location.origin}/`;
+  }
+}
+
 self.addEventListener("push", (event) => {
   let data = { title: "إشعار جديد", body: "", url: "/", tag: undefined, kind: "general" };
   try {
@@ -34,7 +44,7 @@ self.addEventListener("push", (event) => {
     requireInteraction: false,
     silent: false,
     vibrate: VIBRATION_PATTERNS[kind],
-    data: { url: data.url || "/", kind },
+    data: { url: normalizeNotificationUrl(data.url), kind },
   };
   event.waitUntil(
     Promise.all([
@@ -54,7 +64,7 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || "/";
+  const targetUrl = normalizeNotificationUrl(event.notification.data && event.notification.data.url);
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
