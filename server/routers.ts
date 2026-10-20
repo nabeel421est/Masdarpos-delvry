@@ -63,7 +63,7 @@ import {
   setCouponCardTheme,
 } from "./couponCardTheme";
 import { calculateClassifiedTax } from "./services/taxEngine";
-import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getAvailableRewardRedemptionByCode, getCustomerRewards, listRewardEarningTiers, listRewardTiers, redeemCustomerReward, replaceRewardEarningTiers, replaceRewardTiers } from "./rewards";
+import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getAvailableRewardRedemptionByCode, getCustomerRewards, listRewardEarningTiers, listRewardTiers, migrateHistoricalCumulativeRewardPoints, redeemCustomerReward, replaceRewardEarningTiers, replaceRewardTiers } from "./rewards";
 import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
 import {
   createTapApplePayCharge,
@@ -9340,6 +9340,7 @@ const rewardsRouter = router({
       else await createRewardProgram(data);
       return { success: true };
     }),
+  migrateHistoricalPoints: adminSessionProcedure.mutation(async () => migrateHistoricalCumulativeRewardPoints()),
   saveTiers: adminSessionProcedure
     .input(z.object({ tiers: z.array(z.object({ name: z.string().trim().min(1).max(80), minEarnedPoints: z.number().int().min(0).max(100000000), color: z.string().trim().min(1).max(20), benefitDescription: z.string().trim().max(240).nullable().optional(), discountType: z.enum(["none", "fixed", "percent"]), discountValue: z.number().min(0).max(100000000), sortOrder: z.number().int().min(0).max(1000), isActive: z.boolean() })).min(1).max(12) }))
     .mutation(async ({ input }) => {

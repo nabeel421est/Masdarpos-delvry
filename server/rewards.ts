@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { getDb } from "./db";
 import { customers, notifications, posSales, rewardEarningTiers, rewardLedger, rewardPrograms, rewardRedemptions, rewardTiers } from "../drizzle/schema";
 import * as push from "./push";
@@ -194,6 +194,48 @@ export async function getCustomerRewards(customerId: number) {
     await db.update(customers).set({ rewardPoints: points }).where(eq(customers.id, customerId));
   }
   return { points, program, tiers, ledger, redemptions, ...tier };
+}
+
+export async function migrateHistoricalCumulativeRewardPoints() {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const program = await getActiveRewardProgram();
+  if (!program || program.earningBasis !== "cumulative") throw new Error("فعّل وضع احتساب النقاط التراكمي أولاً");
+  const earningTiers = await getActiveRewardEarningTiers();
+  const amountColumn = program.earningType === "invoice_total" ? posSales.total : posSales.subtotal;
+  const salesTotals = await db
+    .select({ customerId: posSales.customerId, amount: sql<string>`COALESCE(SUM(${amountColumn}), 0)` })
+    .from(posSales)
+    .where(and(isNotNull(posSales.customerId), isNull(posSales.returnedAt)))
+    .groupBy(posSales.customerId);
+  let pointsAwarded = 0;
+  let customersAwarded = 0;
+  let skipped = 0;
+  for (const row of salesTotals) {
+    const customerId = Number(row.customerId);
+    const cumulativeAmount = Number(row.amount ?? 0);
+    if (!customerId || cumulativeAmount < Number(program.minimumSpend)) {
+      skipped += 1;
+      continue;
+    }
+    const [earned] = await db
+      .select({ total: sql<number>`COALESCE(SUM(CASE WHEN ${rewardLedger.points} > 0 AND ${rewardLedger.entryType} IN ('earned', 'adjustment') THEN ${rewardLedger.points} ELSE 0 END), 0)` })
+      .from(rewardLedger)
+      .where(eq(rewardLedger.customerId, customerId));
+    const expectedPoints = calculateRewardPoints(program, cumulativeAmount, resolveRewardEarningMultiplier(earningTiers, cumulativeAmount));
+    const points = Math.max(0, expectedPoints - Number(earned?.total ?? 0));
+    const referenceKey = `reward-migration-${program.id}-${customerId}`;
+    const [existing] = await db.select({ id: rewardLedger.id }).from(rewardLedger).where(eq(rewardLedger.referenceKey, referenceKey)).limit(1);
+    if (existing || points <= 0) {
+      skipped += 1;
+      continue;
+    }
+    await db.insert(rewardLedger).values({ customerId, points, entryType: "adjustment", referenceKey, referenceLabel: "ترحيل المبيعات السابقة", amount: cumulativeAmount.toFixed(3), note: `ترحيل ${points} نقطة من إجمالي مشتريات تراكمي ${cumulativeAmount.toFixed(3)}` });
+    await db.update(customers).set({ rewardPoints: sql`${customers.rewardPoints} + ${points}` }).where(eq(customers.id, customerId));
+    pointsAwarded += points;
+    customersAwarded += 1;
+  }
+  return { customersProcessed: salesTotals.length, customersAwarded, pointsAwarded, skipped };
 }
 
 export async function redeemCustomerReward(customerId: number) {
