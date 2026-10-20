@@ -48,6 +48,7 @@ import Landing from "./pages/Landing";
 import AddToHomeScreenBanner from "./components/AddToHomeScreenBanner";
 import ManifestPortalSync from "./components/ManifestPortalSync";
 import PortalSplashScreen from "./components/PortalSplashScreen";
+import VersionUpdateNotice from "./components/VersionUpdateNotice";
 
 function Router() {
   return (
@@ -111,6 +112,7 @@ function App() {
             <ManifestPortalSync />
             <PortalSplashScreen />
             <AddToHomeScreenBanner />
+            <VersionUpdateNotice />
           </TooltipProvider>
         </LanguageProvider>
       </ThemeProvider>
