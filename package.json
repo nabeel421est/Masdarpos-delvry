@@ -1,11 +1,16 @@
 {
   "name": "delivery-admin",
   "version": "1.0.0",
+  "description": "Masdar MPos connected Windows desktop client",
+  "author": "Masdar",
   "type": "module",
   "license": "MIT",
   "scripts": {
     "dev": "NODE_ENV=development tsx watch server/_core/index.ts",
     "build": "vite build && esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
+    "desktop:dev": "pnpm build && electron electron/main.cjs",
+    "desktop:dist": "pnpm build && electron-builder --win nsis --x64",
+    "desktop:portable": "pnpm build && electron-builder --win portable --x64",
     "start": "NODE_ENV=production node dist/index.js",
     "check": "tsc --noEmit",
     "format": "prettier --write .",
@@ -105,6 +110,8 @@
     "add": "^2.0.6",
     "autoprefixer": "^10.4.20",
     "drizzle-kit": "^0.31.4",
+    "electron": "^44.9.2",
+    "electron-builder": "^26.15.3",
     "esbuild": "^0.25.0",
     "pnpm": "^10.34.4",
     "postcss": "^8.5.26",
@@ -117,5 +124,24 @@
     "vite-plugin-manus-runtime": "0.0.59",
     "vitest": "^3.2.6"
   },
-  "packageManager": "pnpm@10.4.1+sha512.c753b6c3ad7afa13af388fa6d808035a008e30ea9993f58c6663e2bc5ff21679aa834db094987129aa4d488b86df57f7b634981b2f827cdcacc698cc0cfb88af"
+  "packageManager": "pnpm@10.4.1+sha512.c753b6c3ad7afa13af388fa6d808035a008e30ea9993f58c6663e2bc5ff21679aa834db094987129aa4d488b86df57f7b634981b2f827cdcacc698cc0cfb88af",
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "com.masdar.mpos",
+    "productName": "Masdar MPos",
+    "asar": true,
+    "directories": { "output": "release" },
+    "files": ["electron/**/*", "package.json"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "Masdar-MPos-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Masdar MPos"
+    }
+  }
 }
