@@ -1,6 +1,6 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "./db";
-import { customers, notifications, rewardEarningTiers, rewardLedger, rewardPrograms, rewardRedemptions, rewardTiers } from "../drizzle/schema";
+import { customers, notifications, posSales, rewardEarningTiers, rewardLedger, rewardPrograms, rewardRedemptions, rewardTiers } from "../drizzle/schema";
 import * as push from "./push";
 import * as wa from "./whatsappService";
 
@@ -83,6 +83,12 @@ export function calculateRewardPoints(program: { earningType: "fixed" | "invoice
   return Math.max(0, Math.floor((program.earningType === "percent" ? amount * value / 100 : amount / unitAmount * value) * Math.max(0, multiplier)));
 }
 
+export function calculateCumulativeRewardPointDelta(program: { earningType: "fixed" | "invoice_total" | "percent"; earningValue: string | number; earningUnitAmount?: string | number }, previousAmount: number, cumulativeAmount: number, previousMultiplier = 1, cumulativeMultiplier = 1, minimumSpend = 0) {
+  const previousPoints = previousAmount >= minimumSpend ? calculateRewardPoints(program, previousAmount, previousMultiplier) : 0;
+  const cumulativePoints = cumulativeAmount >= minimumSpend ? calculateRewardPoints(program, cumulativeAmount, cumulativeMultiplier) : 0;
+  return Math.max(0, cumulativePoints - previousPoints);
+}
+
 export function buildRewardPointsNotification(change: "earned" | "redeemed", points: number, balance: number, referenceLabel?: string) {
   const safePoints = Math.abs(Number(points) || 0);
   const safeBalance = Math.max(0, Number(balance) || 0);
@@ -112,13 +118,31 @@ export async function awardRewardPoints(input: { customerId?: number | null; amo
   if (!db) return { points: 0, alreadyAwarded: false };
   const program = await getActiveRewardProgram();
   if (!program) return { points: 0, alreadyAwarded: false };
-  const calculationAmount = program.earningType === "invoice_total"
+  const saleAmount = program.earningType === "invoice_total"
     ? Number(input.total ?? input.amount ?? 0)
     : Number(input.subtotal ?? input.amount ?? 0);
-  if (calculationAmount < Number(program.minimumSpend)) return { points: 0, alreadyAwarded: false };
   const earningTiers = await getActiveRewardEarningTiers();
-  const pointsMultiplier = resolveRewardEarningMultiplier(earningTiers, calculationAmount);
-  const points = calculateRewardPoints(program, calculationAmount, pointsMultiplier);
+  let calculationAmount = saleAmount;
+  let points = 0;
+  if (program.earningBasis === "cumulative") {
+    const [aggregate] = await db
+      .select({ amount: sql<string>`COALESCE(SUM(${program.earningType === "invoice_total" ? posSales.total : posSales.subtotal}), 0)` })
+      .from(posSales)
+      .where(and(eq(posSales.customerId, input.customerId), isNull(posSales.returnedAt)));
+    calculationAmount = Number(aggregate?.amount ?? saleAmount);
+    const previousAmount = Math.max(0, calculationAmount - saleAmount);
+    points = calculateCumulativeRewardPointDelta(
+      program,
+      previousAmount,
+      calculationAmount,
+      resolveRewardEarningMultiplier(earningTiers, previousAmount),
+      resolveRewardEarningMultiplier(earningTiers, calculationAmount),
+      Number(program.minimumSpend),
+    );
+  } else {
+    if (saleAmount < Number(program.minimumSpend)) return { points: 0, alreadyAwarded: false };
+    points = calculateRewardPoints(program, saleAmount, resolveRewardEarningMultiplier(earningTiers, saleAmount));
+  }
   if (!points) return { points: 0, alreadyAwarded: false };
   const existing = await db.select({ id: rewardLedger.id }).from(rewardLedger).where(eq(rewardLedger.referenceKey, input.referenceKey)).limit(1);
   if (existing.length) return { points: 0, alreadyAwarded: true };

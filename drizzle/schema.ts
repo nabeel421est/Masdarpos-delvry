@@ -129,6 +129,7 @@ export const rewardPrograms = mysqlTable("reward_programs", {
   id: int("id").autoincrement().primaryKey(),
   name: varchar("name", { length: 160 }).notNull(),
   earningType: mysqlEnum("earningType", ["fixed", "invoice_total", "percent"]).default("fixed").notNull(),
+  earningBasis: mysqlEnum("earningBasis", ["invoice", "cumulative"]).default("invoice").notNull(),
   earningValue: decimal("earningValue", { precision: 10, scale: 3 }).default("1.000").notNull(),
   earningUnitAmount: decimal("earningUnitAmount", { precision: 10, scale: 3 }).default("1.000").notNull(),
   minimumSpend: decimal("minimumSpend", { precision: 10, scale: 3 }).default("0.000").notNull(),

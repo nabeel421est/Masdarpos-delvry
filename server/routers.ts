@@ -9310,6 +9310,7 @@ const rewardsRouter = router({
       id: z.number().int().positive().optional(),
       name: z.string().trim().min(2).max(160),
       earningType: z.enum(["fixed", "invoice_total", "percent"]),
+      earningBasis: z.enum(["invoice", "cumulative"]).default("invoice"),
       earningValue: z.number().min(0).max(100000),
       earningUnitAmount: z.number().positive().max(1000000),
       minimumSpend: z.number().min(0).max(1000000),
@@ -9324,6 +9325,7 @@ const rewardsRouter = router({
       const data = {
         name: input.name,
         earningType: input.earningType,
+        earningBasis: input.earningBasis,
         earningValue: input.earningValue.toFixed(3),
         earningUnitAmount: input.earningUnitAmount.toFixed(3),
         minimumSpend: input.minimumSpend.toFixed(3),

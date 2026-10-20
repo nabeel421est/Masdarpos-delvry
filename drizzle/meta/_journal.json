@@ -533,6 +533,13 @@
       "when": 1792416381439,
       "tag": "0075_mixed_lady_mastermind",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "5",
+      "when": 1792507506759,
+      "tag": "0076_typical_newton_destine",
+      "breakpoints": true
     }
   ]
 }

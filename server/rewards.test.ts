@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRewardPointsNotification, calculateRewardPoints, resolveRewardTier, resolveRewardEarningMultiplier } from "./rewards";
+import { buildRewardPointsNotification, calculateCumulativeRewardPointDelta, calculateRewardPoints, resolveRewardTier, resolveRewardEarningMultiplier } from "./rewards";
 
 describe("customer rewards", () => {
   it("calculates fixed points from the sale amount", () => {
@@ -13,6 +13,13 @@ describe("customer rewards", () => {
   });
   it("calculates points by the configured base amount", () => {
     expect(calculateRewardPoints({ earningType: "invoice_total", earningValue: "5", earningUnitAmount: "10" }, 42.4)).toBe(21);
+  });
+  it("awards only the new points earned after cumulative purchases increase", () => {
+    expect(calculateCumulativeRewardPointDelta({ earningType: "fixed", earningValue: "1" }, 29, 35, 1, 1, 30)).toBe(35);
+    expect(calculateCumulativeRewardPointDelta({ earningType: "fixed", earningValue: "1" }, 35, 42, 1, 1, 30)).toBe(7);
+  });
+  it("does not award cumulative points before the minimum spend is reached", () => {
+    expect(calculateCumulativeRewardPointDelta({ earningType: "fixed", earningValue: "1" }, 0, 29.99, 1, 1, 30)).toBe(0);
   });
   it("selects the highest eligible earning multiplier", () => {
     expect(resolveRewardEarningMultiplier([{ minAmount: 0, pointsMultiplier: 1 }, { minAmount: 50, pointsMultiplier: 2 }, { minAmount: 100, pointsMultiplier: 3 }], 125)).toBe(3);

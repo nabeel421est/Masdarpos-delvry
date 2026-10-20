@@ -1,0 +1,1 @@
+ALTER TABLE `reward_programs` ADD `earningBasis` enum('invoice','cumulative') DEFAULT 'invoice' NOT NULL;
