@@ -53,9 +53,9 @@ export default function VersionUpdateNotice() {
   if (!isVisible) return null;
 
   return (
-    <div className="fixed inset-x-3 top-3 z-[100] mx-auto max-w-xl rounded-2xl border border-blue-200 bg-white/95 p-4 text-slate-900 shadow-2xl backdrop-blur-md" role="alert" dir="rtl">
+    <div className="version-update-notice fixed inset-x-3 top-3 z-[100] mx-auto max-w-xl rounded-2xl border border-blue-200 bg-white/95 p-4 text-slate-900 shadow-2xl backdrop-blur-md" role="alert" dir="rtl">
       <div className="flex items-start gap-3">
-        <div className="rounded-xl bg-blue-100 p-2 text-blue-700"><Sparkles className="h-5 w-5" /></div>
+        <div className="version-update-icon rounded-xl bg-blue-100 p-2 text-blue-700"><Sparkles className="h-5 w-5" /></div>
         <div className="min-w-0 flex-1">
           <p className="font-bold">يتوفر إصدار جديد من التطبيق</p>
           <p className="mt-1 text-sm text-slate-600">تم تحديث النظام. حدّث الصفحة الآن للحصول على أحدث التحسينات والإصلاحات.</p>
