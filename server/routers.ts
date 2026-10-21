@@ -5731,6 +5731,16 @@ const customersRouter = router({
       await db.adminUpdateCustomer(input.id, updates);
       return { success: true };
     }),
+  quickUpdate: adminSessionProcedure
+    .input(z.object({ id: z.number().int().positive(), name: z.string().trim().min(2).max(180), phone: z.string().trim().min(8).max(32) }))
+    .mutation(async ({ input }) => {
+      const customer = await db.getCustomerById(input.id);
+      if (!customer) throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
+      const existing = await db.getCustomerByPhone(input.phone);
+      if (existing && existing.id !== input.id) throw new TRPCError({ code: "CONFLICT", message: "رقم الهاتف مستخدم لعميل آخر" });
+      await db.adminUpdateCustomer(input.id, { name: input.name, phone: input.phone });
+      return { success: true, id: input.id, name: input.name, phone: input.phone };
+    }),
   createAdminProfile: adminSessionProcedure
     .input(
       z.object({

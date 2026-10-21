@@ -7,6 +7,7 @@ import {
   LoaderCircle,
   Minus,
   Plus,
+  Pencil,
   ReceiptText,
   Sparkles,
   ScanLine,
@@ -25,6 +26,7 @@ import { trpc } from "@/lib/trpc";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
 import PaymentCustomerDialog from "@/components/PaymentCustomerDialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   cacheMposReferenceData,
   createOfflineId,
@@ -218,6 +220,9 @@ export default function MasdarPosPaymentSplit() {
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [restrictedDeferredCustomer, setRestrictedDeferredCustomer] = useState(false);
   const [localCustomer, setLocalCustomer] = useState<PosCustomer | null>(null);
+  const [customerEditOpen, setCustomerEditOpen] = useState(false);
+  const [customerEditName, setCustomerEditName] = useState("");
+  const [customerEditPhone, setCustomerEditPhone] = useState("");
   const [rewardRedemptionId, setRewardRedemptionId] = useState<number | null>(null);
   const [rewardDiscount, setRewardDiscount] = useState(0);
   const [rewardPointsUsed, setRewardPointsUsed] = useState(0);
@@ -242,6 +247,8 @@ export default function MasdarPosPaymentSplit() {
   const [successVisible, setSuccessVisible] = useState(false);
   const [completedInvoice, setCompletedInvoice] =
     useState<CompletedInvoice | null>(null);
+  const [successEarnedPoints, setSuccessEarnedPoints] = useState(0);
+  const [successPointsBalance, setSuccessPointsBalance] = useState<number | undefined>(undefined);
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [offlineReferenceData, setOfflineReferenceData] = useState<Awaited<ReturnType<typeof readMposReferenceData>>>(null);
   const [offlineSalesCount, setOfflineSalesCount] = useState(0);
@@ -355,6 +362,15 @@ export default function MasdarPosPaymentSplit() {
     void utils.pos.referenceData.invalidate();
     toast.success(isArabic ? `تم اختيار ${customer.name} وتفعيل المكافآت.` : `${customer.name} selected and rewards enabled.`);
   };
+  const updateCustomerQuickMutation = trpc.customers.quickUpdate.useMutation({
+    onSuccess: result => {
+      setLocalCustomer(current => current ? { ...current, name: result.name, phone: result.phone } : current);
+      setCustomerEditOpen(false);
+      void utils.pos.referenceData.invalidate();
+      toast.success(isArabic ? "تم تحديث بيانات العميل." : "Customer details updated.");
+    },
+    onError: error => toast.error(error.message),
+  });
   const rewardProgramQuery = trpc.rewards.program.useQuery(undefined, { enabled: isAuthenticated && isOnline, staleTime: 30_000 });
   const rewardEarningTiersQuery = trpc.rewards.earningTiers.useQuery(undefined, { enabled: isAuthenticated && isOnline, staleTime: 30_000 });
   const nextRewardTierHint = useMemo(() => {
@@ -605,6 +621,8 @@ export default function MasdarPosPaymentSplit() {
         sessionStorage.removeItem("masdarpos-sale-return");
       } catch {}
       setPaymentCompleted(true);
+      setSuccessEarnedPoints(result.earnedPoints ?? 0);
+      setSuccessPointsBalance(result.pointsBalance);
       playMposTone(659.25, 0.16, 0.035);
       window.setTimeout(() => playMposTone(783.99, 0.2, 0.03), 105);
       setSuccessVisible(true);
@@ -912,7 +930,7 @@ export default function MasdarPosPaymentSplit() {
         {selectedCustomer && isOnline ? (
           <section className="mx-3 mb-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3 text-[#6d5315] shadow-sm sm:mx-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] font-bold">
-              <span className="flex items-center gap-1.5"><Sparkles className="h-4 w-4" />{isArabic ? `نقاط ${selectedCustomer.name}` : `${selectedCustomer.name}'s rewards`}</span>
+              <span className="flex items-center gap-1.5"><Sparkles className="h-4 w-4" />{isArabic ? `نقاط ${selectedCustomer.name}` : `${selectedCustomer.name}'s rewards`}<button type="button" onClick={() => { setCustomerEditName(selectedCustomer.name); setCustomerEditPhone(selectedCustomer.phone); setCustomerEditOpen(true); }} className="ms-1 inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#216596] hover:bg-amber-100" aria-label={isArabic ? "تعديل بيانات العميل" : "Edit customer details"}><Pencil className="h-3 w-3" />{isArabic ? "تعديل" : "Edit"}</button></span>
               <div className="flex items-center gap-1.5" aria-live="polite">
                 <span className="rounded-full bg-white px-2 py-0.5 font-mono" title={isArabic ? "النقاط المتاحة للاستبدال" : "Points available to redeem"}>{customerRewardsQuery.isFetching ? "…" : customerRewardsQuery.data?.points ?? 0} {isArabic ? "متاح" : "available"}</span>
                 <span className="rounded-full border border-amber-200 bg-amber-100/70 px-2 py-0.5 font-mono" title={isArabic ? "إجمالي النقاط المكتسبة" : "Total earned points"}>{customerRewardsQuery.isFetching ? "…" : customerRewardsQuery.data?.earnedPoints ?? 0} {isArabic ? "مكتسب" : "earned"}</span>
@@ -1557,6 +1575,10 @@ export default function MasdarPosPaymentSplit() {
                 ? `إجمالي العملية: ${money(total)} د.ب`
                 : `Transaction total: ${money(total)} BHD`}
             </div>
+            {selectedCustomer ? <div className="relative mt-3 grid grid-cols-2 gap-2 text-start">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2"><p className="text-[10px] font-semibold text-emerald-700">{isArabic ? "النقاط المكتسبة" : "Earned points"}</p><p className="mt-0.5 font-mono text-lg font-black text-emerald-800">+{successEarnedPoints}</p></div>
+              <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2"><p className="text-[10px] font-semibold text-sky-700">{isArabic ? "الرصيد الحالي" : "Current balance"}</p><p className="mt-0.5 font-mono text-lg font-black text-sky-800">{successPointsBalance ?? customerRewardsQuery.data?.points ?? 0}</p></div>
+            </div> : null}
           </div>
         </div>
       ) : null}
@@ -1567,6 +1589,19 @@ export default function MasdarPosPaymentSplit() {
         onOpenChange={setCustomerDialogOpen}
         onSelected={(customer, created) => handlePaymentCustomerSelected(customer as PosCustomer, created)}
       />
+      <Dialog open={customerEditOpen} onOpenChange={setCustomerEditOpen}>
+        <DialogContent dir={dir} className="max-w-[calc(100%-2rem)] sm:max-w-[390px]">
+          <DialogHeader>
+            <DialogTitle>{isArabic ? "تعديل بيانات العميل" : "Edit customer details"}</DialogTitle>
+            <DialogDescription>{isArabic ? "يمكنك تحديث الاسم ورقم الهاتف دون إلغاء الفاتورة الحالية." : "Update the name or phone without cancelling the current invoice."}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <label className="block text-xs font-semibold">{isArabic ? "اسم العميل" : "Customer name"}<input value={customerEditName} onChange={event => setCustomerEditName(event.target.value)} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
+            <label className="block text-xs font-semibold">{isArabic ? "رقم الهاتف" : "Phone number"}<input value={customerEditPhone} onChange={event => setCustomerEditPhone(event.target.value)} dir="ltr" className="mt-1 h-10 w-full rounded-md border px-3 text-start" /></label>
+          </div>
+          <DialogFooter><button type="button" onClick={() => setCustomerEditOpen(false)} className="rounded-md border px-4 py-2">{isArabic ? "إلغاء" : "Cancel"}</button><button type="button" disabled={!selectedCustomer || updateCustomerQuickMutation.isPending} onClick={() => { if (selectedCustomer) updateCustomerQuickMutation.mutate({ id: selectedCustomer.id, name: customerEditName.trim(), phone: customerEditPhone.trim() }); }} className="rounded-md bg-[#216596] px-4 py-2 font-bold text-white disabled:opacity-50">{updateCustomerQuickMutation.isPending ? "…" : isArabic ? "حفظ التعديل" : "Save changes"}</button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <PdfPreviewDialog
         open={Boolean(completedInvoice)}
         url={completedInvoice?.invoiceUrl ?? null}
