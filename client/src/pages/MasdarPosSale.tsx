@@ -863,11 +863,6 @@ export default function MasdarPosSale() {
       window.setTimeout(() => searchInputRef.current?.focus(), 0);
       return;
     }
-    if (requireCustomerAtSale && !selectedCustomerId) {
-      setCustomerRequirementValue(customerSearch.trim());
-      setCustomerRequirementOpen(true);
-      return;
-    }
     proceedToPayment();
   };
 
@@ -881,6 +876,7 @@ export default function MasdarPosSale() {
         subtotal,
         discount: manualDiscount,
         couponCode: appliedCouponCode || undefined,
+        requireCustomerAtSale,
       }));
       sessionStorage.setItem("masdarpos-sale-return", JSON.stringify({
         cart,

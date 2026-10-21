@@ -24,6 +24,7 @@ import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
+import PaymentCustomerDialog from "@/components/PaymentCustomerDialog";
 import {
   cacheMposReferenceData,
   createOfflineId,
@@ -41,6 +42,7 @@ type PaymentContext = {
   subtotal?: number;
   discount?: number;
   couponCode?: string;
+  requireCustomerAtSale?: boolean;
 };
 type PosCustomer = {
   id: number;
@@ -213,6 +215,9 @@ export default function MasdarPosPaymentSplit() {
   const [context, setContext] = useState<PaymentContext | null>(() =>
     readStoredPaymentContext()
   );
+  const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
+  const [restrictedDeferredCustomer, setRestrictedDeferredCustomer] = useState(false);
+  const [localCustomer, setLocalCustomer] = useState<PosCustomer | null>(null);
   const [rewardRedemptionId, setRewardRedemptionId] = useState<number | null>(null);
   const [rewardDiscount, setRewardDiscount] = useState(0);
   const [rewardPointsUsed, setRewardPointsUsed] = useState(0);
@@ -330,13 +335,26 @@ export default function MasdarPosPaymentSplit() {
   const customerId = (context?.customerId ?? routeCustomerId) || undefined;
   const selectedCustomer = useMemo(
     () =>
-      ((referenceDataQuery.data?.customers ?? offlineReferenceData?.customers ?? []) as PosCustomer[]).find(customer => customer.id === customerId),
-    [customerId, offlineReferenceData?.customers, referenceDataQuery.data?.customers]
+      localCustomer?.id === customerId
+        ? localCustomer
+        : ((referenceDataQuery.data?.customers ?? offlineReferenceData?.customers ?? []) as PosCustomer[]).find(customer => customer.id === customerId),
+    [customerId, localCustomer, offlineReferenceData?.customers, referenceDataQuery.data?.customers]
   );
+  useEffect(() => {
+    if (context?.requireCustomerAtSale && !customerId) setCustomerDialogOpen(true);
+  }, [context?.requireCustomerAtSale, customerId]);
   const customerRewardsQuery = trpc.rewards.customerForAdmin.useQuery(
     { customerId: customerId ?? 0 },
     { enabled: isAuthenticated && isOnline && Boolean(customerId) },
   );
+  const paymentCustomers = (referenceDataQuery.data?.customers ?? offlineReferenceData?.customers ?? []) as PosCustomer[];
+  const handlePaymentCustomerSelected = (customer: PosCustomer, created: boolean) => {
+    setLocalCustomer(customer);
+    setRestrictedDeferredCustomer(created || Boolean(context?.requireCustomerAtSale));
+    setContext(current => current ? { ...current, customerId: customer.id, requireCustomerAtSale: false } : current);
+    void utils.pos.referenceData.invalidate();
+    toast.success(isArabic ? `تم اختيار ${customer.name} وتفعيل المكافآت.` : `${customer.name} selected and rewards enabled.`);
+  };
   const rewardProgramQuery = trpc.rewards.program.useQuery(undefined, { enabled: isAuthenticated && isOnline, staleTime: 30_000 });
   const rewardEarningTiersQuery = trpc.rewards.earningTiers.useQuery(undefined, { enabled: isAuthenticated && isOnline, staleTime: 30_000 });
   const nextRewardTierHint = useMemo(() => {
@@ -547,7 +565,11 @@ export default function MasdarPosPaymentSplit() {
     setPaymentLines(rest);
     if (activeLineId === lineId) setActiveLineId(rest[0]?.id ?? null);
   };
-  const toggleDeferred = () =>
+  const toggleDeferred = () => {
+    if (restrictedDeferredCustomer) {
+      toast.info(isArabic ? "العميل المدخل من نافذة الدفع متاح للبيع الفوري فقط." : "Customers entered through this payment dialog are limited to instant sales.");
+      return;
+    }
     setIsDeferred(current => {
       const next = !current;
       if (next) {
@@ -560,6 +582,7 @@ export default function MasdarPosPaymentSplit() {
       }
       return next;
     });
+  };
   const saveAuthReference = () => {
     if (!authLine || !authValue.trim()) {
       toast.error(
@@ -1302,12 +1325,13 @@ export default function MasdarPosPaymentSplit() {
           <button
             type="button"
             onClick={toggleDeferred}
-            className={`mt-3 flex h-[34px] w-full items-center justify-between rounded-md border px-3 ${isDeferred ? "border-[#216596] bg-[#216596] text-white" : "border-slate-200 bg-white text-slate-700"}`}
+            disabled={restrictedDeferredCustomer}
+            className={`mt-3 flex h-[34px] w-full items-center justify-between rounded-md border px-3 ${isDeferred ? "border-[#216596] bg-[#216596] text-white" : "border-slate-200 bg-white text-slate-700"} ${restrictedDeferredCustomer ? "cursor-not-allowed opacity-55" : ""}`}
           >
             <span className="text-[14px] font-semibold">
               {isArabic
                 ? "بيع آجل — قيد على حساب العميل"
-                : "Deferred sale — charge customer account"}
+                : "Deferred sale — charge customer account"} {restrictedDeferredCustomer ? ` · ${isArabic ? "فوري فقط" : "Instant only"}` : ""}
             </span>
             <span
               className={`grid h-5 w-5 place-items-center rounded border ${isDeferred ? "border-white bg-white text-[#216596]" : "border-slate-400 bg-white text-transparent"}`}
@@ -1536,6 +1560,13 @@ export default function MasdarPosPaymentSplit() {
           </div>
         </div>
       ) : null}
+      <PaymentCustomerDialog
+        open={customerDialogOpen}
+        customers={paymentCustomers}
+        initialValue={context?.customerId ? "" : ""}
+        onOpenChange={setCustomerDialogOpen}
+        onSelected={(customer, created) => handlePaymentCustomerSelected(customer as PosCustomer, created)}
+      />
       <PdfPreviewDialog
         open={Boolean(completedInvoice)}
         url={completedInvoice?.invoiceUrl ?? null}
