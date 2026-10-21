@@ -33,6 +33,8 @@ export default function MasdarPosPortal() {
   const [desktopFullScreen, setDesktopFullScreen] = useState(false);
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false);
   const [updateHistoryOpen, setUpdateHistoryOpen] = useState(false);
+  const [updateHistorySearch, setUpdateHistorySearch] = useState("");
+  const [updateHistoryFilter, setUpdateHistoryFilter] = useState<"all" | "recent" | "major">("all");
   const [uiScale, setUiScale] = useState(() => {
     if (typeof window === "undefined") return 1;
     const stored = Number(window.localStorage.getItem("mpos-ui-scale"));
@@ -129,6 +131,17 @@ export default function MasdarPosPortal() {
     { label: t("posMenuSyncAll"), action: () => navigate("/masdar-pos/sync-errors") },
     { label: t("posMenuLogout"), action: handleLogout },
   ];
+  const releases = [
+    { version: "1.0.1", date: "2026-10-21", type: "recent", features: dir === "rtl" ? ["بحث وتصفية سجل التحديثات", "رقم إصدار متسلسل وقناة تحديث داخل EXE", "إزالة شريط القوائم الأصلي وتحسين شاشة الدفع"] : ["Searchable and filterable update history", "Sequential app version and in-app update channel", "Removed native menu bar and improved payment screen"] },
+    { version: "1.0.0", date: "2026-10-21", type: "major", features: dir === "rtl" ? ["تحديث داخل البرنامج مع موافقة قبل التنزيل وإعادة التشغيل", "شريط تقدم لتنزيل التحديثات", "اختصار F11 ومقياس عرض لشاشة البيع"] : ["In-app updates with download and restart confirmation", "Download progress bar", "F11 shortcut and sale screen scaling"] },
+    { version: "0.9.0", date: "2026-10-20", type: "major", features: dir === "rtl" ? ["تحسين دعم الشاشات العريضة و2K و4K", "حفظ حجم وموقع نافذة البرنامج", "تحسين توزيع جدول الأصناف وأزرار الدفع"] : ["Improved wide, 2K and 4K display support", "Saved window size and position", "Improved product table and payment actions"] },
+  ];
+  const visibleReleases = releases.filter((release) => {
+    const query = updateHistorySearch.trim().toLowerCase();
+    const matchesQuery = !query || release.version.includes(query) || release.features.some((feature) => feature.toLowerCase().includes(query));
+    const matchesFilter = updateHistoryFilter === "all" || release.type === updateHistoryFilter;
+    return matchesQuery && matchesFilter;
+  });
 
   return (
     <div className="min-h-[100dvh] bg-white text-slate-800" dir={dir}>
@@ -279,10 +292,8 @@ export default function MasdarPosPortal() {
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-label={t("posMenuUpdateHistory")}>
           <section className="w-full max-w-lg rounded-2xl border border-sky-100 bg-white p-5 text-slate-900 shadow-2xl" dir={dir}>
             <div className="flex items-center justify-between border-b border-slate-100 pb-4"><div><h2 className="text-lg font-black">{t("posMenuUpdateHistory")}</h2><p className="mt-1 text-xs text-slate-500">{dir === "rtl" ? "سجل الميزات والتحسينات التي أضيفت إلى برنامج MPos." : "Features and improvements added to MPos releases."}</p></div><span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-[#216596]">MPos</span></div>
-            <div className="mt-4 space-y-3">{[
-              { version: "1.0.0", date: "2026-10-21", features: dir === "rtl" ? ["تحديث داخل البرنامج مع موافقة قبل التنزيل وإعادة التشغيل", "شريط تقدم لتنزيل التحديثات", "اختصار F11 ومقياس عرض لشاشة البيع"] : ["In-app updates with download and restart confirmation", "Download progress bar", "F11 shortcut and sale screen scaling"] },
-              { version: "0.9.0", date: "2026-10-20", features: dir === "rtl" ? ["تحسين دعم الشاشات العريضة و2K و4K", "حفظ حجم وموقع نافذة البرنامج", "تحسين توزيع جدول الأصناف وأزرار الدفع"] : ["Improved wide, 2K and 4K display support", "Saved window size and position", "Improved product table and payment actions"] },
-            ].map((release) => <article key={release.version} className="rounded-xl border border-slate-100 bg-slate-50 p-3"><div className="flex items-center justify-between"><strong className="font-mono text-[#216596]">v{release.version}</strong><time className="text-xs text-slate-500">{release.date}</time></div><ul className="mt-2 list-disc space-y-1 ps-5 text-sm text-slate-700">{release.features.map((feature) => <li key={feature}>{feature}</li>)}</ul></article>)}</div>
+            <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]"><input value={updateHistorySearch} onChange={(event) => setUpdateHistorySearch(event.target.value)} placeholder={dir === "rtl" ? "ابحث برقم الإصدار أو الميزة…" : "Search version or feature…"} className="h-10 rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-[#216596] focus:ring-2 focus:ring-sky-100" aria-label={dir === "rtl" ? "بحث سجل التحديثات" : "Search update history"} /><select value={updateHistoryFilter} onChange={(event) => setUpdateHistoryFilter(event.target.value as "all" | "recent" | "major")} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#216596]" aria-label={dir === "rtl" ? "تصفية سجل التحديثات" : "Filter update history"}><option value="all">{dir === "rtl" ? "كل الإصدارات" : "All releases"}</option><option value="recent">{dir === "rtl" ? "حديثة" : "Recent"}</option><option value="major">{dir === "rtl" ? "رئيسية" : "Major"}</option></select></div>
+            <div className="mt-3 max-h-[45vh] space-y-3 overflow-y-auto">{visibleReleases.length ? visibleReleases.map((release) => <article key={release.version} className="rounded-xl border border-slate-100 bg-slate-50 p-3"><div className="flex items-center justify-between"><strong className="font-mono text-[#216596]">v{release.version}</strong><time className="text-xs text-slate-500">{release.date}</time></div><ul className="mt-2 list-disc space-y-1 ps-5 text-sm text-slate-700">{release.features.map((feature) => <li key={feature}>{feature}</li>)}</ul></article>) : <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">{dir === "rtl" ? "لا توجد إصدارات مطابقة للبحث." : "No matching releases."}</div>}</div>
             <div className="mt-5 flex justify-end"><button type="button" onClick={() => setUpdateHistoryOpen(false)} className="rounded-lg bg-[#216596] px-5 py-2 text-sm font-bold text-white hover:bg-[#164d75]">{t("close")}</button></div>
           </section>
         </div>
