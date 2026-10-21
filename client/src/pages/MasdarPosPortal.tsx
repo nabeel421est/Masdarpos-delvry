@@ -42,6 +42,10 @@ export default function MasdarPosPortal() {
     const isDesktopApp = Boolean((window as Window & { masdarDesktop?: { isDesktop?: boolean } }).masdarDesktop?.isDesktop);
     return Number.isFinite(stored) && stored >= 0.9 && stored <= 1.2 ? stored : isDesktopApp ? 1.1 : 1;
   });
+  const [uiDensity, setUiDensity] = useState<"compact" | "standard" | "comfortable">(() => {
+    const stored = window.localStorage.getItem("mpos-ui-density");
+    return stored === "compact" || stored === "comfortable" ? stored : "standard";
+  });
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
@@ -111,6 +115,11 @@ export default function MasdarPosPortal() {
     setUiScale(next);
     window.localStorage.setItem("mpos-ui-scale", String(next));
     window.dispatchEvent(new CustomEvent("mpos-display-scale", { detail: next }));
+  };
+  const updateUiDensity = (value: "compact" | "standard" | "comfortable") => {
+    setUiDensity(value);
+    window.localStorage.setItem("mpos-ui-density", value);
+    window.dispatchEvent(new CustomEvent("mpos-display-density", { detail: value }));
   };
   const menuItems = [
     { label: t("posMenuDashboard"), action: () => navigate("/dashboard") },
@@ -288,6 +297,7 @@ export default function MasdarPosPortal() {
               <input type="range" min="0.9" max="1.2" step="0.05" value={uiScale} onChange={(event) => updateUiScale(Number(event.target.value))} className="h-2 w-full accent-[#216596]" aria-label={dir === "rtl" ? "مقياس عناصر شاشة البيع" : "Sale screen scale"} />
               <div className="mt-2 flex justify-between text-[10px] text-slate-500" dir="ltr"><span>90%</span><span>100%</span><span>110%</span><span>120%</span></div>
             </div>
+            <div className="mt-4 rounded-xl bg-slate-50 p-4"><div className="mb-2 text-sm font-bold">{dir === "rtl" ? "كثافة عناصر شاشة البيع" : "Sale screen density"}</div><p className="mb-3 text-xs text-slate-500">{dir === "rtl" ? "تحكم في المسافات وارتفاع الصفوف والأزرار." : "Control spacing, row heights and button density."}</p><div className="grid grid-cols-3 gap-2">{(["compact", "standard", "comfortable"] as const).map((density) => <button key={density} type="button" onClick={() => updateUiDensity(density)} className={`rounded-lg border px-2 py-2 text-xs font-bold transition ${uiDensity === density ? "border-[#216596] bg-[#216596] text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-[#216596] hover:bg-sky-50"}`}>{dir === "rtl" ? (density === "compact" ? "مضغوط" : density === "comfortable" ? "مريح" : "قياسي") : density[0].toUpperCase() + density.slice(1)}</button>)}</div></div>
             <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => updateUiScale(1)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">{dir === "rtl" ? "إعادة الافتراضي" : "Reset"}</button><button type="button" onClick={() => setDisplaySettingsOpen(false)} className="rounded-lg bg-[#216596] px-5 py-2 text-sm font-bold text-white hover:bg-[#164d75]">{t("close")}</button></div>
           </section>
         </div>
