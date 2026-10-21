@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { buildWhatsAppShareUrl, buildWhatsAppUrl } from "@/lib/whatsapp";
-import { CheckCircle2, Download, FileText, Loader2, MessageCircle, Printer, Share2, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Download, FileText, Loader2, MessageCircle, Printer, Share2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 type PdfPreviewDialogProps = {
@@ -43,6 +43,7 @@ type PdfPreviewDialogProps = {
   onWhatsAppSend?: (data: { invoiceNumber: string; invoiceUrl: string | null; customerPhone: string | null; messageText: string; channel: "direct_link" | "file_share" }) => Promise<void> | void;
   fileName?: string;
   closeLabel: string;
+  continueLabel?: string;
   unavailableLabel: string;
   dir: "rtl" | "ltr";
   onClose: () => void;
@@ -77,6 +78,7 @@ export function PdfPreviewDialog({
   onWhatsAppSend,
   fileName = "invoice.pdf",
   closeLabel,
+  continueLabel,
   unavailableLabel,
   dir,
   onClose,
@@ -274,6 +276,10 @@ export function PdfPreviewDialog({
             <X className="h-4 w-4" />
             {closeLabel}
           </Button>
+          {continueLabel ? <Button type="button" onClick={requestClose} disabled={closing} className="gap-1.5 rounded-xl bg-[#216596] text-white hover:bg-[#164d75]">
+            {continueLabel}
+            <ArrowRight className="h-4 w-4" />
+          </Button> : null}
         </div>
       </DialogContent>
       </Dialog>

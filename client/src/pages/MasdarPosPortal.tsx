@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import {
+  ArrowLeft,
   Calculator,
   Menu,
   SlidersHorizontal,
@@ -188,6 +189,7 @@ export default function MasdarPosPortal() {
               <span className="block text-[10px] font-semibold tracking-wide text-white/70">POINT OF SALE</span>
             </div>
           </button>
+          <button type="button" onClick={() => { if (window.history.length > 1) window.history.back(); else navigate("/dashboard"); }} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 text-xs font-bold text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label={dir === "rtl" ? "رجوع" : "Back"}><ArrowLeft className="h-4 w-4" />{dir === "rtl" ? "رجوع" : "Back"}</button>
           <button
             type="button"
             onClick={() => setMenuOpen(true)}

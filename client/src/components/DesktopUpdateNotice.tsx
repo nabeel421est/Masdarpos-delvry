@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { CheckCircle2, ChevronDown, ClipboardList, Download, FileText, FolderOpen, Gauge, HelpCircle, Menu as MenuIcon, Package, ReceiptText, RefreshCw, Settings2, Sparkles, Users, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronDown, ClipboardList, Download, ExternalLink, FileText, FolderOpen, Gauge, HelpCircle, Menu as MenuIcon, Package, ReceiptText, RefreshCw, Settings2, Sparkles, Users, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 
 type DesktopUpdateStatus = {
@@ -131,6 +131,7 @@ export default function DesktopUpdateNotice() {
       window.location.assign(target);
     }
   };
+  const isExternalTarget = (target: string) => target.startsWith("http://") || target.startsWith("https://");
 
   return (
     <>
@@ -139,13 +140,23 @@ export default function DesktopUpdateNotice() {
           <div className="hidden h-7 w-7 shrink-0 place-items-center rounded-md bg-white/15 sm:grid"><Sparkles className="h-4 w-4" /></div>
           <span className="hidden shrink-0 px-2 font-black lg:inline">مصدر</span>
           <nav className="flex min-w-0 items-stretch" aria-label="Desktop application navigation">
-            {menuGroups.map(({ label, icon: Icon, items }) => <div key={label} className="relative"><button type="button" onClick={() => setOpenMenu(openMenu === label ? null : label)} className={`flex h-9 items-center gap-1 px-2 text-[11px] text-white transition ${openMenu === label ? "bg-white text-[#14517d]" : "hover:bg-white/15"}`} aria-expanded={openMenu === label}><span>{label}</span><ChevronDown className="h-3 w-3" /></button>{openMenu === label ? <div className="absolute end-0 top-9 z-[140] min-w-[210px] overflow-hidden rounded-b-md border border-slate-200 bg-white text-end text-[12px] text-slate-800 shadow-[0_10px_24px_rgba(15,23,42,0.22)]">{items.map(([item, target]) => <button key={item} type="button" onClick={() => runMenuItem(target)} className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5 transition hover:bg-sky-50 hover:text-[#216596]"><span>{item}</span><Icon className="h-3.5 w-3.5 text-[#216596]" /></button>)}</div> : null}</div>)}
+            {menuGroups.map(({ label, icon: Icon, items }) => (
+              <div key={label} className="relative">
+                <button type="button" onClick={() => setOpenMenu(openMenu === label ? null : label)} className={`flex h-9 items-center gap-1 px-2 text-[11px] text-white transition ${openMenu === label ? "bg-white text-[#14517d]" : "hover:bg-white/15"}`} aria-expanded={openMenu === label}><span>{label}</span><ChevronDown className="h-3 w-3" /></button>
+                {openMenu === label ? <div className="absolute end-0 top-9 z-[140] min-w-[210px] overflow-hidden rounded-b-md border border-slate-200 bg-white text-end text-[12px] text-slate-800 shadow-[0_10px_24px_rgba(15,23,42,0.22)]">
+                  {items.map(([item, target]) => {
+                    const LinkTypeIcon = isExternalTarget(target) ? ExternalLink : ArrowLeft;
+                    return <button key={item} type="button" onClick={() => runMenuItem(target)} className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5 transition hover:bg-sky-50 hover:text-[#216596]"><span className="flex items-center gap-2"><span>{item}</span><LinkTypeIcon className="h-3 w-3 text-slate-400" aria-label={isExternalTarget(target) ? "يفتح في متصفح خارجي" : "يفتح داخل البرنامج"} /></span><Icon className="h-3.5 w-3.5 text-[#216596]" /></button>;
+                  })}
+                </div> : null}
+              </div>
+            ))}
           </nav>
-          <div className="me-auto hidden h-9 items-center gap-1 sm:flex" aria-label="MPos quick actions">
-            <button type="button" onClick={() => window.location.assign("/masdar-pos")} className="grid h-8 w-9 place-items-center rounded-full border border-white/40 bg-[#e6f0ef] text-[#43876c] shadow-sm transition hover:scale-105" aria-label="واجهة MPos"><Gauge className="h-5 w-5" strokeWidth={2.2} /></button>
-            <button type="button" onClick={() => window.location.assign("/masdar-pos/sales")} className="grid h-8 w-9 place-items-center rounded-full border border-white/25 bg-[#ed8f78] text-white shadow-sm transition hover:scale-105" aria-label="سجل المبيعات"><ReceiptText className="h-5 w-5" strokeWidth={2.2} /></button>
-            <button type="button" onClick={() => window.location.assign("/masdar-pos/sale")} className="grid h-8 w-9 place-items-center rounded-sm border border-white/30 bg-[#d7efbf] text-[#1c2632] shadow-sm transition hover:scale-105" aria-label="شاشة البيع"><ClipboardList className="h-5 w-5" strokeWidth={2.1} /></button>
-            <button type="button" onClick={() => window.location.assign("/masdar-pos")} className="grid h-8 w-9 place-items-center rounded-md bg-white/10 text-white transition hover:bg-white/20" aria-label="قائمة MPos"><MenuIcon className="h-5 w-5" strokeWidth={2.4} /></button>
+          <div className="order-first ms-2 hidden h-9 items-center gap-1 sm:flex" aria-label="MPos quick actions">
+            <button type="button" onClick={() => navigate("/masdar-pos")} className="grid h-8 w-9 place-items-center rounded-full border border-white/40 bg-[#e6f0ef] text-[#43876c] shadow-sm transition hover:scale-105" aria-label="واجهة MPos"><Gauge className="h-5 w-5" strokeWidth={2.2} /></button>
+            <button type="button" onClick={() => navigate("/masdar-pos/sales")} className="grid h-8 w-9 place-items-center rounded-full border border-white/25 bg-[#ed8f78] text-white shadow-sm transition hover:scale-105" aria-label="سجل المبيعات"><ReceiptText className="h-5 w-5" strokeWidth={2.2} /></button>
+            <button type="button" onClick={() => navigate("/masdar-pos/sale")} className="grid h-8 w-9 place-items-center rounded-sm border border-white/30 bg-[#d7efbf] text-[#1c2632] shadow-sm transition hover:scale-105" aria-label="شاشة البيع"><ClipboardList className="h-5 w-5" strokeWidth={2.1} /></button>
+            <button type="button" onClick={() => navigate("/masdar-pos")} className="grid h-8 w-9 place-items-center rounded-md bg-white/10 text-white transition hover:bg-white/20" aria-label="قائمة MPos"><MenuIcon className="h-5 w-5" strokeWidth={2.4} /></button>
           </div>
           <span className="hidden min-w-0 flex-1 truncate text-white/75 sm:inline">
             {isDownloaded ? `تم تنزيل الإصدار ${newVersion}، بانتظار موافقتك لإعادة التشغيل` : isDownloading ? `جارٍ تنزيل الإصدار ${newVersion}… ${update?.percent ?? 0}%` : status === "error" ? `فشل التحديث: ${update?.message || "تحقق من الاتصال"}` : status === "up-to-date" ? `الإصدار ${currentVersion} هو الأحدث` : status === "checking" || checking ? `جارٍ التحقق من وجود تحديث… الإصدار الحالي ${currentVersion}` : status === "available" ? `يتوفر الإصدار ${newVersion} بدلاً من ${currentVersion}` : "فحص تحديثات البرنامج"}

@@ -1594,6 +1594,7 @@ export default function MasdarPosPaymentSplit() {
         onWhatsAppSend={logInvoiceWhatsAppSend}
         fileName={`${completedInvoice?.invoiceNumber ?? "pos-invoice"}.pdf`}
         closeLabel={isArabic ? "إغلاق" : "Close"}
+        continueLabel={isArabic ? "متابعة الفاتورة الأولى" : "Continue this invoice"}
         unavailableLabel={
           isArabic
             ? "تعذر تحميل ملف الفاتورة. يمكنك إغلاق النافذة والمحاولة لاحقاً."
