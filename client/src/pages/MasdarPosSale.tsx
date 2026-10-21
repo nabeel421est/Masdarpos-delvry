@@ -269,11 +269,11 @@ export default function MasdarPosSale() {
   const customerRequirementSuggestions = useMemo(() => {
     const needle = customerRequirementValue.trim().toLocaleLowerCase();
     if (!needle) return [] as PosCustomer[];
-    const phoneNeedle = normalizePhone(needle);
+    const phoneNeedle = needle.replace(/\D/g, "");
     return customers
       .map((customer) => {
         const name = customer.name.toLocaleLowerCase();
-        const phone = normalizePhone(customer.phone ?? "");
+        const phone = String(customer.phone ?? "").replace(/\D/g, "");
         const account = String(customer.id);
         const rank = name === needle || account === needle || phone === phoneNeedle ? 0 : name.startsWith(needle) || phone.startsWith(phoneNeedle) || account.startsWith(needle) ? 1 : 2;
         return { customer, rank, haystack: `${name} ${phone} ${account}` };
