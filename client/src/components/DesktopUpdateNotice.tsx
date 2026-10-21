@@ -9,6 +9,8 @@ type DesktopUpdateStatus = {
   currentVersion?: string;
   percent?: number;
   message?: string;
+  connectionIssue?: "invalid-url" | "https-required" | "timeout" | "tls-protocol" | "dns" | "refused" | "network" | string | null;
+  endpoint?: string;
 };
 
 type DesktopApi = {
@@ -24,6 +26,18 @@ type DesktopApi = {
 
 function getDesktopApi() {
   return (window as Window & { masdarDesktop?: DesktopApi }).masdarDesktop;
+}
+
+function connectionIssueLabel(issue?: string | null) {
+  if (issue === "tls-protocol") return "مشكلة في بروتوكول HTTPS/TLS لدى خادم التحديث";
+  if (issue === "dns") return "تعذر العثور على نطاق خادم التحديث عبر DNS";
+  if (issue === "timeout") return "انتهت مهلة الاتصال بخادم التحديث";
+  if (issue === "refused") return "رفض خادم التحديث الاتصال";
+  if (issue === "https-required") return "رابط التحديث يجب أن يستخدم HTTPS";
+  if (issue === "invalid-url") return "رابط قناة التحديث غير صالح";
+  if (issue === "http-404") return "ملف latest.yml غير موجود على خادم التحديث";
+  if (issue?.startsWith("http-")) return `خادم التحديث أعاد الحالة ${issue.slice(5)}`;
+  return "تعذر الوصول إلى خادم التحديث؛ تحقق من الإنترنت أو إعداد القناة";
 }
 
 export default function DesktopUpdateNotice() {
@@ -52,7 +66,7 @@ export default function DesktopUpdateNotice() {
     const removeListener = api.onUpdateStatus((nextUpdate) => {
       setUpdate(nextUpdate);
       if (nextUpdate.status === "downloaded") setFeedback("تم تنزيل التحديث بنجاح، اختر متى تريد تطبيقه.");
-      if (nextUpdate.status === "error") setFeedback(nextUpdate.message || "تعذر فحص أو تنزيل التحديث.");
+      if (nextUpdate.status === "error") setFeedback(`${connectionIssueLabel(nextUpdate.connectionIssue)}. ${nextUpdate.message || "تعذر فحص أو تنزيل التحديث."}`);
     });
     setChecking(true);
     void api.checkForUpdates().finally(() => setChecking(false));
@@ -159,7 +173,7 @@ export default function DesktopUpdateNotice() {
             <button type="button" onClick={() => navigate("/masdar-pos")} className="grid h-8 w-9 place-items-center rounded-md bg-white/10 text-white transition hover:bg-white/20" aria-label="قائمة MPos"><MenuIcon className="h-5 w-5" strokeWidth={2.4} /></button>
           </div>
           <span className="hidden min-w-0 flex-1 truncate text-white/75 sm:inline">
-            {isDownloaded ? `تم تنزيل الإصدار ${newVersion}، بانتظار موافقتك لإعادة التشغيل` : isDownloading ? `جارٍ تنزيل الإصدار ${newVersion}… ${update?.percent ?? 0}%` : status === "error" ? `فشل التحديث: ${update?.message || "تحقق من الاتصال"}` : status === "up-to-date" ? `الإصدار ${currentVersion} هو الأحدث` : status === "checking" || checking ? `جارٍ التحقق من وجود تحديث… الإصدار الحالي ${currentVersion}` : status === "available" ? `يتوفر الإصدار ${newVersion} بدلاً من ${currentVersion}` : "فحص تحديثات البرنامج"}
+            {isDownloaded ? `تم تنزيل الإصدار ${newVersion}، بانتظار موافقتك لإعادة التشغيل` : isDownloading ? `جارٍ تنزيل الإصدار ${newVersion}… ${update?.percent ?? 0}%` : status === "error" ? connectionIssueLabel(update?.connectionIssue) : status === "up-to-date" ? `الإصدار ${currentVersion} هو الأحدث` : status === "checking" || checking ? `جارٍ التحقق من وجود تحديث… الإصدار الحالي ${currentVersion}` : status === "available" ? `يتوفر الإصدار ${newVersion} بدلاً من ${currentVersion}` : "فحص تحديثات البرنامج"}
           </span>
           {isDownloading && <div className="flex w-36 items-center gap-1.5" aria-label={`نسبة تنزيل التحديث ${update?.percent ?? 0}%`}><div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/25"><div className="h-full rounded-full bg-emerald-300 transition-[width] duration-300" style={{ width: `${Math.min(100, Math.max(0, update?.percent ?? 0))}%` }} /></div><span className="text-[10px] text-white">{Math.round(update?.percent ?? 0)}%</span></div>}
           {isDownloaded ? <span className="inline-flex items-center gap-1 rounded-md bg-amber-400/20 px-2 py-1 text-amber-100"><RefreshCw className="h-3.5 w-3.5" /> موافقة مطلوبة</span> : status === "up-to-date" ? <span className="inline-flex items-center gap-1 text-emerald-200"><CheckCircle2 className="h-3.5 w-3.5" /> محدث</span> : <button type="button" className={`ms-auto inline-flex items-center gap-1 rounded-md bg-white/15 px-2 py-1 hover:bg-white/25 ${status === "checking" || checking ? "animate-pulse" : ""}`} onClick={checkNow} disabled={checking}><Download className="h-3.5 w-3.5" /> فحص التحديث</button>}

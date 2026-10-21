@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, shell, sessio
 const { autoUpdater } = require("electron-updater");
 const fs = require("node:fs");
 const path = require("node:path");
+const https = require("node:https");
 
 const DEFAULT_SERVER_URL = "https://delivdash-fptcqsw5.manus.space";
 const SERVER_URL = (process.env.MPOS_SERVER_URL || DEFAULT_SERVER_URL).replace(/\/$/, "");
@@ -49,6 +50,23 @@ function sendUpdateStatus(status, details = {}) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("desktop-update-status", { status, ...details });
 }
 
+function diagnoseUpdateConnection(feedUrl) {
+  return new Promise(resolve => {
+    let parsed;
+    try { parsed = new URL(feedUrl); } catch { resolve({ connectionIssue: "invalid-url" }); return; }
+    if (parsed.protocol !== "https:") { resolve({ connectionIssue: "https-required" }); return; }
+    const request = https.get(parsed, { timeout: 8000, headers: { "Cache-Control": "no-cache" } }, response => {
+      response.resume();
+      resolve({ connectionIssue: response.statusCode && response.statusCode >= 200 && response.statusCode < 400 ? null : `http-${response.statusCode || "unknown"}` });
+    });
+    request.on("timeout", () => { request.destroy(); resolve({ connectionIssue: "timeout" }); });
+    request.on("error", error => {
+      const code = error && typeof error === "object" && "code" in error ? String(error.code) : "network";
+      resolve({ connectionIssue: code === "EPROTO" ? "tls-protocol" : code === "ENOTFOUND" ? "dns" : code === "ECONNREFUSED" ? "refused" : "network" });
+    });
+  });
+}
+
 function configureAutoUpdates() {
   if (!app.isPackaged) {
     sendUpdateStatus("not-configured");
@@ -67,7 +85,10 @@ function configureAutoUpdates() {
   autoUpdater.on("update-not-available", info => sendUpdateStatus("up-to-date", { version: info.version }));
   autoUpdater.on("download-progress", progress => sendUpdateStatus("downloading", { percent: Math.round(progress.percent) }));
   autoUpdater.on("update-downloaded", info => sendUpdateStatus("downloaded", { version: info.version, currentVersion: app.getVersion() }));
-  autoUpdater.on("error", error => sendUpdateStatus("error", { message: error instanceof Error ? error.message : String(error) }));
+  autoUpdater.on("error", error => {
+    const message = error instanceof Error ? error.message : String(error);
+    void diagnoseUpdateConnection(feedUrl).then(diagnostic => sendUpdateStatus("error", { message, ...diagnostic, endpoint: feedUrl }));
+  });
   void autoUpdater.checkForUpdates().catch(() => {});
   setInterval(() => void autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
 }
@@ -172,7 +193,8 @@ ipcMain.handle("desktop-update-check", async () => {
     await autoUpdater.checkForUpdates();
     return { status: "checking" };
   } catch (error) {
-    return { status: "error", message: error instanceof Error ? error.message : String(error) };
+    const diagnostic = await diagnoseUpdateConnection(getUpdateFeedUrl());
+    return { status: "error", message: error instanceof Error ? error.message : String(error), ...diagnostic, endpoint: getUpdateFeedUrl() };
   }
 });
 ipcMain.handle("desktop-update-install", () => {
