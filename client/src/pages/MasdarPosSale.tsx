@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { ArchiveRestore, Barcode, Camera, KeyRound, Plus, RefreshCw, ShieldCheck, ShoppingCart, Trash2, Wifi } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -224,6 +225,10 @@ export default function MasdarPosSale() {
     const stored = window.localStorage.getItem("mpos-ui-density");
     return stored === "compact" || stored === "comfortable" ? stored : "standard";
   });
+  const [uiFontScale, setUiFontScale] = useState(() => {
+    const stored = Number(window.localStorage.getItem("mpos-ui-font-scale"));
+    return Number.isFinite(stored) && stored >= 0.85 && stored <= 1.2 ? stored : 1;
+  });
   const searchInputRef = useRef<HTMLInputElement>(null);
   const customerPickerRef = useRef<HTMLDivElement>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
@@ -237,9 +242,14 @@ export default function MasdarPosSale() {
       const value = (event as CustomEvent<string>).detail;
       if (value === "compact" || value === "standard" || value === "comfortable") setUiDensity(value);
     };
+    const handleFontScaleChange = (event: Event) => {
+      const value = Number((event as CustomEvent<number>).detail);
+      if (Number.isFinite(value)) setUiFontScale(Math.min(1.2, Math.max(0.85, value)));
+    };
     window.addEventListener("mpos-display-scale", handleScaleChange);
     window.addEventListener("mpos-display-density", handleDensityChange);
-    return () => { window.removeEventListener("mpos-display-scale", handleScaleChange); window.removeEventListener("mpos-display-density", handleDensityChange); };
+    window.addEventListener("mpos-display-font-scale", handleFontScaleChange);
+    return () => { window.removeEventListener("mpos-display-scale", handleScaleChange); window.removeEventListener("mpos-display-density", handleDensityChange); window.removeEventListener("mpos-display-font-scale", handleFontScaleChange); };
   }, []);
 
   const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
@@ -879,7 +889,7 @@ export default function MasdarPosSale() {
 
   return (
     <div className={`${isDesktopApp ? "pt-9" : ""} min-h-[100dvh] bg-[linear-gradient(135deg,#eaf5fb_0%,#f7fbfd_52%,#e8f7f1_100%)] text-slate-950`} dir={dir}>
-      <main data-density={uiDensity} style={{ zoom: uiScale }} className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl md:max-w-[920px] lg:max-w-[1080px] xl:max-w-[1320px] 2xl:max-w-[1680px]">
+      <main data-density={uiDensity} style={{ zoom: uiScale, ["--mpos-table-font-scale" as string]: uiFontScale } as CSSProperties} className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl md:max-w-[920px] lg:max-w-[1080px] xl:max-w-[1320px] 2xl:max-w-[1680px]">
         <section className="mpos-sale-status flex h-[24px] shrink-0 items-center justify-between gap-2 border-b border-sky-100 bg-[#f7fbfe] px-3 text-[8px] font-semibold text-[#245b7f]" dir={dir} aria-label={isArabic ? "حالة شاشة البيع" : "Sale screen status"}>
           <span className="flex min-w-0 items-center gap-1.5 truncate"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" /><span className="truncate">{activeTerminal ? `${activeTerminal.name}${activeTerminal.code ? ` · ${activeTerminal.code}` : ""}` : (isArabic ? "جارِ التحقق من الكاشير" : "Verifying cashier")}</span></span>
           <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 shadow-sm ${isOnline ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}><Wifi className="h-3 w-3" />{isOnline ? (isArabic ? "متصل" : "Online") : (isArabic ? `بدون اتصال · ${offlineSalesCount} بانتظار المزامنة` : `Offline · ${offlineSalesCount} queued`)}</span>

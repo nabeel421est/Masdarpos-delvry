@@ -46,6 +46,10 @@ export default function MasdarPosPortal() {
     const stored = window.localStorage.getItem("mpos-ui-density");
     return stored === "compact" || stored === "comfortable" ? stored : "standard";
   });
+  const [uiFontScale, setUiFontScale] = useState(() => {
+    const stored = Number(window.localStorage.getItem("mpos-ui-font-scale"));
+    return Number.isFinite(stored) && stored >= 0.85 && stored <= 1.2 ? stored : 1;
+  });
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
@@ -120,6 +124,12 @@ export default function MasdarPosPortal() {
     setUiDensity(value);
     window.localStorage.setItem("mpos-ui-density", value);
     window.dispatchEvent(new CustomEvent("mpos-display-density", { detail: value }));
+  };
+  const updateUiFontScale = (value: number) => {
+    const next = Math.min(1.2, Math.max(0.85, value));
+    setUiFontScale(next);
+    window.localStorage.setItem("mpos-ui-font-scale", String(next));
+    window.dispatchEvent(new CustomEvent("mpos-display-font-scale", { detail: next }));
   };
   const menuItems = [
     { label: t("posMenuDashboard"), action: () => navigate("/dashboard") },
@@ -297,7 +307,8 @@ export default function MasdarPosPortal() {
               <input type="range" min="0.9" max="1.2" step="0.05" value={uiScale} onChange={(event) => updateUiScale(Number(event.target.value))} className="h-2 w-full accent-[#216596]" aria-label={dir === "rtl" ? "مقياس عناصر شاشة البيع" : "Sale screen scale"} />
               <div className="mt-2 flex justify-between text-[10px] text-slate-500" dir="ltr"><span>90%</span><span>100%</span><span>110%</span><span>120%</span></div>
             </div>
-            <div className="mt-4 rounded-xl bg-slate-50 p-4"><div className="mb-2 text-sm font-bold">{dir === "rtl" ? "كثافة عناصر شاشة البيع" : "Sale screen density"}</div><p className="mb-3 text-xs text-slate-500">{dir === "rtl" ? "تحكم في المسافات وارتفاع الصفوف والأزرار." : "Control spacing, row heights and button density."}</p><div className="grid grid-cols-3 gap-2">{(["compact", "standard", "comfortable"] as const).map((density) => <button key={density} type="button" onClick={() => updateUiDensity(density)} className={`rounded-lg border px-2 py-2 text-xs font-bold transition ${uiDensity === density ? "border-[#216596] bg-[#216596] text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-[#216596] hover:bg-sky-50"}`}>{dir === "rtl" ? (density === "compact" ? "مضغوط" : density === "comfortable" ? "مريح" : "قياسي") : density[0].toUpperCase() + density.slice(1)}</button>)}</div></div>
+            <div className="mt-4 rounded-xl bg-slate-50 p-4"><div className="mb-2 text-sm font-bold">{dir === "rtl" ? "كثافة عناصر شاشة البيع" : "Sale screen density"}</div><p className="mb-3 text-xs text-slate-500">{dir === "rtl" ? "عاين المسافات وارتفاع الصفوف والأزرار قبل اختيار الوضع." : "Preview spacing, row heights and buttons before choosing."}</p><div className="grid grid-cols-3 gap-2">{(["compact", "standard", "comfortable"] as const).map((density) => { const label = dir === "rtl" ? (density === "compact" ? "مضغوط" : density === "comfortable" ? "مريح" : "قياسي") : density[0].toUpperCase() + density.slice(1); return <button key={density} type="button" onClick={() => updateUiDensity(density)} className={`rounded-lg border p-2 text-xs font-bold transition ${uiDensity === density ? "border-[#216596] bg-[#216596] text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-[#216596] hover:bg-sky-50"}`}><span className={`mb-2 block rounded-md bg-[#348dcc] text-white ${density === "compact" ? "h-2" : density === "comfortable" ? "h-5" : "h-3"}`} /><span>{label}</span><span className={`mt-1 block space-y-0.5 ${density === "compact" ? "opacity-70" : ""}`}><i className="block h-1 rounded bg-slate-300" /><i className="block h-1 rounded bg-slate-200" /></span></button>; })}</div></div>
+            <div className="mt-4 rounded-xl bg-slate-50 p-4"><div className="mb-2 flex items-center justify-between text-sm font-bold"><span>{dir === "rtl" ? "حجم خط جدول الأصناف" : "Item table font size"}</span><span className="rounded-full bg-white px-2.5 py-1 font-mono text-[#216596]">{Math.round(uiFontScale * 100)}%</span></div><input type="range" min="0.85" max="1.2" step="0.05" value={uiFontScale} onChange={(event) => updateUiFontScale(Number(event.target.value))} className="h-2 w-full accent-[#216596]" aria-label={dir === "rtl" ? "حجم خط جدول الأصناف" : "Item table font size"} /><div className="mt-2 flex justify-between text-[10px] text-slate-500" dir="ltr"><span>85%</span><span>100%</span><span>120%</span></div></div>
             <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => updateUiScale(1)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">{dir === "rtl" ? "إعادة الافتراضي" : "Reset"}</button><button type="button" onClick={() => setDisplaySettingsOpen(false)} className="rounded-lg bg-[#216596] px-5 py-2 text-sm font-bold text-white hover:bg-[#164d75]">{t("close")}</button></div>
           </section>
         </div>

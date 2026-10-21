@@ -674,6 +674,8 @@
   .mpos-sale-main[data-density="compact"] .mpos-sale-actions > button { min-height: 50px; }
   .mpos-sale-main[data-density="comfortable"] .mpos-sale-item-header { height: 50px; font-size: 17px; }
   .mpos-sale-main[data-density="comfortable"] .mpos-cart-line { min-height: 64px; font-size: 15px; }
+  .mpos-sale-main .mpos-sale-item-header { font-size: calc(19px * var(--mpos-table-font-scale, 1)); }
+  .mpos-sale-main .mpos-cart-line { font-size: calc(13px * var(--mpos-table-font-scale, 1)); }
   .mpos-sale-actions > button, .mpos-sale-actions > div > button { transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 160ms ease, filter 160ms ease; }
   .mpos-sale-actions > button:hover:not(:disabled), .mpos-sale-actions > div > button:hover:not(:disabled) { transform: translateY(-2px); filter: saturate(1.08) brightness(1.03); box-shadow: 0 7px 16px rgba(33, 101, 150, 0.2); }
   .mpos-sale-actions > button:active:not(:disabled), .mpos-sale-actions > div > button:active:not(:disabled) { transform: translateY(0) scale(0.98); }
