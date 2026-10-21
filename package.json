@@ -12,6 +12,7 @@
     "desktop:dist": "pnpm build && electron-builder --win nsis --x64",
     "desktop:portable": "pnpm build && electron-builder --win portable --x64",
     "desktop:update": "node scripts/publish-desktop-update.mjs",
+    "desktop:update:auto": "node scripts/publish-desktop-update.mjs",
     "desktop:update:patch": "node scripts/publish-desktop-update.mjs --bump patch",
     "desktop:update:test": "node scripts/test-desktop-update.mjs 1.0.0",
     "desktop:preload:test": "node scripts/test-preload-compatibility.mjs",

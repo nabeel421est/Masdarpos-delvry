@@ -4,7 +4,11 @@ import { readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
 const root = process.cwd();
-const bump = process.argv.includes("--bump") ? process.argv[process.argv.indexOf("--bump") + 1] : "";
+// كل دورة إصدار عادية ترفع patch تلقائياً حتى لا يُعاد نشر نفس إصدار EXE.
+// يمكن تمرير --bump minor أو --bump major للإصدارات الكبيرة.
+const bump = process.argv.includes("--bump")
+  ? process.argv[process.argv.indexOf("--bump") + 1]
+  : "patch";
 const publicBase = (process.env.UPDATE_PUBLIC_BASE_URL || "https://delivdash-fptcqsw5.manus.space").replace(/\/$/, "");
 const buildEnv = {
   ...process.env,
@@ -16,10 +20,8 @@ if (!buildEnv.CSC_LINK || !buildEnv.CSC_KEY_PASSWORD) {
   console.warn("Authenticode certificate not configured: set CSC_LINK and CSC_KEY_PASSWORD to produce a signed Windows installer.");
 }
 
-if (bump) {
-  if (!["patch", "minor", "major"].includes(bump)) throw new Error("--bump must be patch, minor, or major");
-  execFileSync("pnpm", ["version", bump, "--no-git-tag-version"], { cwd: root, stdio: "inherit" });
-}
+if (!["patch", "minor", "major"].includes(bump)) throw new Error("--bump must be patch, minor, or major");
+execFileSync("pnpm", ["version", bump, "--no-git-tag-version"], { cwd: root, stdio: "inherit" });
 
 const packageJson = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const version = packageJson.version;
