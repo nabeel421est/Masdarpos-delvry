@@ -12,6 +12,9 @@ const buildEnv = {
   WINEARCH: process.env.WINEARCH || "win64",
   WINEDEBUG: process.env.WINEDEBUG || "-all",
 };
+if (!buildEnv.CSC_LINK || !buildEnv.CSC_KEY_PASSWORD) {
+  console.warn("Authenticode certificate not configured: set CSC_LINK and CSC_KEY_PASSWORD to produce a signed Windows installer.");
+}
 
 if (bump) {
   if (!["patch", "minor", "major"].includes(bump)) throw new Error("--bump must be patch, minor, or major");

@@ -1,8 +1,8 @@
-version: 1.0.1
+version: 1.0.2
 files:
-  - url: https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.1_de9781c5.exe
-    sha512: eef1f66d00e01821391c981e1f9be1816ef50c98b4ebd60e0fe673213bb6acf3d18f1d7c76729d0fb44cf4362bacf01cd06504745f6164544bb990ab6a3ada9b
-    size: 175501001
-path: https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.1_de9781c5.exe
-sha512: eef1f66d00e01821391c981e1f9be1816ef50c98b4ebd60e0fe673213bb6acf3d18f1d7c76729d0fb44cf4362bacf01cd06504745f6164544bb990ab6a3ada9b
-releaseDate: 2026-10-21T13:01:14.258Z
+  - url: https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.2_5a9dff9d.exe
+    sha512: a3f9911ae3586914de18cf1d2c01a8d7a496aeff53aa960641d0870af48e72dc7c4d4dbf0d1b363f9ad08c65982a2b6229cdc021d96962edff8eb8b562d2391f
+    size: 175501011
+path: https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.2_5a9dff9d.exe
+sha512: a3f9911ae3586914de18cf1d2c01a8d7a496aeff53aa960641d0870af48e72dc7c4d4dbf0d1b363f9ad08c65982a2b6229cdc021d96962edff8eb8b562d2391f
+releaseDate: 2026-10-21T13:23:03.690Z

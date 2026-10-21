@@ -1,6 +1,6 @@
 {
   "name": "delivery-admin",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Masdar MPos connected Windows desktop client",
   "author": "Masdar",
   "type": "module",
@@ -13,6 +13,7 @@
     "desktop:portable": "pnpm build && electron-builder --win portable --x64",
     "desktop:update": "node scripts/publish-desktop-update.mjs",
     "desktop:update:patch": "node scripts/publish-desktop-update.mjs --bump patch",
+    "desktop:update:test": "node scripts/test-desktop-update.mjs 1.0.0",
     "start": "NODE_ENV=production node dist/index.js",
     "check": "tsc --noEmit",
     "format": "prettier --write .",

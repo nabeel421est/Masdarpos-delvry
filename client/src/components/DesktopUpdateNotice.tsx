@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Download, RefreshCw, Sparkles, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, Download, FileText, FolderOpen, HelpCircle, Package, RefreshCw, Settings2, Sparkles, Users, X } from "lucide-react";
 
 type DesktopUpdateStatus = {
   status: "checking" | "available" | "downloading" | "downloaded" | "up-to-date" | "not-configured" | "error";
@@ -25,12 +25,12 @@ function getDesktopApi() {
 
 export default function DesktopUpdateNotice() {
   const [update, setUpdate] = useState<DesktopUpdateStatus | null>(null);
-  const [dismissed, setDismissed] = useState(false);
   const [checking, setChecking] = useState(false);
   const [downloadStarting, setDownloadStarting] = useState(false);
   const [installConfirmed, setInstallConfirmed] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [snoozedUntil, setSnoozedUntil] = useState(() => Number(window.localStorage.getItem("mpos-update-snoozed-until") || 0));
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
 
   useEffect(() => {
     const api = getDesktopApi();
@@ -46,15 +46,15 @@ export default function DesktopUpdateNotice() {
   }, []);
 
   const desktopApi = getDesktopApi();
-  if (!desktopApi?.isDesktop || dismissed) return null;
+  if (!desktopApi?.isDesktop) return null;
 
   const status = update?.status;
   const isDownloading = status === "downloading";
   const isDownloaded = status === "downloaded";
   const currentVersion = update?.currentVersion || desktopApi.appVersion || "الحالي";
   const newVersion = update?.version || "الجديد";
-  const showDownloadDialog = status === "available";
   const isSnoozed = snoozedUntil > Date.now();
+  const showDownloadDialog = status === "available" && !isSnoozed;
   const showInstallDialog = isDownloaded && !installConfirmed && !isSnoozed;
   const checkNow = () => {
     setChecking(true);
@@ -68,27 +68,45 @@ export default function DesktopUpdateNotice() {
     const until = Date.now() + durationMs;
     window.localStorage.setItem("mpos-update-snoozed-until", String(until));
     setSnoozedUntil(until);
-    setDismissed(true);
   };
   const installOnQuit = () => {
-    void desktopApi.installUpdateOnQuit().then(() => { setFeedback("سيتم تطبيق التحديث عند إغلاق البرنامج."); setInstallConfirmed(true); setDismissed(true); });
+    void desktopApi.installUpdateOnQuit().then(() => { setFeedback("سيتم تطبيق التحديث عند إغلاق البرنامج."); setInstallConfirmed(true); });
+  };
+
+  const menuGroups = [
+    { label: "ملف", icon: FileText, items: [["العودة إلى واجهة النظام", "/dashboard"], ["تسجيل الخروج", "/masdar-pos/login"]] },
+    { label: "العرض", icon: Settings2, items: [["ملء الشاشة", "fullscreen"], ["شاشة نقاط البيع", "/masdar-pos/sale"], ["إعدادات العرض", "/masdar-pos"]] },
+    { label: "المنتجات", icon: Package, items: [["إضافة منتج جديد", "/store"], ["قائمة المنتجات", "/store"], ["استيراد المنتجات", "/store"]] },
+    { label: "المبيعات", icon: FolderOpen, items: [["قائمة المبيعات", "/masdar-pos/sales"], ["الفواتير الملغاة", "/masdar-pos/sales"], ["تقارير السجلات", "/point-of-sale/sales"]] },
+    { label: "العملاء", icon: Users, items: [["إضافة عميل جديد", "/customers"], ["قائمة العملاء", "/customers"]] },
+    { label: "الإعدادات", icon: Settings2, items: [["الإعدادات", "/settings"], ["سجل تحديثات البرنامج", "/masdar-pos"], ["التحقق من الاتصال", "check"]] },
+    { label: "حول البرنامج", icon: HelpCircle, items: [["عن البرنامج", "/masdar-pos"], ["تحديث البرنامج", "check"], ["الانتقال إلى واجهة النظام", "/dashboard"]] },
+  ];
+  const runMenuItem = (target: string) => {
+    setOpenMenu(null);
+    if (target === "fullscreen") {
+      void (desktopApi as DesktopApi & { toggleFullscreen?: () => Promise<unknown> }).toggleFullscreen?.();
+      return;
+    }
+    if (target === "check") { checkNow(); return; }
+    window.location.assign(target);
   };
 
   return (
     <>
       <div className="fixed inset-x-0 top-0 z-[101] border-b border-[#0f527d] bg-gradient-to-l from-[#123f61] via-[#1d648f] to-[#2e8fbd] px-4 py-1.5 text-white shadow-lg" role="status" dir="rtl">
-        <div className="mx-auto flex max-w-[1800px] items-center gap-3 text-[11px] font-semibold">
-          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-white/15"><Sparkles className="h-4 w-4" /></div>
-          <span className="shrink-0 font-black">مصدر · masdarPos</span>
-          <nav className="hidden items-center gap-1 border-s border-white/20 ps-3 lg:flex" aria-label="Desktop application navigation">
-            {[['ملف', '/masdar-pos'], ['العرض', '/masdar-pos/sale'], ['المنتجات', '/store'], ['المبيعات', '/masdar-pos/sales'], ['العملاء', '/customers'], ['الإعدادات', '/settings']].map(([label, href]) => <button key={href} type="button" onClick={() => window.location.assign(href)} className="rounded px-2 py-1 text-white/85 transition hover:bg-white/15 hover:text-white">{label}</button>)}
+        <div className="mx-auto flex max-w-[1920px] items-center gap-1 text-[11px] font-semibold">
+          <div className="hidden h-7 w-7 shrink-0 place-items-center rounded-md bg-white/15 sm:grid"><Sparkles className="h-4 w-4" /></div>
+          <span className="hidden shrink-0 px-2 font-black lg:inline">مصدر</span>
+          <nav className="flex min-w-0 items-stretch" aria-label="Desktop application navigation">
+            {menuGroups.map(({ label, icon: Icon, items }) => <div key={label} className="relative"><button type="button" onClick={() => setOpenMenu(openMenu === label ? null : label)} className={`flex h-9 items-center gap-1 px-2 text-[11px] text-white transition ${openMenu === label ? "bg-white text-[#14517d]" : "hover:bg-white/15"}`} aria-expanded={openMenu === label}><span>{label}</span><ChevronDown className="h-3 w-3" /></button>{openMenu === label ? <div className="absolute end-0 top-9 z-[140] min-w-[210px] overflow-hidden rounded-b-md border border-slate-200 bg-white text-end text-[12px] text-slate-800 shadow-[0_10px_24px_rgba(15,23,42,0.22)]">{items.map(([item, target]) => <button key={item} type="button" onClick={() => runMenuItem(target)} className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5 transition hover:bg-sky-50 hover:text-[#216596]"><span>{item}</span><Icon className="h-3.5 w-3.5 text-[#216596]" /></button>)}</div> : null}</div>)}
           </nav>
           <span className="hidden min-w-0 flex-1 truncate text-white/75 sm:inline">
             {isDownloaded ? `تم تنزيل الإصدار ${newVersion}، بانتظار موافقتك لإعادة التشغيل` : isDownloading ? `جارٍ تنزيل الإصدار ${newVersion}… ${update?.percent ?? 0}%` : status === "error" ? `فشل التحديث: ${update?.message || "تحقق من الاتصال"}` : status === "up-to-date" ? `الإصدار ${currentVersion} هو الأحدث` : status === "checking" || checking ? `جارٍ التحقق من وجود تحديث… الإصدار الحالي ${currentVersion}` : status === "available" ? `يتوفر الإصدار ${newVersion} بدلاً من ${currentVersion}` : "فحص تحديثات البرنامج"}
           </span>
           {isDownloading && <div className="hidden h-1.5 w-40 overflow-hidden rounded-full bg-white/25 md:block"><div className="h-full rounded-full bg-emerald-300 transition-[width] duration-300" style={{ width: `${Math.min(100, Math.max(0, update?.percent ?? 0))}%` }} /></div>}
           {isDownloaded ? <span className="inline-flex items-center gap-1 rounded-md bg-amber-400/20 px-2 py-1 text-amber-100"><RefreshCw className="h-3.5 w-3.5" /> موافقة مطلوبة</span> : status === "up-to-date" ? <span className="inline-flex items-center gap-1 text-emerald-200"><CheckCircle2 className="h-3.5 w-3.5" /> محدث</span> : <button type="button" className={`ms-auto inline-flex items-center gap-1 rounded-md bg-white/15 px-2 py-1 hover:bg-white/25 ${status === "checking" || checking ? "animate-pulse" : ""}`} onClick={checkNow} disabled={checking}><Download className="h-3.5 w-3.5" /> فحص التحديث</button>}
-          <button type="button" aria-label="إغلاق شريط التحديث" className="rounded-md p-1 text-white/70 transition hover:bg-white/15 hover:text-white" onClick={() => setDismissed(true)}><X className="h-3.5 w-3.5" /></button>
+          <button type="button" aria-label="إغلاق قائمة الشريط" className="rounded-md p-1 text-white/70 transition hover:bg-white/15 hover:text-white" onClick={() => setOpenMenu(null)}><X className="h-3.5 w-3.5" /></button>
         </div>
       </div>
 
