@@ -1004,6 +1004,12 @@ const posRouter = router({
       const customer = input.customerId
         ? await db.getCustomerById(input.customerId)
         : undefined;
+      if (input.customerId && !customer) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "العميل المحدد غير موجود؛ حدّث بيانات العملاء ثم أعد المحاولة",
+        });
+      }
       let appliedCoupon: CouponRow | null = null;
       let couponDiscount = 0;
       if (input.couponCode) {

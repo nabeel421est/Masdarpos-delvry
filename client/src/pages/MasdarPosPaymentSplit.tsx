@@ -221,6 +221,10 @@ export default function MasdarPosPaymentSplit() {
   const [context, setContext] = useState<PaymentContext | null>(() =>
     readStoredPaymentContext()
   );
+  const [selectedCustomerId, setSelectedCustomerId] = useState<number | undefined>(() => {
+    const stored = readStoredPaymentContext();
+    return stored?.customerId ?? undefined;
+  });
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [restrictedDeferredCustomer, setRestrictedDeferredCustomer] = useState(false);
   const [localCustomer, setLocalCustomer] = useState<PosCustomer | null>(null);
@@ -350,7 +354,9 @@ export default function MasdarPosPaymentSplit() {
       ),
     [driversQuery.data]
   );
-  const customerId = (context?.customerId ?? routeCustomerId) || undefined;
+  // يحتفظ بمعرف العميل خارج سياق sessionStorage حتى لا تُرسل عملية الدفع
+  // قبل اكتمال إعادة التصيير بعد إنشاء عميل جديد من نافذة الدفع.
+  const customerId = selectedCustomerId ?? context?.customerId ?? (routeCustomerId || undefined);
   const selectedCustomer = useMemo(
     () =>
       localCustomer?.id === customerId
@@ -361,6 +367,11 @@ export default function MasdarPosPaymentSplit() {
   useEffect(() => {
     if (context?.requireCustomerAtSale && !customerId) setCustomerDialogOpen(true);
   }, [context?.requireCustomerAtSale, customerId]);
+  useEffect(() => {
+    if (selectedCustomerId == null && routeCustomerId > 0) {
+      setSelectedCustomerId(routeCustomerId);
+    }
+  }, [routeCustomerId, selectedCustomerId]);
   const customerRewardsQuery = trpc.rewards.customerForAdmin.useQuery(
     { customerId: customerId ?? 0 },
     { enabled: isAuthenticated && isOnline && Boolean(customerId) },
@@ -368,6 +379,7 @@ export default function MasdarPosPaymentSplit() {
   const paymentCustomers = (referenceDataQuery.data?.customers ?? offlineReferenceData?.customers ?? []) as PosCustomer[];
   const handlePaymentCustomerSelected = (customer: PosCustomer, created: boolean) => {
     setLocalCustomer(customer);
+    setSelectedCustomerId(customer.id);
     setRestrictedDeferredCustomer(created || Boolean(context?.requireCustomerAtSale));
     setContext(current => current ? { ...current, customerId: customer.id, requireCustomerAtSale: false } : current);
     void utils.pos.referenceData.invalidate();

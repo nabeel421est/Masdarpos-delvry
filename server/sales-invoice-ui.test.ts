@@ -27,4 +27,14 @@ describe("هوية واجهات فواتير المبيعات", () => {
     expect(source).toContain("max-w-[720px]");
     expect(source).toContain("Sale invoice payment");
   });
+
+  it("يثبت العميل الجديد قبل إرسال البيع حتى تُحتسب له النقاط التراكمية", () => {
+    const paymentSource = readSource("client/src/pages/MasdarPosPaymentSplit.tsx");
+    const routerSource = readSource("server/routers.ts");
+
+    expect(paymentSource).toContain("const [selectedCustomerId, setSelectedCustomerId]");
+    expect(paymentSource).toContain("setSelectedCustomerId(customer.id)");
+    expect(paymentSource).toContain("const customerId = selectedCustomerId ?? context?.customerId");
+    expect(routerSource).toContain("if (input.customerId && !customer)");
+  });
 });
