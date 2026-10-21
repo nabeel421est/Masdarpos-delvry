@@ -29,6 +29,7 @@ export default function DesktopUpdateNotice() {
   const [downloadStarting, setDownloadStarting] = useState(false);
   const [installConfirmed, setInstallConfirmed] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [releaseNotice, setReleaseNotice] = useState<{ version: string; features: string[] } | null>(null);
   const [snoozedUntil, setSnoozedUntil] = useState(() => Number(window.localStorage.getItem("mpos-update-snoozed-until") || 0));
   const [openMenu, setOpenMenu] = useState<string | null>(null);
 
@@ -42,7 +43,20 @@ export default function DesktopUpdateNotice() {
     });
     setChecking(true);
     void api.checkForUpdates().finally(() => setChecking(false));
-    return removeListener;
+    const manualCheck = () => {
+      setChecking(true);
+      void api.checkForUpdates().finally(() => setChecking(false));
+    };
+    window.addEventListener("mpos-check-updates", manualCheck);
+    const version = api.appVersion;
+    const lastSeenVersion = window.localStorage.getItem("mpos-last-seen-release");
+    const releaseFeatures: Record<string, string[]> = {
+      "1.0.5": ["إزالة شريط الأيقونات الكبير من شاشة البيع", "إضافة زر التحقق اليدوي من التحديثات", "إظهار نسبة تنزيل التحديث ونافذة الميزات الجديدة"],
+      "1.0.3": ["تصغير الشريط العلوي ونقل الأيقونات إليه", "منع اختفاء محتوى شاشة البيع أسفل الشريط", "تحسين دعم شاشات 2K و4K"],
+      "1.0.4": ["إضافة سجل تفصيلي لميزات الإصدار 1.0.3 داخل الإعدادات", "تحسين قناة التحديث التلقائي"],
+    };
+    if (version && version !== lastSeenVersion && releaseFeatures[version]) setReleaseNotice({ version, features: releaseFeatures[version] });
+    return () => { removeListener(); window.removeEventListener("mpos-check-updates", manualCheck); };
   }, []);
 
   const desktopApi = getDesktopApi();
@@ -110,13 +124,14 @@ export default function DesktopUpdateNotice() {
           <span className="hidden min-w-0 flex-1 truncate text-white/75 sm:inline">
             {isDownloaded ? `تم تنزيل الإصدار ${newVersion}، بانتظار موافقتك لإعادة التشغيل` : isDownloading ? `جارٍ تنزيل الإصدار ${newVersion}… ${update?.percent ?? 0}%` : status === "error" ? `فشل التحديث: ${update?.message || "تحقق من الاتصال"}` : status === "up-to-date" ? `الإصدار ${currentVersion} هو الأحدث` : status === "checking" || checking ? `جارٍ التحقق من وجود تحديث… الإصدار الحالي ${currentVersion}` : status === "available" ? `يتوفر الإصدار ${newVersion} بدلاً من ${currentVersion}` : "فحص تحديثات البرنامج"}
           </span>
-          {isDownloading && <div className="hidden h-1.5 w-40 overflow-hidden rounded-full bg-white/25 md:block"><div className="h-full rounded-full bg-emerald-300 transition-[width] duration-300" style={{ width: `${Math.min(100, Math.max(0, update?.percent ?? 0))}%` }} /></div>}
+          {isDownloading && <div className="flex w-36 items-center gap-1.5" aria-label={`نسبة تنزيل التحديث ${update?.percent ?? 0}%`}><div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/25"><div className="h-full rounded-full bg-emerald-300 transition-[width] duration-300" style={{ width: `${Math.min(100, Math.max(0, update?.percent ?? 0))}%` }} /></div><span className="text-[10px] text-white">{Math.round(update?.percent ?? 0)}%</span></div>}
           {isDownloaded ? <span className="inline-flex items-center gap-1 rounded-md bg-amber-400/20 px-2 py-1 text-amber-100"><RefreshCw className="h-3.5 w-3.5" /> موافقة مطلوبة</span> : status === "up-to-date" ? <span className="inline-flex items-center gap-1 text-emerald-200"><CheckCircle2 className="h-3.5 w-3.5" /> محدث</span> : <button type="button" className={`ms-auto inline-flex items-center gap-1 rounded-md bg-white/15 px-2 py-1 hover:bg-white/25 ${status === "checking" || checking ? "animate-pulse" : ""}`} onClick={checkNow} disabled={checking}><Download className="h-3.5 w-3.5" /> فحص التحديث</button>}
           <button type="button" aria-label="إغلاق قائمة الشريط" className="rounded-md p-1 text-white/70 transition hover:bg-white/15 hover:text-white" onClick={() => setOpenMenu(null)}><X className="h-3.5 w-3.5" /></button>
         </div>
       </div>
 
       {feedback ? <div className="fixed bottom-4 end-4 z-[125] max-w-sm animate-in slide-in-from-bottom-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 shadow-xl" role="status">{feedback}<button type="button" className="ms-3 text-emerald-600" onClick={() => setFeedback(null)}>×</button></div> : null}
+      {releaseNotice ? <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal="true" dir="rtl"><section className="w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 text-slate-900 shadow-2xl"><div className="flex items-start gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sky-100 text-[#216596]"><Sparkles className="h-6 w-6" /></span><div><h2 className="text-lg font-black">ميزات جديدة في الإصدار {releaseNotice.version}</h2><p className="mt-1 text-sm text-slate-500">تم تحديث البرنامج بنجاح. هذه أبرز التحسينات الجديدة:</p></div></div><ul className="mt-4 space-y-2 text-sm font-semibold text-slate-700">{releaseNotice.features.map((feature) => <li key={feature} className="rounded-lg bg-sky-50 px-3 py-2">✓ {feature}</li>)}</ul><button type="button" onClick={() => { window.localStorage.setItem("mpos-last-seen-release", releaseNotice.version); setReleaseNotice(null); }} className="mt-5 w-full rounded-lg bg-[#216596] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#164d75]">متابعة إلى البرنامج</button></section></div> : null}
       {(showDownloadDialog || showInstallDialog) ? <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal="true" dir="rtl">
         <section className="w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 text-slate-900 shadow-2xl">
           <div className="flex items-start gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sky-100 text-[#216596]"><Sparkles className="h-6 w-6" /></span><div className="min-w-0"><h2 className="text-lg font-black">{showDownloadDialog ? "يتوفر تحديث جديد" : "اكتمل تنزيل التحديث"}</h2><p className="mt-1 text-sm leading-6 text-slate-600">{showDownloadDialog ? "راجع رقم الإصدار ثم وافق لبدء التنزيل في الخلفية دون إيقاف عملك." : "سيتم إغلاق البرنامج وإعادة فتحه لتطبيق التحديث. احفظ أي عمل مفتوح قبل المتابعة."}</p></div></div>
