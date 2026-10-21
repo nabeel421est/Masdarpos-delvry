@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, shell, session } = require("electron");
+const { app, BrowserWindow, dialog, globalShortcut, ipcMain, shell, session } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -66,7 +66,10 @@ function configureAutoUpdates() {
   autoUpdater.on("update-available", info => sendUpdateStatus("available", { version: info.version }));
   autoUpdater.on("update-not-available", info => sendUpdateStatus("up-to-date", { version: info.version }));
   autoUpdater.on("download-progress", progress => sendUpdateStatus("downloading", { percent: Math.round(progress.percent) }));
-  autoUpdater.on("update-downloaded", info => sendUpdateStatus("downloaded", { version: info.version }));
+  autoUpdater.on("update-downloaded", info => {
+    sendUpdateStatus("downloaded", { version: info.version });
+    setTimeout(() => autoUpdater.quitAndInstall(), 1500);
+  });
   autoUpdater.on("error", error => sendUpdateStatus("error", { message: error instanceof Error ? error.message : String(error) }));
   void autoUpdater.checkForUpdates().catch(() => {});
   setInterval(() => void autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
@@ -143,15 +146,19 @@ function sendWindowMode() {
   mainWindow.webContents.send("desktop-window-mode", { isFullScreen: mainWindow.isFullScreen(), isMaximized: mainWindow.isMaximized() });
 }
 
+function toggleFullscreen() {
+  if (!mainWindow || mainWindow.isDestroyed()) return { isFullScreen: false, isMaximized: false };
+  mainWindow.setFullScreen(!mainWindow.isFullScreen());
+  scheduleWindowStateSave();
+  return { isFullScreen: mainWindow.isFullScreen(), isMaximized: mainWindow.isMaximized() };
+}
+
 ipcMain.handle("desktop-window-mode", () => ({
   isFullScreen: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()),
   isMaximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
 }));
 ipcMain.handle("desktop-toggle-fullscreen", () => {
-  if (!mainWindow || mainWindow.isDestroyed()) return { isFullScreen: false, isMaximized: false };
-  mainWindow.setFullScreen(!mainWindow.isFullScreen());
-  scheduleWindowStateSave();
-  return { isFullScreen: mainWindow.isFullScreen(), isMaximized: mainWindow.isMaximized() };
+  return toggleFullscreen();
 });
 ipcMain.handle("desktop-update-check", async () => {
   if (!app.isPackaged || !getUpdateFeedUrl()) return { status: "not-configured" };
@@ -169,6 +176,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
     callback(["camera", "notifications", "fullscreen"].includes(permission));
   });
+  globalShortcut.register("F11", toggleFullscreen);
   createWindow();
   mainWindow.webContents.once("did-finish-load", configureAutoUpdates);
   app.on("activate", () => {
@@ -180,3 +188,5 @@ app.on("window-all-closed", () => {
   saveWindowState();
   if (process.platform !== "darwin") app.quit();
 });
+
+app.on("will-quit", () => globalShortcut.unregister("F11"));

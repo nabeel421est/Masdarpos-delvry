@@ -214,9 +214,22 @@ export default function MasdarPosSale() {
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [offlineReferenceData, setOfflineReferenceData] = useState<Awaited<ReturnType<typeof readMposReferenceData>>>(null);
   const [offlineSalesCount, setOfflineSalesCount] = useState(0);
+  const [uiScale, setUiScale] = useState(() => {
+    const stored = Number(window.localStorage.getItem("mpos-ui-scale"));
+    return Number.isFinite(stored) && stored >= 0.9 && stored <= 1.2 ? stored : 1;
+  });
   const searchInputRef = useRef<HTMLInputElement>(null);
   const customerPickerRef = useRef<HTMLDivElement>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
+
+  useEffect(() => {
+    const handleScaleChange = (event: Event) => {
+      const value = Number((event as CustomEvent<number>).detail);
+      if (Number.isFinite(value)) setUiScale(Math.min(1.2, Math.max(0.9, value)));
+    };
+    window.addEventListener("mpos-display-scale", handleScaleChange);
+    return () => window.removeEventListener("mpos-display-scale", handleScaleChange);
+  }, []);
 
   const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
   const canUseOffline = !isOnline && hasOfflineSession;
@@ -855,7 +868,7 @@ export default function MasdarPosSale() {
 
   return (
     <div className="min-h-[100dvh] bg-[linear-gradient(135deg,#eaf5fb_0%,#f7fbfd_52%,#e8f7f1_100%)] text-slate-950" dir={dir}>
-      <main className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl md:max-w-[920px] lg:max-w-[1080px] xl:max-w-[1320px] 2xl:max-w-[1680px]">
+      <main style={{ zoom: uiScale }} className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl md:max-w-[920px] lg:max-w-[1080px] xl:max-w-[1320px] 2xl:max-w-[1680px]">
         <header className="mpos-sale-toolbar grid h-[86px] shrink-0 grid-cols-4 border-b-2 border-[#174f7b] bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc] md:h-[104px] xl:h-[118px]" dir="ltr" aria-label="MPos sale toolbar">
           <button
             type="button"
