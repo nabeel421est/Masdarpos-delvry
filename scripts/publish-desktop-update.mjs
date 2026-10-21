@@ -49,6 +49,14 @@ const manifest = [
 const manifestPath = path.join(root, "client/public/updates/latest.yml");
 mkdirSync(path.dirname(manifestPath), { recursive: true });
 writeFileSync(manifestPath, manifest);
+// desktop:dist يبني الواجهة قبل إنشاء latest.yml، لذلك يجب إعادة بناء ملفات
+// الإنتاج بعد كتابته حتى يقرأ مسار الخادم manifest الجديد بدلاً من النسخة القديمة.
+execFileSync("pnpm", ["run", "build"], { cwd: root, stdio: "inherit", env: buildEnv });
+const productionManifestPath = path.join(root, "dist/public/updates/latest.yml");
+const productionManifest = readFileSync(productionManifestPath, "utf8");
+if (!productionManifest.startsWith(`version: ${version}\n`)) {
+  throw new Error(`Production manifest is stale; expected version ${version}`);
+}
 const manifestUploadOutput = execFileSync("manus-upload-file", ["--webdev", manifestPath], { cwd: root, encoding: "utf8" });
 console.log(`Published desktop update ${version}`);
 console.log(`Installer: ${installerUrl}`);
