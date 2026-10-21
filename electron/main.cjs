@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, globalShortcut, ipcMain, shell, session } = require("electron");
+const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, shell, session } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -82,6 +82,7 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 680,
     show: false,
+    autoHideMenuBar: true,
     backgroundColor: "#eef8ff",
     title: "Masdar MPos",
     webPreferences: {
@@ -138,6 +139,7 @@ function createWindow() {
 }
 
 app.setAppUserModelId("com.masdar.mpos");
+Menu.setApplicationMenu(null);
 function sendWindowMode() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.webContents.send("desktop-window-mode", { isFullScreen: mainWindow.isFullScreen(), isMaximized: mainWindow.isMaximized() });
@@ -177,6 +179,10 @@ ipcMain.handle("desktop-update-download", async () => {
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message : String(error) };
   }
+});
+ipcMain.handle("desktop-update-install-on-quit", () => {
+  if (app.isPackaged) autoUpdater.autoInstallOnAppQuit = true;
+  return { status: "install-on-quit" };
 });
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {

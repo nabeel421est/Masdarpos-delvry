@@ -216,7 +216,8 @@ export default function MasdarPosSale() {
   const [offlineSalesCount, setOfflineSalesCount] = useState(0);
   const [uiScale, setUiScale] = useState(() => {
     const stored = Number(window.localStorage.getItem("mpos-ui-scale"));
-    return Number.isFinite(stored) && stored >= 0.9 && stored <= 1.2 ? stored : 1;
+    const isDesktopApp = Boolean((window as Window & { masdarDesktop?: { isDesktop?: boolean } }).masdarDesktop?.isDesktop);
+    return Number.isFinite(stored) && stored >= 0.9 && stored <= 1.2 ? stored : isDesktopApp ? 1.1 : 1;
   });
   const searchInputRef = useRef<HTMLInputElement>(null);
   const customerPickerRef = useRef<HTMLDivElement>(null);

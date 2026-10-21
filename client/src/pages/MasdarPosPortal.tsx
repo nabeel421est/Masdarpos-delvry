@@ -32,10 +32,12 @@ export default function MasdarPosPortal() {
   const [activeSlide, setActiveSlide] = useState(0);
   const [desktopFullScreen, setDesktopFullScreen] = useState(false);
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false);
+  const [updateHistoryOpen, setUpdateHistoryOpen] = useState(false);
   const [uiScale, setUiScale] = useState(() => {
     if (typeof window === "undefined") return 1;
     const stored = Number(window.localStorage.getItem("mpos-ui-scale"));
-    return Number.isFinite(stored) && stored >= 0.9 && stored <= 1.2 ? stored : 1;
+    const isDesktopApp = Boolean((window as Window & { masdarDesktop?: { isDesktop?: boolean } }).masdarDesktop?.isDesktop);
+    return Number.isFinite(stored) && stored >= 0.9 && stored <= 1.2 ? stored : isDesktopApp ? 1.1 : 1;
   });
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
@@ -120,6 +122,7 @@ export default function MasdarPosPortal() {
     { label: t("posMenuSystemInterface"), action: () => navigate("/dashboard") },
     { label: desktopFullScreen ? t("posMenuWindowed") : t("posMenuFullScreen"), action: () => void handleFullScreen() },
     { label: t("posMenuDisplaySettings"), action: () => setDisplaySettingsOpen(true) },
+    { label: t("posMenuUpdateHistory"), action: () => setUpdateHistoryOpen(true) },
     { label: t("posMenuSettings"), action: () => navigate("/settings") },
     { label: t("posMenuRefreshSettings"), action: () => window.location.reload() },
     { label: t("posMenuImportTemplates"), unavailable: true },
@@ -269,6 +272,18 @@ export default function MasdarPosPortal() {
               <div className="mt-2 flex justify-between text-[10px] text-slate-500" dir="ltr"><span>90%</span><span>100%</span><span>110%</span><span>120%</span></div>
             </div>
             <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => updateUiScale(1)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">{dir === "rtl" ? "إعادة الافتراضي" : "Reset"}</button><button type="button" onClick={() => setDisplaySettingsOpen(false)} className="rounded-lg bg-[#216596] px-5 py-2 text-sm font-bold text-white hover:bg-[#164d75]">{t("close")}</button></div>
+          </section>
+        </div>
+      ) : null}
+      {updateHistoryOpen ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-label={t("posMenuUpdateHistory")}>
+          <section className="w-full max-w-lg rounded-2xl border border-sky-100 bg-white p-5 text-slate-900 shadow-2xl" dir={dir}>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4"><div><h2 className="text-lg font-black">{t("posMenuUpdateHistory")}</h2><p className="mt-1 text-xs text-slate-500">{dir === "rtl" ? "سجل الميزات والتحسينات التي أضيفت إلى برنامج MPos." : "Features and improvements added to MPos releases."}</p></div><span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-[#216596]">MPos</span></div>
+            <div className="mt-4 space-y-3">{[
+              { version: "1.0.0", date: "2026-10-21", features: dir === "rtl" ? ["تحديث داخل البرنامج مع موافقة قبل التنزيل وإعادة التشغيل", "شريط تقدم لتنزيل التحديثات", "اختصار F11 ومقياس عرض لشاشة البيع"] : ["In-app updates with download and restart confirmation", "Download progress bar", "F11 shortcut and sale screen scaling"] },
+              { version: "0.9.0", date: "2026-10-20", features: dir === "rtl" ? ["تحسين دعم الشاشات العريضة و2K و4K", "حفظ حجم وموقع نافذة البرنامج", "تحسين توزيع جدول الأصناف وأزرار الدفع"] : ["Improved wide, 2K and 4K display support", "Saved window size and position", "Improved product table and payment actions"] },
+            ].map((release) => <article key={release.version} className="rounded-xl border border-slate-100 bg-slate-50 p-3"><div className="flex items-center justify-between"><strong className="font-mono text-[#216596]">v{release.version}</strong><time className="text-xs text-slate-500">{release.date}</time></div><ul className="mt-2 list-disc space-y-1 ps-5 text-sm text-slate-700">{release.features.map((feature) => <li key={feature}>{feature}</li>)}</ul></article>)}</div>
+            <div className="mt-5 flex justify-end"><button type="button" onClick={() => setUpdateHistoryOpen(false)} className="rounded-lg bg-[#216596] px-5 py-2 text-sm font-bold text-white hover:bg-[#164d75]">{t("close")}</button></div>
           </section>
         </div>
       ) : null}
