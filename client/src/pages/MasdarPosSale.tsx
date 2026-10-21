@@ -637,6 +637,24 @@ export default function MasdarPosSale() {
     window.setTimeout(() => searchInputRef.current?.focus(), 0);
   };
 
+  useEffect(() => {
+    const entered = search.trim().toLocaleLowerCase();
+    if (!entered) return;
+    const exactBarcode = products.find(
+      (product) => product.barcode?.trim().toLocaleLowerCase() === entered,
+    );
+    if (!exactBarcode) return;
+
+    // قارئ الباركود اليدوي يرسل الأحرف تباعاً؛ ننتظر لحظة قصيرة حتى تكتمل القراءة
+    // ثم نضيف الصنف مباشرة دون مطالبة الكاشير بالضغط على Enter.
+    const addTimer = window.setTimeout(() => {
+      addProduct(exactBarcode);
+      playBarcodeSuccessTone();
+      toast.success(isArabic ? `تمت إضافة ${exactBarcode.name}` : `${exactBarcode.nameEn || exactBarcode.name} added`);
+    }, 90);
+    return () => window.clearTimeout(addTimer);
+  }, [isArabic, products, search]);
+
   const updateProductQuantity = (productId: number, change: number) => {
     setCart((current) => current
       .map((item) => item.id === productId ? { ...item, quantity: item.quantity + change } : item)

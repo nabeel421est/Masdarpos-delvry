@@ -25,6 +25,15 @@ describe("هوية واجهات فواتير المبيعات", () => {
     expect(source).toContain("aria-label={labels.search}");
   });
 
+  it("يضيف الصنف تلقائياً عند اكتمال قراءة الباركود دون Enter", () => {
+    const source = readSource("client/src/pages/MasdarPosSale.tsx");
+
+    expect(source).toContain("const exactBarcode = products.find(");
+    expect(source).toContain("const addTimer = window.setTimeout(() => {");
+    expect(source).toContain("addProduct(exactBarcode);");
+    expect(source).toContain("window.clearTimeout(addTimer)");
+  });
+
   it("يحافظ على الدفع المقسم والمكافآت ومعاينة الفاتورة داخل التصميم الجديد", () => {
     const source = readSource("client/src/pages/MasdarPosPaymentSplit.tsx");
 
