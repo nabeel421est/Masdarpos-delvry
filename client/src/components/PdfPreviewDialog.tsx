@@ -84,6 +84,7 @@ export function PdfPreviewDialog({
   onClose,
 }: PdfPreviewDialogProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const printFrameRef = useRef<HTMLIFrameElement>(null);
   const closeTimerRef = useRef<number | null>(null);
   const [frameLoading, setFrameLoading] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -91,6 +92,7 @@ export function PdfPreviewDialog({
   const [editableWhatsAppMessage, setEditableWhatsAppMessage] = useState("");
   const [saveAsDefaultTemplate, setSaveAsDefaultTemplate] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
 
   useEffect(() => {
     setFrameLoading(Boolean(open && url));
@@ -129,7 +131,12 @@ export function PdfPreviewDialog({
     : buildWhatsAppShareUrl(editableWhatsAppMessage || directWhatsAppMessage);
 
   const printPreview = () => {
-    const frameWindow = frameRef.current?.contentWindow;
+    if (!url || isPreparing) return;
+    setPrintPreviewOpen(true);
+  };
+
+  const openSystemPrintDialog = () => {
+    const frameWindow = printFrameRef.current?.contentWindow;
     if (!frameWindow) return;
     frameWindow.focus();
     frameWindow.print();
@@ -283,6 +290,18 @@ export function PdfPreviewDialog({
         </div>
       </DialogContent>
       </Dialog>
+      {printPreviewOpen && url ? (
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/60 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={dir === "rtl" ? "معاينة الطباعة" : "Print preview"} dir={dir}>
+          <div className="flex h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-slate-100 shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+              <div><h2 className="font-bold text-[#173c5c]">{dir === "rtl" ? "معاينة الطباعة" : "Print preview"}</h2><p className="mt-0.5 text-xs text-slate-500">{dir === "rtl" ? "راجع الفاتورة قبل إرسالها إلى الطابعة." : "Review the invoice before sending it to the printer."}</p></div>
+              <Button type="button" variant="ghost" onClick={() => setPrintPreviewOpen(false)}>{dir === "rtl" ? "إغلاق" : "Close"}</Button>
+            </div>
+            <div className="min-h-0 flex-1 bg-slate-200 p-3 sm:p-6"><iframe ref={printFrameRef} src={url} title={dir === "rtl" ? "معاينة الفاتورة للطباعة" : "Invoice print preview"} className="h-full w-full rounded-lg border border-slate-300 bg-white shadow" /></div>
+            <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:px-6"><Button type="button" variant="outline" onClick={() => setPrintPreviewOpen(false)}>{dir === "rtl" ? "العودة" : "Back"}</Button><Button type="button" onClick={openSystemPrintDialog} className="gap-2 rounded-xl bg-[#216596] text-white hover:bg-[#164d75]"><Printer className="h-4 w-4" />{dir === "rtl" ? "متابعة إلى الطباعة" : "Continue to print"}</Button></div>
+          </div>
+        </div>
+      ) : null}
       {messagePreviewOpen && (
       <div className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/45 px-4" role="dialog" aria-modal="true" aria-labelledby="whatsapp-preview-title" dir={dir}>
         <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
