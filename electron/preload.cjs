@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("masdarDesktop", {
   platform: process.platform,
   appVersion: process.env.npm_package_version || "1.0.0",
   checkForUpdates: () => ipcRenderer.invoke("desktop-update-check"),
+  downloadUpdate: () => ipcRenderer.invoke("desktop-update-download"),
   installUpdate: () => ipcRenderer.invoke("desktop-update-install"),
   getWindowMode: () => ipcRenderer.invoke("desktop-window-mode"),
   toggleFullscreen: () => ipcRenderer.invoke("desktop-toggle-fullscreen"),

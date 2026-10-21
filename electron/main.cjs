@@ -59,17 +59,14 @@ function configureAutoUpdates() {
     sendUpdateStatus("not-configured");
     return;
   }
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.setFeedURL({ provider: "generic", url: feedUrl });
   autoUpdater.on("checking-for-update", () => sendUpdateStatus("checking"));
-  autoUpdater.on("update-available", info => sendUpdateStatus("available", { version: info.version }));
+  autoUpdater.on("update-available", info => sendUpdateStatus("available", { version: info.version, currentVersion: app.getVersion() }));
   autoUpdater.on("update-not-available", info => sendUpdateStatus("up-to-date", { version: info.version }));
   autoUpdater.on("download-progress", progress => sendUpdateStatus("downloading", { percent: Math.round(progress.percent) }));
-  autoUpdater.on("update-downloaded", info => {
-    sendUpdateStatus("downloaded", { version: info.version });
-    setTimeout(() => autoUpdater.quitAndInstall(), 1500);
-  });
+  autoUpdater.on("update-downloaded", info => sendUpdateStatus("downloaded", { version: info.version, currentVersion: app.getVersion() }));
   autoUpdater.on("error", error => sendUpdateStatus("error", { message: error instanceof Error ? error.message : String(error) }));
   void autoUpdater.checkForUpdates().catch(() => {});
   setInterval(() => void autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
@@ -171,6 +168,15 @@ ipcMain.handle("desktop-update-check", async () => {
 });
 ipcMain.handle("desktop-update-install", () => {
   if (app.isPackaged) autoUpdater.quitAndInstall();
+});
+ipcMain.handle("desktop-update-download", async () => {
+  if (!app.isPackaged || !getUpdateFeedUrl()) return { status: "not-configured" };
+  try {
+    await autoUpdater.downloadUpdate();
+    return { status: "downloading" };
+  } catch (error) {
+    return { status: "error", message: error instanceof Error ? error.message : String(error) };
+  }
 });
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {

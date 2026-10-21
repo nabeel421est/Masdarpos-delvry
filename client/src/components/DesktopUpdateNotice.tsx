@@ -4,13 +4,16 @@ import { CheckCircle2, Download, RefreshCw, Sparkles, X } from "lucide-react";
 type DesktopUpdateStatus = {
   status: "checking" | "available" | "downloading" | "downloaded" | "up-to-date" | "not-configured" | "error";
   version?: string;
+  currentVersion?: string;
   percent?: number;
   message?: string;
 };
 
 type DesktopApi = {
   isDesktop: boolean;
+  appVersion?: string;
   checkForUpdates: () => Promise<DesktopUpdateStatus>;
+  downloadUpdate: () => Promise<DesktopUpdateStatus>;
   installUpdate: () => Promise<void>;
   onUpdateStatus: (callback: (status: DesktopUpdateStatus) => void) => () => void;
 };
@@ -23,6 +26,8 @@ export default function DesktopUpdateNotice() {
   const [update, setUpdate] = useState<DesktopUpdateStatus | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [downloadStarting, setDownloadStarting] = useState(false);
+  const [installConfirmed, setInstallConfirmed] = useState(false);
 
   useEffect(() => {
     const api = getDesktopApi();
@@ -39,22 +44,44 @@ export default function DesktopUpdateNotice() {
   const status = update?.status;
   const isDownloading = status === "downloading";
   const isDownloaded = status === "downloaded";
+  const currentVersion = update?.currentVersion || desktopApi.appVersion || "الحالي";
+  const newVersion = update?.version || "الجديد";
+  const showDownloadDialog = status === "available";
+  const showInstallDialog = isDownloaded && !installConfirmed;
+  const checkNow = () => {
+    setChecking(true);
+    void desktopApi.checkForUpdates().finally(() => setChecking(false));
+  };
+  const approveDownload = () => {
+    setDownloadStarting(true);
+    void desktopApi.downloadUpdate().finally(() => setDownloadStarting(false));
+  };
 
   return (
-    <div className="fixed inset-x-0 top-0 z-[101] border-b border-[#0f527d] bg-gradient-to-l from-[#123f61] via-[#1d648f] to-[#2e8fbd] px-4 py-1.5 text-white shadow-lg" role="status" dir="rtl">
-      <div className="mx-auto flex max-w-[1800px] items-center gap-3 text-[11px] font-semibold">
-        <div className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-white/15"><Sparkles className="h-4 w-4" /></div>
-        <span className="shrink-0 font-black">مصدر · masdarPos</span>
-        <nav className="hidden items-center gap-1 border-s border-white/20 ps-3 lg:flex" aria-label="Desktop application navigation">
-          {[['ملف', '/masdar-pos'], ['العرض', '/masdar-pos/sale'], ['المنتجات', '/store'], ['المبيعات', '/masdar-pos/sales'], ['العملاء', '/customers'], ['الإعدادات', '/settings']].map(([label, href]) => <button key={href} type="button" onClick={() => window.location.assign(href)} className="rounded px-2 py-1 text-white/85 transition hover:bg-white/15 hover:text-white">{label}</button>)}
-        </nav>
-        <span className="hidden min-w-0 flex-1 truncate text-white/75 sm:inline">
-          {isDownloaded ? "اكتمل التنزيل، سيتم إغلاق البرنامج وإعادة فتحه لتفعيل التحديث تلقائياً…" : isDownloading ? `جارٍ تنزيل الإصدار ${update?.version || "الجديد"}… ${update?.percent ?? 0}%` : status === "up-to-date" ? "البرنامج محدّث إلى أحدث إصدار" : status === "checking" || checking ? "جارٍ التحقق من وجود تحديث…" : "اضغط فحص التحديث للتحقق من إصدار جديد"}
-        </span>
-        {isDownloading && <div className="hidden h-1.5 w-40 overflow-hidden rounded-full bg-white/25 md:block"><div className="h-full rounded-full bg-emerald-300 transition-[width] duration-300" style={{ width: `${Math.min(100, Math.max(0, update?.percent ?? 0))}%` }} /></div>}
-        {isDownloaded ? <span className="inline-flex items-center gap-1 rounded-md bg-emerald-400/20 px-2 py-1 text-emerald-100"><RefreshCw className="h-3.5 w-3.5 animate-spin" /> جارٍ إعادة التشغيل</span> : status === "up-to-date" ? <span className="inline-flex items-center gap-1 text-emerald-200"><CheckCircle2 className="h-3.5 w-3.5" /> محدث</span> : <button type="button" className="ms-auto inline-flex items-center gap-1 rounded-md bg-white/15 px-2 py-1 hover:bg-white/25" onClick={() => { setChecking(true); void desktopApi.checkForUpdates().finally(() => setChecking(false)); }} disabled={checking}><Download className="h-3.5 w-3.5" /> فحص التحديث</button>}
-        <button type="button" aria-label="إغلاق إشعار التحديث" className="rounded-md p-1 text-white/70 transition hover:bg-white/15 hover:text-white" onClick={() => setDismissed(true)}><X className="h-3.5 w-3.5" /></button>
+    <>
+      <div className="fixed inset-x-0 top-0 z-[101] border-b border-[#0f527d] bg-gradient-to-l from-[#123f61] via-[#1d648f] to-[#2e8fbd] px-4 py-1.5 text-white shadow-lg" role="status" dir="rtl">
+        <div className="mx-auto flex max-w-[1800px] items-center gap-3 text-[11px] font-semibold">
+          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-white/15"><Sparkles className="h-4 w-4" /></div>
+          <span className="shrink-0 font-black">مصدر · masdarPos</span>
+          <nav className="hidden items-center gap-1 border-s border-white/20 ps-3 lg:flex" aria-label="Desktop application navigation">
+            {[['ملف', '/masdar-pos'], ['العرض', '/masdar-pos/sale'], ['المنتجات', '/store'], ['المبيعات', '/masdar-pos/sales'], ['العملاء', '/customers'], ['الإعدادات', '/settings']].map(([label, href]) => <button key={href} type="button" onClick={() => window.location.assign(href)} className="rounded px-2 py-1 text-white/85 transition hover:bg-white/15 hover:text-white">{label}</button>)}
+          </nav>
+          <span className="hidden min-w-0 flex-1 truncate text-white/75 sm:inline">
+            {isDownloaded ? `تم تنزيل الإصدار ${newVersion}، بانتظار موافقتك لإعادة التشغيل` : isDownloading ? `جارٍ تنزيل الإصدار ${newVersion}… ${update?.percent ?? 0}%` : status === "up-to-date" ? `الإصدار ${currentVersion} هو الأحدث` : status === "checking" || checking ? `جارٍ التحقق من وجود تحديث… الإصدار الحالي ${currentVersion}` : status === "available" ? `يتوفر الإصدار ${newVersion} بدلاً من ${currentVersion}` : "فحص تحديثات البرنامج"}
+          </span>
+          {isDownloading && <div className="hidden h-1.5 w-40 overflow-hidden rounded-full bg-white/25 md:block"><div className="h-full rounded-full bg-emerald-300 transition-[width] duration-300" style={{ width: `${Math.min(100, Math.max(0, update?.percent ?? 0))}%` }} /></div>}
+          {isDownloaded ? <span className="inline-flex items-center gap-1 rounded-md bg-amber-400/20 px-2 py-1 text-amber-100"><RefreshCw className="h-3.5 w-3.5" /> موافقة مطلوبة</span> : status === "up-to-date" ? <span className="inline-flex items-center gap-1 text-emerald-200"><CheckCircle2 className="h-3.5 w-3.5" /> محدث</span> : <button type="button" className="ms-auto inline-flex items-center gap-1 rounded-md bg-white/15 px-2 py-1 hover:bg-white/25" onClick={checkNow} disabled={checking}><Download className="h-3.5 w-3.5" /> فحص التحديث</button>}
+          <button type="button" aria-label="إغلاق شريط التحديث" className="rounded-md p-1 text-white/70 transition hover:bg-white/15 hover:text-white" onClick={() => setDismissed(true)}><X className="h-3.5 w-3.5" /></button>
+        </div>
       </div>
-    </div>
+
+      {(showDownloadDialog || showInstallDialog) ? <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal="true" dir="rtl">
+        <section className="w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 text-slate-900 shadow-2xl">
+          <div className="flex items-start gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sky-100 text-[#216596]"><Sparkles className="h-6 w-6" /></span><div className="min-w-0"><h2 className="text-lg font-black">{showDownloadDialog ? "يتوفر تحديث جديد" : "اكتمل تنزيل التحديث"}</h2><p className="mt-1 text-sm leading-6 text-slate-600">{showDownloadDialog ? "راجع رقم الإصدار ثم وافق لبدء التنزيل في الخلفية دون إيقاف عملك." : "سيتم إغلاق البرنامج وإعادة فتحه لتطبيق التحديث. احفظ أي عمل مفتوح قبل المتابعة."}</p></div></div>
+          <div className="mt-5 grid grid-cols-2 gap-3"><div className="rounded-xl bg-slate-50 p-3"><span className="block text-xs text-slate-500">الإصدار الحالي</span><strong className="mt-1 block font-mono text-lg text-slate-800">{currentVersion}</strong></div><div className="rounded-xl bg-emerald-50 p-3"><span className="block text-xs text-emerald-700">الإصدار الجديد</span><strong className="mt-1 block font-mono text-lg text-emerald-800">{newVersion}</strong></div></div>
+          <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setDismissed(true)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">لاحقاً</button>{showDownloadDialog ? <button type="button" onClick={approveDownload} disabled={downloadStarting} className="inline-flex items-center gap-2 rounded-lg bg-[#216596] px-5 py-2 text-sm font-bold text-white hover:bg-[#164d75] disabled:opacity-60"><Download className="h-4 w-4" />{downloadStarting ? "جارٍ البدء…" : "موافقة وتنزيل"}</button> : <button type="button" onClick={() => { setInstallConfirmed(true); void desktopApi.installUpdate(); }} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-700"><RefreshCw className="h-4 w-4" /> إغلاق وإعادة التشغيل</button>}</div>
+        </section>
+      </div> : null}
+    </>
   );
 }
