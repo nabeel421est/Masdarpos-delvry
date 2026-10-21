@@ -8,6 +8,7 @@ const SERVER_URL = (process.env.MPOS_SERVER_URL || DEFAULT_SERVER_URL).replace(/
 const SERVER_ORIGIN = new URL(SERVER_URL).origin;
 const START_URL = `${SERVER_URL}/masdar-pos`;
 const UPDATE_CONFIG_PATH = path.join(__dirname, "update-config.json");
+const WINDOW_STATE_PATH = path.join(app.getPath("userData"), "window-state.json");
 
 function getUpdateFeedUrl() {
   if (process.env.MPOS_UPDATE_URL) return process.env.MPOS_UPDATE_URL;
@@ -20,6 +21,29 @@ function getUpdateFeedUrl() {
 }
 
 let mainWindow;
+let saveWindowStateTimer;
+
+function readWindowState() {
+  try {
+    const state = JSON.parse(fs.readFileSync(WINDOW_STATE_PATH, "utf8"));
+    if (state && Number.isFinite(state.width) && Number.isFinite(state.height)) return state;
+  } catch {}
+  return { width: 1440, height: 920, isMaximized: true, isFullScreen: false };
+}
+
+function saveWindowState() {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isFullScreen()) return;
+  const bounds = mainWindow.isMaximized() ? mainWindow.getNormalBounds() : mainWindow.getBounds();
+  try {
+    fs.mkdirSync(path.dirname(WINDOW_STATE_PATH), { recursive: true });
+    fs.writeFileSync(WINDOW_STATE_PATH, JSON.stringify({ ...bounds, isMaximized: mainWindow.isMaximized(), isFullScreen: false }, null, 2));
+  } catch {}
+}
+
+function scheduleWindowStateSave() {
+  clearTimeout(saveWindowStateTimer);
+  saveWindowStateTimer = setTimeout(saveWindowState, 250);
+}
 
 function sendUpdateStatus(status, details = {}) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("desktop-update-status", { status, ...details });
@@ -49,9 +73,12 @@ function configureAutoUpdates() {
 }
 
 function createWindow() {
+  const windowState = readWindowState();
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 920,
+    x: Number.isFinite(windowState.x) ? windowState.x : undefined,
+    y: Number.isFinite(windowState.y) ? windowState.y : undefined,
+    width: windowState.width,
+    height: windowState.height,
     minWidth: 1024,
     minHeight: 680,
     show: false,
@@ -67,8 +94,16 @@ function createWindow() {
   });
 
   mainWindow.once("ready-to-show", () => {
-    mainWindow.maximize();
+    if (windowState.isFullScreen) mainWindow.setFullScreen(true);
+    else if (windowState.isMaximized) mainWindow.maximize();
     mainWindow.show();
+  });
+
+  ["resize", "move", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen"].forEach(eventName => {
+    mainWindow.on(eventName, () => {
+      sendWindowMode();
+      scheduleWindowStateSave();
+    });
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -103,6 +138,21 @@ function createWindow() {
 }
 
 app.setAppUserModelId("com.masdar.mpos");
+function sendWindowMode() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send("desktop-window-mode", { isFullScreen: mainWindow.isFullScreen(), isMaximized: mainWindow.isMaximized() });
+}
+
+ipcMain.handle("desktop-window-mode", () => ({
+  isFullScreen: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()),
+  isMaximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
+}));
+ipcMain.handle("desktop-toggle-fullscreen", () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return { isFullScreen: false, isMaximized: false };
+  mainWindow.setFullScreen(!mainWindow.isFullScreen());
+  scheduleWindowStateSave();
+  return { isFullScreen: mainWindow.isFullScreen(), isMaximized: mainWindow.isMaximized() };
+});
 ipcMain.handle("desktop-update-check", async () => {
   if (!app.isPackaged || !getUpdateFeedUrl()) return { status: "not-configured" };
   try {
@@ -127,5 +177,6 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
+  saveWindowState();
   if (process.platform !== "darwin") app.quit();
 });

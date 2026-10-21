@@ -6,6 +6,13 @@ contextBridge.exposeInMainWorld("masdarDesktop", {
   appVersion: process.env.npm_package_version || "1.0.0",
   checkForUpdates: () => ipcRenderer.invoke("desktop-update-check"),
   installUpdate: () => ipcRenderer.invoke("desktop-update-install"),
+  getWindowMode: () => ipcRenderer.invoke("desktop-window-mode"),
+  toggleFullscreen: () => ipcRenderer.invoke("desktop-toggle-fullscreen"),
+  onWindowMode: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("desktop-window-mode", listener);
+    return () => ipcRenderer.removeListener("desktop-window-mode", listener);
+  },
   onUpdateStatus: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on("desktop-update-status", listener);

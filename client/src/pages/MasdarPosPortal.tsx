@@ -8,6 +8,17 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { usePageMeta } from "@/hooks/usePageMeta";
 
+type DesktopWindowApi = {
+  isDesktop: boolean;
+  getWindowMode: () => Promise<{ isFullScreen: boolean; isMaximized: boolean }>;
+  toggleFullscreen: () => Promise<{ isFullScreen: boolean; isMaximized: boolean }>;
+  onWindowMode: (callback: (mode: { isFullScreen: boolean; isMaximized: boolean }) => void) => () => void;
+};
+
+function getDesktopWindowApi() {
+  return (window as Window & { masdarDesktop?: DesktopWindowApi }).masdarDesktop;
+}
+
 /**
  * بوابة masdarPos: نقطة دخول مهيأة للجوال لعمليات نقطة البيع.
  * صُممت كبوابة مستقلة حتى يكون لها مسار وmanifest وشاشة بداية خاصة عند تثبيتها.
@@ -18,6 +29,7 @@ export default function MasdarPosPortal() {
   const [, navigate] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [desktopFullScreen, setDesktopFullScreen] = useState(false);
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
@@ -43,6 +55,13 @@ export default function MasdarPosPortal() {
     return () => window.clearInterval(slideTimer);
   }, []);
 
+  useEffect(() => {
+    const api = getDesktopWindowApi();
+    if (!api?.isDesktop) return;
+    void api.getWindowMode().then((mode) => setDesktopFullScreen(mode.isFullScreen));
+    return api.onWindowMode((mode) => setDesktopFullScreen(mode.isFullScreen));
+  }, []);
+
   if ((loading && !hasOfflineSession) || (!isAuthenticated && !(hasOfflineSession && !isOnline))) {
     return <div className="min-h-[100dvh] bg-[#f4f8fb]" dir={dir} />;
   }
@@ -60,7 +79,14 @@ export default function MasdarPosPortal() {
     setMenuOpen(false);
     navigate("/masdar-pos/login");
   };
-  const handleFullScreen = () => {
+  const handleFullScreen = async () => {
+    const desktopApi = getDesktopWindowApi();
+    if (desktopApi?.isDesktop) {
+      const mode = await desktopApi.toggleFullscreen();
+      setDesktopFullScreen(mode.isFullScreen);
+      setMenuOpen(false);
+      return;
+    }
     if (!document.fullscreenElement) {
       void document.documentElement.requestFullscreen?.();
     } else {
@@ -79,7 +105,7 @@ export default function MasdarPosPortal() {
     { label: t("posMenuRegisterReports"), action: () => navigate("/point-of-sale/sales") },
     { label: t("posMenuCustomers"), action: () => navigate("/customers") },
     { label: t("posMenuSystemInterface"), action: () => navigate("/dashboard") },
-    { label: t("posMenuFullScreen"), action: handleFullScreen },
+    { label: desktopFullScreen ? t("posMenuWindowed") : t("posMenuFullScreen"), action: () => void handleFullScreen() },
     { label: t("posMenuDisplaySettings"), unavailable: true },
     { label: t("posMenuSettings"), action: () => navigate("/settings") },
     { label: t("posMenuRefreshSettings"), action: () => window.location.reload() },

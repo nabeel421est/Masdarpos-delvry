@@ -855,7 +855,7 @@ export default function MasdarPosSale() {
 
   return (
     <div className="min-h-[100dvh] bg-[linear-gradient(135deg,#eaf5fb_0%,#f7fbfd_52%,#e8f7f1_100%)] text-slate-950" dir={dir}>
-      <main className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl md:max-w-[920px] lg:max-w-[1080px] xl:max-w-[1320px]">
+      <main className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl md:max-w-[920px] lg:max-w-[1080px] xl:max-w-[1320px] 2xl:max-w-[1680px]">
         <header className="mpos-sale-toolbar grid h-[86px] shrink-0 grid-cols-4 border-b-2 border-[#174f7b] bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc] md:h-[104px] xl:h-[118px]" dir="ltr" aria-label="MPos sale toolbar">
           <button
             type="button"
@@ -996,7 +996,7 @@ export default function MasdarPosSale() {
           </div>
         </section>
 
-        <section className="mpos-sale-item-header mx-2 mt-2 grid h-[52px] shrink-0 grid-cols-[1.65fr_1fr_1fr] overflow-hidden rounded-t-xl bg-[#348dcc] text-center text-[19px] font-semibold text-white shadow-[0_1px_1px_rgba(28,113,172,0.2)] md:mx-4 md:mt-3 md:h-[60px] md:text-[22px] xl:mx-6 xl:h-[68px] xl:text-[26px]" aria-label={isArabic ? "عناوين أصناف الفاتورة" : "Invoice item headers"}>
+        <section className="mpos-sale-item-header mx-2 mt-2 grid h-[52px] shrink-0 grid-cols-[1.65fr_1fr_1fr] overflow-hidden rounded-t-xl bg-[#348dcc] text-center text-[19px] font-semibold text-white shadow-[0_1px_1px_rgba(28,113,172,0.2)] md:mx-4 md:mt-3 md:h-[60px] md:text-[22px] xl:mx-6 xl:h-[68px] xl:grid-cols-[2.25fr_1fr_1fr] xl:text-[26px] 2xl:grid-cols-[2.6fr_1fr_1fr]" aria-label={isArabic ? "عناوين أصناف الفاتورة" : "Invoice item headers"}>
           <div className="flex items-center justify-center">{labels.product}</div>
           <div className="flex items-center justify-center">{labels.quantity}</div>
           <div className="flex items-center justify-center">{labels.total}</div>
@@ -1020,7 +1020,7 @@ export default function MasdarPosSale() {
             return (
               <div
                 key={item.id}
-                className={`mpos-cart-line grid min-h-[52px] w-full grid-cols-[1.65fr_1fr_1fr] border-b border-slate-100 text-[13px] text-slate-800 hover:bg-sky-50 ${exitingProductIds.has(item.id) ? "mpos-cart-line-exit" : animatedProductId === item.id ? "mpos-cart-line-bump" : "mpos-cart-line-enter"}`}
+                className={`mpos-cart-line grid min-h-[52px] w-full grid-cols-[1.65fr_1fr_1fr] border-b border-slate-100 text-[13px] text-slate-800 hover:bg-sky-50 xl:grid-cols-[2.25fr_1fr_1fr] 2xl:grid-cols-[2.6fr_1fr_1fr] ${exitingProductIds.has(item.id) ? "mpos-cart-line-exit" : animatedProductId === item.id ? "mpos-cart-line-bump" : "mpos-cart-line-enter"}`}
               >
                 <div className="flex min-w-0 items-center justify-center gap-1 px-1">
                   <div className="min-w-0 flex-1 text-center">
@@ -1084,7 +1084,8 @@ export default function MasdarPosSale() {
         </section>
 
         <footer className="mpos-sale-footer shrink-0 border-t border-sky-100 bg-[#f8fbfd] px-2 pt-2" aria-label={isArabic ? "ملخص الفاتورة" : "Invoice summary"}>
-          <div className="overflow-hidden rounded-xl border border-[#c9deed] bg-white shadow-sm">
+          <div className="overflow-hidden rounded-xl border border-[#c9deed] bg-white shadow-sm xl:grid xl:grid-cols-[1.45fr_1fr]">
+          <div className="min-w-0 xl:col-span-1">
           <div className="grid grid-cols-4 divide-x divide-x-reverse divide-slate-100" dir={dir}>
             <button
               type="button"
@@ -1120,17 +1121,18 @@ export default function MasdarPosSale() {
             <span className="text-[22px] font-medium text-slate-950">{labels.grandTotal}</span>
             <span className="font-mono text-[48px] font-light leading-none tracking-wide text-[#216596]">{toMoney(cartTotal)}</span>
           </div>
-          <div className="mpos-sale-actions grid grid-cols-[1fr_1fr] gap-2 border-t border-sky-100 bg-[#f3f7f9] p-2" dir="ltr">
-            <div className="grid grid-rows-2 gap-1">
-              <button type="button" onClick={saveCurrentDraft} disabled={saveDraftMutation.isPending} className="h-[42px] rounded-[5px] bg-[#e1940d] text-[18px] font-medium leading-none text-white shadow-[inset_0_-2px_0_rgba(129,75,0,0.2)] transition-transform duration-150 hover:bg-[#cf8506] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a36000] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70" dir={dir}>{saveDraftMutation.isPending ? (isArabic ? "جارِ الحفظ…" : "Saving…") : labels.hold}</button>
-              <button type="button" onClick={requestInvoiceCancellation} className="h-[42px] rounded-[5px] bg-[#df6693] text-[18px] font-medium leading-none text-white shadow-[inset_0_-2px_0_rgba(124,32,70,0.17)] transition-transform duration-150 hover:bg-[#d65585] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#af355f] focus-visible:ring-offset-2" dir={dir}>{labels.cancel}</button>
+          </div>
+          <div className="mpos-sale-actions grid grid-cols-[1fr_1fr] gap-2 border-t border-sky-100 bg-[#f3f7f9] p-2 xl:col-span-1 xl:content-center xl:border-s-2 xl:border-t-0 xl:p-4 2xl:p-6" dir="ltr">
+            <div className="grid grid-rows-2 gap-1 xl:gap-2">
+              <button type="button" onClick={saveCurrentDraft} disabled={saveDraftMutation.isPending} className="h-[42px] rounded-[5px] bg-[#e1940d] text-[18px] font-medium leading-none text-white shadow-[inset_0_-2px_0_rgba(129,75,0,0.2)] transition-transform duration-150 hover:bg-[#cf8506] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a36000] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70 xl:h-[56px] xl:text-[22px]" dir={dir}>{saveDraftMutation.isPending ? (isArabic ? "جارِ الحفظ…" : "Saving…") : labels.hold}</button>
+              <button type="button" onClick={requestInvoiceCancellation} className="h-[42px] rounded-[5px] bg-[#df6693] text-[18px] font-medium leading-none text-white shadow-[inset_0_-2px_0_rgba(124,32,70,0.17)] transition-transform duration-150 hover:bg-[#d65585] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#af355f] focus-visible:ring-offset-2 xl:h-[56px] xl:text-[22px]" dir={dir}>{labels.cancel}</button>
             </div>
             <button
               type="button"
               onClick={handleProceedToPayment}
               disabled={cart.length === 0}
               title={cart.length === 0 ? (isArabic ? "أضف صنفاً واحداً على الأقل قبل الدفع" : "Add at least one item before payment") : undefined}
-              className={`h-full min-h-[88px] rounded-[5px] text-[22px] font-medium text-white transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f9b5a] focus-visible:ring-offset-2 ${cart.length === 0 ? "cursor-not-allowed bg-[#c1d1c3] text-white/70 shadow-none" : "bg-[#8ac993] shadow-[inset_0_-2px_0_rgba(40,103,51,0.16)] hover:bg-[#7aba83] active:scale-[0.98]"}`}
+              className={`h-full min-h-[88px] rounded-[5px] text-[22px] font-medium text-white transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f9b5a] focus-visible:ring-offset-2 xl:min-h-[132px] xl:text-[30px] ${cart.length === 0 ? "cursor-not-allowed bg-[#c1d1c3] text-white/70 shadow-none" : "bg-[#8ac993] shadow-[inset_0_-2px_0_rgba(40,103,51,0.16)] hover:bg-[#7aba83] active:scale-[0.98]"}`}
               dir={dir}
             >
               {labels.pay}
