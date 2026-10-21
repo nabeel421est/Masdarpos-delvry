@@ -30,6 +30,7 @@ export default function DesktopUpdateNotice() {
   const [installConfirmed, setInstallConfirmed] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [releaseNotice, setReleaseNotice] = useState<{ version: string; features: string[] } | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [snoozedUntil, setSnoozedUntil] = useState(() => Number(window.localStorage.getItem("mpos-update-snoozed-until") || 0));
   const [openMenu, setOpenMenu] = useState<string | null>(null);
 
@@ -56,6 +57,7 @@ export default function DesktopUpdateNotice() {
     const version = api.appVersion;
     const lastSeenVersion = window.localStorage.getItem("mpos-last-seen-release");
     const releaseFeatures: Record<string, string[]> = {
+      "1.0.7": ["تصغير شريط عناوين الأصناف وتحسين وضوحه", "إضافة معاينة مباشرة لكثافة شاشة البيع", "إضافة تحكم مستقل بحجم خط جدول الأصناف"],
       "1.0.5": ["إزالة شريط الأيقونات الكبير من شاشة البيع", "إضافة زر التحقق اليدوي من التحديثات", "إظهار نسبة تنزيل التحديث ونافذة الميزات الجديدة"],
       "1.0.3": ["تصغير الشريط العلوي ونقل الأيقونات إليه", "منع اختفاء محتوى شاشة البيع أسفل الشريط", "تحسين دعم شاشات 2K و4K"],
       "1.0.4": ["إضافة سجل تفصيلي لميزات الإصدار 1.0.3 داخل الإعدادات", "تحسين قناة التحديث التلقائي"],
@@ -99,7 +101,7 @@ export default function DesktopUpdateNotice() {
     { label: "المبيعات", icon: FolderOpen, items: [["قائمة المبيعات", "/masdar-pos/sales"], ["الفواتير الملغاة", "/masdar-pos/sales"], ["تقارير السجلات", "/point-of-sale/sales"]] },
     { label: "العملاء", icon: Users, items: [["إضافة عميل جديد", "/customers"], ["قائمة العملاء", "/customers"]] },
     { label: "الإعدادات", icon: Settings2, items: [["الإعدادات", "/settings"], ["سجل تحديثات البرنامج", "/masdar-pos"], ["التحقق من الاتصال", "check"]] },
-    { label: "حول البرنامج", icon: HelpCircle, items: [["عن البرنامج", "/masdar-pos"], ["تحديث البرنامج", "check"], ["الانتقال إلى واجهة النظام", "/dashboard"]] },
+    { label: "حول البرنامج", icon: HelpCircle, items: [["عن البرنامج", "about"], ["تحديث البرنامج", "check"], ["الانتقال إلى واجهة النظام", "/dashboard"]] },
   ];
   const runMenuItem = (target: string) => {
     setOpenMenu(null);
@@ -108,6 +110,7 @@ export default function DesktopUpdateNotice() {
       return;
     }
     if (target === "check") { checkNow(); return; }
+    if (target === "about") { setAboutOpen(true); return; }
     window.location.assign(target);
   };
 
@@ -136,6 +139,7 @@ export default function DesktopUpdateNotice() {
       </div>
 
       {feedback ? <div className="fixed bottom-4 end-4 z-[125] max-w-sm animate-in slide-in-from-bottom-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 shadow-xl" role="status">{feedback}<button type="button" className="ms-3 text-emerald-600" onClick={() => setFeedback(null)}>×</button></div> : null}
+      {aboutOpen ? <div className="fixed inset-0 z-[135] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="mpos-about-title" dir="rtl"><section className="w-full max-w-[410px] overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-[0_24px_80px_rgba(15,23,42,0.35)]"><div className="flex items-center justify-between border-b border-sky-100 bg-gradient-to-l from-[#164d75] via-[#216596] to-[#42a5cf] px-5 py-3 text-white"><h2 id="mpos-about-title" className="text-base font-black">عن البرنامج</h2><button type="button" onClick={() => setAboutOpen(false)} className="rounded-md p-1 text-white/80 transition hover:bg-white/15 hover:text-white" aria-label="إغلاق"><X className="h-4 w-4" /></button></div><div className="p-6 text-center"><div className="mx-auto grid h-20 w-20 place-items-center rounded-[24px] bg-gradient-to-br from-[#dff4ff] to-[#e9fff0] text-[#216596] shadow-inner ring-1 ring-sky-100"><Gauge className="h-11 w-11" strokeWidth={1.7} /></div><h3 className="mt-4 text-2xl font-black tracking-tight text-[#164d75]">Masdar MPos</h3><p className="mt-1 text-xs font-semibold tracking-[0.2em] text-slate-400">POINT OF SALE</p><div className="mt-6 grid grid-cols-2 gap-3 text-end"><div className="rounded-xl bg-slate-50 p-3"><span className="block text-[11px] text-slate-500">الإصدار الحالي</span><strong className="mt-1 block font-mono text-xl text-[#164d75]">{desktopApi.appVersion || "1.0.7"}</strong></div><div className="rounded-xl bg-emerald-50 p-3"><span className="block text-[11px] text-emerald-700">آخر إصدار</span><strong className="mt-1 block font-mono text-xl text-emerald-800">1.0.7</strong></div></div><p className="mt-5 text-xs leading-5 text-slate-500">نظام نقطة بيع متصل وآمن لإدارة المبيعات والمدفوعات والمكافآت.</p><button type="button" onClick={() => setAboutOpen(false)} className="mt-5 w-full rounded-xl bg-[#216596] px-4 py-3 text-sm font-black text-white shadow-[0_8px_18px_rgba(33,101,150,0.22)] transition hover:bg-[#164d75]">إغلاق</button></div></section></div> : null}
       {releaseNotice ? <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" dir="rtl"><section className="w-full max-w-md overflow-hidden rounded-3xl border border-white/70 bg-white text-slate-900 shadow-[0_24px_80px_rgba(15,23,42,0.35)]"><div className="bg-gradient-to-l from-[#164d75] via-[#216596] to-[#42a5cf] p-5 text-white"><div className="flex items-center gap-3"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/20 ring-1 ring-white/30"><Sparkles className="h-6 w-6" /></span><div><p className="text-xs font-bold text-white/75">MASDAR MPOS</p><h2 className="text-xl font-black">ميزات الإصدار {releaseNotice.version}</h2></div></div></div><div className="p-5"><p className="text-sm leading-6 text-slate-500">تم تحديث البرنامج بنجاح. اكتشف التحسينات الجديدة:</p><ul className="mt-4 grid gap-2.5">{releaseNotice.features.map((feature, index) => { const Icon = [Sparkles, Download, CheckCircle2][index % 3]; return <li key={feature} className="flex items-center gap-3 rounded-2xl border border-sky-100 bg-gradient-to-l from-sky-50 to-white px-3 py-3 text-sm font-bold text-slate-700"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-[#216596] shadow-sm ring-1 ring-sky-100"><Icon className="h-4 w-4" /></span><span>{feature}</span></li>; })}</ul><button type="button" onClick={() => { window.localStorage.setItem("mpos-last-seen-release", releaseNotice.version); setReleaseNotice(null); }} className="mt-5 w-full rounded-xl bg-[#216596] px-4 py-3 text-sm font-black text-white shadow-[0_8px_18px_rgba(33,101,150,0.22)] transition hover:bg-[#164d75]">متابعة إلى البرنامج</button></div></section></div> : null}
       {(showDownloadDialog || showInstallDialog) ? <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal="true" dir="rtl">
         <section className="w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 text-slate-900 shadow-2xl">

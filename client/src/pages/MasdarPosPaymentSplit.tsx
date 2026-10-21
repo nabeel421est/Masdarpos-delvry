@@ -191,6 +191,7 @@ export default function MasdarPosPaymentSplit() {
   const { admin, isAuthenticated, loading } = useAdminAuth();
   const [location, navigate] = useLocation();
   const isArabic = dir === "rtl";
+  const isDesktopApp = Boolean((window as Window & { masdarDesktop?: { isDesktop?: boolean } }).masdarDesktop?.isDesktop);
   const browserSearch =
     typeof window !== "undefined" ? window.location.search : "";
   const search = useMemo(() => {
@@ -838,9 +839,9 @@ export default function MasdarPosPaymentSplit() {
     return <div className="min-h-screen bg-white" />;
 
   return (
-    <div className="min-h-[100svh] bg-[linear-gradient(135deg,#eaf5fb_0%,#f7fbfd_52%,#e8f7f1_100%)] font-sans text-[#17212a]" dir={dir}>
+    <div className={`${isDesktopApp ? "pt-9" : ""} min-h-[100svh] bg-[linear-gradient(135deg,#eaf5fb_0%,#f7fbfd_52%,#e8f7f1_100%)] font-sans text-[#17212a]`} dir={dir}>
       <main
-        className="mx-auto flex min-h-[100svh] w-full max-w-[720px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.18)] sm:my-3 sm:min-h-[calc(100svh-1.5rem)] sm:rounded-2xl"
+        className="mpos-payment-main mx-auto flex min-h-[calc(100svh-2.25rem)] w-full max-w-[720px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.18)] sm:my-3 sm:min-h-[calc(100svh-3.75rem)] sm:rounded-2xl md:max-w-[1080px] lg:max-w-[1280px] xl:max-w-[1500px]"
         aria-label={isArabic ? "دفع فاتورة البيع" : "Sale invoice payment"}
       >
         <header className="grid h-[68px] shrink-0 grid-cols-[1fr_2fr] border-b-2 border-[#174f7b] bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc] text-white">
@@ -913,7 +914,7 @@ export default function MasdarPosPaymentSplit() {
           </section>
         ) : null}
         <BarcodeCameraScanner open={rewardScannerOpen} onOpenChange={setRewardScannerOpen} onDetected={code => { setRewardCodeInput(code.toUpperCase()); if (selectedCustomer) applyRewardCodeMutation.mutate({ customerId: selectedCustomer.id, couponCode: code.trim(), subtotal: total }); }} title={isArabic ? "مسح كود المكافأة" : "Scan reward code"} description={isArabic ? "وجّه الكاميرا إلى باركود بطاقة المكافأة" : "Point the camera at the reward card barcode"} manualLabel={isArabic ? "إدخال الكود يدوياً" : "Enter code manually"} placeholder={isArabic ? "كود المكافأة" : "Reward code"} useLabel={isArabic ? "استخدام الكود" : "Use code"} />
-        <section className="mx-3 mt-2 flex flex-1 flex-col rounded-2xl border border-[#c9deed] bg-[#f5f8fa] px-3 py-3 shadow-sm sm:mx-4 sm:px-4">
+        <section className="mpos-payment-amount mx-3 mt-2 flex flex-1 flex-col rounded-2xl border border-[#c9deed] bg-[#f5f8fa] px-3 py-3 shadow-sm sm:mx-4 sm:px-4">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[13px] font-bold text-[#235f8b]">
               {isArabic ? "قيمة الدفعة المحددة" : "Selected payment amount"}
@@ -1124,7 +1125,7 @@ export default function MasdarPosPaymentSplit() {
             </p>
           ) : null}
           {!isDeferred ? (
-            <div className="mt-3 rounded-xl border border-[#c9deed] bg-white p-3 shadow-sm">
+            <div className="mpos-payment-methods mt-3 rounded-xl border border-[#c9deed] bg-white p-3 shadow-sm">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[12px] font-bold text-[#235f8b]">
                   {isArabic

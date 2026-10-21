@@ -680,4 +680,32 @@
   .mpos-sale-actions > button:hover:not(:disabled), .mpos-sale-actions > div > button:hover:not(:disabled) { transform: translateY(-2px); filter: saturate(1.08) brightness(1.03); box-shadow: 0 7px 16px rgba(33, 101, 150, 0.2); }
   .mpos-sale-actions > button:active:not(:disabled), .mpos-sale-actions > div > button:active:not(:disabled) { transform: translateY(0) scale(0.98); }
   @media (prefers-reduced-motion: reduce) { .mpos-sale-actions > button, .mpos-sale-actions > div > button { transition: none; } }
+
+  .mpos-payment-main { min-width: 0; }
+  @media (min-width: 768px) {
+    .mpos-payment-main { box-shadow: 0 24px 80px rgba(22, 67, 101, 0.22); }
+    .mpos-payment-main > header { height: 82px; }
+    .mpos-payment-main > header h1 { font-size: 20px; letter-spacing: .01em; }
+    .mpos-payment-main > header button { font-size: 17px; }
+    .mpos-payment-main > section { margin-inline: 1.5rem; border-radius: 1.1rem; padding: 1rem; }
+    .mpos-payment-main > section:first-of-type { margin-top: 1.25rem; }
+    .mpos-payment-main > section:first-of-type > div { font-size: 17px; }
+    .mpos-payment-main > section:first-of-type span { height: 48px; font-size: 16px; }
+    .mpos-payment-main .mpos-payment-amount { padding: 1.25rem; }
+    .mpos-payment-main .mpos-payment-amount > div:nth-child(2) { height: 78px; }
+    .mpos-payment-main .mpos-payment-amount input { font-size: 40px; }
+    .mpos-payment-main .mpos-payment-amount button { font-size: 18px; }
+    .mpos-payment-main .mpos-payment-methods button { height: 50px; font-size: 16px; }
+    .mpos-payment-main footer { padding: 1.25rem 1.5rem 1.5rem; }
+    .mpos-payment-main footer button { height: 82px; font-size: 22px; border-radius: 1rem; }
+  }
+  @media (min-width: 1200px) {
+    .mpos-payment-main > section { margin-inline: 2.5rem; }
+    .mpos-payment-main > section:first-of-type { padding: 1.25rem 1.5rem; }
+    .mpos-payment-main .mpos-payment-amount { padding: 1.5rem; }
+    .mpos-payment-main .mpos-payment-amount > div:nth-child(2) { height: 92px; }
+    .mpos-payment-main .mpos-payment-amount input { font-size: 48px; }
+    .mpos-payment-main footer { padding-inline: 2.5rem; }
+    .mpos-payment-main footer button { height: 94px; font-size: 25px; }
+  }
 }
