@@ -5732,14 +5732,14 @@ const customersRouter = router({
       return { success: true };
     }),
   quickUpdate: adminSessionProcedure
-    .input(z.object({ id: z.number().int().positive(), name: z.string().trim().min(2).max(180), phone: z.string().trim().min(8).max(32) }))
+    .input(z.object({ id: z.number().int().positive(), name: z.string().trim().min(2).max(180), phone: z.string().trim().min(8).max(32), city: z.string().trim().min(1).max(120), area: z.string().trim().min(1).max(120), block: z.string().trim().min(1).max(60), road: z.string().trim().min(1).max(80), building: z.string().trim().min(1).max(80), flat: z.string().trim().min(1).max(80) }))
     .mutation(async ({ input }) => {
       const customer = await db.getCustomerById(input.id);
       if (!customer) throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
       const existing = await db.getCustomerByPhone(input.phone);
       if (existing && existing.id !== input.id) throw new TRPCError({ code: "CONFLICT", message: "رقم الهاتف مستخدم لعميل آخر" });
-      await db.adminUpdateCustomer(input.id, { name: input.name, phone: input.phone });
-      return { success: true, id: input.id, name: input.name, phone: input.phone };
+      await db.adminUpdateCustomer(input.id, { name: input.name, phone: input.phone, city: input.city, area: input.area, block: input.block, road: input.road, building: input.building, flat: input.flat });
+      return { success: true, id: input.id, name: input.name, phone: input.phone, city: input.city, area: input.area, block: input.block, road: input.road, building: input.building, flat: input.flat };
     }),
   createAdminProfile: adminSessionProcedure
     .input(

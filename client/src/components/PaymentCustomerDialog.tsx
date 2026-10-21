@@ -9,7 +9,7 @@ import { LocationPicker } from "@/components/LocationPicker";
 import { COUNTRIES } from "@/lib/countries";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-type Customer = { id: number; name: string; phone: string; city: string | null; area: string | null; hasDeferredAccount: boolean };
+type Customer = { id: number; name: string; phone: string; city?: string | null; area?: string | null; block?: string | null; road?: string | null; building?: string | null; flat?: string | null; hasDeferredAccount: boolean };
 type Form = { name: string; phone: string; password: string; country: string; city: string; flat: string; building: string; road: string; block: string; area: string };
 const emptyForm: Form = { name: "", phone: "", password: "", country: "البحرين", city: "", flat: "", building: "", road: "", block: "", area: "" };
 
