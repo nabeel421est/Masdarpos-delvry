@@ -42,7 +42,11 @@ export default function DesktopUpdateNotice() {
   useEffect(() => {
     const api = getDesktopApi();
     if (!api?.isDesktop) return;
-    void api.getAppInfo().then(setAppInfo).catch(() => setAppInfo({ version: api.appVersion || "1.0.7", updatedAt: null }));
+    if (typeof api.getAppInfo === "function") {
+      void api.getAppInfo().then(setAppInfo).catch(() => setAppInfo({ version: api.appVersion || "1.0.7", updatedAt: null }));
+    } else {
+      setAppInfo({ version: api.appVersion || "1.0.7", updatedAt: null });
+    }
     const removeListener = api.onUpdateStatus((nextUpdate) => {
       setUpdate(nextUpdate);
       if (nextUpdate.status === "downloaded") setFeedback("تم تنزيل التحديث بنجاح، اختر متى تريد تطبيقه.");
