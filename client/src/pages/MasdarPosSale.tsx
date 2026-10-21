@@ -201,6 +201,7 @@ export default function MasdarPosSale() {
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
   const [customerRequirementOpen, setCustomerRequirementOpen] = useState(false);
   const [customerRequirementValue, setCustomerRequirementValue] = useState("");
+  const [continueAfterCustomerCreate, setContinueAfterCustomerCreate] = useState(false);
   const [customerMenuOpen, setCustomerMenuOpen] = useState(false);
   const [newCustomerOpen, setNewCustomerOpen] = useState(false);
   const [newCustomer, setNewCustomer] = useState<NewCustomerForm>(EMPTY_NEW_CUSTOMER);
@@ -265,6 +266,23 @@ export default function MasdarPosSale() {
   const offlineSyncMutation = trpc.pos.completeSale.useMutation();
   const products = (referenceDataQuery.data?.products ?? offlineReferenceData?.products ?? []) as PosSearchProduct[];
   const customers = (referenceDataQuery.data?.customers ?? offlineReferenceData?.customers ?? []) as PosCustomer[];
+  const customerRequirementSuggestions = useMemo(() => {
+    const needle = customerRequirementValue.trim().toLocaleLowerCase();
+    if (!needle) return [] as PosCustomer[];
+    const phoneNeedle = normalizePhone(needle);
+    return customers
+      .map((customer) => {
+        const name = customer.name.toLocaleLowerCase();
+        const phone = normalizePhone(customer.phone ?? "");
+        const account = String(customer.id);
+        const rank = name === needle || account === needle || phone === phoneNeedle ? 0 : name.startsWith(needle) || phone.startsWith(phoneNeedle) || account.startsWith(needle) ? 1 : 2;
+        return { customer, rank, haystack: `${name} ${phone} ${account}` };
+      })
+      .filter((entry) => entry.haystack.includes(needle) || (phoneNeedle.length >= 3 && entry.haystack.includes(phoneNeedle)))
+      .sort((a, b) => a.rank - b.rank || a.customer.name.localeCompare(b.customer.name))
+      .slice(0, 6)
+      .map((entry) => entry.customer);
+  }, [customerRequirementValue, customers]);
   const requestedTerminalId = useMemo(() => {
     const value = new URLSearchParams(location.split("?")[1] ?? "").get("terminalId");
     const parsed = Number(value);
@@ -299,6 +317,10 @@ export default function MasdarPosSale() {
       setNewCustomerDialCountry("BH");
       setNewCustomerLocation(null);
       setCountrySearch("");
+      if (continueAfterCustomerCreate) {
+        setContinueAfterCustomerCreate(false);
+        window.setTimeout(proceedToPayment, 0);
+      }
     },
     onError: (error) => toast.error(error.message),
   });
@@ -868,7 +890,8 @@ export default function MasdarPosSale() {
       return;
     }
     const phone = normalizePhone(entered);
-    const matches = customers.filter((customer) => customer.name.toLocaleLowerCase() === entered || String(customer.id) === entered || (phone.length >= 6 && normalizePhone(customer.phone ?? "") === phone));
+    const exactMatches = customers.filter((customer) => customer.name.toLocaleLowerCase() === entered || String(customer.id) === entered || (phone.length >= 6 && normalizePhone(customer.phone ?? "") === phone));
+    const matches = exactMatches.length === 1 ? exactMatches : customerRequirementSuggestions;
     if (matches.length !== 1) {
       toast.error(isArabic ? "لم يتم العثور على عميل مسجل مطابق. اختر العميل من القائمة أو تحقق من البيانات." : "No single registered customer matched. Select the customer or check the entered data.");
       return;
@@ -1253,10 +1276,16 @@ export default function MasdarPosSale() {
             <DialogDescription className="text-[12px] text-slate-500">{isArabic ? "أدخل اسم العميل أو رقم حسابه أو رقم هاتفه للمتابعة. يجب أن يكون العميل مسجلاً في النظام." : "Enter the customer name, account number, or phone to continue. The customer must be registered."}</DialogDescription>
           </DialogHeader>
           <input autoFocus value={customerRequirementValue} onChange={(event) => setCustomerRequirementValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") confirmRequiredCustomer(); }} className="h-11 w-full rounded-md border border-[#b7d4e9] bg-sky-50 px-3 text-center text-[15px] text-slate-900 outline-none focus:ring-2 focus:ring-[#2774a9]/45" placeholder={isArabic ? "الاسم أو رقم الحساب أو الهاتف" : "Name, account number, or phone"} aria-label={isArabic ? "بيانات تعريف العميل" : "Customer identification"} />
+          {customerRequirementSuggestions.length > 0 ? <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-sky-100 bg-white p-1.5 shadow-sm">
+            {customerRequirementSuggestions.map((customer) => <button key={customer.id} type="button" onClick={() => { selectCustomer(customer); setCustomerRequirementOpen(false); toast.success(isArabic ? `تم اختيار ${customer.name} ومتابعة الفاتورة.` : `${customer.name} selected. Continuing the invoice.`); window.setTimeout(proceedToPayment, 0); }} className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-start text-[12px] transition-colors hover:bg-sky-50">
+              <span className="min-w-0 truncate font-semibold text-slate-800">{customer.name}</span><span className="ms-2 shrink-0 font-mono text-[10px] text-slate-500">#{customer.id} · {customer.phone || "—"}</span>
+            </button>)}
+          </div> : customerRequirementValue.trim() ? <p className="rounded-md bg-amber-50 px-3 py-2 text-center text-[11px] text-amber-700">{isArabic ? "لا توجد اقتراحات مطابقة. يمكنك إنشاء ملف عميل جديد." : "No matching suggestions. You can create a new customer profile."}</p> : null}
           <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:justify-stretch">
             <button type="button" onClick={() => setCustomerRequirementOpen(false)} className="h-10 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50">{isArabic ? "إلغاء" : "Cancel"}</button>
-            <button type="button" onClick={confirmRequiredCustomer} className="h-10 rounded-md bg-[#216596] text-[13px] font-bold text-white transition-colors hover:bg-[#1e537a]">{isArabic ? "اختيار ومتابعة" : "Select and continue"}</button>
+            <button type="button" onClick={confirmRequiredCustomer} disabled={!customerRequirementValue.trim()} className="h-10 rounded-md bg-[#216596] text-[13px] font-bold text-white transition-colors hover:bg-[#1e537a] disabled:cursor-not-allowed disabled:opacity-50">{isArabic ? "اختيار ومتابعة" : "Select and continue"}</button>
           </DialogFooter>
+          <button type="button" onClick={() => { const value = customerRequirementValue.trim(); const isPhone = normalizePhone(value).length >= 6 && normalizePhone(value) === value.replace(/[^0-9]/g, ""); setNewCustomer((current) => ({ ...current, name: isPhone ? current.name : value, phone: isPhone ? value : current.phone })); setContinueAfterCustomerCreate(true); setCustomerRequirementOpen(false); setNewCustomerOpen(true); }} className="h-10 w-full rounded-md border border-emerald-200 bg-emerald-50 text-[12px] font-bold text-emerald-700 transition-colors hover:bg-emerald-100">{isArabic ? "+ إنشاء ملف عميل جديد والمتابعة" : "+ Create new customer profile and continue"}</button>
         </DialogContent>
       </Dialog>
       <Dialog open={couponDialogOpen} onOpenChange={setCouponDialogOpen}>
