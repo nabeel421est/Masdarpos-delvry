@@ -34,6 +34,17 @@ describe("هوية واجهات فواتير المبيعات", () => {
     expect(source).toContain("window.clearTimeout(addTimer)");
   });
 
+  it("يزيد كمية الصنف المكرر ويستخدم إعداد زمن القراءة والتنبيه", () => {
+    const saleSource = readSource("client/src/pages/MasdarPosSale.tsx");
+    const settingsSource = readSource("client/src/pages/AdminPOSSettings.tsx");
+
+    expect(saleSource).toContain("quantity: item.quantity + 1");
+    expect(saleSource).toContain("barcodeScanDelay");
+    expect(saleSource).toContain("playBarcodeErrorTone");
+    expect(settingsSource).toContain('barcodeScanDelay: "90"');
+    expect(settingsSource).toContain("مدة انتظار قراءة الباركود");
+  });
+
   it("يحافظ على الدفع المقسم والمكافآت ومعاينة الفاتورة داخل التصميم الجديد", () => {
     const source = readSource("client/src/pages/MasdarPosPaymentSplit.tsx");
 

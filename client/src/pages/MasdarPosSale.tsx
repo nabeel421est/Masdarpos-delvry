@@ -183,6 +183,36 @@ function playBarcodeSuccessTone() {
   }
 }
 
+function playBarcodeErrorTone() {
+  if (typeof window === "undefined" || document.hidden) return;
+  const safariWindow = window as Window & { webkitAudioContext?: typeof AudioContext };
+  const AudioContextConstructor = window.AudioContext ?? safariWindow.webkitAudioContext;
+  if (!AudioContextConstructor) return;
+  try {
+    const audioContext = new AudioContextConstructor();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const startAt = audioContext.currentTime;
+    oscillator.type = "square";
+    oscillator.frequency.setValueAtTime(220, startAt);
+    oscillator.frequency.setValueAtTime(165, startAt + 0.11);
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.exponentialRampToValueAtTime(0.055, startAt + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.22);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.addEventListener("ended", () => void audioContext.close());
+    void audioContext.resume()
+      .then(() => {
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + 0.22);
+      })
+      .catch(() => void audioContext.close());
+  } catch {
+    // لا يمنع تعذر الصوت إظهار رسالة الخطأ المرئية.
+  }
+}
+
 export default function MasdarPosSale() {
   const { dir } = useLanguage();
   const { admin, isAuthenticated, loading } = useAdminAuth();
@@ -233,6 +263,7 @@ export default function MasdarPosSale() {
     return Number.isFinite(stored) && stored >= 0.85 && stored <= 1.2 ? stored : 1;
   });
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const barcodeInputRef = useRef({ lastAt: 0, rapid: false, value: "" });
   const customerPickerRef = useRef<HTMLDivElement>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
 
@@ -317,6 +348,8 @@ export default function MasdarPosSale() {
     { terminalId: activeTerminalId },
     { enabled: isAuthenticated && isOnline && activeTerminalId > 0, staleTime: 30_000 },
   );
+  const barcodeScanDelay = Math.min(500, Math.max(40, Number(terminalSettingsQuery.data?.values?.barcodeScanDelay ?? 90)));
+  const barcodeUnknownSound = terminalSettingsQuery.data?.values?.presentationOutOfStockSound !== "off";
   const requireCustomerAtSale = Boolean(terminalSettingsQuery.data?.toggles?.requireCustomerAtSale);
   const createCustomerMutation = trpc.customers.adminCreate.useMutation({
     onSuccess: (customer) => {
@@ -643,17 +676,35 @@ export default function MasdarPosSale() {
     const exactBarcode = products.find(
       (product) => product.barcode?.trim().toLocaleLowerCase() === entered,
     );
-    if (!exactBarcode) return;
+    const now = Date.now();
+    const previousInput = barcodeInputRef.current;
+    const rapidInput = previousInput.lastAt > 0 && now - previousInput.lastAt < 55;
+    barcodeInputRef.current = { lastAt: now, rapid: previousInput.rapid || rapidInput, value: entered };
+    if (!exactBarcode) {
+      // لا نقطع كتابة البحث العادي؛ نطلق التحذير فقط عندما تبدو القراءة آلية وسريعة
+      // وذات قيمة رقمية، وهي صيغة باركود المنتجات المعتادة.
+      if (!barcodeInputRef.current.rapid || !/^\d{4,}$/.test(entered)) return;
+      const unknownTimer = window.setTimeout(() => {
+        if (barcodeInputRef.current.value !== entered) return;
+        if (barcodeUnknownSound) playBarcodeErrorTone();
+        toast.error(isArabic ? "الباركود غير مسجل في قاعدة البيانات" : "This barcode is not registered");
+        barcodeInputRef.current = { lastAt: 0, rapid: false, value: "" };
+        setSearch("");
+        window.setTimeout(() => searchInputRef.current?.focus(), 0);
+      }, barcodeScanDelay);
+      return () => window.clearTimeout(unknownTimer);
+    }
 
     // قارئ الباركود اليدوي يرسل الأحرف تباعاً؛ ننتظر لحظة قصيرة حتى تكتمل القراءة
     // ثم نضيف الصنف مباشرة دون مطالبة الكاشير بالضغط على Enter.
     const addTimer = window.setTimeout(() => {
+      barcodeInputRef.current = { lastAt: 0, rapid: false, value: "" };
       addProduct(exactBarcode);
       playBarcodeSuccessTone();
       toast.success(isArabic ? `تمت إضافة ${exactBarcode.name}` : `${exactBarcode.nameEn || exactBarcode.name} added`);
-    }, 90);
+    }, barcodeScanDelay);
     return () => window.clearTimeout(addTimer);
-  }, [isArabic, products, search]);
+  }, [barcodeScanDelay, barcodeUnknownSound, isArabic, products, search]);
 
   const updateProductQuantity = (productId: number, change: number) => {
     setCart((current) => current
@@ -834,6 +885,7 @@ export default function MasdarPosSale() {
     }
     setSearch(barcode.trim());
     window.setTimeout(() => searchInputRef.current?.focus(), 0);
+    if (barcodeUnknownSound) playBarcodeErrorTone();
     toast.error(isArabic ? "لم يتم العثور على منتج بهذا الباركود" : "No product was found for this barcode");
   };
 
@@ -1060,7 +1112,13 @@ export default function MasdarPosSale() {
               ref={searchInputRef}
               type="search"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+                const now = Date.now();
+                const previous = barcodeInputRef.current;
+                barcodeInputRef.current = { lastAt: now, rapid: previous.lastAt > 0 && now - previous.lastAt < 55 ? true : false, value: value.trim().toLocaleLowerCase() };
+                setSearch(value);
+              }}
               onKeyDown={handleSearchKeyDown}
               placeholder={labels.search}
               className="h-full w-full border-0 bg-white px-4 text-end text-[23px] font-medium text-slate-800 outline-none placeholder:text-[20px] placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35 md:px-6 md:text-[28px] md:placeholder:text-[23px] xl:px-8 xl:text-[34px] xl:placeholder:text-[28px]"
