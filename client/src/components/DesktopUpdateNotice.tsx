@@ -13,7 +13,7 @@ type DesktopUpdateStatus = {
 type DesktopApi = {
   isDesktop: boolean;
   appVersion?: string;
-  getAppInfo: () => Promise<{ version: string; updatedAt: string | null }>;
+  getAppInfo?: () => Promise<{ version: string; updatedAt: string | null }>;
   checkForUpdates: () => Promise<DesktopUpdateStatus>;
   downloadUpdate: () => Promise<DesktopUpdateStatus>;
   installUpdate: () => Promise<void>;
@@ -67,6 +67,7 @@ export default function DesktopUpdateNotice() {
     const version = api.appVersion;
     const lastSeenVersion = window.localStorage.getItem("mpos-last-seen-release");
     const releaseFeatures: Record<string, string[]> = {
+      "1.0.8": ["إصلاح توافق نافذة عن البرنامج مع النسخ القديمة", "عرض شعار المتجر ورقم الإصدار وتاريخ التحديث تلقائياً", "تحسين التحقق من تحديثات البرنامج داخل التطبيق"],
       "1.0.7": ["تصغير شريط عناوين الأصناف وتحسين وضوحه", "إضافة معاينة مباشرة لكثافة شاشة البيع", "إضافة تحكم مستقل بحجم خط جدول الأصناف"],
       "1.0.5": ["إزالة شريط الأيقونات الكبير من شاشة البيع", "إضافة زر التحقق اليدوي من التحديثات", "إظهار نسبة تنزيل التحديث ونافذة الميزات الجديدة"],
       "1.0.3": ["تصغير الشريط العلوي ونقل الأيقونات إليه", "منع اختفاء محتوى شاشة البيع أسفل الشريط", "تحسين دعم شاشات 2K و4K"],
