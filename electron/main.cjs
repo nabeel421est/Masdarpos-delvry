@@ -60,7 +60,7 @@ function configureAutoUpdates() {
     return;
   }
   autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.setFeedURL({ provider: "generic", url: feedUrl });
   autoUpdater.on("checking-for-update", () => sendUpdateStatus("checking"));
   autoUpdater.on("update-available", info => sendUpdateStatus("available", { version: info.version, currentVersion: app.getVersion() }));

@@ -18,6 +18,7 @@ import { serveStatic, setupVite } from "./vite";
 import { tapWebhookHandler } from "../tapWebhook";
 import { stripeWebhookHandler } from "../stripeWebhook";
 import * as db from "../db";
+import { registerUpdateManifestRoute } from "../updateManifest";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -103,6 +104,7 @@ async function startServer() {
   registerPwaRoutes(app);
   // صور شاشة البداية لأجهزة iOS (apple-touch-startup-image) — قبل Vite/static
   registerSplashRoutes(app);
+  registerUpdateManifestRoute(app);
   // معالجات المهام المجدولة (Heartbeat) — يجب تسجيلها قبل Vite/static fallthrough
   app.post("/api/scheduled/archiveOldOrders", archiveOldOrdersHandler);
   app.post("/api/scheduled/sendDueBroadcasts", sendDueBroadcastsHandler);
