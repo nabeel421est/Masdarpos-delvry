@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { ArchiveRestore, Barcode, Camera, KeyRound, Plus, RefreshCw, ShieldCheck, ShoppingCart, Trash2, Wifi } from "lucide-react";
+import { ArchiveRestore, Barcode, Camera, KeyRound, Plus, RefreshCw, ShieldCheck, ShoppingCart, Trash2, UserRound, Wifi } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -199,6 +199,8 @@ export default function MasdarPosSale() {
   const [taxRateInput, setTaxRateInput] = useState("0");
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
+  const [customerRequirementOpen, setCustomerRequirementOpen] = useState(false);
+  const [customerRequirementValue, setCustomerRequirementValue] = useState("");
   const [customerMenuOpen, setCustomerMenuOpen] = useState(false);
   const [newCustomerOpen, setNewCustomerOpen] = useState(false);
   const [newCustomer, setNewCustomer] = useState<NewCustomerForm>(EMPTY_NEW_CUSTOMER);
@@ -280,6 +282,11 @@ export default function MasdarPosSale() {
   }, [cashiersQuery.data, offlineReferenceData?.terminals, requestedTerminalId]);
   const activeTerminalId = activeTerminal?.id ?? 0;
   const utils = trpc.useUtils();
+  const terminalSettingsQuery = trpc.pos.settings.useQuery(
+    { terminalId: activeTerminalId },
+    { enabled: isAuthenticated && isOnline && activeTerminalId > 0, staleTime: 30_000 },
+  );
+  const requireCustomerAtSale = Boolean(terminalSettingsQuery.data?.toggles?.requireCustomerAtSale);
   const createCustomerMutation = trpc.customers.adminCreate.useMutation({
     onSuccess: (customer) => {
       toast.success(isArabic ? `تمت إضافة العميل ${customer.name} واختياره للفاتورة.` : `${customer.name} was added and selected for the invoice.`);
@@ -819,6 +826,15 @@ export default function MasdarPosSale() {
       window.setTimeout(() => searchInputRef.current?.focus(), 0);
       return;
     }
+    if (requireCustomerAtSale && !selectedCustomerId) {
+      setCustomerRequirementValue(customerSearch.trim());
+      setCustomerRequirementOpen(true);
+      return;
+    }
+    proceedToPayment();
+  };
+
+  const proceedToPayment = () => {
 
     try {
       sessionStorage.setItem("masdarpos-payment-context", JSON.stringify({
@@ -843,6 +859,24 @@ export default function MasdarPosSale() {
       // يظل الانتقال متاحاً في البيئات التي لا توفر تخزين الجلسة.
     }
     navigate(`/masdar-pos/payment?terminalId=${activeTerminalId || ""}&total=${cartTotal}&items=${cart.length}&customerId=${selectedCustomer?.id ?? ""}&cashier=${encodeURIComponent(cashierName)}`);
+  };
+
+  const confirmRequiredCustomer = () => {
+    const entered = customerRequirementValue.trim().toLocaleLowerCase();
+    if (!entered) {
+      toast.error(isArabic ? "أدخل اسم العميل أو رقم حسابه أو رقم هاتفه." : "Enter the customer name, account number, or phone.");
+      return;
+    }
+    const phone = normalizePhone(entered);
+    const matches = customers.filter((customer) => customer.name.toLocaleLowerCase() === entered || String(customer.id) === entered || (phone.length >= 6 && normalizePhone(customer.phone ?? "") === phone));
+    if (matches.length !== 1) {
+      toast.error(isArabic ? "لم يتم العثور على عميل مسجل مطابق. اختر العميل من القائمة أو تحقق من البيانات." : "No single registered customer matched. Select the customer or check the entered data.");
+      return;
+    }
+    selectCustomer(matches[0]);
+    setCustomerRequirementOpen(false);
+    toast.success(isArabic ? `تم اختيار ${matches[0].name} ومتابعة الفاتورة.` : `${matches[0].name} selected. Continuing the invoice.`);
+    window.setTimeout(proceedToPayment, 0);
   };
 
   if ((loading && !hasOfflineSession) || (!isAuthenticated && !canUseOffline)) {
@@ -1210,6 +1244,19 @@ export default function MasdarPosSale() {
               <button type="submit" disabled={createCustomerMutation.isPending} className="h-10 rounded-md bg-[#2f89c2] text-[13px] font-bold text-white transition hover:bg-[#1f73aa] disabled:cursor-wait disabled:opacity-70">{createCustomerMutation.isPending ? (isArabic ? "جارٍ الحفظ…" : "Saving…") : (isArabic ? "حفظ واختيار العميل" : "Save and select")}</button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={customerRequirementOpen} onOpenChange={setCustomerRequirementOpen}>
+        <DialogContent dir={dir} className="max-w-[calc(100%-2rem)] border-[#b7d4e9] bg-white p-4 text-slate-900 shadow-[0_18px_48px_rgba(20,71,112,0.25)] sm:max-w-[390px]">
+          <DialogHeader className="gap-1 text-start">
+            <DialogTitle className="flex items-center gap-2 text-[18px] text-[#216596]"><UserRound className="h-5 w-5" />{isArabic ? "بيانات العميل مطلوبة" : "Customer identification required"}</DialogTitle>
+            <DialogDescription className="text-[12px] text-slate-500">{isArabic ? "أدخل اسم العميل أو رقم حسابه أو رقم هاتفه للمتابعة. يجب أن يكون العميل مسجلاً في النظام." : "Enter the customer name, account number, or phone to continue. The customer must be registered."}</DialogDescription>
+          </DialogHeader>
+          <input autoFocus value={customerRequirementValue} onChange={(event) => setCustomerRequirementValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") confirmRequiredCustomer(); }} className="h-11 w-full rounded-md border border-[#b7d4e9] bg-sky-50 px-3 text-center text-[15px] text-slate-900 outline-none focus:ring-2 focus:ring-[#2774a9]/45" placeholder={isArabic ? "الاسم أو رقم الحساب أو الهاتف" : "Name, account number, or phone"} aria-label={isArabic ? "بيانات تعريف العميل" : "Customer identification"} />
+          <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:justify-stretch">
+            <button type="button" onClick={() => setCustomerRequirementOpen(false)} className="h-10 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50">{isArabic ? "إلغاء" : "Cancel"}</button>
+            <button type="button" onClick={confirmRequiredCustomer} className="h-10 rounded-md bg-[#216596] text-[13px] font-bold text-white transition-colors hover:bg-[#1e537a]">{isArabic ? "اختيار ومتابعة" : "Select and continue"}</button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
       <Dialog open={couponDialogOpen} onOpenChange={setCouponDialogOpen}>

@@ -91,6 +91,7 @@ const DEFAULT_VALUES: Record<string, string> = {
 };
 
 const DEFAULT_TOGGLES: Record<string, boolean> = {
+  requireCustomerAtSale: false,
   productImages: true,
   productName: true,
   barcodeInIcon: true,
@@ -307,6 +308,7 @@ export default function AdminPOSSettings() {
               <SelectField label={tr("إظهار تفاصيل العميل", "Show customer details")} value={values.customerDetails} onChange={(value) => setValue("customerDetails", value)} options={SELECT_OPTIONS.yesNo.map(([value, ar, en]) => [value, tr(ar, en)])} />
               <SelectField label={tr("إظهار توضيح العميل في الفاتورة", "Show customer note on invoice")} value={values.customerNameOnInvoice} onChange={(value) => setValue("customerNameOnInvoice", value)} options={SELECT_OPTIONS.yesNo.map(([value, ar, en]) => [value, tr(ar, en)])} />
               <SelectField label={tr("السماح باختيار موبايل وإيميل العميل", "Allow phone and email selection")} value={values.phoneEmailSelector} onChange={(value) => setValue("phoneEmailSelector", value)} options={SELECT_OPTIONS.yesNo.map(([value, ar, en]) => [value, tr(ar, en)])} />
+              <div className="md:col-span-3"><ToggleField label={tr("إلزام إدخال بيانات العميل عند عدم اختياره — اسم أو رقم حساب أو هاتف", "Require customer identification when no customer is selected — name, account, or phone")} checked={toggles.requireCustomerAtSale} onChange={(value) => setToggle("requireCustomerAtSale", value)} /></div>
             </div>
           </SettingsCard></TabsContent>
 
