@@ -89,6 +89,23 @@ const productInput = z.object({
   compositeItems: z.array(compositeItemSchema).max(50).default([]),
 });
 
+const bulkProductImportInput = z.object({
+  rows: z.array(z.object({
+    name: z.string().trim().min(1).max(200),
+    nameEn: z.string().trim().max(200).nullable(),
+    productCode: z.string().trim().max(100).nullable(),
+    barcode: z.string().trim().max(64).nullable(),
+    category: z.string().trim().max(100).nullable(),
+    taxCategory: z.enum(["vat", "excise", "exempt"]),
+    taxType: z.enum(["inclusive", "exclusive", "exempt"]),
+    costPrice: z.string().regex(/^\d+(\.\d{1,3})?$/).nullable(),
+    price: z.string().regex(/^\d+(\.\d{1,3})?$/),
+    stockQuantity: z.number().int().min(0).max(9999999).nullable(),
+    unitLabel: z.string().trim().max(40).nullable(),
+    isActive: z.boolean(),
+  })).min(1).max(6000),
+});
+
 async function assertUniqueProductIdentity(
   input: Pick<z.infer<typeof productInput>, "productCode" | "barcode">,
   excludeProductId?: number
@@ -536,6 +553,19 @@ export const storeRouter = router({
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: error instanceof Error ? error.message : "تعذر تطبيق تحديثات Excel",
+          });
+        }
+      }),
+    /** استيراد كتالوج الأصناف متعدد الأعمدة من Excel، مع التحديث بالباركود عند وجوده. */
+    importProducts: adminSessionProcedure
+      .input(bulkProductImportInput)
+      .mutation(async ({ input }) => {
+        try {
+          return await db.bulkImportStoreProducts(input.rows);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: error instanceof Error ? error.message : "تعذر استيراد كتالوج الأصناف",
           });
         }
       }),

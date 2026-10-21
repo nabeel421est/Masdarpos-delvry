@@ -63,6 +63,22 @@ type ExcelImportRow = {
   productName: string | null;
   error: string | null;
 };
+type ProductCatalogImportRow = {
+  rowNumber: number;
+  name: string;
+  nameEn: string | null;
+  productCode: string | null;
+  barcode: string | null;
+  category: string | null;
+  taxCategory: "vat" | "excise" | "exempt";
+  taxType: "inclusive" | "exclusive" | "exempt";
+  costPrice: string | null;
+  price: string;
+  stockQuantity: number | null;
+  unitLabel: string | null;
+  isActive: boolean;
+  error: string | null;
+};
 
 const emptyPurchaseLine = (): PurchaseLine => ({ productId: "", quantity: "", purchaseUnitLabel: "", unitCost: "" });
 const inventoryTabs = ["overview", "movements", "purchases", "count"] as const;
@@ -152,9 +168,13 @@ export default function AdminInventory() {
   const [scannerTarget, setScannerTarget] = useState<"count" | "adjust">("count");
   const [excelOpen, setExcelOpen] = useState(false);
   const [excelRows, setExcelRows] = useState<ExcelImportRow[]>([]);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogRows, setCatalogRows] = useState<ProductCatalogImportRow[]>([]);
   const [isParsingExcel, setIsParsingExcel] = useState(false);
+  const [isParsingCatalog, setIsParsingCatalog] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
   const excelInputRef = useRef<HTMLInputElement>(null);
+  const catalogInputRef = useRef<HTMLInputElement>(null);
 
   const { data: summary = [], isLoading: isSummaryLoading } = trpc.store.inventory.summary.useQuery();
   const movementInput = useMemo(
@@ -272,6 +292,16 @@ export default function AdminInventory() {
       setExcelRows([]);
       setExcelOpen(false);
       refreshInventory();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const importProductsMutation = trpc.store.inventory.importProducts.useMutation({
+    onSuccess: ({ created, updated, skipped }) => {
+      toast.success(language === "ar" ? `تم استيراد الكتالوج: ${created} جديد، ${updated} محدث، ${skipped} متجاوز` : `Catalog imported: ${created} new, ${updated} updated, ${skipped} skipped`);
+      setCatalogOpen(false);
+      setCatalogRows([]);
+      refreshInventory();
+      void utils.store.listAll.invalidate();
     },
     onError: (error) => toast.error(error.message),
   });
@@ -510,6 +540,65 @@ export default function AdminInventory() {
       })),
     });
   };
+  const parseCatalogFile = async (file: File) => {
+    if (!/\.(xlsx|xls)$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
+      toast.error(language === "ar" ? "اختر ملف Excel صالحاً لا يتجاوز 10MB." : "Choose a valid Excel file under 10MB.");
+      return;
+    }
+    setIsParsingCatalog(true);
+    try {
+      const XLSX = await import("xlsx");
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellFormula: false, cellHTML: false, cellStyles: false });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      if (!sheet) throw new Error("empty");
+      const records = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+      const cell = (record: Record<string, unknown>, aliases: string[]) => {
+        const key = Object.keys(record).find((item) => aliases.includes(item.trim().toLowerCase()));
+        return key ? record[key] : "";
+      };
+      const text = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").trim();
+      const numberText = (value: unknown) => {
+        const valueText = text(value).replace(",", ".");
+        const parsed = Number(valueText);
+        return valueText && Number.isFinite(parsed) ? parsed.toFixed(3) : "";
+      };
+      const seen = new Set<string>();
+      const rows: ProductCatalogImportRow[] = records.slice(0, 6000).map((record, index) => {
+        const name = text(cell(record, ["الاسم", "name", "product", "الصنف"]));
+        const barcode = text(cell(record, ["الباركود", "barcode", "bar code"])) || null;
+        const productCode = text(cell(record, ["الرمز", "product code", "code", "sku"])) || null;
+        const costPrice = numberText(cell(record, ["التكلفة", "cost", "cost price"]));
+        const price = numberText(cell(record, ["سعر البيع", "sale price", "price", "selling price"]));
+        const taxText = text(cell(record, ["طريقة الضريبة", "tax type", "tax method"]));
+        const taxType = /معف|exempt/i.test(taxText) ? "exempt" : /خارج|مستثنى|exclusive/i.test(taxText) ? "exclusive" : "inclusive";
+        const taxCategory = taxType === "exempt" ? "exempt" : "vat";
+        const rawStock = text(cell(record, ["الكمية", "quantity", "stock", "qty"]));
+        const parsedStock = rawStock === "" ? null : Number(rawStock.replace(",", "."));
+        const identity = barcode || productCode || `row-${index}`;
+        let error: string | null = null;
+        if (!name) error = language === "ar" ? "اسم الصنف مطلوب" : "Name is required";
+        else if (!price || Number(price) < 0) error = language === "ar" ? "سعر البيع غير صالح" : "Invalid sale price";
+        else if (costPrice === "" || Number(costPrice) < 0) error = language === "ar" ? "التكلفة غير صالحة" : "Invalid cost";
+        else if (parsedStock != null && (!Number.isInteger(parsedStock) || parsedStock < 0)) error = language === "ar" ? "الكمية غير صالحة" : "Invalid quantity";
+        else if (seen.has(identity)) error = language === "ar" ? "باركود أو رمز مكرر في الملف" : "Duplicate barcode or code";
+        seen.add(identity);
+        return { rowNumber: index + 2, name, nameEn: text(cell(record, ["الاسم بالإنجليزية", "nameen", "name en", "english name"])) || null, productCode, barcode, category: text(cell(record, ["الفئات الأساسية", "category", "categories"])) || null, taxCategory, taxType, costPrice: costPrice || null, price, stockQuantity: parsedStock == null ? null : parsedStock, unitLabel: text(cell(record, ["الوحدة", "unit", "unit label"])) || null, isActive: !/غير نشط|inactive|disabled/i.test(text(cell(record, ["الحالة", "status"]))), error };
+      });
+      setCatalogRows(rows);
+      setCatalogOpen(true);
+    } catch {
+      toast.error(language === "ar" ? "تعذر قراءة ملف الكتالوج." : "Could not read catalog file.");
+    } finally {
+      setIsParsingCatalog(false);
+      if (catalogInputRef.current) catalogInputRef.current.value = "";
+    }
+  };
+  const validCatalogRows = catalogRows.filter((row) => !row.error);
+  const invalidCatalogRows = catalogRows.length - validCatalogRows.length;
+  const applyCatalogImport = () => {
+    if (!catalogRows.length || invalidCatalogRows > 0) return;
+    importProductsMutation.mutate({ rows: validCatalogRows.map(({ error: _error, rowNumber: _rowNumber, ...row }) => row) });
+  };
   const validExcelRows = excelRows.filter((row) => !row.error && row.productId != null && row.countedQuantity != null);
   const invalidExcelRows = excelRows.length - validExcelRows.length;
   const isExcelReady = excelRows.length > 0 && invalidExcelRows === 0;
@@ -587,11 +676,21 @@ export default function AdminInventory() {
                 if (file) parseExcelFile(file);
               }}
             />
+            <input
+              ref={catalogInputRef}
+              type="file"
+              accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+              className="hidden"
+              onChange={(event) => { const file = event.target.files?.[0]; if (file) parseCatalogFile(file); }}
+            />
             <Button variant="secondary" className="bg-white/95 text-emerald-800 hover:bg-white" disabled={isExportingExcel || summary.length === 0} onClick={exportInventoryExcel}>
               {isExportingExcel ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} {t("inventoryExportExcel")}
             </Button>
             <Button variant="secondary" className="bg-white/95 text-emerald-800 hover:bg-white" disabled={isParsingExcel} onClick={() => excelInputRef.current?.click()}>
               {isParsingExcel ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {t("inventoryImportExcel")}
+            </Button>
+            <Button variant="secondary" className="bg-white/95 text-blue-800 hover:bg-white" disabled={isParsingCatalog} onClick={() => catalogInputRef.current?.click()}>
+              {isParsingCatalog ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />} {language === "ar" ? "استيراد كتالوج الأصناف" : "Import product catalog"}
             </Button>
             <Button variant="secondary" className="bg-white/95 text-emerald-800 hover:bg-white" onClick={() => window.print()}>
               <Printer className="h-4 w-4" /> {t("inventoryPrintBarcodes")}
@@ -701,6 +800,21 @@ export default function AdminInventory() {
           </TabsContent>
         </Tabs>
       </div>
+
+      <Dialog open={catalogOpen} onOpenChange={(open) => { setCatalogOpen(open); if (!open) setCatalogRows([]); }}>
+        <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto" dir={dir}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><FileSpreadsheet className="h-5 w-5 text-blue-600" />{language === "ar" ? "استيراد كتالوج الأصناف" : "Import product catalog"}</DialogTitle>
+            <DialogDescription>{language === "ar" ? "الاسم والباركود والتكلفة وسعر البيع والفئة والضريبة. يتم تحديث الصنف الموجود بالباركود، وتبقى حقول العرض فارغة." : "Name, barcode, cost, sale price, category and tax. Existing barcodes are updated; offer fields remain empty."}</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4"><p className="text-xs text-blue-700">{language === "ar" ? "صفوف جاهزة" : "Ready rows"}</p><p className="text-2xl font-black text-blue-950">{validCatalogRows.length}</p></div>
+            <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs text-rose-700">{language === "ar" ? "صفوف تحتاج مراجعة" : "Rows needing review"}</p><p className="text-2xl font-black text-rose-950">{invalidCatalogRows}</p></div>
+          </div>
+          {catalogRows.length > 0 && <div className="overflow-x-auto rounded-2xl border"><table className="w-full min-w-[980px] text-sm"><thead className="bg-blue-50/70"><tr>{["#", language === "ar" ? "الصنف" : "Name", language === "ar" ? "الباركود" : "Barcode", language === "ar" ? "التكلفة" : "Cost", language === "ar" ? "سعر البيع" : "Price", language === "ar" ? "الضريبة" : "Tax", language === "ar" ? "الفئة" : "Category", language === "ar" ? "الحالة" : "Status"].map((heading) => <th key={heading} className="px-3 py-2 text-start font-bold">{heading}</th>)}</tr></thead><tbody>{catalogRows.slice(0, 100).map((row) => <tr key={row.rowNumber} className="border-t"><td className="px-3 py-2 text-muted-foreground">{row.rowNumber}</td><td className="px-3 py-2 font-semibold">{row.name || "—"}</td><td className="px-3 py-2 font-mono">{row.barcode || "—"}</td><td className="px-3 py-2">{row.costPrice ?? "—"}</td><td className="px-3 py-2">{row.price || "—"}</td><td className="px-3 py-2">{row.taxType === "inclusive" ? (language === "ar" ? "شامل" : "Inclusive") : row.taxType === "exclusive" ? (language === "ar" ? "خارج" : "Exclusive") : (language === "ar" ? "معفى" : "Exempt")}</td><td className="px-3 py-2">{row.category || "—"}</td><td className="px-3 py-2">{row.error ? <span className="text-rose-700">{row.error}</span> : <span className="text-emerald-700">{language === "ar" ? "جاهز" : "Ready"}</span>}</td></tr>)}</tbody></table>{catalogRows.length > 100 && <p className="p-3 text-xs text-muted-foreground">{language === "ar" ? `يتم عرض أول 100 صف من أصل ${catalogRows.length}.` : `Showing the first 100 of ${catalogRows.length} rows.`}</p>}</div>}
+          <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setCatalogOpen(false)}>{t("cancel")}</Button><Button className="bg-blue-600 hover:bg-blue-700" disabled={!catalogRows.length || invalidCatalogRows > 0 || importProductsMutation.isPending} onClick={applyCatalogImport}>{importProductsMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{language === "ar" ? "اعتماد الاستيراد" : "Apply import"}</Button></div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={excelOpen} onOpenChange={(open) => { setExcelOpen(open); if (!open) setExcelRows([]); }}>
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto" dir={dir}>

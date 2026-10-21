@@ -5194,6 +5194,63 @@ export async function createStoreProduct(data: InsertStoreProduct) {
   return (result as unknown as [{ insertId: number }])[0].insertId;
 }
 
+export type BulkStoreProductImportRow = Pick<InsertStoreProduct,
+  "name" | "nameEn" | "productCode" | "barcode" | "category" | "taxCategory" |
+  "taxType" | "costPrice" | "price" | "stockQuantity" | "unitLabel" | "isActive"
+>;
+
+/** استيراد أصناف Excel دفعة واحدة. الباركود هو مفتاح التحديث، مع تجنب تكرار الباركود/الرمز داخل الملف. */
+export async function bulkImportStoreProducts(rows: BulkStoreProductImportRow[]) {
+  const database = await getDb();
+  if (!database) throw new Error("Database not available");
+  const existing = await database.select().from(storeProducts);
+  const byBarcode = new Map(existing.filter(p => p.barcode).map(p => [p.barcode!.trim(), p]));
+  const byProductCode = new Map(existing.filter(p => p.productCode).map(p => [p.productCode!.trim(), p]));
+  const seenBarcodes = new Set<string>();
+  const seenCodes = new Set<string>();
+  let created = 0;
+  let updated = 0;
+  let skipped = 0;
+
+  await database.transaction(async tx => {
+    for (const row of rows) {
+      const barcode = row.barcode?.trim() || null;
+      const productCode = row.productCode?.trim() || null;
+      if ((barcode && seenBarcodes.has(barcode)) || (productCode && seenCodes.has(productCode))) {
+        skipped += 1;
+        continue;
+      }
+      if (barcode) seenBarcodes.add(barcode);
+      if (productCode) seenCodes.add(productCode);
+      const current = (barcode && byBarcode.get(barcode)) || (productCode && byProductCode.get(productCode));
+      const values = {
+        name: row.name,
+        nameEn: row.nameEn ?? null,
+        productCode,
+        barcode,
+        category: row.category ?? null,
+        taxCategory: row.taxCategory ?? "vat",
+        taxType: row.taxType ?? "inclusive",
+        costPrice: row.costPrice ?? null,
+        price: row.price,
+        stockQuantity: row.stockQuantity ?? null,
+        unitLabel: row.unitLabel ?? null,
+        isActive: row.isActive ?? true,
+      } as const;
+      if (current) {
+        await tx.update(storeProducts).set(values).where(eq(storeProducts.id, current.id));
+        updated += 1;
+        byBarcode.set(barcode ?? "", { ...current, ...values });
+        if (productCode) byProductCode.set(productCode, { ...current, ...values });
+      } else {
+        await tx.insert(storeProducts).values(values);
+        created += 1;
+      }
+    }
+  });
+  return { created, updated, skipped, total: rows.length };
+}
+
 export async function updateStoreProduct(
   id: number,
   data: Partial<InsertStoreProduct>
