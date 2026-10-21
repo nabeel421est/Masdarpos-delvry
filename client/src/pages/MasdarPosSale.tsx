@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { ArchiveRestore, Barcode, Camera, KeyRound, Plus, RefreshCw, ShieldCheck, ShoppingCart, Trash2, UserRound, Wifi } from "lucide-react";
+import { ArchiveRestore, Barcode, Camera, ClipboardList, KeyRound, Plus, RefreshCw, ShieldCheck, ShoppingCart, Trash2, UserRound, Wifi } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -58,6 +58,8 @@ type NewCustomerForm = {
   block: string;
   area: string;
 };
+
+type UnknownBarcodeRecord = { code: string; count: number; lastSeen: number };
 
 const EMPTY_NEW_CUSTOMER: NewCustomerForm = {
   name: "",
@@ -245,6 +247,16 @@ export default function MasdarPosSale() {
   const [cancellationPin, setCancellationPin] = useState("");
   const [cancellationAuditOpen, setCancellationAuditOpen] = useState(false);
   const [animatedProductId, setAnimatedProductId] = useState<number | null>(null);
+  const [barcodeSuccessFlash, setBarcodeSuccessFlash] = useState(false);
+  const [unknownBarcodeDialogOpen, setUnknownBarcodeDialogOpen] = useState(false);
+  const [unknownBarcodes, setUnknownBarcodes] = useState<UnknownBarcodeRecord[]>(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("mpos-unknown-barcodes") ?? "[]") as UnknownBarcodeRecord[];
+      return Array.isArray(saved) ? saved.filter((item) => item && typeof item.code === "string") : [];
+    } catch {
+      return [];
+    }
+  });
   const [exitingProductIds, setExitingProductIds] = useState<Set<number>>(() => new Set());
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [offlineReferenceData, setOfflineReferenceData] = useState<Awaited<ReturnType<typeof readMposReferenceData>>>(null);
@@ -651,6 +663,31 @@ export default function MasdarPosSale() {
     onError: (error) => toast.error(error.message),
   });
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("mpos-unknown-barcodes", JSON.stringify(unknownBarcodes));
+    } catch {
+      // التخزين المحلي اختياري عند تقييد المتصفح.
+    }
+  }, [unknownBarcodes]);
+
+  const recordUnknownBarcode = (value: string) => {
+    const code = value.trim();
+    if (!code) return;
+    setUnknownBarcodes((current) => {
+      const existing = current.find((item) => item.code === code);
+      const next = existing
+        ? current.map((item) => item.code === code ? { ...item, count: item.count + 1, lastSeen: Date.now() } : item)
+        : [{ code, count: 1, lastSeen: Date.now() }, ...current];
+      return next.sort((a, b) => b.lastSeen - a.lastSeen).slice(0, 100);
+    });
+  };
+
+  const flashBarcodeSuccess = () => {
+    setBarcodeSuccessFlash(true);
+    window.setTimeout(() => setBarcodeSuccessFlash(false), 650);
+  };
+
   const addProduct = (product: PosSearchProduct) => {
     setExitingProductIds((current) => {
       if (!current.has(product.id)) return current;
@@ -687,6 +724,7 @@ export default function MasdarPosSale() {
       const unknownTimer = window.setTimeout(() => {
         if (barcodeInputRef.current.value !== entered) return;
         if (barcodeUnknownSound) playBarcodeErrorTone();
+        recordUnknownBarcode(entered);
         toast.error(isArabic ? "الباركود غير مسجل في قاعدة البيانات" : "This barcode is not registered");
         barcodeInputRef.current = { lastAt: 0, rapid: false, value: "" };
         setSearch("");
@@ -701,6 +739,7 @@ export default function MasdarPosSale() {
       barcodeInputRef.current = { lastAt: 0, rapid: false, value: "" };
       addProduct(exactBarcode);
       playBarcodeSuccessTone();
+      flashBarcodeSuccess();
       toast.success(isArabic ? `تمت إضافة ${exactBarcode.name}` : `${exactBarcode.nameEn || exactBarcode.name} added`);
     }, barcodeScanDelay);
     return () => window.clearTimeout(addTimer);
@@ -874,6 +913,7 @@ export default function MasdarPosSale() {
     if (product) {
       addProduct(product);
       playBarcodeSuccessTone();
+      flashBarcodeSuccess();
       toast.success(isArabic ? `تمت إضافة ${product.name}` : `${product.nameEn || product.name} added`);
       return;
     }
@@ -885,6 +925,7 @@ export default function MasdarPosSale() {
     }
     setSearch(barcode.trim());
     window.setTimeout(() => searchInputRef.current?.focus(), 0);
+    recordUnknownBarcode(barcode);
     if (barcodeUnknownSound) playBarcodeErrorTone();
     toast.error(isArabic ? "لم يتم العثور على منتج بهذا الباركود" : "No product was found for this barcode");
   };
@@ -1104,9 +1145,15 @@ export default function MasdarPosSale() {
         </section>
 
         <section className="mpos-sale-search mx-2 mt-2 grid h-[43px] shrink-0 grid-cols-[40px_1fr] overflow-visible rounded-lg border border-[#c9deed] bg-white shadow-sm md:mx-4 md:mt-3 md:h-[64px] md:grid-cols-[64px_1fr] md:rounded-xl xl:mx-6 xl:h-[74px] xl:grid-cols-[76px_1fr]" dir="ltr" aria-label={isArabic ? "بحث المنتجات" : "Product search"}>
-          <button type="button" onClick={() => setBarcodeScannerOpen(true)} className="grid place-items-center border-e border-slate-200 bg-white text-slate-950 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "قارئ الباركود بالكاميرا" : "Camera barcode reader"}>
-            <Barcode className="h-6 w-6 md:h-9 md:w-9 xl:h-10 xl:w-10" strokeWidth={1.35} />
-          </button>
+          <div className="grid grid-cols-2 border-e border-slate-200 bg-white">
+            <button type="button" onClick={() => setBarcodeScannerOpen(true)} className="grid place-items-center border-e border-slate-200 text-slate-950 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "قارئ الباركود بالكاميرا" : "Camera barcode reader"} title={isArabic ? "قراءة باركود المنتج" : "Scan product barcode"}>
+              <Barcode className="h-6 w-6 md:h-9 md:w-9 xl:h-10 xl:w-10" strokeWidth={1.35} />
+            </button>
+            <button type="button" onClick={() => setUnknownBarcodeDialogOpen(true)} className="relative grid place-items-center text-amber-700 transition-colors hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500" aria-label={isArabic ? "سجل الباركودات غير المسجلة" : "Unknown barcode history"} title={isArabic ? "سجل الباركودات غير المسجلة" : "Unknown barcode history"}>
+              <ClipboardList className="h-5 w-5 md:h-7 md:w-7 xl:h-8 xl:w-8" strokeWidth={1.8} />
+              {unknownBarcodes.length > 0 ? <span className="absolute end-0.5 top-0.5 min-w-3 rounded-full bg-amber-500 px-0.5 text-center text-[8px] font-black leading-3 text-white">{Math.min(99, unknownBarcodes.length)}</span> : null}
+            </button>
+          </div>
           <div className="relative min-w-0">
             <input
               ref={searchInputRef}
@@ -1155,7 +1202,7 @@ export default function MasdarPosSale() {
           <div className="flex items-center justify-center">{labels.total}</div>
         </section>
 
-        <section className="mpos-sale-items mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain border-x border-b border-[#c9deed] bg-white md:mx-4 xl:mx-6" aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"}>
+        <section className={`mpos-sale-items mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain border-x border-b border-[#c9deed] bg-white md:mx-4 xl:mx-6 ${barcodeSuccessFlash ? "mpos-barcode-success-flash" : ""}`} aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"}>
           {!cart.length ? (
             <button type="button" onClick={() => searchInputRef.current?.focus()} className="flex h-full min-h-[180px] w-full flex-col items-center justify-center gap-2 bg-[radial-gradient(circle_at_top,#eff9ff,transparent_60%)] px-8 text-center transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]">
               <span className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-[#dff3ff] to-[#effcf4] text-[#2774a9] shadow-[0_10px_24px_rgba(39,116,169,0.16)]"><ShoppingCart className="h-7 w-7" /></span>
@@ -1295,6 +1342,24 @@ export default function MasdarPosSale() {
           <div className="mt-2 rounded-b-xl border border-sky-100 bg-white px-3 py-1.5 text-center text-[10px] font-semibold tracking-wide text-[#235f8b]" dir={dir}>{isArabic ? "MASDAR POS · بيع واضح وآمن وسريع" : "MASDAR POS · Clear, secure, fast selling"}</div>
         </footer>
       </main>
+      <Dialog open={unknownBarcodeDialogOpen} onOpenChange={setUnknownBarcodeDialogOpen}>
+        <DialogContent dir={dir} className="max-w-[calc(100%-2rem)] sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[#173c5c]"><ClipboardList className="h-5 w-5 text-amber-600" />{isArabic ? "سجل الباركودات غير المسجلة" : "Unknown barcode history"}</DialogTitle>
+            <DialogDescription>{isArabic ? "قائمة بالباركودات التي تمت قراءتها ولم تطابق صنفاً، لتسهيل إضافتها لاحقاً إلى النظام." : "Barcodes read without a matching product, ready for later product creation."}</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[min(55vh,420px)] space-y-2 overflow-y-auto rounded-xl border border-amber-100 bg-amber-50/40 p-2">
+            {unknownBarcodes.length ? unknownBarcodes.map((item) => <div key={item.code} className="flex items-center justify-between gap-3 rounded-lg border border-white bg-white px-3 py-2 shadow-sm">
+              <div className="min-w-0 text-start"><p className="truncate font-mono text-sm font-bold text-slate-800" dir="ltr">{item.code}</p><p className="mt-0.5 text-[11px] text-slate-500">{isArabic ? `آخر قراءة: ${new Date(item.lastSeen).toLocaleString("ar-BH")}` : `Last read: ${new Date(item.lastSeen).toLocaleString()}`}</p></div>
+              <span className="shrink-0 rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">{isArabic ? `${item.count} قراءة` : `${item.count} reads`}</span>
+            </div>) : <div className="py-10 text-center text-sm text-slate-500">{isArabic ? "لا توجد باركودات غير مسجلة حتى الآن." : "No unknown barcodes have been recorded yet."}</div>}
+          </div>
+          <DialogFooter className="flex-row justify-between gap-2 sm:justify-between">
+            <button type="button" disabled={!unknownBarcodes.length} onClick={() => setUnknownBarcodes([])} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40">{isArabic ? "مسح السجل" : "Clear history"}</button>
+            <button type="button" onClick={() => setUnknownBarcodeDialogOpen(false)} className="rounded-lg bg-[#216596] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-[#174d76]">{isArabic ? "إغلاق" : "Close"}</button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <BarcodeCameraScanner
         open={barcodeScannerOpen}
         onOpenChange={setBarcodeScannerOpen}

@@ -45,6 +45,17 @@ describe("هوية واجهات فواتير المبيعات", () => {
     expect(settingsSource).toContain("مدة انتظار قراءة الباركود");
   });
 
+  it("يسجل الباركودات غير المسجلة ويعرض وميض نجاح على منطقة الفاتورة", () => {
+    const source = readSource("client/src/pages/MasdarPosSale.tsx");
+    const styles = readSource("client/src/index.css");
+
+    expect(source).toContain("mpos-unknown-barcodes");
+    expect(source).toContain("recordUnknownBarcode");
+    expect(source).toContain("unknownBarcodeDialogOpen");
+    expect(source).toContain("mpos-barcode-success-flash");
+    expect(styles).toContain("@keyframes mpos-barcode-success-flash");
+  });
+
   it("يحافظ على الدفع المقسم والمكافآت ومعاينة الفاتورة داخل التصميم الجديد", () => {
     const source = readSource("client/src/pages/MasdarPosPaymentSplit.tsx");
 
