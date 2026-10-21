@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "wouter";
 import { CheckCircle2, ChevronDown, ClipboardList, Download, FileText, FolderOpen, Gauge, HelpCircle, Menu as MenuIcon, Package, ReceiptText, RefreshCw, Settings2, Sparkles, Users, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 
@@ -26,6 +27,7 @@ function getDesktopApi() {
 }
 
 export default function DesktopUpdateNotice() {
+  const [, navigate] = useLocation();
   const [update, setUpdate] = useState<DesktopUpdateStatus | null>(null);
   const [checking, setChecking] = useState(false);
   const [downloadStarting, setDownloadStarting] = useState(false);
@@ -123,7 +125,11 @@ export default function DesktopUpdateNotice() {
     }
     if (target === "check") { checkNow(); return; }
     if (target === "about") { setAboutOpen(true); return; }
-    window.location.assign(target);
+    if (target.startsWith("/")) {
+      navigate(target);
+    } else {
+      window.location.assign(target);
+    }
   };
 
   return (
