@@ -187,6 +187,7 @@ export default function MasdarPosSale() {
   const { admin, isAuthenticated, loading } = useAdminAuth();
   const [location, navigate] = useLocation();
   const isArabic = dir === "rtl";
+  const isDesktopApp = Boolean((window as Window & { masdarDesktop?: { isDesktop?: boolean } }).masdarDesktop?.isDesktop);
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<SaleLine[]>([]);
   const [discountInput, setDiscountInput] = useState("0");
@@ -868,7 +869,7 @@ export default function MasdarPosSale() {
       };
 
   return (
-    <div className="min-h-[100dvh] bg-[linear-gradient(135deg,#eaf5fb_0%,#f7fbfd_52%,#e8f7f1_100%)] text-slate-950" dir={dir}>
+    <div className={`${isDesktopApp ? "pt-9" : ""} min-h-[100dvh] bg-[linear-gradient(135deg,#eaf5fb_0%,#f7fbfd_52%,#e8f7f1_100%)] text-slate-950`} dir={dir}>
       <main style={{ zoom: uiScale }} className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl md:max-w-[920px] lg:max-w-[1080px] xl:max-w-[1320px] 2xl:max-w-[1680px]">
         <header className="mpos-sale-toolbar grid h-[54px] shrink-0 grid-cols-4 border-b-2 border-[#174f7b] bg-[#216596] md:h-[58px] xl:h-[62px]" dir="ltr" aria-label="MPos sale toolbar">
           <button

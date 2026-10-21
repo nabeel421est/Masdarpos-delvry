@@ -28,6 +28,7 @@ export default function MasdarPosPortal() {
   const { t, dir } = useLanguage();
   const { isAuthenticated, loading, admin, logout } = useAdminAuth();
   const [, navigate] = useLocation();
+  const isDesktopApp = Boolean((window as Window & { masdarDesktop?: { isDesktop?: boolean } }).masdarDesktop?.isDesktop);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
   const [desktopFullScreen, setDesktopFullScreen] = useState(false);
@@ -144,7 +145,7 @@ export default function MasdarPosPortal() {
   });
 
   return (
-    <div className="min-h-[100dvh] bg-white text-slate-800" dir={dir}>
+    <div className={`${isDesktopApp ? "pt-9" : ""} min-h-[100dvh] bg-white text-slate-800`} dir={dir}>
       <div className="mx-auto flex min-h-[100dvh] w-full max-w-[520px] flex-col overflow-hidden bg-white shadow-[0_0_42px_rgba(15,23,42,0.14)] md:max-w-none md:shadow-none">
         <header className="flex h-[82px] shrink-0 flex-row-reverse items-center justify-between border-b border-sky-800/20 bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc] px-4 shadow-[0_4px_14px_rgba(11,77,120,0.18)]">
           <button
