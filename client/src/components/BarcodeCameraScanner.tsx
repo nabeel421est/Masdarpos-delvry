@@ -54,8 +54,8 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
   useEffect(() => {
     isOpenRef.current = open;
     if (open) {
-      // يتم التشغيل تلقائياً عند فتح النافذة؛ يسمح المتصفح مرة واحدة لكل نطاق
-      // ثم يعيد استخدام الإذن المحفوظ دون إظهار نافذة إذن جديدة.
+      // التشغيل تلقائي عند فتح النافذة. ننتظر تركيب عنصر الفيديو لحظات قليلة
+      // لأن Dialog يُركّب داخل Portal بعد تحديث الحالة.
       void startCamera();
     }
     if (!open) {
@@ -71,25 +71,61 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
   }, [open]);
 
   const startCamera = async () => {
-    if (!navigator.mediaDevices?.getUserMedia || !videoRef.current) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setCameraState("unavailable");
       return;
     }
+
+    if (!videoRef.current) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
+    if (!videoRef.current || !isOpenRef.current) return;
 
     stopCamera();
     setCameraState("starting");
 
     try {
+      // إذا كان الإذن محفوظاً، لا يظهر أي طلب جديد. عند أول استخدام فقط
+      // سيعرض المتصفح نافذة الإذن لأسباب أمنية لا يمكن للتطبيق تجاوزها.
+      if (navigator.permissions?.query) {
+        const permission = await navigator.permissions.query({ name: "camera" as PermissionName });
+        if (permission.state === "denied") {
+          setCameraState("denied");
+          return;
+        }
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: "environment" } },
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30, min: 15 },
+        },
       });
       streamRef.current = stream;
 
-      const { BrowserMultiFormatReader } = await import("@zxing/browser");
+      const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
+        import("@zxing/browser"),
+        import("@zxing/library"),
+      ]);
       if (!isOpenRef.current || !videoRef.current) return;
 
-      const reader = new BrowserMultiFormatReader();
+      const hints = new Map([
+        [DecodeHintType.POSSIBLE_FORMATS, [
+          BarcodeFormat.EAN_13,
+          BarcodeFormat.EAN_8,
+          BarcodeFormat.UPC_A,
+          BarcodeFormat.UPC_E,
+          BarcodeFormat.CODE_128,
+          BarcodeFormat.CODE_39,
+          BarcodeFormat.ITF,
+        ]],
+      ]);
+      const reader = new BrowserMultiFormatReader(hints, {
+        delayBetweenScanAttempts: 80,
+        delayBetweenScanSuccess: 0,
+      });
       const controls = await reader.decodeFromStream(
         stream,
         videoRef.current,
