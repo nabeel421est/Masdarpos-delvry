@@ -156,6 +156,13 @@ ipcMain.handle("desktop-window-mode", () => ({
   isFullScreen: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()),
   isMaximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
 }));
+ipcMain.handle("desktop-app-info", () => {
+  let updatedAt = null;
+  try {
+    updatedAt = fs.statSync(process.execPath).mtime.toISOString();
+  } catch {}
+  return { version: app.getVersion(), updatedAt };
+});
 ipcMain.handle("desktop-toggle-fullscreen", () => {
   return toggleFullscreen();
 });

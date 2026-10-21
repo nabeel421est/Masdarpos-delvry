@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld("masdarDesktop", {
   isDesktop: true,
   platform: process.platform,
   appVersion: process.env.npm_package_version || "1.0.0",
+  getAppInfo: () => ipcRenderer.invoke("desktop-app-info"),
   checkForUpdates: () => ipcRenderer.invoke("desktop-update-check"),
   downloadUpdate: () => ipcRenderer.invoke("desktop-update-download"),
   installUpdateOnQuit: () => ipcRenderer.invoke("desktop-update-install-on-quit"),

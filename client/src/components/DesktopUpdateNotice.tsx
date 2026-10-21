@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, ChevronDown, ClipboardList, Download, FileText, FolderOpen, Gauge, HelpCircle, Menu as MenuIcon, Package, ReceiptText, RefreshCw, Settings2, Sparkles, Users, X } from "lucide-react";
+import { trpc } from "@/lib/trpc";
 
 type DesktopUpdateStatus = {
   status: "checking" | "available" | "downloading" | "downloaded" | "up-to-date" | "not-configured" | "error";
@@ -12,6 +13,7 @@ type DesktopUpdateStatus = {
 type DesktopApi = {
   isDesktop: boolean;
   appVersion?: string;
+  getAppInfo: () => Promise<{ version: string; updatedAt: string | null }>;
   checkForUpdates: () => Promise<DesktopUpdateStatus>;
   downloadUpdate: () => Promise<DesktopUpdateStatus>;
   installUpdate: () => Promise<void>;
@@ -33,10 +35,14 @@ export default function DesktopUpdateNotice() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [snoozedUntil, setSnoozedUntil] = useState(() => Number(window.localStorage.getItem("mpos-update-snoozed-until") || 0));
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [appInfo, setAppInfo] = useState<{ version: string; updatedAt: string | null } | null>(null);
+  const desktopApi = getDesktopApi();
+  const storeLogoQuery = trpc.settings.logo.useQuery({ scope: "system" }, { enabled: Boolean(desktopApi?.isDesktop), staleTime: 5 * 60 * 1000 });
 
   useEffect(() => {
     const api = getDesktopApi();
     if (!api?.isDesktop) return;
+    void api.getAppInfo().then(setAppInfo).catch(() => setAppInfo({ version: api.appVersion || "1.0.7", updatedAt: null }));
     const removeListener = api.onUpdateStatus((nextUpdate) => {
       setUpdate(nextUpdate);
       if (nextUpdate.status === "downloaded") setFeedback("تم تنزيل التحديث بنجاح، اختر متى تريد تطبيقه.");
@@ -66,7 +72,6 @@ export default function DesktopUpdateNotice() {
     return () => { removeListener(); window.removeEventListener("mpos-check-updates", manualCheck); window.removeEventListener("mpos-show-release-features", showReleaseFeatures); };
   }, []);
 
-  const desktopApi = getDesktopApi();
   if (!desktopApi?.isDesktop) return null;
 
   const status = update?.status;
@@ -74,6 +79,8 @@ export default function DesktopUpdateNotice() {
   const isDownloaded = status === "downloaded";
   const currentVersion = update?.currentVersion || desktopApi.appVersion || "الحالي";
   const newVersion = update?.version || "الجديد";
+  const currentAppVersion = appInfo?.version || desktopApi.appVersion || "1.0.7";
+  const lastUpdatedLabel = appInfo?.updatedAt ? new Intl.DateTimeFormat("ar-BH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(appInfo.updatedAt)) : "غير متاح";
   const isSnoozed = snoozedUntil > Date.now();
   const showDownloadDialog = status === "available" && !isSnoozed;
   const showInstallDialog = isDownloaded && !installConfirmed && !isSnoozed;
@@ -139,7 +146,7 @@ export default function DesktopUpdateNotice() {
       </div>
 
       {feedback ? <div className="fixed bottom-4 end-4 z-[125] max-w-sm animate-in slide-in-from-bottom-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 shadow-xl" role="status">{feedback}<button type="button" className="ms-3 text-emerald-600" onClick={() => setFeedback(null)}>×</button></div> : null}
-      {aboutOpen ? <div className="fixed inset-0 z-[135] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="mpos-about-title" dir="rtl"><section className="w-full max-w-[410px] overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-[0_24px_80px_rgba(15,23,42,0.35)]"><div className="flex items-center justify-between border-b border-sky-100 bg-gradient-to-l from-[#164d75] via-[#216596] to-[#42a5cf] px-5 py-3 text-white"><h2 id="mpos-about-title" className="text-base font-black">عن البرنامج</h2><button type="button" onClick={() => setAboutOpen(false)} className="rounded-md p-1 text-white/80 transition hover:bg-white/15 hover:text-white" aria-label="إغلاق"><X className="h-4 w-4" /></button></div><div className="p-6 text-center"><div className="mx-auto grid h-20 w-20 place-items-center rounded-[24px] bg-gradient-to-br from-[#dff4ff] to-[#e9fff0] text-[#216596] shadow-inner ring-1 ring-sky-100"><Gauge className="h-11 w-11" strokeWidth={1.7} /></div><h3 className="mt-4 text-2xl font-black tracking-tight text-[#164d75]">Masdar MPos</h3><p className="mt-1 text-xs font-semibold tracking-[0.2em] text-slate-400">POINT OF SALE</p><div className="mt-6 grid grid-cols-2 gap-3 text-end"><div className="rounded-xl bg-slate-50 p-3"><span className="block text-[11px] text-slate-500">الإصدار الحالي</span><strong className="mt-1 block font-mono text-xl text-[#164d75]">{desktopApi.appVersion || "1.0.7"}</strong></div><div className="rounded-xl bg-emerald-50 p-3"><span className="block text-[11px] text-emerald-700">آخر إصدار</span><strong className="mt-1 block font-mono text-xl text-emerald-800">1.0.7</strong></div></div><p className="mt-5 text-xs leading-5 text-slate-500">نظام نقطة بيع متصل وآمن لإدارة المبيعات والمدفوعات والمكافآت.</p><button type="button" onClick={() => setAboutOpen(false)} className="mt-5 w-full rounded-xl bg-[#216596] px-4 py-3 text-sm font-black text-white shadow-[0_8px_18px_rgba(33,101,150,0.22)] transition hover:bg-[#164d75]">إغلاق</button></div></section></div> : null}
+      {aboutOpen ? <div className="fixed inset-0 z-[135] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="mpos-about-title" dir="rtl"><section className="w-full max-w-[410px] overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-[0_24px_80px_rgba(15,23,42,0.35)]"><div className="flex items-center justify-between border-b border-sky-100 bg-gradient-to-l from-[#164d75] via-[#216596] to-[#42a5cf] px-5 py-3 text-white"><h2 id="mpos-about-title" className="text-base font-black">عن البرنامج</h2><button type="button" onClick={() => setAboutOpen(false)} className="rounded-md p-1 text-white/80 transition hover:bg-white/15 hover:text-white" aria-label="إغلاق"><X className="h-4 w-4" /></button></div><div className="p-6 text-center"><div className="mx-auto grid h-20 w-20 place-items-center overflow-hidden rounded-[24px] bg-gradient-to-br from-[#dff4ff] to-[#e9fff0] shadow-inner ring-1 ring-sky-100">{storeLogoQuery.data?.url ? <img src={storeLogoQuery.data.url} alt="شعار المتجر" className="h-full w-full object-contain p-2" /> : <Gauge className="h-11 w-11 text-[#216596]" strokeWidth={1.7} />}</div><h3 className="mt-4 text-2xl font-black tracking-tight text-[#164d75]">Masdar MPos</h3><p className="mt-1 text-xs font-semibold tracking-[0.2em] text-slate-400">POINT OF SALE</p><div className="mt-6 grid grid-cols-2 gap-3 text-end"><div className="rounded-xl bg-slate-50 p-3"><span className="block text-[11px] text-slate-500">الإصدار الحالي</span><strong className="mt-1 block font-mono text-xl text-[#164d75]">{currentAppVersion}</strong></div><div className="rounded-xl bg-emerald-50 p-3"><span className="block text-[11px] text-emerald-700">آخر تحديث</span><strong className="mt-1 block text-sm text-emerald-800">{lastUpdatedLabel}</strong></div></div><p className="mt-5 text-xs leading-5 text-slate-500">نظام نقطة بيع متصل وآمن لإدارة المبيعات والمدفوعات والمكافآت.</p><button type="button" onClick={() => setAboutOpen(false)} className="mt-5 w-full rounded-xl bg-[#216596] px-4 py-3 text-sm font-black text-white shadow-[0_8px_18px_rgba(33,101,150,0.22)] transition hover:bg-[#164d75]">إغلاق</button></div></section></div> : null}
       {releaseNotice ? <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" dir="rtl"><section className="w-full max-w-md overflow-hidden rounded-3xl border border-white/70 bg-white text-slate-900 shadow-[0_24px_80px_rgba(15,23,42,0.35)]"><div className="bg-gradient-to-l from-[#164d75] via-[#216596] to-[#42a5cf] p-5 text-white"><div className="flex items-center gap-3"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/20 ring-1 ring-white/30"><Sparkles className="h-6 w-6" /></span><div><p className="text-xs font-bold text-white/75">MASDAR MPOS</p><h2 className="text-xl font-black">ميزات الإصدار {releaseNotice.version}</h2></div></div></div><div className="p-5"><p className="text-sm leading-6 text-slate-500">تم تحديث البرنامج بنجاح. اكتشف التحسينات الجديدة:</p><ul className="mt-4 grid gap-2.5">{releaseNotice.features.map((feature, index) => { const Icon = [Sparkles, Download, CheckCircle2][index % 3]; return <li key={feature} className="flex items-center gap-3 rounded-2xl border border-sky-100 bg-gradient-to-l from-sky-50 to-white px-3 py-3 text-sm font-bold text-slate-700"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-[#216596] shadow-sm ring-1 ring-sky-100"><Icon className="h-4 w-4" /></span><span>{feature}</span></li>; })}</ul><button type="button" onClick={() => { window.localStorage.setItem("mpos-last-seen-release", releaseNotice.version); setReleaseNotice(null); }} className="mt-5 w-full rounded-xl bg-[#216596] px-4 py-3 text-sm font-black text-white shadow-[0_8px_18px_rgba(33,101,150,0.22)] transition hover:bg-[#164d75]">متابعة إلى البرنامج</button></div></section></div> : null}
       {(showDownloadDialog || showInstallDialog) ? <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal="true" dir="rtl">
         <section className="w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 text-slate-900 shadow-2xl">
