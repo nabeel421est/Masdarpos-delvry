@@ -11,6 +11,8 @@ type DesktopUpdateStatus = {
   message?: string;
   connectionIssue?: "invalid-url" | "https-required" | "timeout" | "tls-protocol" | "dns" | "refused" | "network" | string | null;
   endpoint?: string;
+  fallback?: boolean;
+  fallbackAttempted?: boolean;
 };
 
 type DesktopApi = {
@@ -40,6 +42,11 @@ function connectionIssueLabel(issue?: string | null) {
   return "تعذر الوصول إلى خادم التحديث؛ تحقق من الإنترنت أو إعداد القناة";
 }
 
+const manualUpdateLinks = [
+  { version: "1.0.12", url: "https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.12_b61ed931.exe" },
+  { version: "1.0.11", url: "https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.11_4ba18ef1.exe" },
+];
+
 export default function DesktopUpdateNotice() {
   const [, navigate] = useLocation();
   const [update, setUpdate] = useState<DesktopUpdateStatus | null>(null);
@@ -66,7 +73,7 @@ export default function DesktopUpdateNotice() {
     const removeListener = api.onUpdateStatus((nextUpdate) => {
       setUpdate(nextUpdate);
       if (nextUpdate.status === "downloaded") setFeedback("تم تنزيل التحديث بنجاح، اختر متى تريد تطبيقه.");
-      if (nextUpdate.status === "error") setFeedback(`${connectionIssueLabel(nextUpdate.connectionIssue)}. ${nextUpdate.message || "تعذر فحص أو تنزيل التحديث."}`);
+      if (nextUpdate.status === "error") setFeedback(`${connectionIssueLabel(nextUpdate.connectionIssue)}. ${nextUpdate.message || "تعذر فحص أو تنزيل التحديث."} يمكنك استخدام رابط التنزيل اليدوي أدناه ثم تشغيل المثبت.`);
     });
     setChecking(true);
     void api.checkForUpdates().finally(() => setChecking(false));
@@ -181,7 +188,7 @@ export default function DesktopUpdateNotice() {
         </div>
       </div>
 
-      {feedback ? <div className="fixed bottom-4 end-4 z-[125] max-w-sm animate-in slide-in-from-bottom-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 shadow-xl" role="status">{feedback}<button type="button" className="ms-3 text-emerald-600" onClick={() => setFeedback(null)}>×</button></div> : null}
+      {feedback ? <div className="fixed bottom-4 end-4 z-[125] max-w-md animate-in slide-in-from-bottom-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold leading-6 text-amber-900 shadow-xl" role="alert"><p>{feedback}</p><p className="mt-1 text-xs font-normal">الخطوات: اضغط رابط الإصدار المناسب، انتظر اكتمال التنزيل، أغلق البرنامج ثم شغّل ملف التثبيت.</p><div className="mt-2 flex flex-wrap gap-2">{manualUpdateLinks.map((link) => <a key={link.version} href={link.url} target="_blank" rel="noreferrer" className="rounded-md bg-[#216596] px-2.5 py-1 text-xs font-bold text-white hover:bg-[#164d75]">تنزيل {link.version}</a>)}<button type="button" className="ms-auto text-amber-700" onClick={() => setFeedback(null)}>×</button></div></div> : null}
       {aboutOpen ? <div className="fixed inset-0 z-[135] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="mpos-about-title" dir="rtl"><section className="w-full max-w-[410px] overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-[0_24px_80px_rgba(15,23,42,0.35)]"><div className="flex items-center justify-between border-b border-sky-100 bg-gradient-to-l from-[#164d75] via-[#216596] to-[#42a5cf] px-5 py-3 text-white"><h2 id="mpos-about-title" className="text-base font-black">عن البرنامج</h2><button type="button" onClick={() => setAboutOpen(false)} className="rounded-md p-1 text-white/80 transition hover:bg-white/15 hover:text-white" aria-label="إغلاق"><X className="h-4 w-4" /></button></div><div className="p-6 text-center"><div className="mx-auto grid h-20 w-20 place-items-center overflow-hidden rounded-[24px] bg-gradient-to-br from-[#dff4ff] to-[#e9fff0] shadow-inner ring-1 ring-sky-100">{storeLogoQuery.data?.url ? <img src={storeLogoQuery.data.url} alt="شعار المتجر" className="h-full w-full object-contain p-2" /> : <Gauge className="h-11 w-11 text-[#216596]" strokeWidth={1.7} />}</div><h3 className="mt-4 text-2xl font-black tracking-tight text-[#164d75]">Masdar MPos</h3><p className="mt-1 text-xs font-semibold tracking-[0.2em] text-slate-400">POINT OF SALE</p><div className="mt-6 grid grid-cols-2 gap-3 text-end"><div className="rounded-xl bg-slate-50 p-3"><span className="block text-[11px] text-slate-500">الإصدار الحالي</span><strong className="mt-1 block font-mono text-xl text-[#164d75]">{currentAppVersion}</strong></div><div className="rounded-xl bg-emerald-50 p-3"><span className="block text-[11px] text-emerald-700">آخر تحديث</span><strong className="mt-1 block text-sm text-emerald-800">{lastUpdatedLabel}</strong></div></div><p className="mt-5 text-xs leading-5 text-slate-500">نظام نقطة بيع متصل وآمن لإدارة المبيعات والمدفوعات والمكافآت.</p><button type="button" onClick={() => setAboutOpen(false)} className="mt-5 w-full rounded-xl bg-[#216596] px-4 py-3 text-sm font-black text-white shadow-[0_8px_18px_rgba(33,101,150,0.22)] transition hover:bg-[#164d75]">إغلاق</button></div></section></div> : null}
       {releaseNotice ? <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" dir="rtl"><section className="w-full max-w-md overflow-hidden rounded-3xl border border-white/70 bg-white text-slate-900 shadow-[0_24px_80px_rgba(15,23,42,0.35)]"><div className="bg-gradient-to-l from-[#164d75] via-[#216596] to-[#42a5cf] p-5 text-white"><div className="flex items-center gap-3"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/20 ring-1 ring-white/30"><Sparkles className="h-6 w-6" /></span><div><p className="text-xs font-bold text-white/75">MASDAR MPOS</p><h2 className="text-xl font-black">ميزات الإصدار {releaseNotice.version}</h2></div></div></div><div className="p-5"><p className="text-sm leading-6 text-slate-500">تم تحديث البرنامج بنجاح. اكتشف التحسينات الجديدة:</p><ul className="mt-4 grid gap-2.5">{releaseNotice.features.map((feature, index) => { const Icon = [Sparkles, Download, CheckCircle2][index % 3]; return <li key={feature} className="flex items-center gap-3 rounded-2xl border border-sky-100 bg-gradient-to-l from-sky-50 to-white px-3 py-3 text-sm font-bold text-slate-700"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-[#216596] shadow-sm ring-1 ring-sky-100"><Icon className="h-4 w-4" /></span><span>{feature}</span></li>; })}</ul><button type="button" onClick={() => { window.localStorage.setItem("mpos-last-seen-release", releaseNotice.version); setReleaseNotice(null); }} className="mt-5 w-full rounded-xl bg-[#216596] px-4 py-3 text-sm font-black text-white shadow-[0_8px_18px_rgba(33,101,150,0.22)] transition hover:bg-[#164d75]">متابعة إلى البرنامج</button></div></section></div> : null}
       {(showDownloadDialog || showInstallDialog) ? <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal="true" dir="rtl">

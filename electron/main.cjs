@@ -21,8 +21,18 @@ function getUpdateFeedUrl() {
   }
 }
 
+function getBackupUpdateFeedUrl() {
+  try {
+    const config = JSON.parse(fs.readFileSync(UPDATE_CONFIG_PATH, "utf8"));
+    return typeof config.backupFeedUrl === "string" ? config.backupFeedUrl.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
 let mainWindow;
 let saveWindowStateTimer;
+let fallbackUpdateAttempted = false;
 
 function readWindowState() {
   try {
@@ -87,7 +97,15 @@ function configureAutoUpdates() {
   autoUpdater.on("update-downloaded", info => sendUpdateStatus("downloaded", { version: info.version, currentVersion: app.getVersion() }));
   autoUpdater.on("error", error => {
     const message = error instanceof Error ? error.message : String(error);
-    void diagnoseUpdateConnection(feedUrl).then(diagnostic => sendUpdateStatus("error", { message, ...diagnostic, endpoint: feedUrl }));
+    const backupFeedUrl = getBackupUpdateFeedUrl();
+    if (!fallbackUpdateAttempted && backupFeedUrl && backupFeedUrl !== feedUrl) {
+      fallbackUpdateAttempted = true;
+      autoUpdater.setFeedURL({ provider: "generic", url: backupFeedUrl });
+      sendUpdateStatus("checking", { fallback: true, endpoint: backupFeedUrl });
+      void autoUpdater.checkForUpdates().catch(() => {});
+      return;
+    }
+    void diagnoseUpdateConnection(fallbackUpdateAttempted ? backupFeedUrl || feedUrl : feedUrl).then(diagnostic => sendUpdateStatus("error", { message, ...diagnostic, endpoint: fallbackUpdateAttempted ? backupFeedUrl || feedUrl : feedUrl, fallbackAttempted: fallbackUpdateAttempted }));
   });
   void autoUpdater.checkForUpdates().catch(() => {});
   setInterval(() => void autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
