@@ -1,6 +1,6 @@
 {
   "name": "delivery-admin",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Masdar MPos connected Windows desktop client",
   "author": "Masdar",
   "type": "module",
@@ -151,6 +151,11 @@
         }
       ],
       "artifactName": "Masdar-MPos-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "generic",
+      "url": "https://delivdash-fptcqsw5.manus.space/updates/",
+      "channel": "latest"
     },
     "nsis": {
       "oneClick": false,

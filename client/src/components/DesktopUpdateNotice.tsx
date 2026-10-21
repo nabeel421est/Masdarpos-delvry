@@ -47,7 +47,12 @@ export default function DesktopUpdateNotice() {
       setChecking(true);
       void api.checkForUpdates().finally(() => setChecking(false));
     };
+    const showReleaseFeatures = (event: Event) => {
+      const detail = (event as CustomEvent<{ version?: string; features?: string[] }>).detail;
+      if (detail?.version && detail.features?.length) setReleaseNotice({ version: detail.version, features: detail.features });
+    };
     window.addEventListener("mpos-check-updates", manualCheck);
+    window.addEventListener("mpos-show-release-features", showReleaseFeatures);
     const version = api.appVersion;
     const lastSeenVersion = window.localStorage.getItem("mpos-last-seen-release");
     const releaseFeatures: Record<string, string[]> = {
@@ -56,7 +61,7 @@ export default function DesktopUpdateNotice() {
       "1.0.4": ["إضافة سجل تفصيلي لميزات الإصدار 1.0.3 داخل الإعدادات", "تحسين قناة التحديث التلقائي"],
     };
     if (version && version !== lastSeenVersion && releaseFeatures[version]) setReleaseNotice({ version, features: releaseFeatures[version] });
-    return () => { removeListener(); window.removeEventListener("mpos-check-updates", manualCheck); };
+    return () => { removeListener(); window.removeEventListener("mpos-check-updates", manualCheck); window.removeEventListener("mpos-show-release-features", showReleaseFeatures); };
   }, []);
 
   const desktopApi = getDesktopApi();
@@ -131,7 +136,7 @@ export default function DesktopUpdateNotice() {
       </div>
 
       {feedback ? <div className="fixed bottom-4 end-4 z-[125] max-w-sm animate-in slide-in-from-bottom-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 shadow-xl" role="status">{feedback}<button type="button" className="ms-3 text-emerald-600" onClick={() => setFeedback(null)}>×</button></div> : null}
-      {releaseNotice ? <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal="true" dir="rtl"><section className="w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 text-slate-900 shadow-2xl"><div className="flex items-start gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sky-100 text-[#216596]"><Sparkles className="h-6 w-6" /></span><div><h2 className="text-lg font-black">ميزات جديدة في الإصدار {releaseNotice.version}</h2><p className="mt-1 text-sm text-slate-500">تم تحديث البرنامج بنجاح. هذه أبرز التحسينات الجديدة:</p></div></div><ul className="mt-4 space-y-2 text-sm font-semibold text-slate-700">{releaseNotice.features.map((feature) => <li key={feature} className="rounded-lg bg-sky-50 px-3 py-2">✓ {feature}</li>)}</ul><button type="button" onClick={() => { window.localStorage.setItem("mpos-last-seen-release", releaseNotice.version); setReleaseNotice(null); }} className="mt-5 w-full rounded-lg bg-[#216596] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#164d75]">متابعة إلى البرنامج</button></section></div> : null}
+      {releaseNotice ? <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" dir="rtl"><section className="w-full max-w-md overflow-hidden rounded-3xl border border-white/70 bg-white text-slate-900 shadow-[0_24px_80px_rgba(15,23,42,0.35)]"><div className="bg-gradient-to-l from-[#164d75] via-[#216596] to-[#42a5cf] p-5 text-white"><div className="flex items-center gap-3"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/20 ring-1 ring-white/30"><Sparkles className="h-6 w-6" /></span><div><p className="text-xs font-bold text-white/75">MASDAR MPOS</p><h2 className="text-xl font-black">ميزات الإصدار {releaseNotice.version}</h2></div></div></div><div className="p-5"><p className="text-sm leading-6 text-slate-500">تم تحديث البرنامج بنجاح. اكتشف التحسينات الجديدة:</p><ul className="mt-4 grid gap-2.5">{releaseNotice.features.map((feature, index) => { const Icon = [Sparkles, Download, CheckCircle2][index % 3]; return <li key={feature} className="flex items-center gap-3 rounded-2xl border border-sky-100 bg-gradient-to-l from-sky-50 to-white px-3 py-3 text-sm font-bold text-slate-700"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-[#216596] shadow-sm ring-1 ring-sky-100"><Icon className="h-4 w-4" /></span><span>{feature}</span></li>; })}</ul><button type="button" onClick={() => { window.localStorage.setItem("mpos-last-seen-release", releaseNotice.version); setReleaseNotice(null); }} className="mt-5 w-full rounded-xl bg-[#216596] px-4 py-3 text-sm font-black text-white shadow-[0_8px_18px_rgba(33,101,150,0.22)] transition hover:bg-[#164d75]">متابعة إلى البرنامج</button></div></section></div> : null}
       {(showDownloadDialog || showInstallDialog) ? <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal="true" dir="rtl">
         <section className="w-full max-w-md rounded-2xl border border-sky-100 bg-white p-5 text-slate-900 shadow-2xl">
           <div className="flex items-start gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sky-100 text-[#216596]"><Sparkles className="h-6 w-6" /></span><div className="min-w-0"><h2 className="text-lg font-black">{showDownloadDialog ? "يتوفر تحديث جديد" : "اكتمل تنزيل التحديث"}</h2><p className="mt-1 text-sm leading-6 text-slate-600">{showDownloadDialog ? "راجع رقم الإصدار ثم وافق لبدء التنزيل في الخلفية دون إيقاف عملك." : "سيتم إغلاق البرنامج وإعادة فتحه لتطبيق التحديث. احفظ أي عمل مفتوح قبل المتابعة."}</p></div></div>
