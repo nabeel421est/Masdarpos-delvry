@@ -283,6 +283,12 @@ export default function MasdarPosSale() {
       .slice(0, 6)
       .map((entry) => entry.customer);
   }, [customerRequirementValue, customers]);
+  const newCustomerPhoneValidation = useMemo(() => {
+    const composed = composePhone(newCustomerDialCountry, newCustomer.phone.trim());
+    const digits = composed.replace(/\D/g, "");
+    const duplicate = digits.length > 0 && customers.some((customer) => String(customer.phone ?? "").replace(/\D/g, "") === digits);
+    return { composed, digits, duplicate, valid: digits.length >= 7 && digits.length <= 15 };
+  }, [customers, newCustomer.phone, newCustomerDialCountry]);
   const requestedTerminalId = useMemo(() => {
     const value = new URLSearchParams(location.split("?")[1] ?? "").get("terminalId");
     const parsed = Number(value);
@@ -462,8 +468,12 @@ export default function MasdarPosSale() {
 
   const submitNewCustomer = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (newCustomer.phone.replace(/\D/g, "").length < 5) {
+    if (!newCustomerPhoneValidation.valid) {
       toast.error(isArabic ? "أدخل رقم هاتف صحيحاً." : "Enter a valid phone number.");
+      return;
+    }
+    if (newCustomerPhoneValidation.duplicate) {
+      toast.error(isArabic ? "رقم الهاتف مسجل مسبقاً لعميل آخر." : "This phone number is already registered to another customer.");
       return;
     }
     if (!newCustomerLocation) {
@@ -473,7 +483,7 @@ export default function MasdarPosSale() {
     createCustomerMutation.mutate({
       ...newCustomer,
       name: newCustomer.name.trim(),
-      phone: composePhone(newCustomerDialCountry, newCustomer.phone.trim()),
+      phone: newCustomerPhoneValidation.composed,
       city: newCustomer.city.trim(),
       flat: newCustomer.flat.trim(),
       building: newCustomer.building.trim(),
@@ -761,6 +771,11 @@ export default function MasdarPosSale() {
   };
 
   const handleCustomerCardDetected = (value: string) => {
+    if (customerRequirementOpen) {
+      setCustomerRequirementValue(value.trim());
+      toast.success(isArabic ? "تمت قراءة رمز العميل، اختر الاقتراح المطابق." : "Customer code scanned. Choose the matching suggestion.");
+      return;
+    }
     const entered = value.trim().toLocaleLowerCase();
     const phone = normalizePhone(entered);
     const customer = customers.find((candidate) =>
@@ -1250,6 +1265,7 @@ export default function MasdarPosSale() {
                 placeholder={isArabic ? "أدخل الرقم المحلي" : "Enter local number"}
                 inputClassName="h-10"
               />
+              {!newCustomer.phone.trim() ? <p className="text-[10px] font-normal text-slate-400">{isArabic ? "اختر رمز الدولة وأدخل 7 إلى 15 رقماً." : "Choose a country code and enter 7 to 15 digits."}</p> : newCustomerPhoneValidation.duplicate ? <p className="text-[10px] font-semibold text-rose-600">{isArabic ? "هذا الرقم مسجل مسبقاً." : "This number is already registered."}</p> : !newCustomerPhoneValidation.valid ? <p className="text-[10px] font-semibold text-amber-600">{isArabic ? "رقم الهاتف غير مكتمل أو غير صحيح." : "The phone number is incomplete or invalid."}</p> : <p className="text-[10px] font-semibold text-emerald-600">{isArabic ? "رقم الهاتف صالح وغير مكرر." : "Phone number is valid and available."}</p>}
             </label>
             <div className="relative space-y-1 text-end text-[11px] font-semibold text-[#43545d]">
               <span>{isArabic ? "الدولة" : "Country"}</span>
@@ -1275,7 +1291,7 @@ export default function MasdarPosSale() {
             <DialogTitle className="flex items-center gap-2 text-[18px] text-[#216596]"><UserRound className="h-5 w-5" />{isArabic ? "بيانات العميل مطلوبة" : "Customer identification required"}</DialogTitle>
             <DialogDescription className="text-[12px] text-slate-500">{isArabic ? "أدخل اسم العميل أو رقم حسابه أو رقم هاتفه للمتابعة. يجب أن يكون العميل مسجلاً في النظام." : "Enter the customer name, account number, or phone to continue. The customer must be registered."}</DialogDescription>
           </DialogHeader>
-          <input autoFocus value={customerRequirementValue} onChange={(event) => setCustomerRequirementValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") confirmRequiredCustomer(); }} className="h-11 w-full rounded-md border border-[#b7d4e9] bg-sky-50 px-3 text-center text-[15px] text-slate-900 outline-none focus:ring-2 focus:ring-[#2774a9]/45" placeholder={isArabic ? "الاسم أو رقم الحساب أو الهاتف" : "Name, account number, or phone"} aria-label={isArabic ? "بيانات تعريف العميل" : "Customer identification"} />
+          <div className="flex gap-2"><input autoFocus value={customerRequirementValue} onChange={(event) => setCustomerRequirementValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") confirmRequiredCustomer(); }} className="h-11 min-w-0 flex-1 rounded-md border border-[#b7d4e9] bg-sky-50 px-3 text-center text-[15px] text-slate-900 outline-none focus:ring-2 focus:ring-[#2774a9]/45" placeholder={isArabic ? "الاسم أو رقم الحساب أو الهاتف" : "Name, account number, or phone"} aria-label={isArabic ? "بيانات تعريف العميل" : "Customer identification"} /><button type="button" onClick={() => setCustomerScannerOpen(true)} className="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-[#b7d4e9] bg-white text-[#216596] transition-colors hover:bg-sky-50" title={isArabic ? "مسح بطاقة العميل بالكاميرا" : "Scan customer card with camera"} aria-label={isArabic ? "مسح بطاقة العميل بالكاميرا" : "Scan customer card with camera"}><Camera className="h-5 w-5" /></button></div>
           {customerRequirementSuggestions.length > 0 ? <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-sky-100 bg-white p-1.5 shadow-sm">
             {customerRequirementSuggestions.map((customer) => <button key={customer.id} type="button" onClick={() => { selectCustomer(customer); setCustomerRequirementOpen(false); toast.success(isArabic ? `تم اختيار ${customer.name} ومتابعة الفاتورة.` : `${customer.name} selected. Continuing the invoice.`); window.setTimeout(proceedToPayment, 0); }} className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-start text-[12px] transition-colors hover:bg-sky-50">
               <span className="min-w-0 truncate font-semibold text-slate-800">{customer.name}</span><span className="ms-2 shrink-0 font-mono text-[10px] text-slate-500">#{customer.id} · {customer.phone || "—"}</span>
