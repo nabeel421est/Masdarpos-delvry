@@ -255,6 +255,13 @@ export default function MasdarPosSale() {
     return () => { window.removeEventListener("mpos-display-scale", handleScaleChange); window.removeEventListener("mpos-display-density", handleDensityChange); window.removeEventListener("mpos-display-font-scale", handleFontScaleChange); };
   }, []);
 
+  // يبدأ تدفق البيع من حقل الصنف مباشرة لتسريع الإضافة بالماسح أو لوحة المفاتيح.
+  useEffect(() => {
+    if (loading || !isAuthenticated) return;
+    const focusTimer = window.setTimeout(() => searchInputRef.current?.focus(), 80);
+    return () => window.clearTimeout(focusTimer);
+  }, [loading, isAuthenticated]);
+
   const hasOfflineSession = typeof window !== "undefined" && window.localStorage.getItem("masdarpos-offline-session") === "1";
   const canUseOffline = !isOnline && hasOfflineSession;
   const referenceDataQuery = trpc.pos.referenceData.useQuery(undefined, {
@@ -1041,6 +1048,7 @@ export default function MasdarPosSale() {
               className="h-full w-full border-0 bg-white px-4 text-end text-[23px] font-medium text-slate-800 outline-none placeholder:text-[20px] placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35 md:px-6 md:text-[28px] md:placeholder:text-[23px] xl:px-8 xl:text-[34px] xl:placeholder:text-[28px]"
               aria-label={labels.search}
               autoComplete="off"
+              autoFocus
             />
             {search.trim() && (
               <div className="absolute inset-x-0 top-full z-20 border border-[#b7d4e9] bg-white shadow-[0_4px_10px_rgba(22,67,101,0.18)]" role="listbox" aria-label={isArabic ? "نتائج بحث المنتجات" : "Product search results"}>

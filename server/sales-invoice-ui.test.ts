@@ -17,6 +17,14 @@ describe("هوية واجهات فواتير المبيعات", () => {
     expect(source).toContain("Invoice summary");
   });
 
+  it("يجعل البحث عن الصنف هو الحقل الافتراضي لتسريع إضافة الأصناف", () => {
+    const source = readSource("client/src/pages/MasdarPosSale.tsx");
+
+    expect(source).toContain("const focusTimer = window.setTimeout(() => searchInputRef.current?.focus(), 80)");
+    expect(source).toContain("autoFocus");
+    expect(source).toContain("aria-label={labels.search}");
+  });
+
   it("يحافظ على الدفع المقسم والمكافآت ومعاينة الفاتورة داخل التصميم الجديد", () => {
     const source = readSource("client/src/pages/MasdarPosPaymentSplit.tsx");
 
