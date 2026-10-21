@@ -635,15 +635,15 @@
     .mpos-sale-items .mpos-cart-line { min-height: 78px; font-size: 20px; }
     .mpos-sale-items .mpos-cart-line input { font-size: 21px; }
     .mpos-sale-footer { padding-inline: 1.5rem; }
-    .mpos-sale-footer [class*="h-[68px]"] { height: 94px; }
+    .mpos-sale-footer [class*="h-[68px]"] { height: 50px; }
     .mpos-sale-footer [class*="h-[68px]"] > span:first-child { font-size: 21px; }
     .mpos-sale-footer [class*="h-[68px]"] > span:last-child,
     .mpos-sale-footer [class*="h-[68px]"] input { font-size: 25px; }
-    .mpos-sale-footer > div:nth-child(2) { height: 118px; }
-    .mpos-sale-footer > div:nth-child(2) > span:first-child { font-size: 32px; }
-    .mpos-sale-footer > div:nth-child(2) > span:last-child { font-size: 68px; }
-    .mpos-sale-actions > div > button { height: 58px; font-size: 24px; }
-    .mpos-sale-actions > button { min-height: 120px; font-size: 32px; }
+    .mpos-sale-footer > div:nth-child(2) { height: 58px; }
+    .mpos-sale-footer > div:nth-child(2) > span:first-child { font-size: 22px; }
+    .mpos-sale-footer > div:nth-child(2) > span:last-child { font-size: 38px; }
+    .mpos-sale-actions > div > button { height: 50px; font-size: 20px; }
+    .mpos-sale-actions > button { min-height: 58px; font-size: 24px; }
   }
 }
 
