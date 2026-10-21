@@ -5213,6 +5213,7 @@ export async function bulkImportStoreProducts(rows: BulkStoreProductImportRow[])
   let skipped = 0;
 
   await database.transaction(async tx => {
+    const pendingInserts: typeof rows = [];
     for (const row of rows) {
       const barcode = row.barcode?.trim() || null;
       const productCode = row.productCode?.trim() || null;
@@ -5243,9 +5244,13 @@ export async function bulkImportStoreProducts(rows: BulkStoreProductImportRow[])
         byBarcode.set(barcode ?? "", { ...current, ...values });
         if (productCode) byProductCode.set(productCode, { ...current, ...values });
       } else {
-        await tx.insert(storeProducts).values(values);
-        created += 1;
+        pendingInserts.push(values);
       }
+    }
+    for (let index = 0; index < pendingInserts.length; index += 250) {
+      const chunk = pendingInserts.slice(index, index + 250);
+      await tx.insert(storeProducts).values(chunk);
+      created += chunk.length;
     }
   });
   return { created, updated, skipped, total: rows.length };
