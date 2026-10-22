@@ -15,13 +15,14 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 type BarcodeCameraScannerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onDetected: (barcode: string) => void;
+  onDetected: (barcode: string) => void | "success" | "error";
   title?: string;
   description?: string;
   manualLabel?: string;
   placeholder?: string;
   useLabel?: string;
   continuous?: boolean;
+  errorFeedbackEnabled?: boolean;
 };
 
 type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
@@ -33,7 +34,7 @@ type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
  * قارئ باركود متجاوب يعتمد كاميرا الجهاز الخلفية عند توفرها.
  * يطلب الإذن من حدث نقر مباشر، وهو الشرط الذي تفرضه متصفحات الهاتف لإظهار نافذة السماح.
  */
-export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, title, description, manualLabel, placeholder, useLabel, continuous = false }: BarcodeCameraScannerProps) {
+export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, title, description, manualLabel, placeholder, useLabel, continuous = false, errorFeedbackEnabled = true }: BarcodeCameraScannerProps) {
   const { t, dir } = useLanguage();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
@@ -55,9 +56,10 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
     streamRef.current = null;
   };
 
-  const triggerScanFeedback = () => {
-    // اهتزاز قصير للأجهزة المحمولة؛ لا يؤثر على الأجهزة التي لا تدعمه.
-    if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(35);
+  const triggerScanFeedback = (error = false) => {
+    if (error && !errorFeedbackEnabled) return;
+    // اهتزاز أطول ومختلف للباركود غير المسجل.
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(error ? 180 : 35);
 
     // نغمة قصيرة جداً للتأكيد أثناء العمل على الحاسوب أو الهاتف.
     try {
@@ -70,16 +72,20 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
       const oscillator = audioContext.createOscillator();
       const gain = audioContext.createGain();
       const now = audioContext.currentTime;
-      oscillator.type = "sine";
-      oscillator.frequency.setValueAtTime(880, now);
-      oscillator.frequency.linearRampToValueAtTime(1180, now + 0.055);
+      oscillator.type = error ? "square" : "sine";
+      oscillator.frequency.setValueAtTime(error ? 280 : 880, now);
+      oscillator.frequency.linearRampToValueAtTime(error ? 170 : 1180, now + (error ? 0.13 : 0.055));
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.07, now + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+      gain.gain.exponentialRampToValueAtTime(error ? 0.09 : 0.07, now + 0.008);
+      if (error) {
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.105);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + 0.135);
+      }
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + (error ? 0.3 : 0.085));
       oscillator.connect(gain);
       gain.connect(audioContext.destination);
       oscillator.start(now);
-      oscillator.stop(now + 0.09);
+      oscillator.stop(now + (error ? 0.31 : 0.09));
     } catch {
       // بعض المتصفحات تمنع الصوت التلقائي؛ تبقى القراءة ناجحة دون تعطيلها.
     }
@@ -175,15 +181,15 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
             // بإعادة مسحه بعد فترة قصيرة لزيادة الكمية عمداً.
             if (previous?.barcode === barcode && now - previous.at < 900) return;
             lastDetectedRef.current = { barcode, at: now };
-            triggerScanFeedback();
-            detectedHandlerRef.current(barcode);
+            const detectionResult = detectedHandlerRef.current(barcode);
+            triggerScanFeedback(detectionResult === "error");
             setLastScanFeedback(barcode);
             window.setTimeout(() => setLastScanFeedback((current) => current === barcode ? "" : current), 700);
             return;
           }
           stopCamera();
-          triggerScanFeedback();
-          detectedHandlerRef.current(barcode);
+          const detectionResult = detectedHandlerRef.current(barcode);
+          triggerScanFeedback(detectionResult === "error");
           onOpenChange(false);
         }
       );

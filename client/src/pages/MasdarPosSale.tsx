@@ -912,22 +912,21 @@ export default function MasdarPosSale() {
     const product = products.find((item) => item.barcode?.trim().toLocaleLowerCase() === normalizedBarcode);
     if (product) {
       addProduct(product);
-      playBarcodeSuccessTone();
       flashBarcodeSuccess();
       toast.success(isArabic ? `تمت إضافة ${product.name}` : `${product.nameEn || product.name} added`);
-      return;
+      return "success" as const;
     }
     const couponCode = barcode.trim().toUpperCase();
     if (couponCode && activeTerminalId && subtotal > 0 && isOnline) {
       setCouponInput(couponCode);
       validateCouponMutation.mutate({ terminalId: activeTerminalId, couponCode, subtotal });
-      return;
+      return "success" as const;
     }
     setSearch(barcode.trim());
     window.setTimeout(() => searchInputRef.current?.focus(), 0);
     recordUnknownBarcode(barcode);
-    if (barcodeUnknownSound) playBarcodeErrorTone();
     toast.error(isArabic ? "لم يتم العثور على منتج بهذا الباركود" : "No product was found for this barcode");
+    return "error" as const;
   };
 
   const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -1365,6 +1364,7 @@ export default function MasdarPosSale() {
         onOpenChange={setBarcodeScannerOpen}
         onDetected={handleBarcodeDetected}
         continuous
+        errorFeedbackEnabled={barcodeUnknownSound}
       />
       <BarcodeCameraScanner
         open={customerScannerOpen}
