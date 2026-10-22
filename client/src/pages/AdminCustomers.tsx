@@ -1017,6 +1017,15 @@ function DeferredAccountPanel({ customer, language }: { customer: CustomerRow; l
   const balance = Number(customer.deferredBalance ?? 0);
   const accountEnabled = Boolean(customer.hasDeferredAccount);
   const parsedCreditLimit = Number(creditLimit);
+  const grantedCreditLimit = Number(customer.deferredCreditLimit ?? 0);
+  const creditUsagePercent = grantedCreditLimit > 0
+    ? Math.min(100, Math.max(0, (balance / grantedCreditLimit) * 100))
+    : 0;
+  const creditUsageColor = creditUsagePercent >= 90
+    ? "bg-rose-500"
+    : creditUsagePercent >= 70
+      ? "bg-amber-500"
+      : "bg-emerald-500";
   const entryLabels: Record<string, string> = language === "ar"
     ? { deferred_sale: "بيع آجل", payment: "تحصيل", adjustment: "تسوية رصيد" }
     : { deferred_sale: "Deferred sale", payment: "Collection", adjustment: "Balance adjustment" };
@@ -1033,6 +1042,28 @@ function DeferredAccountPanel({ customer, language }: { customer: CustomerRow; l
                 ? `المتاح: ${Number(customer.deferredCreditLimit ?? 0) > 0 ? Math.max(0, Number(customer.deferredCreditLimit) - balance).toFixed(3) : "غير محدد"} BD`
                 : `Available: ${Number(customer.deferredCreditLimit ?? 0) > 0 ? Math.max(0, Number(customer.deferredCreditLimit) - balance).toFixed(3) : "Unlimited"} BD`}
             </p>
+            {grantedCreditLimit > 0 ? (
+              <div className="mt-3 w-full max-w-[360px] space-y-1.5" aria-label={language === "ar" ? "نسبة استهلاك الحد الائتماني" : "Credit limit usage"}>
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-600">
+                  <span>{language === "ar" ? "استهلاك الحد الائتماني" : "Credit limit usage"}</span>
+                  <span className={creditUsagePercent >= 90 ? "text-rose-700" : creditUsagePercent >= 70 ? "text-amber-700" : "text-emerald-700"}>
+                    {creditUsagePercent.toFixed(0)}%
+                  </span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Number(creditUsagePercent.toFixed(0))}>
+                  <div className={`h-full rounded-full transition-[width] duration-300 ${creditUsageColor}`} style={{ width: `${creditUsagePercent}%` }} />
+                </div>
+                <p className="text-[10px] font-medium text-slate-500">
+                  {language === "ar"
+                    ? `${balance.toFixed(3)} من ${grantedCreditLimit.toFixed(3)} BD مستخدمة`
+                    : `${balance.toFixed(3)} of ${grantedCreditLimit.toFixed(3)} BD used`}
+                </p>
+              </div>
+            ) : (
+              <p className="mt-2 text-[10px] font-medium text-slate-500">
+                {language === "ar" ? "لا يوجد حد ائتماني محدد — الاستخدام غير محدود." : "No credit limit set — usage is unlimited."}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-[180px] space-y-1">
