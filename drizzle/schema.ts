@@ -861,6 +861,8 @@ export const storeProducts = mysqlTable("store_products", {
   price: decimal("price", { precision: 10, scale: 3 }).notNull(),
   /** سعر العرض بعد الخصم (اختياري — عند وجوده يظهر السعر الأصلي مشطوباً) */
   salePrice: decimal("salePrice", { precision: 10, scale: 3 }),
+  /** وحدة البيع التي ينطبق عليها العرض، مثل حبة أو كرتون */
+  saleUnitLabel: varchar("saleUnitLabel", { length: 40 }),
   /** تاريخ انتهاء العرض الخاص (اختياري — بعده يعود السعر الأصلي تلقائياً) */
   saleEndsAt: timestamp("saleEndsAt"),
   /** كمية محددة للعرض (اختياري — عند نفادها يتوقف العرض ويعود السعر الأصلي) */

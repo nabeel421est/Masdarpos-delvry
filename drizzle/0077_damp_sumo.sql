@@ -1,0 +1,1 @@
+ALTER TABLE `store_products` ADD `saleUnitLabel` varchar(40);

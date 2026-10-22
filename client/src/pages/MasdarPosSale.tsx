@@ -23,6 +23,7 @@ type PosSearchProduct = {
   barcode: string | null;
   price: string;
   salePrice: string | null;
+  saleUnitLabel: string | null;
   unitLabel: string | null;
   unitConversions: string | null;
   availableUnits?: string[] | null;
@@ -142,9 +143,12 @@ function getUnitConversionFactor(product: Pick<PosSearchProduct, "unitLabel" | "
 function getLinePricing(item: SaleLine) {
   const selectedConversion = parseUnitConversions(item.unitConversions).find((conversion) => conversion.label === item.selectedUnit);
   const independentUnitPrice = selectedConversion?.price;
-  const fallbackUnitPrice = independentUnitPrice ?? Number(item.salePrice ?? item.price ?? 0);
   const conversionFactor = getUnitConversionFactor(item, item.selectedUnit);
   const baseQuantity = item.quantity * conversionFactor;
+  const regularUnitPrice = independentUnitPrice ?? Number(item.price ?? 0) * conversionFactor;
+  const offerTargetsUnit = item.salePrice != null && (item.saleUnitLabel ?? item.unitLabel) === item.selectedUnit;
+  const offerUnitPrice = offerTargetsUnit ? Number(item.salePrice) : null;
+  const fallbackUnitPrice = offerUnitPrice ?? regularUnitPrice;
   const tiers = independentUnitPrice == null ? parseTiers(item.tierPrices) : null;
   const pricingQuantity = independentUnitPrice == null ? baseQuantity : item.quantity;
   const appliedTier = getAppliedQuantityTier(tiers, pricingQuantity);
@@ -152,7 +156,7 @@ function getLinePricing(item: SaleLine) {
     ...resolveQuantityTierPricing(tiers, pricingQuantity, fallbackUnitPrice),
     conversionFactor,
     baseQuantity,
-    selectedUnitPrice: round3(independentUnitPrice ?? (appliedTier?.price ?? fallbackUnitPrice) * conversionFactor),
+    selectedUnitPrice: round3(offerUnitPrice ?? independentUnitPrice ?? (appliedTier?.price ?? Number(item.price ?? 0)) * conversionFactor),
   };
 }
 

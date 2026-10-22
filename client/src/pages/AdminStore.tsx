@@ -89,6 +89,7 @@ type ProductRow = {
   description: string | null;
   price: string;
   salePrice: string | null;
+  saleUnitLabel: string | null;
   saleEndsAt: Date | null;
   saleQuantity: number | null;
   saleSoldCount: number;
@@ -138,6 +139,7 @@ const emptyForm = {
   description: "",
   price: "",
   salePrice: "",
+  saleUnitLabel: "",
   saleEndsAt: "",
   saleQuantity: "",
   saleOncePerDay: false,
@@ -378,6 +380,7 @@ export default function AdminStore() {
       description: p.description ?? "",
       price: String(Number(p.price)),
       salePrice: p.salePrice != null ? String(Number(p.salePrice)) : "",
+      saleUnitLabel: p.saleUnitLabel ?? p.unitLabel ?? "",
       saleEndsAt: p.saleEndsAt ? toLocalInputValue(new Date(p.saleEndsAt)) : "",
       saleQuantity: p.saleQuantity != null ? String(p.saleQuantity) : "",
       saleOncePerDay: p.saleOncePerDay ?? false,
@@ -657,7 +660,10 @@ export default function AdminStore() {
       return;
     }
     const salePrice = form.salePrice.trim() ? Number(form.salePrice) : null;
-    if (salePrice != null && (isNaN(salePrice) || salePrice < 0 || salePrice >= price)) {
+    const saleUnit = form.saleUnitLabel.trim();
+    const selectedUnitConversion = form.unitConversions.find((conversion) => conversion.label.trim() === saleUnit);
+    const regularSaleUnitPrice = selectedUnitConversion?.price ? Number(selectedUnitConversion.price) : price;
+    if (salePrice != null && (!saleUnit || isNaN(salePrice) || salePrice < 0 || salePrice >= regularSaleUnitPrice)) {
       toast.error(t("storeSalePriceInvalid"));
       return;
     }
@@ -764,6 +770,7 @@ export default function AdminStore() {
       description: form.description.trim() || null,
       price,
       salePrice,
+      saleUnitLabel: salePrice != null ? saleUnit : null,
       saleEndsAt,
       saleQuantity,
       saleOncePerDay: form.saleOncePerDay,
@@ -831,7 +838,10 @@ export default function AdminStore() {
     { title: t("storeWizardStepAdditional"), hint: t("storeWizardAdditionalHint"), icon: Barcode },
   ];
   const ActiveWizardIcon = wizardSteps[wizardStep].icon;
-  const hasSalePrice = form.salePrice.trim() !== "" && Number(form.salePrice) > 0;
+  const offerUnits = [form.unitLabel.trim(), ...form.unitConversions.map((conversion) => conversion.label.trim())].filter((unit, index, units) => unit && units.indexOf(unit) === index);
+  const selectedOfferConversion = form.unitConversions.find((conversion) => conversion.label.trim() === form.saleUnitLabel.trim());
+  const offerRegularPrice = selectedOfferConversion?.price.trim() ? Number(selectedOfferConversion.price) : Number(form.price);
+  const hasSalePrice = Boolean(form.saleUnitLabel.trim()) && form.salePrice.trim() !== "" && Number(form.salePrice) > 0;
   const isManufacturedProduct = form.productType === "manufactured";
   const isMaterialsProduct = usesRawMaterials(form.productType);
   const compositeProductOptions = (products ?? []).filter((product) => product.id !== editing?.id);
@@ -1345,11 +1355,22 @@ export default function AdminStore() {
 
                 {wizardStep === 2 && (
                   <div className="space-y-5">
+                    <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4">
+                      <Label className="text-blue-900">{language === "ar" ? "وحدة العرض" : "Offer unit"}</Label>
+                      <Select value={form.saleUnitLabel || "none"} onValueChange={(value) => setForm((current) => ({ ...current, saleUnitLabel: value === "none" ? "" : value, salePrice: value === "none" ? "" : current.salePrice }))}>
+                        <SelectTrigger className="mt-2 h-12 bg-white"><SelectValue placeholder={language === "ar" ? "حدد وحدة الصنف أولاً" : "Select the product unit first"} /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">{language === "ar" ? "حدد وحدة الصنف أولاً" : "Select a product unit first"}</SelectItem>
+                          {offerUnits.map((unit) => <SelectItem key={unit} value={unit}>{unit}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <p className="mt-2 text-[11px] text-blue-800/70">{language === "ar" ? "يجب تحديد الوحدة قبل إدخال سعر العرض." : "Select the unit before entering the offer price."}</p>
+                    </div>
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50 to-white p-4">
-                        <Label className="text-rose-700">{t("storeSalePrice")}</Label>
-                        <div className="relative mt-2"><Input type="number" min="0" step="0.001" dir="ltr" value={form.salePrice} onChange={(event) => setForm((value) => ({ ...value, salePrice: event.target.value }))} placeholder={t("storeSalePricePh")} className="h-12 ps-14 text-base font-bold" /><span className="absolute start-3 top-1/2 -translate-y-1/2 text-xs font-bold text-rose-600">BHD</span></div>
-                        {hasSalePrice && form.price && Number(form.price) > Number(form.salePrice) ? <p className="mt-2 text-[11px] font-semibold text-rose-600">{t("storeDiscountPreview").replace("{percent}", String(Math.round((1 - Number(form.salePrice) / Number(form.price)) * 100)))}</p> : <p className="mt-2 text-[11px] text-rose-700/70">{language === "ar" ? "اتركه فارغاً إذا لم يوجد عرض خاص." : "Leave empty when there is no special offer."}</p>}
+                      <div className={`rounded-2xl border p-4 ${form.saleUnitLabel ? "border-rose-200 bg-gradient-to-br from-rose-50 to-white" : "border-slate-200 bg-slate-50 opacity-70"}`}>
+                        <Label className={form.saleUnitLabel ? "text-rose-700" : "text-muted-foreground"}>{t("storeSalePrice")}</Label>
+                        <div className="relative mt-2"><Input type="number" min="0" step="0.001" dir="ltr" disabled={!form.saleUnitLabel} value={form.salePrice} onChange={(event) => setForm((value) => ({ ...value, salePrice: event.target.value }))} placeholder={form.saleUnitLabel ? t("storeSalePricePh") : (language === "ar" ? "حدد وحدة العرض أولاً" : "Select an offer unit first")} className="h-12 ps-14 text-base font-bold" /><span className="absolute start-3 top-1/2 -translate-y-1/2 text-xs font-bold text-rose-600">BHD</span></div>
+                        {hasSalePrice && offerRegularPrice > Number(form.salePrice) ? <p className="mt-2 text-[11px] font-semibold text-rose-600">{t("storeDiscountPreview").replace("{percent}", String(Math.round((1 - Number(form.salePrice) / offerRegularPrice) * 100)))}</p> : <p className="mt-2 text-[11px] text-rose-700/70">{language === "ar" ? "اتركه فارغاً إذا لم يوجد عرض خاص." : "Leave empty when there is no special offer."}</p>}
                       </div>
                       <div className={`rounded-2xl border p-4 transition-colors ${hasSalePrice ? "border-rose-200 bg-rose-50/50" : "border-slate-200 bg-slate-50 opacity-70"}`}>
                         <Label className={hasSalePrice ? "text-rose-700" : "text-muted-foreground"}>{t("storeSaleEndsAt")}</Label>

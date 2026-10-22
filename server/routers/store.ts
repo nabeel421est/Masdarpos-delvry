@@ -68,6 +68,7 @@ const productInput = z.object({
   description: z.string().max(500).optional().nullable(),
   price: z.number().min(0).max(9999999),
   salePrice: z.number().min(0).max(9999999).optional().nullable(),
+  saleUnitLabel: z.string().trim().max(40).optional().nullable(),
   saleEndsAt: z.number().int().optional().nullable(),
   saleQuantity: z.number().int().min(0).max(9999999).optional().nullable(),
   saleOncePerDay: z.boolean().default(false),
@@ -108,6 +109,15 @@ const bulkProductImportInput = z.object({
     isActive: z.boolean(),
   })).min(1).max(6000),
 });
+
+function validateSaleUnit(input: Pick<z.infer<typeof productInput>, "salePrice" | "saleUnitLabel" | "unitLabel" | "unitConversions">) {
+  if (input.salePrice == null) return;
+  const saleUnit = input.saleUnitLabel?.trim();
+  const units = [input.unitLabel?.trim(), ...(input.unitConversions ?? []).map((conversion) => conversion.label.trim())].filter(Boolean);
+  if (!saleUnit || !units.includes(saleUnit)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "حدد وحدة الصنف قبل تحديد سعر العرض" });
+  }
+}
 
 async function assertUniqueProductIdentity(
   input: Pick<z.infer<typeof productInput>, "productCode" | "barcode" | "unitConversions">,
@@ -304,6 +314,7 @@ export const storeRouter = router({
 
   create: adminSessionProcedure.input(productInput).mutation(async ({ input }) => {
     validateSalePrice(input.price, input.salePrice);
+    validateSaleUnit(input);
     validateTiers(input.tierPrices);
     validateUnitConversions(input.unitConversions, input.unitLabel);
     await assertUniqueProductIdentity(input);
@@ -319,6 +330,7 @@ export const storeRouter = router({
       description: input.description ?? null,
       price: String(input.price),
       salePrice: input.salePrice != null ? String(input.salePrice) : null,
+      saleUnitLabel: input.salePrice != null ? input.saleUnitLabel?.trim() || null : null,
       saleEndsAt: input.saleEndsAt != null ? new Date(input.saleEndsAt) : null,
       saleQuantity: input.saleQuantity ?? null,
       saleOncePerDay: input.saleOncePerDay,
@@ -364,6 +376,7 @@ export const storeRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "الصنف غير موجود" });
       }
       validateSalePrice(input.price, input.salePrice);
+      validateSaleUnit(input);
       validateTiers(input.tierPrices);
       validateUnitConversions(input.unitConversions, input.unitLabel);
       await assertUniqueProductIdentity(input, input.id);
@@ -384,6 +397,7 @@ export const storeRouter = router({
         description: input.description ?? null,
         price: String(input.price),
         salePrice: input.salePrice != null ? String(input.salePrice) : null,
+        saleUnitLabel: input.salePrice != null ? input.saleUnitLabel?.trim() || null : null,
         saleEndsAt: input.saleEndsAt != null ? new Date(input.saleEndsAt) : null,
         saleQuantity: input.saleQuantity ?? null,
         saleOncePerDay: input.saleOncePerDay,

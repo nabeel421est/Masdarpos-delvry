@@ -944,6 +944,8 @@ const posRouter = router({
           const baseUnitCost = Number(product.costPrice ?? 0);
           const saleUnitPrice = Number(product.salePrice ?? baseUnitPrice);
           const independentUnitPrice = selectedConversion?.price;
+          const selectedUnitLabel = selectedConversion?.label ?? product.unitLabel ?? null;
+          const offerUnitMatches = !product.saleUnitLabel || product.saleUnitLabel === selectedUnitLabel;
           const remainingSaleQuantity =
             product.saleQuantity == null
               ? null
@@ -952,6 +954,7 @@ const posRouter = router({
                   product.saleQuantity - Number(product.saleSoldCount ?? 0)
                 );
           const offerActive = Boolean(
+            offerUnitMatches &&
             product.salePrice != null &&
               saleUnitPrice < baseUnitPrice &&
               (!product.saleEndsAt ||
@@ -961,12 +964,13 @@ const posRouter = router({
           const tiers = independentUnitPrice == null ? parseTiers(product.tierPrices) : null;
           const pricingQuantity = selectedConversion && independentUnitPrice == null ? baseQuantity : item.quantity;
           const offerQuantity =
-            independentUnitPrice == null && !tiers && offerActive
-                ? remainingSaleQuantity == null
-                  ? pricingQuantity
-                  : Math.min(pricingQuantity, remainingSaleQuantity)
+            !tiers && offerActive
+              ? remainingSaleQuantity == null
+                ? pricingQuantity
+                : Math.min(pricingQuantity, remainingSaleQuantity)
               : 0;
-          const fallbackUnitPrice = independentUnitPrice ?? (offerActive ? saleUnitPrice : baseUnitPrice);
+          const regularUnitPrice = independentUnitPrice ?? baseUnitPrice;
+          const fallbackUnitPrice = offerActive ? saleUnitPrice : regularUnitPrice;
           const tierPricing = resolveQuantityTierPricing(
             tiers,
             pricingQuantity,
@@ -974,22 +978,24 @@ const posRouter = router({
           );
           const lineTotal = tiers
             ? tierPricing.total
-            : independentUnitPrice != null
-              ? round3(item.quantity * independentUnitPrice)
-            : round3(
+            : offerActive
+              ? round3(
                 offerQuantity * saleUnitPrice +
-                  (pricingQuantity - offerQuantity) * baseUnitPrice
-              );
-          const unitPrice = independentUnitPrice ?? (tierPricing.tier
-            ? tierPricing.unitPrice
-            : round3(lineTotal / item.quantity));
+                  (pricingQuantity - offerQuantity) * regularUnitPrice
+                )
+              : round3(pricingQuantity * regularUnitPrice);
+          const unitPrice = independentUnitPrice != null && !offerActive
+            ? independentUnitPrice
+            : tierPricing.tier
+              ? tierPricing.unitPrice
+              : round3(lineTotal / item.quantity);
           const appliedTierLabel = tierPricing.tier
             ? tierPricing.tier.maxQty == null
               ? `${tierPricing.tier.minQty}+`
               : `${tierPricing.tier.minQty}–${tierPricing.tier.maxQty}`
             : null;
           const savedAmount = round3(
-            Math.max(0, baseQuantity * baseUnitPrice - lineTotal)
+            Math.max(0, pricingQuantity * regularUnitPrice - lineTotal)
           );
           const unitCost = selectedConversion?.cost ?? round3(baseUnitCost * (selectedConversion?.factor ?? 1));
           const costTotal = round3(item.quantity * unitCost);
