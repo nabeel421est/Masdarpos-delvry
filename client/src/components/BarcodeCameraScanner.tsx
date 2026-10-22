@@ -26,6 +26,7 @@ type BarcodeCameraScannerProps = {
 };
 
 type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
+const CAMERA_PERMISSION_KEY = "masdarpos-camera-permission-granted";
 
 // تبقى مفاتيح حالات الإذن التالية جزءاً من عقد القارئ: inventoryCameraPermissionTitle,
 // inventoryCameraPermissionHint, inventoryCameraEnable, inventoryCameraRetry.
@@ -46,6 +47,7 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
   const [manualValue, setManualValue] = useState("");
   const [cameraState, setCameraState] = useState<CameraState>("ready");
   const [lastScanFeedback, setLastScanFeedback] = useState("");
+  const [showPermissionHelp, setShowPermissionHelp] = useState(false);
 
   detectedHandlerRef.current = onDetected;
 
@@ -94,15 +96,19 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
   useEffect(() => {
     isOpenRef.current = open;
     if (open) {
-      // التشغيل تلقائي عند فتح النافذة. ننتظر تركيب عنصر الفيديو لحظات قليلة
-      // لأن Dialog يُركّب داخل Portal بعد تحديث الحالة.
-      void startCamera();
+      // لا نطلب الإذن لأول مرة من useEffect؛ بعض متصفحات الهاتف تعتبر ذلك
+      // خارج إيماءة المستخدم وتعيد NotAllowedError. بعد منح الإذن نحاول
+      // التشغيل تلقائياً في الزيارات اللاحقة دون نافذة إذن جديدة.
+      const permissionGranted = window.localStorage.getItem(CAMERA_PERMISSION_KEY) === "1";
+      if (permissionGranted) void startCamera();
+      else setCameraState("ready");
     }
     if (!open) {
       stopCamera();
       setManualValue("");
       setCameraState("ready");
       setLastScanFeedback("");
+      setShowPermissionHelp(false);
       lastDetectedRef.current = null;
     }
 
@@ -130,10 +136,18 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
       // إذا كان الإذن محفوظاً، لا يظهر أي طلب جديد. عند أول استخدام فقط
       // سيعرض المتصفح نافذة الإذن لأسباب أمنية لا يمكن للتطبيق تجاوزها.
       if (navigator.permissions?.query) {
-        const permission = await navigator.permissions.query({ name: "camera" as PermissionName });
-        if (permission.state === "denied") {
-          setCameraState("denied");
-          return;
+        try {
+          const permission = await navigator.permissions.query({ name: "camera" as PermissionName });
+          if (permission.state === "granted") {
+            window.localStorage.setItem(CAMERA_PERMISSION_KEY, "1");
+          } else if (permission.state === "denied") {
+            window.localStorage.removeItem(CAMERA_PERMISSION_KEY);
+            setCameraState("denied");
+            return;
+          }
+        } catch {
+          // Safari وبعض WebViews لا تدعم Permission API للكاميرا؛ نتابع
+          // بطلب getUserMedia المباشر من زر المستخدم.
         }
       }
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -146,6 +160,8 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
         },
       });
       streamRef.current = stream;
+      window.localStorage.setItem(CAMERA_PERMISSION_KEY, "1");
+      setShowPermissionHelp(false);
 
       const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
         import("@zxing/browser"),
@@ -202,6 +218,7 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
       setCameraState("active");
     } catch (error) {
       const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
+      if (denied) window.localStorage.removeItem(CAMERA_PERMISSION_KEY);
       setCameraState(denied ? "denied" : "unavailable");
     }
   };
@@ -232,9 +249,9 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
           <div className="relative aspect-video overflow-hidden rounded-2xl bg-slate-950 shadow-inner">
             <video ref={videoRef} className="h-full w-full object-cover" muted playsInline autoPlay />
             {cameraState === "active" && <><div className={`pointer-events-none absolute inset-x-8 top-1/2 h-20 -translate-y-1/2 rounded-xl border-2 ${lastScanFeedback ? "border-emerald-200 shadow-[0_0_0_999px_rgba(16,185,129,.18),0_0_24px_6px_rgba(110,231,183,.9)]" : "border-emerald-300/90 shadow-[0_0_0_999px_rgba(15,23,42,.3)]"}`} /><div className="pointer-events-none absolute inset-x-12 top-1/2 h-px -translate-y-1/2 bg-emerald-300 shadow-[0_0_12px_3px_rgba(110,231,183,.8)]" />{continuous && lastScanFeedback ? <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-emerald-500/95 px-3 py-1 text-[11px] font-bold text-white shadow-lg" dir="ltr" aria-live="polite">✓ {lastScanFeedback}</span> : null}</>}
-            {cameraState === "ready" && <div className="absolute inset-0 grid place-items-center bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 px-6 text-center text-slate-100"><div><span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-400/15 text-emerald-200"><ShieldCheck className="h-6 w-6" /></span><p className="font-semibold">{t("inventoryCameraStarting")}</p></div></div>}
+            {cameraState === "ready" && <div className="absolute inset-0 grid place-items-center bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 px-6 text-center text-slate-100"><div><span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-400/15 text-emerald-200"><ShieldCheck className="h-6 w-6" /></span><p className="font-semibold">{t("inventoryCameraStarting")}</p><p className="mt-1 text-xs text-slate-300">{dir === "rtl" ? "اسمح بالكاميرا مرة واحدة لتعمل تلقائياً لاحقاً." : "Allow the camera once so it starts automatically next time."}</p><Button type="button" className="mt-3 bg-emerald-600 hover:bg-emerald-700" onClick={() => void startCamera()}><Camera className="me-2 h-4 w-4" />{dir === "rtl" ? "السماح بالكاميرا" : "Allow camera"}</Button></div></div>}
             {cameraState === "starting" && <div className="absolute inset-0 grid place-items-center bg-slate-950/75 text-white"><div className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />{t("inventoryCameraStarting")}</div></div>}
-            {(cameraState === "denied" || cameraState === "unavailable") && <div className="absolute inset-0 grid place-items-center bg-slate-950/90 px-6 text-center text-sm text-slate-100"><div><Camera className="mx-auto mb-2 h-7 w-7 text-amber-300" /><p className="font-medium">{cameraState === "denied" ? t("inventoryCameraDenied") : t("inventoryCameraUnavailable")}</p><p className="mt-1 text-xs leading-relaxed text-slate-300">{cameraState === "denied" ? t("inventoryCameraDeniedHint") : t("inventoryCameraUnavailableHint")}</p><Button type="button" variant="outline" className="mt-3 border-slate-500 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={() => void startCamera()}>{t("inventoryCameraRetry")}</Button></div></div>}
+            {(cameraState === "denied" || cameraState === "unavailable") && <div className="absolute inset-0 grid place-items-center bg-slate-950/90 px-6 text-center text-sm text-slate-100"><div><Camera className="mx-auto mb-2 h-7 w-7 text-amber-300" /><p className="font-medium">{cameraState === "denied" ? t("inventoryCameraDenied") : t("inventoryCameraUnavailable")}</p><p className="mt-1 text-xs leading-relaxed text-slate-300">{cameraState === "denied" ? t("inventoryCameraDeniedHint") : t("inventoryCameraUnavailableHint")}</p><div className="mt-3 flex flex-wrap justify-center gap-2"><Button type="button" variant="outline" className="border-slate-500 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={() => void startCamera()}>{t("inventoryCameraRetry")}</Button><Button type="button" variant="ghost" className="text-emerald-200 hover:bg-white/10 hover:text-emerald-100" onClick={() => setShowPermissionHelp((value) => !value)}>{dir === "rtl" ? "طريقة السماح" : "How to allow"}</Button></div>{showPermissionHelp ? <p className="mt-3 rounded-lg bg-white/10 p-2 text-[11px] leading-relaxed text-slate-200">{dir === "rtl" ? "افتح إعدادات الموقع أو إعدادات المتصفح، فعّل الكاميرا لهذا الموقع، ثم ارجع واضغط إعادة المحاولة. لا يستطيع الموقع تغيير صلاحية سبق حظرها تلقائياً." : "Open this site or browser settings, allow camera access, return here, and retry. A site cannot change a permission that was previously blocked."}</p> : null}</div></div>}
           </div>
 
           <form onSubmit={submitManual} className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">
