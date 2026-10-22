@@ -798,6 +798,8 @@ const posRouter = router({
           .max(8)
           .optional(),
         discount: z.number().min(0).max(1_000_000).default(0),
+        /** الإجمالي النهائي الذي اعتمده الكاشير بعد تعديل إجمالي الفاتورة. */
+        requestedTotal: z.number().finite().min(0).max(1_000_000).optional(),
         couponCode: z.string().trim().min(1).max(50).optional(),
         rewardRedemptionId: z.number().int().positive().optional(),
         deferredCreditOverridePin: z.string().trim().min(1).max(128).optional(),
@@ -1134,8 +1136,16 @@ const posRouter = router({
           }, 0)
           .toFixed(3)
       );
-      const total = Number(
+      const calculatedTotal = Number(
         (subtotal - discount + exclusiveTaxAmount).toFixed(3)
+      );
+      // يعتمد الدفع على الإجمالي الظاهر للكاشير، مع عدم السماح بتجاوزه
+      // أو النزول عن الضريبة الإضافية المحسوبة من الخادم.
+      const total = Number(
+        Math.min(
+          calculatedTotal,
+          Math.max(exclusiveTaxAmount, input.requestedTotal ?? calculatedTotal)
+        ).toFixed(3)
       );
       let paymentLines = input.paymentLines?.length
         ? input.paymentLines.map(line => ({

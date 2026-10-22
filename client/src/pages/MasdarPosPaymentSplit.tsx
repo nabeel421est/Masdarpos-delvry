@@ -898,6 +898,7 @@ export default function MasdarPosPaymentSplit() {
           }))) as Array<{ method: BackendPaymentMethod; amount: number; authRef?: string }>,
       applePayToken,
       discount: Number(((context.discount ?? 0) + rewardDiscount).toFixed(3)),
+      requestedTotal: Number(total.toFixed(3)),
       couponCode: context.couponCode,
       rewardRedemptionId: rewardRedemptionId ?? undefined,
       deferredCreditOverridePin:
