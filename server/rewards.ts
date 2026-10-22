@@ -137,7 +137,9 @@ export async function awardRewardPoints(input: { customerId?: number | null; amo
       calculationAmount,
       resolveRewardEarningMultiplier(earningTiers, previousAmount),
       resolveRewardEarningMultiplier(earningTiers, calculationAmount),
-      Number(program.minimumSpend),
+      // في الوضع التراكمي يبدأ العميل باكتساب النقاط من أول فاتورة؛
+      // الحد الأدنى للفوترة المنفردة لا يمنع تراكم نقاط العميل الجديد.
+      0,
     );
   } else {
     if (saleAmount < Number(program.minimumSpend)) return { points: 0, alreadyAwarded: false };
