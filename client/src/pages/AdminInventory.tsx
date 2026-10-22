@@ -582,7 +582,7 @@ export default function AdminInventory() {
         else if (parsedStock != null && (!Number.isInteger(parsedStock) || parsedStock < 0)) error = language === "ar" ? "الكمية غير صالحة" : "Invalid quantity";
         else if (seen.has(identity)) error = language === "ar" ? "باركود أو رمز مكرر في الملف" : "Duplicate barcode or code";
         seen.add(identity);
-        return { rowNumber: index + 2, name, nameEn: text(cell(record, ["الاسم بالإنجليزية", "nameen", "name en", "english name"])) || null, productCode, barcode, category: text(cell(record, ["الفئات الأساسية", "category", "categories"])) || null, taxCategory, taxType, costPrice: costPrice || null, price, stockQuantity: parsedStock == null ? null : parsedStock, unitLabel: text(cell(record, ["الوحدة", "unit", "unit label"])) || null, isActive: !/غير نشط|inactive|disabled/i.test(text(cell(record, ["الحالة", "status"]))), error };
+        return { rowNumber: index + 2, name, nameEn: text(cell(record, ["الاسم بالإنجليزية", "nameen", "name en", "english name"])) || null, productCode, barcode, category: text(cell(record, ["الفئات الأساسية", "category", "categories"])) || null, taxCategory, taxType, costPrice: costPrice || null, price, stockQuantity: parsedStock == null ? null : parsedStock, unitLabel: text(cell(record, ["الوحدة", "unit", "unit label"])) || null, isActive: false, error };
       });
       setCatalogRows(rows);
       setCatalogOpen(true);

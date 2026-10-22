@@ -5260,7 +5260,8 @@ export async function bulkImportStoreProducts(rows: BulkStoreProductImportRow[])
         price: row.price,
         stockQuantity: row.stockQuantity ?? null,
         unitLabel: row.unitLabel ?? null,
-        isActive: row.isActive ?? true,
+        // الاستيراد يضيف الصنف إلى الإدارة فقط؛ النشر للمتجر قرار إداري صريح.
+        isActive: row.isActive ?? false,
       } as const;
       if (current) {
         await tx.update(storeProducts).set(values).where(eq(storeProducts.id, current.id));

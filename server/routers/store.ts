@@ -88,7 +88,8 @@ const productInput = z.object({
   category: z.string().max(100).optional().nullable(),
   categoryId: z.number().int().optional().nullable(),
   sortOrder: z.number().int().default(0),
-  isActive: z.boolean().default(true),
+  // لا يُنشر الصنف الجديد للمتجر إلا بعد اعتماد الإدارة صراحةً.
+  isActive: z.boolean().default(false),
   suppliers: z.array(productSupplierSchema).max(10).default([]),
   compositeItems: z.array(compositeItemSchema).max(50).default([]),
 });
@@ -106,7 +107,7 @@ const bulkProductImportInput = z.object({
     price: z.string().regex(/^\d+(\.\d{1,3})?$/),
     stockQuantity: z.number().int().min(0).max(9999999).nullable(),
     unitLabel: z.string().trim().max(40).nullable(),
-    isActive: z.boolean(),
+    isActive: z.boolean().default(false),
   })).min(1).max(6000),
 });
 

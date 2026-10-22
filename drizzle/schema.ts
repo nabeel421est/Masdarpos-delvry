@@ -905,8 +905,8 @@ export const storeProducts = mysqlTable("store_products", {
   categoryId: int("categoryId"),
   /** ترتيب العرض (الأصغر أولاً) */
   sortOrder: int("sortOrder").default(0).notNull(),
-  /** مفعل: يظهر للعملاء */
-  isActive: boolean("isActive").default(true).notNull(),
+  /** إظهار الصنف للعملاء في المتجر — مخفي افتراضياً حتى تعتمده الإدارة */
+  isActive: boolean("isActive").default(false).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
