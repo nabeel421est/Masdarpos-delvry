@@ -1671,7 +1671,7 @@ export default function MasdarPosPaymentSplit() {
                 ? `إجمالي العملية: ${money(total)} د.ب`
                 : `Transaction total: ${money(total)} BHD`}
             </div>
-            {selectedCustomer ? <div className="relative mt-3 grid grid-cols-2 gap-2 text-start">
+            {customerId ? <div className="relative mt-3 grid grid-cols-2 gap-2 text-start">
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2"><p className="text-[10px] font-semibold text-emerald-700">{isArabic ? "النقاط المكتسبة" : "Earned points"}</p><p className="mt-0.5 font-mono text-lg font-black text-emerald-800">+{successEarnedPoints}</p></div>
               <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2"><p className="text-[10px] font-semibold text-sky-700">{isArabic ? "الرصيد الحالي" : "Current balance"}</p><p className="mt-0.5 font-mono text-lg font-black text-sky-800">{successPointsBalance ?? customerRewardsQuery.data?.points ?? 0}</p></div>
             </div> : null}

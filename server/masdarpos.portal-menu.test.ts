@@ -124,6 +124,9 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain('sessionStorage.setItem("masdarpos-payment-context"');
     expect(saleSource).toContain('sessionStorage.setItem("masdarpos-sale-return"');
     expect(saleSource).toContain('sessionStorage.getItem("masdarpos-sale-return")');
+    expect(saleSource).toContain("const proceedToPayment = (customerIdOverride?: number)");
+    expect(saleSource).toContain("window.setTimeout(() => proceedToPayment(customer.id), 0)");
+    expect(saleSource).toContain("customerId: paymentCustomerId");
     expect(paymentSource).toContain('sessionStorage.getItem("masdarpos-payment-context")');
     expect(paymentSource).toContain("trpc.pos.completeSale.useMutation");
     expect(paymentSource).toContain("تقسيم الدفع على وسائل متعددة");
@@ -131,6 +134,7 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(paymentSource).toContain("المبلغ المتبقي");
     expect(paymentSource).toContain("إجمالي المستحق");
     expect(paymentSource).toContain("إتمام العملية");
+    expect(paymentSource).toContain("{customerId ? <div className=\"relative mt-3 grid grid-cols-2 gap-2 text-start\">");
     expect(paymentSource).toContain('navigate("/masdar-pos/login")');
     expect(paymentSource).toContain("paymentLines: isDeferred ? [{ method: \"deferred\", amount: total }]");
     expect(paymentSource).toContain('label: "بنفت"');

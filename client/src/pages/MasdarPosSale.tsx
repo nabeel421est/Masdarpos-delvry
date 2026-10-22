@@ -390,7 +390,7 @@ export default function MasdarPosSale() {
       setCountrySearch("");
       if (continueAfterCustomerCreate) {
         setContinueAfterCustomerCreate(false);
-        window.setTimeout(proceedToPayment, 0);
+        window.setTimeout(() => proceedToPayment(customer.id), 0);
       }
     },
     onError: (error) => toast.error(error.message),
@@ -1053,12 +1053,13 @@ export default function MasdarPosSale() {
     proceedToPayment();
   };
 
-  const proceedToPayment = () => {
+  const proceedToPayment = (customerIdOverride?: number) => {
+    const paymentCustomerId = customerIdOverride ?? selectedCustomer?.id ?? null;
 
     try {
       sessionStorage.setItem("masdarpos-payment-context", JSON.stringify({
         terminalId: activeTerminalId,
-        customerId: selectedCustomer?.id ?? null,
+        customerId: paymentCustomerId,
         items: cart.map((item) => ({ productId: item.id, quantity: item.quantity, unitLabel: item.selectedUnit || undefined })),
         subtotal,
         discount: effectiveManualDiscount,
@@ -1067,7 +1068,7 @@ export default function MasdarPosSale() {
       }));
       sessionStorage.setItem("masdarpos-sale-return", JSON.stringify({
         cart,
-        customerId: selectedCustomer?.id ?? null,
+        customerId: paymentCustomerId,
         customerSearch,
         discountInput,
         couponInput,
@@ -1079,7 +1080,7 @@ export default function MasdarPosSale() {
     } catch {
       // يظل الانتقال متاحاً في البيئات التي لا توفر تخزين الجلسة.
     }
-    navigate(`/masdar-pos/payment?terminalId=${activeTerminalId || ""}&total=${cartTotal}&items=${cart.length}&customerId=${selectedCustomer?.id ?? ""}&cashier=${encodeURIComponent(cashierName)}`);
+    navigate(`/masdar-pos/payment?terminalId=${activeTerminalId || ""}&total=${cartTotal}&items=${cart.length}&customerId=${paymentCustomerId ?? ""}&cashier=${encodeURIComponent(cashierName)}`);
   };
 
   const confirmRequiredCustomer = () => {
@@ -1098,7 +1099,7 @@ export default function MasdarPosSale() {
     selectCustomer(matches[0]);
     setCustomerRequirementOpen(false);
     toast.success(isArabic ? `تم اختيار ${matches[0].name} ومتابعة الفاتورة.` : `${matches[0].name} selected. Continuing the invoice.`);
-    window.setTimeout(proceedToPayment, 0);
+    window.setTimeout(() => proceedToPayment(matches[0].id), 0);
   };
 
   if ((loading && !hasOfflineSession) || (!isAuthenticated && !canUseOffline)) {
