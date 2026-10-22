@@ -1506,6 +1506,18 @@ const posRouter = router({
         changeAmount,
         notes: input.notes ?? null,
       });
+      if (customer?.phone && earnedReward.pointsBalance != null) {
+        void notifyPosRewardWhatsApp({
+          customer: {
+            name: customer.name,
+            phone: customer.phone,
+            preferredLanguage: customer.preferredLanguage,
+          },
+          invoiceNumber,
+          earnedPoints: earnedReward.points,
+          pointsBalance: earnedReward.pointsBalance,
+        });
+      }
       return {
         success: true,
         saleId,
@@ -5672,6 +5684,36 @@ export async function notifyNewCustomerWelcome(customer: {
   }
 }
 
+/** إرسال ملخص نقاط الفاتورة بعد نجاح حفظها دون تعطيل عملية البيع عند تعذر واتساب. */
+export async function notifyPosRewardWhatsApp(input: {
+  customer: {
+    name: string;
+    phone: string;
+    preferredLanguage?: "ar" | "en" | null;
+  };
+  invoiceNumber: string;
+  earnedPoints: number;
+  pointsBalance: number;
+}): Promise<{ sent: boolean; reason?: string }> {
+  try {
+    const kind: WaTemplateKind = input.customer.preferredLanguage === "en" ? "rewardEn" : "reward";
+    const { template, enabled } = await readWaTemplate(kind);
+    if (!enabled) return { sent: false, reason: "disabled" };
+    const message = renderWaTemplate(template, {
+      customerName: input.customer.name,
+      invoiceNumber: input.invoiceNumber,
+      earnedPoints: input.earnedPoints,
+      pointsBalance: input.pointsBalance,
+    });
+    if (!message) return { sent: false, reason: "empty_message" };
+    const sent = await wa.trySendWhatsAppMessage(input.customer.phone, message, "pos_reward_points");
+    return { sent, reason: sent ? undefined : "send_failed" };
+  } catch (error) {
+    console.error("[WA] notifyPosRewardWhatsApp failed", error);
+    return { sent: false, reason: "service_error" };
+  }
+}
+
 const customersRouter = router({
   // قائمة جميع العملاء مع عدد الطلبات (للوحة الإدارة)
   list: adminSessionProcedure.query(async () => {
@@ -8183,6 +8225,8 @@ export async function readDeliveryOptionsConfig(): Promise<
 export const WA_TEMPLATE_KINDS = [
   "welcome",
   "welcomeEn",
+  "reward",
+  "rewardEn",
   "approved",
   "rejected",
   "accepted",
@@ -8195,6 +8239,8 @@ export type WaTemplateKind = (typeof WA_TEMPLATE_KINDS)[number];
 export const WA_TEMPLATE_KEYS = {
   welcome: "wa_template_customer_welcome",
   welcomeEn: "wa_template_customer_welcome_en",
+  reward: "wa_template_pos_reward",
+  rewardEn: "wa_template_pos_reward_en",
   approved: "wa_template_order_approved",
   rejected: "wa_template_order_rejected",
   accepted: "wa_template_order_accepted",
@@ -8207,6 +8253,8 @@ export const WA_TEMPLATE_KEYS = {
   deliveredEnabled: "wa_template_order_delivered_enabled",
   welcomeEnabled: "wa_template_customer_welcome_enabled",
   welcomeEnEnabled: "wa_template_customer_welcome_en_enabled",
+  rewardEnabled: "wa_template_pos_reward_enabled",
+  rewardEnEnabled: "wa_template_pos_reward_en_enabled",
 } as const;
 
 /** المتغيّرات المتاحة للمديرين داخل القوالب */
@@ -8227,6 +8275,16 @@ export const WA_TEMPLATE_VARIABLES = [
     key: "{{invoiceNumber}}",
     labelAr: "رقم الفاتورة",
     labelEn: "Invoice number",
+  },
+  {
+    key: "{{earnedPoints}}",
+    labelAr: "النقاط المكتسبة",
+    labelEn: "Earned points",
+  },
+  {
+    key: "{{pointsBalance}}",
+    labelAr: "الرصيد الإجمالي للنقاط",
+    labelEn: "Total points balance",
   },
   { key: "{{status}}", labelAr: "حالة الطلب", labelEn: "Order status" },
 ] as const;
@@ -8252,10 +8310,18 @@ export const DEFAULT_WA_WELCOME_TEMPLATE =
 export const DEFAULT_WA_WELCOME_EN_TEMPLATE =
   "Dear customer {{customerName}}\nWelcome to Masdar Rewards Program.\nTo view your reward points,\nplease log in to the customer portal,\nwhere you can view orders, track deliveries,\nand review your earned reward points:\n\nhttps://delivdash-fptcqsw5.manus.space/customer\nFor inquiries and support\nCustomer Service\n33030137";
 
+export const DEFAULT_WA_REWARD_TEMPLATE =
+  "عزيزي العميل {{customerName}}،\nشكراً لإتمام فاتورتك رقم {{invoiceNumber}} من مصدر.\nتمت إضافة {{earnedPoints}} نقطة إلى حسابك.\nرصيدك الإجمالي الحالي: {{pointsBalance}} نقطة.\n\nيمكنك متابعة نقاطك وطلباتك من خلال:\nhttps://delivdash-fptcqsw5.manus.space/customer";
+
+export const DEFAULT_WA_REWARD_EN_TEMPLATE =
+  "Dear {{customerName}},\nThank you for completing invoice {{invoiceNumber}} with Masdar.\n{{earnedPoints}} points were added to your account.\nYour current total balance is {{pointsBalance}} points.\n\nView your points and orders at:\nhttps://delivdash-fptcqsw5.manus.space/customer";
+
 /** خرائط القوالب الافتراضية ومفاتيحها لكل نوع */
 export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, string> = {
   welcome: DEFAULT_WA_WELCOME_TEMPLATE,
   welcomeEn: DEFAULT_WA_WELCOME_EN_TEMPLATE,
+  reward: DEFAULT_WA_REWARD_TEMPLATE,
+  rewardEn: DEFAULT_WA_REWARD_EN_TEMPLATE,
   approved: DEFAULT_WA_APPROVED_TEMPLATE,
   rejected: DEFAULT_WA_REJECTED_TEMPLATE,
   accepted: DEFAULT_WA_ACCEPTED_TEMPLATE,
@@ -8266,6 +8332,8 @@ export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, string> = {
 const WA_TEMPLATE_SETTING_KEY: Record<WaTemplateKind, string> = {
   welcome: WA_TEMPLATE_KEYS.welcome,
   welcomeEn: WA_TEMPLATE_KEYS.welcomeEn,
+  reward: WA_TEMPLATE_KEYS.reward,
+  rewardEn: WA_TEMPLATE_KEYS.rewardEn,
   approved: WA_TEMPLATE_KEYS.approved,
   rejected: WA_TEMPLATE_KEYS.rejected,
   accepted: WA_TEMPLATE_KEYS.accepted,
@@ -8276,6 +8344,8 @@ const WA_TEMPLATE_SETTING_KEY: Record<WaTemplateKind, string> = {
 const WA_TEMPLATE_ENABLED_KEY: Record<WaTemplateKind, string> = {
   welcome: WA_TEMPLATE_KEYS.welcomeEnabled,
   welcomeEn: WA_TEMPLATE_KEYS.welcomeEnEnabled,
+  reward: WA_TEMPLATE_KEYS.rewardEnabled,
+  rewardEn: WA_TEMPLATE_KEYS.rewardEnEnabled,
   approved: WA_TEMPLATE_KEYS.approvedEnabled,
   rejected: WA_TEMPLATE_KEYS.rejectedEnabled,
   accepted: WA_TEMPLATE_KEYS.acceptedEnabled,
@@ -8296,6 +8366,8 @@ export function renderWaTemplate(
     driverName?: string | null;
     driverPhone?: string | null;
     invoiceNumber?: string | null;
+    earnedPoints?: string | number | null;
+    pointsBalance?: string | number | null;
     status?: string | null;
   }
 ): string {
@@ -8309,11 +8381,13 @@ export function renderWaTemplate(
     driverName: vars.driverName ?? "",
     driverPhone: vars.driverPhone ?? "",
     invoiceNumber: vars.invoiceNumber ?? "",
+    earnedPoints: String(vars.earnedPoints ?? ""),
+    pointsBalance: String(vars.pointsBalance ?? ""),
     status: vars.status ?? "",
   };
   return template
     .replace(
-      /\{\{\s*(customerName|customer name|orderNumber|total|reason|zone|paymentMethod|driverName|driverPhone|invoiceNumber|status)\s*\}\}/g,
+      /\{\{\s*(customerName|customer name|orderNumber|total|reason|zone|paymentMethod|driverName|driverPhone|invoiceNumber|earnedPoints|pointsBalance|status)\s*\}\}/g,
       (_m, k: string) => map[k === "customer name" ? "customerName" : k] ?? ""
     )
     .trim();

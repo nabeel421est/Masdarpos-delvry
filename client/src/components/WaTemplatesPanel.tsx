@@ -24,7 +24,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 /** أنواع قوالب رسائل واتساب المدعومة (مطابقة لـ WA_TEMPLATE_KINDS في الخادم) */
-export const WA_KINDS = ["welcome", "welcomeEn", "approved", "rejected", "accepted", "inDelivery", "delivered"] as const;
+export const WA_KINDS = ["welcome", "welcomeEn", "reward", "rewardEn", "approved", "rejected", "accepted", "inDelivery", "delivered"] as const;
 export type WaKind = (typeof WA_KINDS)[number];
 
 /** إعدادات العرض لكل نوع قالب: عنوان، أيقونة، ألوان، والمتغيّرات غير المناسبة */
@@ -34,6 +34,8 @@ const WA_KIND_META: Record<
     labelKey:
       | "waWelcomeTemplate"
       | "waWelcomeEnTemplate"
+      | "waRewardTemplate"
+      | "waRewardEnTemplate"
       | "waApprovedTemplate"
       | "waRejectedTemplate"
       | "waAcceptedTemplate"
@@ -42,6 +44,8 @@ const WA_KIND_META: Record<
     hintKey:
       | "waStageWelcomeHint"
       | "waStageWelcomeEnHint"
+      | "waStageRewardHint"
+      | "waStageRewardEnHint"
       | "waStageApprovedHint"
       | "waStageRejectedHint"
       | "waStageAcceptedHint"
@@ -71,6 +75,24 @@ const WA_KIND_META: Record<
     iconColor: "text-indigo-600",
     iconBg: "bg-indigo-100",
     hiddenVars: ["{{orderNumber}}", "{{total}}", "{{reason}}", "{{zone}}", "{{paymentMethod}}", "{{driverName}}", "{{driverPhone}}", "{{invoiceNumber}}", "{{status}}"],
+  },
+  reward: {
+    labelKey: "waRewardTemplate",
+    hintKey: "waStageRewardHint",
+    icon: Gift,
+    wrap: "border-amber-200 bg-amber-50/40",
+    iconColor: "text-amber-600",
+    iconBg: "bg-amber-100",
+    hiddenVars: ["{{orderNumber}}", "{{total}}", "{{reason}}", "{{zone}}", "{{paymentMethod}}", "{{driverName}}", "{{driverPhone}}", "{{status}}"],
+  },
+  rewardEn: {
+    labelKey: "waRewardEnTemplate",
+    hintKey: "waStageRewardEnHint",
+    icon: Gift,
+    wrap: "border-orange-200 bg-orange-50/40",
+    iconColor: "text-orange-600",
+    iconBg: "bg-orange-100",
+    hiddenVars: ["{{orderNumber}}", "{{total}}", "{{reason}}", "{{zone}}", "{{paymentMethod}}", "{{driverName}}", "{{driverPhone}}", "{{status}}"],
   },
   approved: {
     labelKey: "waApprovedTemplate",
@@ -163,6 +185,8 @@ export default function WaTemplatesPanel() {
       driverName: "خالد العلي",
       driverPhone: "+97333000111",
       invoiceNumber: "INV-45210",
+      earnedPoints: "25",
+      pointsBalance: "180",
       status: t("waStageInDelivery"),
     }),
     [t]
@@ -179,6 +203,8 @@ export default function WaTemplatesPanel() {
       .replace(/\{\{\s*driverName\s*\}\}/g, sampleVars.driverName)
       .replace(/\{\{\s*driverPhone\s*\}\}/g, sampleVars.driverPhone)
       .replace(/\{\{\s*invoiceNumber\s*\}\}/g, sampleVars.invoiceNumber)
+      .replace(/\{\{\s*earnedPoints\s*\}\}/g, sampleVars.earnedPoints)
+      .replace(/\{\{\s*pointsBalance\s*\}\}/g, sampleVars.pointsBalance)
       .replace(/\{\{\s*status\s*\}\}/g, sampleVars.status);
 
   const setDraft = (kind: WaKind, patch: Partial<{ template: string; enabled: boolean }>) =>

@@ -22,7 +22,7 @@ vi.mock("./whatsappService", async (importOriginal) => {
 });
 
 import * as db from "./db";
-import { appRouter, notifyNewCustomerWelcome, renderWaTemplate, WA_TEMPLATE_KEYS } from "./routers";
+import { appRouter, notifyNewCustomerWelcome, notifyPosRewardWhatsApp, renderWaTemplate, WA_TEMPLATE_KEYS } from "./routers";
 import { registerVerifiedCustomer } from "./test-helpers";
 
 function makeCtx() {
@@ -153,7 +153,7 @@ afterAll(async () => {
 describe("دالة عرض قوالب واتساب", () => {
   it("تستبدل جميع المتغيّرات المدعومة", () => {
     const out = renderWaTemplate(
-      "{{customerName}} | {{orderNumber}} | {{total}} | {{reason}} | {{zone}} | {{paymentMethod}}",
+      "{{customerName}} | {{orderNumber}} | {{total}} | {{reason}} | {{zone}} | {{paymentMethod}} | {{earnedPoints}} | {{pointsBalance}}",
       {
         customerName: "سالم",
         orderNumber: "ORD-1",
@@ -161,9 +161,11 @@ describe("دالة عرض قوالب واتساب", () => {
         reason: "سبب",
         zone: "المحرق",
         paymentMethod: "بنفت",
+        earnedPoints: 25,
+        pointsBalance: 180,
       }
     );
-    expect(out).toBe("سالم | ORD-1 | 3.000 د.ب | سبب | المحرق | بنفت");
+    expect(out).toBe("سالم | ORD-1 | 3.000 د.ب | سبب | المحرق | بنفت | 25 | 180");
   });
 
   it("تستبدل المتغيّرات المفقودة بنص فارغ ولا تترك أقواساً", () => {
@@ -186,6 +188,22 @@ describe("دالة عرض قوالب واتساب", () => {
       await database.delete(appSettings).where(eq(appSettings.settingKey, WA_TEMPLATE_KEYS.welcome));
       await database.delete(appSettings).where(eq(appSettings.settingKey, WA_TEMPLATE_KEYS.welcomeEnabled));
     }
+  });
+
+  it("ترسل رسالة الفاتورة بالنقاط المكتسبة والرصيد الإجمالي", async () => {
+    const result = await notifyPosRewardWhatsApp({
+      customer: { name: "عميل المكافآت", phone: "97333030137", preferredLanguage: "ar" },
+      invoiceNumber: "INV-REWARD-1",
+      earnedPoints: 12,
+      pointsBalance: 87,
+    });
+    expect(result.sent).toBe(true);
+    expect(waCalls.at(-1)).toMatchObject({
+      phone: "97333030137",
+      type: "pos_reward_points",
+    });
+    expect(waCalls.at(-1)?.message).toContain("12");
+    expect(waCalls.at(-1)?.message).toContain("87");
   });
 
   it("ترسل قالب الترحيب الإنجليزي للعميل الذي يفضّل الإنجليزية", async () => {
@@ -212,10 +230,16 @@ describe("قوالب واتساب من لوحة الإدارة", () => {
     expect(res.rejectedTemplate).toContain("{{reason}}");
     expect(res.variables.length).toBeGreaterThanOrEqual(6);
     // قالب الترحيب وقوالب مراحل الطلب موجودة مع قوالب افتراضية غير فارغة
-    expect(res.kinds).toEqual(["welcome", "welcomeEn", "approved", "rejected", "accepted", "inDelivery", "delivered"]);
+    expect(res.kinds).toEqual(["welcome", "welcomeEn", "reward", "rewardEn", "approved", "rejected", "accepted", "inDelivery", "delivered"]);
     for (const kind of res.kinds) {
       expect(res.templates[kind].template.trim().length).toBeGreaterThan(0);
-      expect(res.templates[kind].defaultTemplate).toContain(kind === "welcome" || kind === "welcomeEn" ? "{{customerName}}" : "{{orderNumber}}");
+      expect(res.templates[kind].defaultTemplate).toContain(
+        kind === "welcome" || kind === "welcomeEn"
+          ? "{{customerName}}"
+          : kind === "reward" || kind === "rewardEn"
+            ? "{{earnedPoints}}"
+            : "{{orderNumber}}"
+      );
     }
   });
 
