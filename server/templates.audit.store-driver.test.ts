@@ -187,6 +187,21 @@ describe("دالة عرض قوالب واتساب", () => {
       await database.delete(appSettings).where(eq(appSettings.settingKey, WA_TEMPLATE_KEYS.welcomeEnabled));
     }
   });
+
+  it("ترسل قالب الترحيب الإنجليزي للعميل الذي يفضّل الإنجليزية", async () => {
+    await db.setAppSetting(WA_TEMPLATE_KEYS.welcomeEn, "Dear {{customerName}}, welcome to Masdar Rewards");
+    await db.setAppSetting(WA_TEMPLATE_KEYS.welcomeEnEnabled, "1");
+    const result = await notifyNewCustomerWelcome({ name: "John Smith", phone: "97333030138", preferredLanguage: "en" });
+    expect(result.sent).toBe(true);
+    expect(waCalls.at(-1)?.message).toBe("Dear John Smith, welcome to Masdar Rewards");
+    const database = await db.getDb();
+    if (database) {
+      const { appSettings } = await import("../drizzle/schema");
+      const { eq } = await import("drizzle-orm");
+      await database.delete(appSettings).where(eq(appSettings.settingKey, WA_TEMPLATE_KEYS.welcomeEn));
+      await database.delete(appSettings).where(eq(appSettings.settingKey, WA_TEMPLATE_KEYS.welcomeEnEnabled));
+    }
+  });
 });
 
 describe("قوالب واتساب من لوحة الإدارة", () => {
@@ -197,10 +212,10 @@ describe("قوالب واتساب من لوحة الإدارة", () => {
     expect(res.rejectedTemplate).toContain("{{reason}}");
     expect(res.variables.length).toBeGreaterThanOrEqual(6);
     // قالب الترحيب وقوالب مراحل الطلب موجودة مع قوالب افتراضية غير فارغة
-    expect(res.kinds).toEqual(["welcome", "approved", "rejected", "accepted", "inDelivery", "delivered"]);
+    expect(res.kinds).toEqual(["welcome", "welcomeEn", "approved", "rejected", "accepted", "inDelivery", "delivered"]);
     for (const kind of res.kinds) {
       expect(res.templates[kind].template.trim().length).toBeGreaterThan(0);
-      expect(res.templates[kind].defaultTemplate).toContain(kind === "welcome" ? "{{customerName}}" : "{{orderNumber}}");
+      expect(res.templates[kind].defaultTemplate).toContain(kind === "welcome" || kind === "welcomeEn" ? "{{customerName}}" : "{{orderNumber}}");
     }
   });
 

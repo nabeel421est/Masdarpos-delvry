@@ -5656,9 +5656,11 @@ function parseCustomerAdminProfile(raw: string | null) {
 export async function notifyNewCustomerWelcome(customer: {
   name: string;
   phone: string;
+  preferredLanguage?: "ar" | "en" | null;
 }): Promise<{ sent: boolean; reason?: string }> {
   try {
-    const { template, enabled } = await readWaTemplate("welcome");
+    const kind: WaTemplateKind = customer.preferredLanguage === "en" ? "welcomeEn" : "welcome";
+    const { template, enabled } = await readWaTemplate(kind);
     if (!enabled) return { sent: false, reason: "disabled" };
     const message = renderWaTemplate(template, { customerName: customer.name });
     if (!message) return { sent: false, reason: "empty_message" };
@@ -5692,6 +5694,7 @@ const customersRouter = router({
       z.object({
         name: z.string().min(2),
         phone: z.string().min(8),
+        preferredLanguage: z.enum(["ar", "en"]).default("ar"),
         password: z.string().min(6),
         country: z.string().min(1),
         city: z.string().min(1),
@@ -5729,6 +5732,7 @@ const customersRouter = router({
       const id = await db.createCustomer({
         name: input.name,
         phone: input.phone,
+        preferredLanguage: input.preferredLanguage,
         passwordHash,
         country: input.country,
         city: input.city,
@@ -5744,7 +5748,7 @@ const customersRouter = router({
         deferredCreditLimit: (input.deferredCreditLimit ?? 0).toFixed(3),
       });
       // لا نعطل إنشاء الحساب إذا كانت خدمة واتساب غير متصلة أو غير مهيأة.
-      void notifyNewCustomerWelcome({ name: input.name, phone: input.phone });
+      void notifyNewCustomerWelcome({ name: input.name, phone: input.phone, preferredLanguage: input.preferredLanguage });
       return { id: id as number, name: input.name, phone: input.phone };
     }),
   // تعديل بيانات العميل من لوحة الإدارة
@@ -5754,6 +5758,7 @@ const customersRouter = router({
         id: z.number(),
         name: z.string().min(2),
         phone: z.string().min(8),
+        preferredLanguage: z.enum(["ar", "en"]).default("ar"),
         country: z.string().min(1),
         city: z.string().min(1),
         flat: z.string().min(1),
@@ -5795,6 +5800,7 @@ const customersRouter = router({
       const updates: Parameters<typeof db.adminUpdateCustomer>[1] = {
         name: input.name,
         phone: input.phone,
+        preferredLanguage: input.preferredLanguage,
         country: input.country,
         city: input.city,
         flat: input.flat,
@@ -5832,6 +5838,7 @@ const customersRouter = router({
       z.object({
         name: z.string().trim().min(2).max(180),
         phone: z.string().trim().min(8).max(32),
+        preferredLanguage: z.enum(["ar", "en"]).default("ar"),
         country: z.string().trim().min(1).max(80).default("البحرين"),
         city: z.string().trim().max(120).default("المحرق"),
         area: z.string().trim().max(120).default(""),
@@ -5859,6 +5866,7 @@ const customersRouter = router({
       const id = await db.createCustomer({
         name: input.name,
         phone: input.phone,
+        preferredLanguage: input.preferredLanguage,
         passwordHash: await bcrypt.hash(nanoid(24), 10),
         country: input.country,
         city: input.city || "غير محدد",
@@ -5874,6 +5882,7 @@ const customersRouter = router({
         deferredCreditLimit: "0.000",
         adminProfile: JSON.stringify(profile),
       });
+      void notifyNewCustomerWelcome({ name: input.name, phone: input.phone, preferredLanguage: input.preferredLanguage });
       return { id: Number(id), name: input.name, phone: input.phone };
     }),
   updateAdminProfile: adminSessionProcedure
@@ -5882,6 +5891,7 @@ const customersRouter = router({
         id: z.number().int().positive(),
         name: z.string().trim().min(2).max(180),
         phone: z.string().trim().min(8).max(32),
+        preferredLanguage: z.enum(["ar", "en"]).default("ar"),
         country: z.string().trim().min(1).max(80).default("البحرين"),
         city: z.string().trim().max(120).default("المحرق"),
         area: z.string().trim().max(120).default(""),
@@ -5923,6 +5933,7 @@ const customersRouter = router({
       const nextSnapshot: Record<string, unknown> = {
         name: input.name,
         phone: input.phone,
+        preferredLanguage: input.preferredLanguage,
         country: input.country,
         city: input.city || "غير محدد",
         area: input.area || "غير محدد",
@@ -8171,6 +8182,7 @@ export async function readDeliveryOptionsConfig(): Promise<
 /** أنواع القوالب المدعومة */
 export const WA_TEMPLATE_KINDS = [
   "welcome",
+  "welcomeEn",
   "approved",
   "rejected",
   "accepted",
@@ -8182,6 +8194,7 @@ export type WaTemplateKind = (typeof WA_TEMPLATE_KINDS)[number];
 /** مفاتيح تخزين القوالب في appSettings */
 export const WA_TEMPLATE_KEYS = {
   welcome: "wa_template_customer_welcome",
+  welcomeEn: "wa_template_customer_welcome_en",
   approved: "wa_template_order_approved",
   rejected: "wa_template_order_rejected",
   accepted: "wa_template_order_accepted",
@@ -8193,6 +8206,7 @@ export const WA_TEMPLATE_KEYS = {
   inDeliveryEnabled: "wa_template_order_in_delivery_enabled",
   deliveredEnabled: "wa_template_order_delivered_enabled",
   welcomeEnabled: "wa_template_customer_welcome_enabled",
+  welcomeEnEnabled: "wa_template_customer_welcome_en_enabled",
 } as const;
 
 /** المتغيّرات المتاحة للمديرين داخل القوالب */
@@ -8235,9 +8249,13 @@ export const DEFAULT_WA_DELIVERED_TEMPLATE =
 export const DEFAULT_WA_WELCOME_TEMPLATE =
   "عزيزي العميل {{customerName}}\nنرحب بكم في برنامج المكافآت من مصدر\nللاطلاع على نقاط المكافآت لديكم\nيمكنكم الدخول إلى برنامج العملاء\nالذي يحتوي على الطلبات ومتابعة الطلبات\nونقاط المكافآت المكتسبة\nمن خلال الموقع التالي :\n\nhttps://delivdash-fptcqsw5.manus.space/customer\nلاستفسار والتواصل\nخدمة العملاء\n33030137";
 
+export const DEFAULT_WA_WELCOME_EN_TEMPLATE =
+  "Dear customer {{customerName}}\nWelcome to Masdar Rewards Program.\nTo view your reward points,\nplease log in to the customer portal,\nwhere you can view orders, track deliveries,\nand review your earned reward points:\n\nhttps://delivdash-fptcqsw5.manus.space/customer\nFor inquiries and support\nCustomer Service\n33030137";
+
 /** خرائط القوالب الافتراضية ومفاتيحها لكل نوع */
 export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, string> = {
   welcome: DEFAULT_WA_WELCOME_TEMPLATE,
+  welcomeEn: DEFAULT_WA_WELCOME_EN_TEMPLATE,
   approved: DEFAULT_WA_APPROVED_TEMPLATE,
   rejected: DEFAULT_WA_REJECTED_TEMPLATE,
   accepted: DEFAULT_WA_ACCEPTED_TEMPLATE,
@@ -8247,6 +8265,7 @@ export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, string> = {
 
 const WA_TEMPLATE_SETTING_KEY: Record<WaTemplateKind, string> = {
   welcome: WA_TEMPLATE_KEYS.welcome,
+  welcomeEn: WA_TEMPLATE_KEYS.welcomeEn,
   approved: WA_TEMPLATE_KEYS.approved,
   rejected: WA_TEMPLATE_KEYS.rejected,
   accepted: WA_TEMPLATE_KEYS.accepted,
@@ -8256,6 +8275,7 @@ const WA_TEMPLATE_SETTING_KEY: Record<WaTemplateKind, string> = {
 
 const WA_TEMPLATE_ENABLED_KEY: Record<WaTemplateKind, string> = {
   welcome: WA_TEMPLATE_KEYS.welcomeEnabled,
+  welcomeEn: WA_TEMPLATE_KEYS.welcomeEnEnabled,
   approved: WA_TEMPLATE_KEYS.approvedEnabled,
   rejected: WA_TEMPLATE_KEYS.rejectedEnabled,
   accepted: WA_TEMPLATE_KEYS.acceptedEnabled,

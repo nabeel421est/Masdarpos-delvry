@@ -93,6 +93,8 @@ export const customers = mysqlTable("customers", {
   name: varchar("name", { length: 255 }).notNull(),
   phone: varchar("phone", { length: 20 }).notNull().unique(),
   passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
+  /** لغة رسائل العميل: العربية افتراضياً أو الإنجليزية. */
+  preferredLanguage: mysqlEnum("preferredLanguage", ["ar", "en"]).default("ar").notNull(),
   pushToken: text("pushToken"),
   // رمز استرجاع كلمة المرور (يُرسل عبر واتساب) وتاريخ انتهاء صلاحيته
   resetCode: varchar("resetCode", { length: 10 }),

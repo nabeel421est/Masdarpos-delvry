@@ -24,6 +24,7 @@ export type AdminCustomerProfileTarget = {
   id: number;
   name: string;
   phone: string;
+  preferredLanguage?: "ar" | "en" | null;
   country: string | null;
   city: string | null;
   area: string | null;
@@ -97,6 +98,7 @@ export function AdminCustomerCreateModal({
   const [activeTab, setActiveTab] = useState<TabId>("basic");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [preferredLanguage, setPreferredLanguage] = useState<"ar" | "en">("ar");
   const [dialCountry, setDialCountry] = useState("BH");
   const [country, setCountry] = useState("البحرين");
   const [city, setCity] = useState("المحرق");
@@ -152,6 +154,7 @@ export function AdminCustomerCreateModal({
     setActiveTab("basic");
     setName("");
     setPhone("");
+    setPreferredLanguage("ar");
     setDialCountry("BH");
     setCountry("البحرين");
     setCity("المحرق");
@@ -193,7 +196,7 @@ export function AdminCustomerCreateModal({
     try { profile = JSON.parse(customer.adminProfile || "{}"); } catch { profile = {}; }
     const phoneParts = splitPhone(customer.phone);
     setActiveTab("basic");
-    setName(customer.name || ""); setPhone(phoneParts.local); setDialCountry(phoneParts.dial);
+    setName(customer.name || ""); setPhone(phoneParts.local); setDialCountry(phoneParts.dial); setPreferredLanguage(customer.preferredLanguage === "en" ? "en" : "ar");
     setCountry(customer.country || "البحرين"); setCity(customer.city || "المحرق");
     setArea(customer.area || ""); setBlock(customer.block || ""); setRoad(customer.road || "");
     setBuilding(customer.building || ""); setFlat(customer.flat || "");
@@ -288,6 +291,7 @@ export function AdminCustomerCreateModal({
     const payload = {
       name: name.trim(),
       phone: composePhone(dialCountry, phone.trim()),
+      preferredLanguage,
       country: country.trim(),
       city: city.trim(),
       area: area.trim(),
@@ -372,6 +376,7 @@ export function AdminCustomerCreateModal({
                 <div className="grid gap-4 md:grid-cols-2">
                   <Field label={isArabic ? "اسم العميل" : "Customer name"} required><Input value={name} onChange={(event) => setName(event.target.value)} className={inputClass} placeholder={isArabic ? "الاسم الكامل" : "Full name"} /></Field>
                   <Field label={isArabic ? "رقم الهاتف" : "Phone number"} required><PhoneInput dialCountry={dialCountry} onDialCountryChange={setDialCountry} value={phone} onChange={setPhone} inputClassName={inputClass} /></Field>
+                  <Field label={isArabic ? "لغة رسائل واتساب" : "WhatsApp message language"}><select value={preferredLanguage} onChange={(event) => setPreferredLanguage(event.target.value as "ar" | "en")} className={`${inputClass} w-full rounded-md border px-3`}><option value="ar">AR</option><option value="en">ENG</option></select></Field>
                   <Field label={isArabic ? "الدولة" : "Country"} required><Input value={country} onChange={(event) => setCountry(event.target.value)} className={inputClass} /></Field>
                   <Field label={isArabic ? "المدينة" : "City"} required><Input value={city} onChange={(event) => setCity(event.target.value)} className={inputClass} /></Field>
                 </div>

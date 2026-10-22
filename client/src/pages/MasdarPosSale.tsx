@@ -58,6 +58,7 @@ type NewCustomerForm = {
   road: string;
   block: string;
   area: string;
+  preferredLanguage: "ar" | "en";
 };
 
 type UnknownBarcodeRecord = { code: string; count: number; lastSeen: number };
@@ -73,6 +74,7 @@ const EMPTY_NEW_CUSTOMER: NewCustomerForm = {
   road: "",
   block: "",
   area: "",
+  preferredLanguage: "ar",
 };
 
 type PosDraftPayload = {
@@ -1515,6 +1517,7 @@ export default function MasdarPosSale() {
                 {filteredCountries.map((country) => <button key={country.code} type="button" onClick={() => { setNewCustomer((current) => ({ ...current, country: isArabic ? country.ar : country.en })); setCountrySearch(""); }} className="block w-full border-b border-slate-100 px-2 py-2 text-end text-xs hover:bg-sky-50">{isArabic ? country.ar : country.en} <span className="font-mono text-[10px] text-slate-400">{country.code}</span></button>)}
               </div> : null}
             </div>
+            <label className="block space-y-1 text-end text-[11px] font-semibold text-[#43545d]"><span>{isArabic ? "لغة رسائل واتساب" : "WhatsApp message language"}</span><select value={newCustomer.preferredLanguage} onChange={(event) => setNewCustomer((current) => ({ ...current, preferredLanguage: event.target.value as "ar" | "en" }))} className="h-10 w-full rounded-md border border-[#c9d9e0] bg-white px-2 text-sm"><option value="ar">AR</option><option value="en">ENG</option></select></label>
             <div className="rounded-lg border border-[#c9deed] bg-white p-2.5">
               <p className="mb-2 text-end text-[11px] font-bold text-[#235f8b]">{isArabic ? "الموقع الدقيق للعميل" : "Customer precise location"}</p>
               <LocationPicker value={newCustomerLocation} onChange={setNewCustomerLocation} hint={isArabic ? "اضغط على الخريطة لتحديد الموقع" : "Tap the map to choose the location"} />

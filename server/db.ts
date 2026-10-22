@@ -816,6 +816,7 @@ export async function listAllCustomers() {
       id: customers.id,
       name: customers.name,
       phone: customers.phone,
+      preferredLanguage: customers.preferredLanguage,
       country: customers.country,
       city: customers.city,
       flat: customers.flat,
@@ -848,6 +849,7 @@ export async function adminUpdateCustomer(
       InsertCustomer,
       | "name"
       | "phone"
+      | "preferredLanguage"
       | "country"
       | "city"
       | "flat"

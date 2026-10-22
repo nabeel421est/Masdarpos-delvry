@@ -82,6 +82,7 @@ type CustomerRow = {
   id: number;
   name: string;
   phone: string;
+  preferredLanguage?: "ar" | "en" | null;
   country: string | null;
   city: string | null;
   flat: string | null;
@@ -779,6 +780,7 @@ function EditCustomerForm({
   const [name, setName] = useState(customer.name);
   const initialPhone = useMemo(() => splitPhone(customer.phone), [customer.phone]);
   const [phone, setPhone] = useState(initialPhone.local);
+  const [preferredLanguage, setPreferredLanguage] = useState<"ar" | "en">(customer.preferredLanguage === "en" ? "en" : "ar");
   const [dialCountry, setDialCountry] = useState(initialPhone.dial);
   const [country, setCountry] = useState(toCountryCode(customer.country));
   const [countryOpen, setCountryOpen] = useState(false);
@@ -838,6 +840,7 @@ function EditCustomerForm({
       id: customer.id,
       name: name.trim(),
       phone: composePhone(dialCountry, phone.trim()),
+      preferredLanguage,
       country,
       city: city.trim(),
       flat: flat.trim(),
@@ -878,6 +881,13 @@ function EditCustomerForm({
           value={phone}
           onChange={setPhone}
         />
+      </div>
+      <div className="space-y-2">
+        <Label>{language === "ar" ? "لغة رسائل واتساب" : "WhatsApp message language"}</Label>
+        <Select value={preferredLanguage} onValueChange={(value) => setPreferredLanguage(value as "ar" | "en")}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="ar">AR</SelectItem><SelectItem value="en">ENG</SelectItem></SelectContent>
+        </Select>
       </div>
       {/* اختيار الدولة (قائمة قابلة للبحث) */}
       <div className="space-y-2">

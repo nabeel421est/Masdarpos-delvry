@@ -547,6 +547,13 @@
       "when": 1792682433144,
       "tag": "0077_damp_sumo",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "5",
+      "when": 1792690388973,
+      "tag": "0078_foamy_gorilla_man",
+      "breakpoints": true
     }
   ]
 }
