@@ -41,6 +41,7 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
   const detectedHandlerRef = useRef(onDetected);
   const isOpenRef = useRef(open);
   const lastDetectedRef = useRef<{ barcode: string; at: number } | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
   const [manualValue, setManualValue] = useState("");
   const [cameraState, setCameraState] = useState<CameraState>("ready");
   const [lastScanFeedback, setLastScanFeedback] = useState("");
@@ -52,6 +53,36 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
     controlsRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
+  };
+
+  const triggerScanFeedback = () => {
+    // اهتزاز قصير للأجهزة المحمولة؛ لا يؤثر على الأجهزة التي لا تدعمه.
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(35);
+
+    // نغمة قصيرة جداً للتأكيد أثناء العمل على الحاسوب أو الهاتف.
+    try {
+      const audioWindow = window as typeof window & { webkitAudioContext?: typeof AudioContext };
+      const AudioContextConstructor = window.AudioContext ?? audioWindow.webkitAudioContext;
+      if (!AudioContextConstructor) return;
+      const audioContext = audioContextRef.current ?? new AudioContextConstructor();
+      audioContextRef.current = audioContext;
+      if (audioContext.state === "suspended") void audioContext.resume();
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      const now = audioContext.currentTime;
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(880, now);
+      oscillator.frequency.linearRampToValueAtTime(1180, now + 0.055);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.07, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.09);
+    } catch {
+      // بعض المتصفحات تمنع الصوت التلقائي؛ تبقى القراءة ناجحة دون تعطيلها.
+    }
   };
 
   useEffect(() => {
@@ -144,12 +175,14 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
             // بإعادة مسحه بعد فترة قصيرة لزيادة الكمية عمداً.
             if (previous?.barcode === barcode && now - previous.at < 900) return;
             lastDetectedRef.current = { barcode, at: now };
+            triggerScanFeedback();
             detectedHandlerRef.current(barcode);
             setLastScanFeedback(barcode);
             window.setTimeout(() => setLastScanFeedback((current) => current === barcode ? "" : current), 700);
             return;
           }
           stopCamera();
+          triggerScanFeedback();
           detectedHandlerRef.current(barcode);
           onOpenChange(false);
         }
