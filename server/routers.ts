@@ -5748,7 +5748,10 @@ const customersRouter = router({
         name: z.string().min(2),
         phone: z.string().min(8),
         preferredLanguage: z.enum(["ar", "en"]).default("ar"),
-        password: z.string().min(6),
+        // يبقى اختيارياً على مستوى الإجراء لأن هذا الإجراء يخدم نماذج إدارية قديمة؛
+        // نافذة إنشاء العميل من شاشة الدفع تفرضه قبل الإرسال.
+        nationalId: z.string().trim().max(120).optional(),
+        password: z.string().min(6).optional(),
         country: z.string().min(1),
         city: z.string().min(1),
         flat: z.string().min(1),
@@ -5781,7 +5784,7 @@ const customersRouter = router({
           message: "رقم الهاتف مسجل مسبقاً",
         });
       }
-      const passwordHash = await bcrypt.hash(input.password, 10);
+      const passwordHash = await bcrypt.hash(nanoid(24), 10);
       const id = await db.createCustomer({
         name: input.name,
         phone: input.phone,
@@ -5799,6 +5802,7 @@ const customersRouter = router({
         hasDeferredAccount: input.hasDeferredAccount ?? false,
         deferredBalance: (input.deferredBalance ?? 0).toFixed(3),
         deferredCreditLimit: (input.deferredCreditLimit ?? 0).toFixed(3),
+        adminProfile: JSON.stringify({ nationalId: input.nationalId || "", source: input.nationalId ? "mpos-payment" : "admin", createdFromPayment: Boolean(input.nationalId) }),
       });
       // لا نعطل إنشاء الحساب إذا كانت خدمة واتساب غير متصلة أو غير مهيأة.
       void notifyNewCustomerWelcome({ name: input.name, phone: input.phone, preferredLanguage: input.preferredLanguage });
