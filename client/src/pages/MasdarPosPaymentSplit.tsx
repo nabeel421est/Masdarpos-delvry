@@ -226,7 +226,6 @@ export default function MasdarPosPaymentSplit() {
     return stored?.customerId ?? undefined;
   });
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
-  const [restrictedDeferredCustomer, setRestrictedDeferredCustomer] = useState(false);
   const [localCustomer, setLocalCustomer] = useState<PosCustomer | null>(null);
   const [customerEditOpen, setCustomerEditOpen] = useState(false);
   const [customerEditName, setCustomerEditName] = useState("");
@@ -364,6 +363,7 @@ export default function MasdarPosPaymentSplit() {
         : ((referenceDataQuery.data?.customers ?? offlineReferenceData?.customers ?? []) as PosCustomer[]).find(customer => customer.id === customerId),
     [customerId, localCustomer, offlineReferenceData?.customers, referenceDataQuery.data?.customers]
   );
+  const canUseDeferred = Boolean(selectedCustomer?.hasDeferredAccount);
   useEffect(() => {
     if (context?.requireCustomerAtSale && !customerId) setCustomerDialogOpen(true);
   }, [context?.requireCustomerAtSale, customerId]);
@@ -377,10 +377,9 @@ export default function MasdarPosPaymentSplit() {
     { enabled: isAuthenticated && isOnline && Boolean(customerId) },
   );
   const paymentCustomers = (referenceDataQuery.data?.customers ?? offlineReferenceData?.customers ?? []) as PosCustomer[];
-  const handlePaymentCustomerSelected = (customer: PosCustomer, created: boolean) => {
+  const handlePaymentCustomerSelected = (customer: PosCustomer) => {
     setLocalCustomer(customer);
     setSelectedCustomerId(customer.id);
-    setRestrictedDeferredCustomer(created || Boolean(context?.requireCustomerAtSale));
     setContext(current => current ? { ...current, customerId: customer.id, requireCustomerAtSale: false } : current);
     void utils.pos.referenceData.invalidate();
     toast.success(isArabic ? `تم اختيار ${customer.name} وتفعيل المكافآت.` : `${customer.name} selected and rewards enabled.`);
@@ -448,6 +447,13 @@ export default function MasdarPosPaymentSplit() {
     onError: error => toast.error(error.message),
   });
   const payableTotal = Math.max(0, Number((total - rewardDiscount).toFixed(3)));
+  useEffect(() => {
+    if (canUseDeferred || !isDeferred) return;
+    setIsDeferred(false);
+    const line = makeLine(payableTotal);
+    setPaymentLines([line]);
+    setActiveLineId(line.id);
+  }, [canUseDeferred, isDeferred, payableTotal]);
   const paidTotal = useMemo(
     () =>
       Number(
@@ -605,8 +611,8 @@ export default function MasdarPosPaymentSplit() {
     if (activeLineId === lineId) setActiveLineId(rest[0]?.id ?? null);
   };
   const toggleDeferred = () => {
-    if (restrictedDeferredCustomer) {
-      toast.info(isArabic ? "العميل المدخل من نافذة الدفع متاح للبيع الفوري فقط." : "Customers entered through this payment dialog are limited to instant sales.");
+    if (!canUseDeferred) {
+      toast.info(isArabic ? "البيع الآجل متاح فقط للعميل الذي لديه حساب آجل مفعّل." : "Deferred sale is available only for customers with an enabled deferred account.");
       return;
     }
     setIsDeferred(current => {
@@ -1368,13 +1374,13 @@ export default function MasdarPosPaymentSplit() {
           <button
             type="button"
             onClick={toggleDeferred}
-            disabled={restrictedDeferredCustomer}
-            className={`mt-3 flex h-[34px] w-full items-center justify-between rounded-md border px-3 ${isDeferred ? "border-[#216596] bg-[#216596] text-white" : "border-slate-200 bg-white text-slate-700"} ${restrictedDeferredCustomer ? "cursor-not-allowed opacity-55" : ""}`}
+            disabled={!canUseDeferred}
+            className={`mt-3 flex h-[34px] w-full items-center justify-between rounded-md border px-3 ${isDeferred ? "border-[#216596] bg-[#216596] text-white" : "border-slate-200 bg-white text-slate-700"} ${!canUseDeferred ? "cursor-not-allowed opacity-55" : ""}`}
           >
             <span className="text-[14px] font-semibold">
               {isArabic
                 ? "بيع آجل — قيد على حساب العميل"
-                : "Deferred sale — charge customer account"} {restrictedDeferredCustomer ? ` · ${isArabic ? "فوري فقط" : "Instant only"}` : ""}
+                : "Deferred sale — charge customer account"} {!canUseDeferred ? ` · ${isArabic ? "يتطلب حساباً آجلاً مفعّلاً" : "Enabled deferred account required"}` : ""}
             </span>
             <span
               className={`grid h-5 w-5 place-items-center rounded border ${isDeferred ? "border-white bg-white text-[#216596]" : "border-slate-400 bg-white text-transparent"}`}
@@ -1613,7 +1619,7 @@ export default function MasdarPosPaymentSplit() {
         customers={paymentCustomers}
         initialValue={context?.customerId ? "" : ""}
         onOpenChange={setCustomerDialogOpen}
-        onSelected={(customer, created) => handlePaymentCustomerSelected(customer as PosCustomer, created)}
+        onSelected={(customer) => handlePaymentCustomerSelected(customer as PosCustomer)}
       />
       <Dialog open={customerEditOpen} onOpenChange={setCustomerEditOpen}>
         <DialogContent dir={dir} className="max-w-[calc(100%-2rem)] sm:max-w-[390px]">
