@@ -612,7 +612,10 @@ export default function AdminStore() {
     }
     if (step === 2 && form.salePrice.trim()) {
       const salePrice = Number(form.salePrice);
-      if (isNaN(salePrice) || salePrice < 0 || !form.price || salePrice >= price) {
+      const saleUnit = form.saleUnitLabel.trim();
+      const selectedUnitConversion = form.unitConversions.find((conversion) => conversion.label.trim() === saleUnit);
+      const originalPrice = selectedUnitConversion?.price.trim() ? Number(selectedUnitConversion.price) : price;
+      if (isNaN(salePrice) || salePrice < 0 || !saleUnit || !Number.isFinite(originalPrice) || salePrice >= originalPrice) {
         toast.error(t("storeSalePriceInvalid"));
         return false;
       }
@@ -662,7 +665,7 @@ export default function AdminStore() {
     const salePrice = form.salePrice.trim() ? Number(form.salePrice) : null;
     const saleUnit = form.saleUnitLabel.trim();
     const selectedUnitConversion = form.unitConversions.find((conversion) => conversion.label.trim() === saleUnit);
-    const regularSaleUnitPrice = selectedUnitConversion?.price ? Number(selectedUnitConversion.price) : price;
+    const regularSaleUnitPrice = selectedUnitConversion?.price.trim() ? Number(selectedUnitConversion.price) : price;
     if (salePrice != null && (!saleUnit || isNaN(salePrice) || salePrice < 0 || salePrice >= regularSaleUnitPrice)) {
       toast.error(t("storeSalePriceInvalid"));
       return;

@@ -199,9 +199,16 @@ const purchaseOrderInput = z.object({
     .max(50),
 });
 
-/** التحقق من أن سعر العرض أقل من السعر الأصلي */
-function validateSalePrice(price: number, salePrice: number | null | undefined) {
-  if (salePrice != null && salePrice >= price) {
+/** التحقق من أن سعر العرض أقل من سعر البيع العادي للوحدة المستهدفة، وليس أقل من سعر الشراء. */
+function validateSalePrice(
+  price: number,
+  salePrice: number | null | undefined,
+  saleUnitLabel?: string | null,
+  unitConversions?: z.infer<typeof productInput>["unitConversions"],
+) {
+  const selectedUnit = unitConversions?.find((conversion) => conversion.label.trim() === saleUnitLabel?.trim());
+  const originalPrice = selectedUnit?.price ?? price;
+  if (salePrice != null && salePrice >= originalPrice) {
     throw new TRPCError({
       code: "BAD_REQUEST",
       message: "سعر العرض يجب أن يكون أقل من السعر الأصلي",
@@ -313,8 +320,8 @@ export const storeRouter = router({
     .query(async ({ input }) => db.getStoreProductCompositeItems(input.productId)),
 
   create: adminSessionProcedure.input(productInput).mutation(async ({ input }) => {
-    validateSalePrice(input.price, input.salePrice);
     validateSaleUnit(input);
+    validateSalePrice(input.price, input.salePrice, input.saleUnitLabel, input.unitConversions);
     validateTiers(input.tierPrices);
     validateUnitConversions(input.unitConversions, input.unitLabel);
     await assertUniqueProductIdentity(input);
@@ -375,8 +382,8 @@ export const storeRouter = router({
       if (!existing) {
         throw new TRPCError({ code: "NOT_FOUND", message: "الصنف غير موجود" });
       }
-      validateSalePrice(input.price, input.salePrice);
       validateSaleUnit(input);
+      validateSalePrice(input.price, input.salePrice, input.saleUnitLabel, input.unitConversions);
       validateTiers(input.tierPrices);
       validateUnitConversions(input.unitConversions, input.unitLabel);
       await assertUniqueProductIdentity(input, input.id);
