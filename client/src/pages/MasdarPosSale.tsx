@@ -821,6 +821,13 @@ export default function MasdarPosSale() {
     }
   };
 
+  const setProductQuantity = (productId: number, rawQuantity: string) => {
+    const parsed = Number.parseInt(rawQuantity, 10);
+    if (!Number.isFinite(parsed)) return;
+    const quantity = Math.min(999, Math.max(1, parsed));
+    setCart((current) => current.map((item) => item.id === productId ? { ...item, quantity } : item));
+  };
+
   const removeProduct = (productId: number) => {
     setExitingProductIds((current) => new Set(current).add(productId));
     window.setTimeout(() => {
@@ -1332,7 +1339,17 @@ export default function MasdarPosSale() {
                   >
                     −
                   </button>
-                  <output className="min-w-5 text-center text-[15px]">{item.quantity}</output>
+                  <input
+                    type="number"
+                    min={1}
+                    max={999}
+                    step={1}
+                    value={item.quantity}
+                    onChange={(event) => setProductQuantity(item.id, event.target.value)}
+                    onFocus={(event) => event.currentTarget.select()}
+                    className="h-7 w-12 rounded-sm border border-sky-200 bg-sky-50 px-1 text-center text-[15px] font-mono text-slate-900 outline-none focus:border-[#2774a9] focus:ring-1 focus:ring-[#2774a9]"
+                    aria-label={isArabic ? `إدخال كمية ${item.name}` : `Enter quantity of ${item.nameEn || item.name}`}
+                  />
                   <button
                     type="button"
                     onClick={() => updateProductQuantity(item.id, 1)}
