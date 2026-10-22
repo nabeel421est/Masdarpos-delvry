@@ -35,6 +35,7 @@ const tierSchema = z.object({
 
 /** وحدة بديلة مع عدد الوحدات الأساسية التي تمثلها، مثل كرتون = 12 حبة. */
 const unitConversionSchema = z.object({
+  barcode: z.string().trim().max(64).optional().default(""),
   label: z.string().trim().min(1).max(40),
   factor: z.number().int().min(1).max(9999999),
 });
@@ -223,7 +224,7 @@ export function validateTiers(
 
 /** يتحقق من أن الوحدات البديلة فريدة وترتبط بوحدة أساسية معرفة. */
 export function validateUnitConversions(
-  conversions: { label: string; factor: number }[] | null | undefined,
+  conversions: { barcode?: string; label: string; factor: number }[] | null | undefined,
   baseUnitLabel: string | null | undefined,
 ) {
   if (!conversions || conversions.length === 0) return;
@@ -238,6 +239,10 @@ export function validateUnitConversions(
   if (new Set(normalizedLabels).size !== normalizedLabels.length) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن تكرار الوحدة البديلة نفسها" });
   }
+  const normalizedBarcodes = conversions.map((conversion) => conversion.barcode?.trim().toLocaleLowerCase()).filter(Boolean);
+  if (new Set(normalizedBarcodes).size !== normalizedBarcodes.length) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "لا يمكن تكرار باركود الوحدة البديلة نفسه" });
+  }
 }
 
 /** تحويل الشرائح إلى JSON مخزّن (مرتبة تصاعدياً) */
@@ -251,10 +256,11 @@ function tiersToJson(
 
 /** تحويل معاملات الوحدات إلى JSON ثابت للحفظ. */
 function unitConversionsToJson(
-  conversions: { label: string; factor: number }[] | null | undefined,
+  conversions: { barcode?: string; label: string; factor: number }[] | null | undefined,
 ): string | null {
   if (!conversions || conversions.length === 0) return null;
   return JSON.stringify(conversions.map((conversion) => ({
+    barcode: conversion.barcode?.trim() || "",
     label: conversion.label.trim(),
     factor: conversion.factor,
   })));

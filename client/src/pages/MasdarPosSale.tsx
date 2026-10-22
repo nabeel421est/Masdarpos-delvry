@@ -33,7 +33,7 @@ type PosSearchProduct = {
 };
 
 type SaleLine = PosSearchProduct & { quantity: number; selectedUnit: string };
-type UnitConversion = { label: string; factor: number };
+type UnitConversion = { barcode?: string; label: string; factor: number };
 
 type PosCustomer = {
   id: number;
@@ -728,7 +728,21 @@ export default function MasdarPosSale() {
     window.setTimeout(() => setBarcodeSuccessFlash(false), 650);
   };
 
-  const addProduct = (product: PosSearchProduct) => {
+  const findBarcodeProduct = (barcode: string) => {
+    const normalized = barcode.trim().toLocaleLowerCase();
+    for (const product of products) {
+      if (product.barcode?.trim().toLocaleLowerCase() === normalized) {
+        return { product, selectedUnit: product.unitLabel ?? getProductUnits(product)[0] ?? "" };
+      }
+      const conversion = parseUnitConversions(product.unitConversions).find(
+        (candidate) => candidate.barcode?.trim().toLocaleLowerCase() === normalized,
+      );
+      if (conversion) return { product, selectedUnit: conversion.label };
+    }
+    return null;
+  };
+
+  const addProduct = (product: PosSearchProduct, selectedUnit = product.unitLabel ?? getProductUnits(product)[0] ?? "") => {
     setExitingProductIds((current) => {
       if (!current.has(product.id)) return current;
       const next = new Set(current);
@@ -736,10 +750,10 @@ export default function MasdarPosSale() {
       return next;
     });
     setCart((current) => {
-      const existing = current.find((item) => item.id === product.id);
+      const existing = current.find((item) => item.id === product.id && item.selectedUnit === selectedUnit);
       return existing
-        ? current.map((item) => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item)
-        : [...current, { ...product, quantity: 1, selectedUnit: getProductUnits(product)[0] ?? "" }];
+        ? current.map((item) => item.id === product.id && item.selectedUnit === selectedUnit ? { ...item, quantity: item.quantity + 1 } : item)
+        : [...current, { ...product, quantity: 1, selectedUnit }];
     });
     setAnimatedProductId(product.id);
     window.setTimeout(() => setAnimatedProductId((current) => current === product.id ? null : current), 260);
@@ -750,9 +764,8 @@ export default function MasdarPosSale() {
   useEffect(() => {
     const entered = search.trim().toLocaleLowerCase();
     if (!entered) return;
-    const exactBarcode = products.find(
-      (product) => product.barcode?.trim().toLocaleLowerCase() === entered,
-    );
+    const barcodeMatch = findBarcodeProduct(entered);
+    const exactBarcode = barcodeMatch?.product ?? null;
     const now = Date.now();
     const previousInput = barcodeInputRef.current;
     const rapidInput = previousInput.lastAt > 0 && now - previousInput.lastAt < 55;
@@ -777,7 +790,7 @@ export default function MasdarPosSale() {
     // ثم نضيف الصنف مباشرة دون مطالبة الكاشير بالضغط على Enter.
     const addTimer = window.setTimeout(() => {
       barcodeInputRef.current = { lastAt: 0, rapid: false, value: "" };
-      addProduct(exactBarcode);
+      addProduct(exactBarcode, barcodeMatch?.selectedUnit);
       playBarcodeSuccessTone();
       flashBarcodeSuccess();
       toast.success(isArabic ? `تمت إضافة ${exactBarcode.name}` : `${exactBarcode.nameEn || exactBarcode.name} added`);
@@ -948,10 +961,10 @@ export default function MasdarPosSale() {
   };
 
   const handleBarcodeDetected = (barcode: string) => {
-    const normalizedBarcode = barcode.trim().toLocaleLowerCase();
-    const product = products.find((item) => item.barcode?.trim().toLocaleLowerCase() === normalizedBarcode);
+    const barcodeMatch = findBarcodeProduct(barcode);
+    const product = barcodeMatch?.product;
     if (product) {
-      addProduct(product);
+      addProduct(product, barcodeMatch.selectedUnit);
       flashBarcodeSuccess();
       toast.success(isArabic ? `تمت إضافة ${product.name}` : `${product.nameEn || product.name} added`);
       return "success" as const;
@@ -973,9 +986,9 @@ export default function MasdarPosSale() {
     if (event.key !== "Enter") return;
     event.preventDefault();
     const entered = search.trim().toLocaleLowerCase();
-    const exactBarcode = products.find((product) => product.barcode?.trim().toLocaleLowerCase() === entered);
-    if (exactBarcode) {
-      addProduct(exactBarcode);
+    const barcodeMatch = findBarcodeProduct(entered);
+    if (barcodeMatch) {
+      addProduct(barcodeMatch.product, barcodeMatch.selectedUnit);
       return;
     }
     if (searchResults.length === 1) {
