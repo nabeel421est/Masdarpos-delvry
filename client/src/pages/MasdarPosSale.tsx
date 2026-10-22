@@ -137,6 +137,11 @@ function getProductUnits(product: Pick<PosSearchProduct, "unitLabel" | "unitConv
   ].filter(Boolean)));
 }
 
+function supportsDecimalQuantity(unitLabel: string | null | undefined) {
+  const unit = (unitLabel ?? "").trim().toLocaleLowerCase();
+  return /kg|كيلو|كغ|جرام|غرام|غ\b|gram|g\b|رطل|lb|لتر|liter|litre|متر|meter|metre|سم|cm|قدم|ft/.test(unit);
+}
+
 function getUnitConversionFactor(product: Pick<PosSearchProduct, "unitLabel" | "unitConversions">, selectedUnit: string) {
   if (!selectedUnit || selectedUnit === product.unitLabel) return 1;
   return parseUnitConversions(product.unitConversions).find((conversion) => conversion.label === selectedUnit)?.factor ?? 1;
@@ -822,10 +827,16 @@ export default function MasdarPosSale() {
   };
 
   const setProductQuantity = (productId: number, rawQuantity: string) => {
-    const parsed = Number.parseInt(rawQuantity, 10);
+    const parsed = Number.parseFloat(rawQuantity);
     if (!Number.isFinite(parsed)) return;
-    const quantity = Math.min(999, Math.max(1, parsed));
-    setCart((current) => current.map((item) => item.id === productId ? { ...item, quantity } : item));
+    setCart((current) => current.map((item) => {
+      if (item.id !== productId) return item;
+      const decimal = supportsDecimalQuantity(item.selectedUnit);
+      const quantity = decimal
+        ? Math.min(999999, Math.max(0.001, Number(parsed.toFixed(3))))
+        : Math.min(999999, Math.max(1, Math.round(parsed)));
+      return { ...item, quantity };
+    }));
   };
 
   const removeProduct = (productId: number) => {
@@ -841,7 +852,11 @@ export default function MasdarPosSale() {
   };
 
   const updateProductUnit = (productId: number, currentUnit: string, selectedUnit: string) => {
-    setCart((current) => current.map((item) => item.id === productId && item.selectedUnit === currentUnit ? { ...item, selectedUnit } : item));
+    setCart((current) => current.map((item) => {
+      if (item.id !== productId || item.selectedUnit !== currentUnit) return item;
+      const quantity = supportsDecimalQuantity(selectedUnit) ? item.quantity : Math.max(1, Math.round(item.quantity));
+      return { ...item, selectedUnit, quantity };
+    }));
   };
 
   const saveCurrentDraft = () => {
@@ -1341,9 +1356,9 @@ export default function MasdarPosSale() {
                   </button>
                   <input
                     type="number"
-                    min={1}
-                    max={999}
-                    step={1}
+                    min={supportsDecimalQuantity(item.selectedUnit) ? 0.001 : 1}
+                    max={999999}
+                    step={supportsDecimalQuantity(item.selectedUnit) ? 0.001 : 1}
                     value={item.quantity}
                     onChange={(event) => setProductQuantity(item.id, event.target.value)}
                     onFocus={(event) => event.currentTarget.select()}

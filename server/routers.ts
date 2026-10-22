@@ -65,6 +65,11 @@ import {
 import { calculateClassifiedTax } from "./services/taxEngine";
 import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getAvailableRewardRedemptionByCode, getCustomerRewards, listRewardEarningTiers, listRewardTiers, migrateHistoricalCumulativeRewardPoints, redeemCustomerReward, replaceRewardEarningTiers, replaceRewardTiers } from "./rewards";
 import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
+
+function supportsDecimalQuantity(unitLabel: string | null | undefined) {
+  const unit = (unitLabel ?? "").trim().toLocaleLowerCase();
+  return /kg|كيلو|كغ|جرام|غرام|غ\b|gram|g\b|رطل|lb|لتر|liter|litre|متر|meter|metre|سم|cm|قدم|ft/.test(unit);
+}
 import {
   createTapApplePayCharge,
   createTapHostedCheckout,
@@ -810,7 +815,7 @@ const posRouter = router({
           .array(
             z.object({
               productId: z.number().int().positive(),
-              quantity: z.number().int().min(1).max(999),
+              quantity: z.number().finite().positive().max(999999),
               unitLabel: z.string().trim().max(40).optional(),
             })
           )
@@ -948,6 +953,12 @@ const posRouter = router({
           const saleUnitPrice = Number(product.salePrice ?? baseUnitPrice);
           const independentUnitPrice = selectedConversion?.price;
           const selectedUnitLabel = selectedConversion?.label ?? product.unitLabel ?? null;
+          if (!Number.isInteger(item.quantity) && !supportsDecimalQuantity(selectedUnitLabel)) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `الكمية العشرية غير متاحة للوحدة: ${selectedUnitLabel || "الوحدة الأساسية"}`,
+            });
+          }
           const offerUnitMatches = !product.saleUnitLabel || product.saleUnitLabel === selectedUnitLabel;
           const remainingSaleQuantity =
             product.saleQuantity == null
