@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   CircleDollarSign,
   CreditCard,
+  KeyRound,
   LoaderCircle,
   Minus,
   Plus,
@@ -105,6 +106,7 @@ const paymentMethods = [
   { id: "gift", label: "هدية", icon: CreditCard },
   { id: "apple_pay", label: "Apple Pay", icon: CreditCard },
   { id: "electronic", label: "دفع إلكتروني", icon: CreditCard },
+  { id: "deferred", label: "آجل", icon: ReceiptText },
 ] as const;
 type PaymentMethod = (typeof paymentMethods)[number]["id"];
 type BackendPaymentMethod = Exclude<PaymentMethod, "electronic">;
@@ -250,6 +252,7 @@ export default function MasdarPosPaymentSplit() {
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [authLineId, setAuthLineId] = useState<string | null>(null);
   const [authValue, setAuthValue] = useState("");
+  const [deferredCreditOverridePin, setDeferredCreditOverridePin] = useState("");
   const [isDeferred, setIsDeferred] = useState(false);
   const [fulfillmentType, setFulfillmentType] = useState<
     "instant" | "delivery"
@@ -452,10 +455,20 @@ export default function MasdarPosPaymentSplit() {
   const availableDeferredCredit = deferredCreditLimit > 0
     ? Math.max(0, deferredCreditLimit - deferredBalance)
     : null;
+  const deferredPaymentAmount = Number(
+    (isDeferred
+      ? payableTotal
+      : paymentLines
+          .filter(line => line.method === "deferred")
+          .reduce((sum, line) => sum + line.amount, 0)
+    ).toFixed(3)
+  );
+  const hasDeferredPayment = deferredPaymentAmount > 0;
   const deferredCreditExceeded = Boolean(
     canUseDeferred &&
+    hasDeferredPayment &&
     availableDeferredCredit != null &&
-    payableTotal > availableDeferredCredit + 0.0005
+    deferredPaymentAmount > availableDeferredCredit + 0.0005
   );
   useEffect(() => {
     if (canUseDeferred || !isDeferred) return;
@@ -583,6 +596,10 @@ export default function MasdarPosPaymentSplit() {
       );
     });
   const selectMethod = (lineId: string, method: PaymentMethod) => {
+    if (method === "deferred" && !canUseDeferred) {
+      toast.info(isArabic ? "البيع الآجل متاح فقط للعميل الذي لديه حساب آجل مفعّل." : "Deferred payment requires an enabled customer account.");
+      return;
+    }
     const existing = paymentLines.find(line => line.id === lineId);
     updateLine(lineId, {
       method,
@@ -780,10 +797,7 @@ export default function MasdarPosPaymentSplit() {
       );
       return;
     }
-    if (
-      isDeferred &&
-      (!selectedCustomer || !selectedCustomer.hasDeferredAccount)
-    ) {
+    if (hasDeferredPayment && (!selectedCustomer || !selectedCustomer.hasDeferredAccount)) {
       toast.error(
         isArabic
           ? "الدفع الآجل يتطلب عميلاً بحساب آجل مفعّل."
@@ -791,11 +805,11 @@ export default function MasdarPosPaymentSplit() {
       );
       return;
     }
-    if (isDeferred && deferredCreditExceeded) {
+    if (hasDeferredPayment && deferredCreditExceeded && !deferredCreditOverridePin.trim()) {
       toast.error(
         isArabic
-          ? `لا يمكن إتمام البيع الآجل: قيمة الفاتورة ${money(payableTotal)} د.ب تتجاوز الرصيد الائتماني المتاح ${money(availableDeferredCredit ?? 0)} د.ب.`
-          : `Deferred sale cannot be completed: the invoice total of ${money(payableTotal)} BHD exceeds the available credit of ${money(availableDeferredCredit ?? 0)} BHD.`
+          ? "أدخل الرقم السري للمدير لاعتماد تجاوز الحد الائتماني أو خفّض مبلغ الدفع الآجل."
+          : "Enter the manager password to approve exceeding the credit limit, or reduce the deferred amount."
       );
       return;
     }
@@ -886,12 +900,16 @@ export default function MasdarPosPaymentSplit() {
       discount: Number(((context.discount ?? 0) + rewardDiscount).toFixed(3)),
       couponCode: context.couponCode,
       rewardRedemptionId: rewardRedemptionId ?? undefined,
+      deferredCreditOverridePin:
+        hasDeferredPayment && deferredCreditExceeded && deferredCreditOverridePin.trim()
+          ? deferredCreditOverridePin.trim()
+          : undefined,
       notes: notes.trim() || undefined,
       items: context.items,
       offlineId,
     };
     if (!isOnline) {
-      if (isDeferred || fulfillmentType === "delivery" || applePayToken || context.couponCode || rewardRedemptionId) {
+      if (hasDeferredPayment || fulfillmentType === "delivery" || applePayToken || context.couponCode || rewardRedemptionId) {
         toast.error(
           isArabic
             ? "وضع Offline يدعم المبيعات الفورية فقط دون Apple Pay أو كوبون أو دفع آجل. أعد الاتصال لإتمام هذه العملية."
@@ -1048,7 +1066,7 @@ export default function MasdarPosPaymentSplit() {
           </p>
           <div className="mt-3 flex flex-wrap justify-center gap-2">
             {paymentMethods
-              .filter(method => method.id !== "apple_pay")
+              .filter(method => method.id !== "apple_pay" && (method.id !== "deferred" || canUseDeferred))
               .map(method => {
                 const Icon = method.icon;
                 const active = !isDeferred && activeLine?.method === method.id;
@@ -1257,7 +1275,7 @@ export default function MasdarPosPaymentSplit() {
                       className="min-w-0 bg-transparent px-1 text-[12px] font-semibold text-[#294f69] outline-none"
                     >
                       {paymentMethods
-                        .filter(method => method.id !== "apple_pay")
+                        .filter(method => method.id !== "apple_pay" && (method.id !== "deferred" || canUseDeferred))
                         .map(method => (
                           <option key={method.id} value={method.id}>
                             {isArabic ? method.label : method.id}
@@ -1376,6 +1394,23 @@ export default function MasdarPosPaymentSplit() {
                 : "No online, active delivery driver is currently available."}
             </p>
           ) : null}
+          {canUseDeferred ? (
+            <div className="mt-3 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] font-semibold text-sky-800" aria-live="polite">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{isArabic ? "الرصيد الائتماني المتبقي" : "Available credit"}</span>
+                <strong className="font-mono text-[14px] text-[#164d75]">
+                  {availableDeferredCredit == null ? (isArabic ? "غير محدد" : "Unlimited") : `${money(availableDeferredCredit)} ${isArabic ? "د.ب" : "BHD"}`}
+                </strong>
+              </div>
+              {availableDeferredCredit != null ? (
+                <p className="mt-0.5 text-[10px] font-medium text-sky-700">
+                  {isArabic
+                    ? `الحد: ${money(deferredCreditLimit)} د.ب · المستخدم: ${money(deferredBalance)} د.ب · يتحدث تلقائياً مع تغيير قيمة الفاتورة.`
+                    : `Limit: ${money(deferredCreditLimit)} BHD · Used: ${money(deferredBalance)} BHD · Updates automatically as the invoice changes.`}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <button
             type="button"
             onClick={toggleDeferred}
@@ -1423,9 +1458,23 @@ export default function MasdarPosPaymentSplit() {
               role="alert"
               className="mt-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-[12px] font-bold leading-5 text-rose-800"
             >
-              {isArabic
-                ? `تنبيه: لا يمكن إتمام البيع الآجل. قيمة الفاتورة ${money(payableTotal)} د.ب، بينما الرصيد الائتماني المتاح ${money(availableDeferredCredit ?? 0)} د.ب فقط.`
-                : `Alert: deferred sale cannot be completed. The invoice is ${money(payableTotal)} BHD, while only ${money(availableDeferredCredit ?? 0)} BHD credit is available.`}
+              <p>
+                {isArabic
+                  ? `تنبيه: مبلغ الآجل ${money(deferredPaymentAmount)} د.ب، بينما الرصيد المتاح ${money(availableDeferredCredit ?? 0)} د.ب فقط.`
+                  : `Alert: deferred amount is ${money(deferredPaymentAmount)} BHD, while only ${money(availableDeferredCredit ?? 0)} BHD credit is available.`}
+              </p>
+              <label className="mt-2 flex items-center gap-2 rounded-md border border-rose-200 bg-white px-2 py-1.5 font-semibold text-rose-900">
+                <KeyRound className="h-4 w-4 shrink-0" />
+                <input
+                  type="password"
+                  value={deferredCreditOverridePin}
+                  onChange={event => setDeferredCreditOverridePin(event.target.value)}
+                  placeholder={isArabic ? "الرقم السري للمدير لاعتماد التجاوز" : "Manager password to approve override"}
+                  autoComplete="current-password"
+                  className="min-w-0 flex-1 bg-transparent text-center text-[12px] outline-none"
+                  aria-label={isArabic ? "الرقم السري للمدير لتجاوز الحد الائتماني" : "Manager password for credit override"}
+                />
+              </label>
             </div>
           ) : null}
           <div className="mt-3 grid overflow-hidden rounded-xl border border-[#d5e1e8] text-[15px] shadow-sm">
@@ -1478,7 +1527,7 @@ export default function MasdarPosPaymentSplit() {
           <button
             type="button"
             onClick={() => completeTransaction()}
-            disabled={completeSaleMutation.isPending || paymentCompleted || (isDeferred && deferredCreditExceeded)}
+            disabled={completeSaleMutation.isPending || paymentCompleted || (hasDeferredPayment && deferredCreditExceeded && !deferredCreditOverridePin.trim())}
             className={`flex h-[68px] w-full items-center justify-center gap-2 rounded-xl text-[17px] font-semibold text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] transition-all duration-200 active:scale-[0.99] disabled:cursor-wait disabled:opacity-65 ${paymentCompleted ? "bg-gradient-to-l from-emerald-600 to-emerald-500 ring-4 ring-emerald-200" : "bg-gradient-to-l from-[#5eaf69] to-[#86cc8e]"}`}
           >
             <CheckCircle2

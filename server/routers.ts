@@ -800,6 +800,7 @@ const posRouter = router({
         discount: z.number().min(0).max(1_000_000).default(0),
         couponCode: z.string().trim().min(1).max(50).optional(),
         rewardRedemptionId: z.number().int().positive().optional(),
+        deferredCreditOverridePin: z.string().trim().min(1).max(128).optional(),
         notes: z.string().trim().max(500).optional(),
         /** يولده الجهاز قبل الحفظ المحلي لمنع إنشاء فاتورتين عند إعادة المحاولة. */
         offlineId: z.string().regex(/^mpos-[A-Za-z0-9-]+$/).max(80).optional(),
@@ -1191,16 +1192,9 @@ const posRouter = router({
       const hasDeferredLine = paymentLines.some(
         line => line.method === "deferred"
       );
-      if (hasDeferredLine && paymentLines.length > 1) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message:
-            "لا يمكن دمج البيع الآجل مع وسيلة دفع أخرى في الفاتورة نفسها",
-        });
-      }
       const isDeferred = hasDeferredLine;
       if (
-        !isDeferred &&
+        (!isDeferred || paymentLines.length > 1) &&
         (paymentTotal < total - 0.0005 ||
           (paymentTotal > total + 0.0005 && changeAmount <= 0))
       ) {
@@ -1217,7 +1211,13 @@ const posRouter = router({
           message: "الدفع الآجل يتطلب عميلاً يملك حساباً آجلاً مفعّلاً",
         });
       }
-      if (isDeferred && Math.abs(paymentTotal - total) > 0.0005) {
+      const deferredPaymentAmount = Number(
+        paymentLines
+          .filter(line => line.method === "deferred")
+          .reduce((sum, line) => sum + line.amount, 0)
+          .toFixed(3)
+      );
+      if (isDeferred && paymentLines.length === 1 && Math.abs(paymentTotal - total) > 0.0005) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "يجب أن يساوي مبلغ البيع الآجل إجمالي الفاتورة",
@@ -1225,15 +1225,30 @@ const posRouter = router({
       }
       const creditLimit = Number(customer?.deferredCreditLimit ?? 0);
       const currentDeferredBalance = Number(customer?.deferredBalance ?? 0);
-      if (
+      const creditExceeded =
         isDeferred &&
         creditLimit > 0 &&
-        currentDeferredBalance + total > creditLimit + 0.0005
+        currentDeferredBalance + deferredPaymentAmount > creditLimit + 0.0005;
+      if (
+        creditExceeded &&
+        !input.deferredCreditOverridePin
       ) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "تتجاوز الفاتورة الحد الائتماني المعتمد للعميل",
+          message: "تتجاوز الدفعة الآجلة الرصيد الائتماني المتاح؛ يلزم اعتماد المدير بالرقم السري",
         });
+      }
+      if (creditExceeded && input.deferredCreditOverridePin) {
+        const validOverride = await bcrypt.compare(
+          input.deferredCreditOverridePin,
+          ctx.admin.passwordHash
+        );
+        if (!validOverride) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "الرقم السري للمدير غير صحيح، لم يتم اعتماد تجاوز الحد الائتماني",
+          });
+        }
       }
       const applePayLine = paymentLines.find(
         line => line.method === "apple_pay"
@@ -1342,8 +1357,10 @@ const posRouter = router({
           }
         }
         orderNumber = await generateOrderNumber();
-        const orderPaymentMethod = isDeferred
-          ? "deferred"
+        const orderPaymentMethod = paymentMethod === "mixed"
+          ? "card"
+          : isDeferred
+            ? "deferred"
           : paymentLines.every(line => line.method === "cash")
             ? "cash"
             : paymentLines.every(line => line.method === "benefit")
@@ -1391,7 +1408,7 @@ const posRouter = router({
           .catch(() => {});
       }
 
-      const paidAmount = isDeferred ? 0 : total;
+      const paidAmount = Math.max(0, total - deferredPaymentAmount);
       const salePayload = {
         invoiceNumber,
         offlineId: input.offlineId ?? null,
@@ -1408,7 +1425,7 @@ const posRouter = router({
         total: total.toFixed(3),
         paidAmount: paidAmount.toFixed(3),
         changeAmount: changeAmount.toFixed(3),
-        deferredAmount: (isDeferred ? total : 0).toFixed(3),
+        deferredAmount: deferredPaymentAmount.toFixed(3),
         itemsJson: JSON.stringify(verifiedItems),
         notes: input.notes || null,
       };
@@ -1491,7 +1508,7 @@ const posRouter = router({
         orderNumber: orderNumber ?? null,
         total,
         changeAmount,
-        deferredAmount: isDeferred ? total : 0,
+        deferredAmount: deferredPaymentAmount,
         alreadySynced: false,
       };
     }),
