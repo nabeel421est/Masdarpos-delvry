@@ -920,12 +920,12 @@ const posRouter = router({
               message: "أحد أصناف الفاتورة غير متاح حالياً",
             });
           }
-          let selectedConversion: { label: string; factor: number; price?: number | null } | null = null;
+          let selectedConversion: { label: string; factor: number; price?: number | null; cost?: number | null } | null = null;
           if (item.unitLabel && product.unitConversions) {
             try {
-              const conversions = JSON.parse(product.unitConversions) as Array<{ label?: string; factor?: number; price?: number | null }>;
+              const conversions = JSON.parse(product.unitConversions) as Array<{ label?: string; factor?: number; price?: number | null; cost?: number | null }>;
               const match = conversions.find((conversion) => conversion.label === item.unitLabel && Number(conversion.factor) > 0);
-              if (match?.label) selectedConversion = { label: match.label, factor: Number(match.factor), price: match.price == null ? null : Number(match.price) };
+              if (match?.label) selectedConversion = { label: match.label, factor: Number(match.factor), price: match.price == null ? null : Number(match.price), cost: match.cost == null ? null : Number(match.cost) };
             } catch {
               // تُستخدم الوحدة الأساسية عند وجود بيانات تحويل قديمة غير صالحة.
             }
@@ -941,6 +941,7 @@ const posRouter = router({
             });
           }
           const baseUnitPrice = Number(product.price);
+          const baseUnitCost = Number(product.costPrice ?? 0);
           const saleUnitPrice = Number(product.salePrice ?? baseUnitPrice);
           const independentUnitPrice = selectedConversion?.price;
           const remainingSaleQuantity =
@@ -990,6 +991,10 @@ const posRouter = router({
           const savedAmount = round3(
             Math.max(0, baseQuantity * baseUnitPrice - lineTotal)
           );
+          const unitCost = selectedConversion?.cost ?? round3(baseUnitCost * (selectedConversion?.factor ?? 1));
+          const costTotal = round3(item.quantity * unitCost);
+          const grossProfit = round3(lineTotal - costTotal);
+          const marginPercent = lineTotal > 0 ? round3((grossProfit / lineTotal) * 100) : 0;
           return {
             productId: product.id,
             name: product.name,
@@ -999,6 +1004,10 @@ const posRouter = router({
             unitLabel: selectedConversion?.label ?? product.unitLabel ?? null,
             baseUnitPrice,
             unitPrice,
+            unitCost,
+            costTotal,
+            grossProfit,
+            marginPercent,
             lineTotal,
             savedAmount,
             offerQuantity,

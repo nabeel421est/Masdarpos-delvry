@@ -39,6 +39,7 @@ const unitConversionSchema = z.object({
   label: z.string().trim().min(1).max(40),
   factor: z.number().int().min(1).max(9999999),
   price: z.number().min(0).max(9999999).optional().nullable(),
+  cost: z.number().min(0).max(9999999).optional().nullable(),
 });
 
 const productSupplierSchema = z.object({
@@ -258,7 +259,7 @@ function tiersToJson(
 
 /** تحويل معاملات الوحدات إلى JSON ثابت للحفظ. */
 function unitConversionsToJson(
-  conversions: { barcode?: string; label: string; factor: number; price?: number | null }[] | null | undefined,
+  conversions: { barcode?: string; label: string; factor: number; price?: number | null; cost?: number | null }[] | null | undefined,
 ): string | null {
   if (!conversions || conversions.length === 0) return null;
   return JSON.stringify(conversions.map((conversion) => ({
@@ -266,6 +267,7 @@ function unitConversionsToJson(
     label: conversion.label.trim(),
     factor: conversion.factor,
     price: conversion.price == null ? null : conversion.price,
+    cost: conversion.cost == null ? null : conversion.cost,
   })));
 }
 
