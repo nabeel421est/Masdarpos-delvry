@@ -83,6 +83,7 @@ type PosDraftPayload = {
   appliedCouponCode: string;
   couponDiscount: number;
   taxRateInput: string;
+  manualTotalOverride?: number | null;
 };
 type PosTaxSettings = {
   vatEnabled: boolean;
@@ -224,6 +225,9 @@ export default function MasdarPosSale() {
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<SaleLine[]>([]);
   const [discountInput, setDiscountInput] = useState("0");
+  const [manualTotalOverride, setManualTotalOverride] = useState<number | null>(null);
+  const [manualTotalInput, setManualTotalInput] = useState("");
+  const [editingTotal, setEditingTotal] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [couponDialogOpen, setCouponDialogOpen] = useState(false);
   const [appliedCouponCode, setAppliedCouponCode] = useState("");
@@ -500,6 +504,7 @@ export default function MasdarPosSale() {
       setAppliedCouponCode(saved.appliedCouponCode ?? "");
       setCouponDiscount(Number(saved.couponDiscount ?? 0));
       setTaxRateInput(saved.taxRateInput ?? "0");
+      setManualTotalOverride(saved.manualTotalOverride == null ? null : Number(saved.manualTotalOverride));
       sessionStorage.removeItem("masdarpos-sale-return");
     } catch {
       sessionStorage.removeItem("masdarpos-sale-return");
@@ -610,7 +615,39 @@ export default function MasdarPosSale() {
   const taxableAmount = Math.max(0, subtotal - manualDiscount - usableCouponDiscount);
   const taxAmount = round3(lineTaxDetails.reduce((sum, line) => sum + line.taxAmount, 0));
   const addedTaxAmount = round3(lineTaxDetails.reduce((sum, line) => sum + line.addedAmount, 0));
-  const cartTotal = round3(taxableAmount + addedTaxAmount);
+  const baseCartTotal = round3(taxableAmount + addedTaxAmount);
+  const cartTotal = round3(manualTotalOverride == null
+    ? baseCartTotal
+    : Math.min(baseCartTotal, Math.max(addedTaxAmount, manualTotalOverride)));
+  const manualTotalAdjustment = round3(Math.max(0, baseCartTotal - cartTotal));
+  const effectiveManualDiscount = round3(manualDiscount + manualTotalAdjustment);
+
+  const beginTotalEdit = () => {
+    setManualTotalInput(toMoney(cartTotal));
+    setEditingTotal(true);
+  };
+
+  const commitTotalEdit = () => {
+    const parsed = Number(manualTotalInput.replace(",", "."));
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      toast.error(isArabic ? "أدخل إجمالياً صحيحاً." : "Enter a valid total.");
+      setManualTotalInput(toMoney(cartTotal));
+      return;
+    }
+    if (parsed > baseCartTotal) {
+      toast.error(isArabic ? "لا يمكن أن يتجاوز الإجمالي السعر المحسوب." : "The adjusted total cannot exceed the calculated total.");
+      setManualTotalInput(toMoney(cartTotal));
+      return;
+    }
+    if (parsed < addedTaxAmount) {
+      toast.error(isArabic ? "الإجمالي أقل من قيمة الضريبة الإضافية." : "The total is below the added tax amount.");
+      setManualTotalInput(toMoney(cartTotal));
+      return;
+    }
+    setManualTotalOverride(round3(parsed));
+    setManualTotalInput(toMoney(parsed));
+    setEditingTotal(false);
+  };
 
   const validateCouponMutation = trpc.pos.validateCoupon.useMutation({
     onSuccess: (result) => {
@@ -629,6 +666,9 @@ export default function MasdarPosSale() {
   const clearInvoice = () => {
     setCart([]);
     setDiscountInput("0");
+    setManualTotalOverride(null);
+    setManualTotalInput("");
+    setEditingTotal(false);
     setCouponInput("");
     setAppliedCouponCode("");
     setCouponDiscount(0);
@@ -844,7 +884,7 @@ export default function MasdarPosSale() {
       appliedCouponCode,
       taxRateInput,
       subtotal,
-      discountAmount: round3(manualDiscount + usableCouponDiscount),
+      discountAmount: round3(effectiveManualDiscount + usableCouponDiscount),
       taxAmount,
       totalAmount: cartTotal,
     };
@@ -855,7 +895,7 @@ export default function MasdarPosSale() {
       invoiceJson: JSON.stringify(invoiceSnapshot),
       lineCount: cart.reduce((count, item) => count + item.quantity, 0),
       subtotal,
-      discountAmount: round3(manualDiscount + usableCouponDiscount),
+      discountAmount: round3(effectiveManualDiscount + usableCouponDiscount),
       taxAmount,
       totalAmount: cartTotal,
     });
@@ -991,7 +1031,7 @@ export default function MasdarPosSale() {
         customerId: selectedCustomer?.id ?? null,
         items: cart.map((item) => ({ productId: item.id, quantity: getLinePricing(item).baseQuantity })),
         subtotal,
-        discount: manualDiscount,
+        discount: effectiveManualDiscount,
         couponCode: appliedCouponCode || undefined,
         requireCustomerAtSale,
       }));
@@ -1004,6 +1044,7 @@ export default function MasdarPosSale() {
         appliedCouponCode,
         couponDiscount,
         taxRateInput,
+        manualTotalOverride,
       }));
     } catch {
       // يظل الانتقال متاحاً في البيئات التي لا توفر تخزين الجلسة.
@@ -1318,7 +1359,29 @@ export default function MasdarPosSale() {
           </div>
           <div className="flex h-[82px] items-center justify-between border-t border-sky-100 bg-gradient-to-l from-sky-50 to-emerald-50 px-5" dir={dir}>
             <span className="text-[22px] font-medium text-slate-950">{labels.grandTotal}</span>
-            <span className="font-mono text-[48px] font-light leading-none tracking-wide text-[#216596]">{toMoney(cartTotal)}</span>
+            {editingTotal ? (
+              <input
+                autoFocus
+                value={manualTotalInput}
+                onChange={(event) => setManualTotalInput(event.target.value)}
+                onBlur={commitTotalEdit}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") { event.preventDefault(); commitTotalEdit(); }
+                  if (event.key === "Escape") { setManualTotalInput(toMoney(cartTotal)); setEditingTotal(false); }
+                }}
+                inputMode="decimal"
+                aria-label={isArabic ? "تعديل إجمالي الفاتورة" : "Edit invoice total"}
+                className="w-[180px] rounded-lg border-2 border-[#216596] bg-white px-2 text-end font-mono text-[42px] font-bold leading-none tracking-wide text-[#216596] outline-none focus:ring-2 focus:ring-[#216596]/25"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={beginTotalEdit}
+                title={isArabic ? "اضغط لتعديل إجمالي الفاتورة" : "Click to edit invoice total"}
+                aria-label={isArabic ? "تعديل إجمالي الفاتورة" : "Edit invoice total"}
+                className="rounded-lg px-2 font-mono text-[48px] font-light leading-none tracking-wide text-[#216596] transition-colors hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#216596]"
+              >{toMoney(cartTotal)}</button>
+            )}
           </div>
           </div>
           <div className="mpos-sale-actions grid grid-cols-[1fr_1fr] gap-2 border-t border-sky-100 bg-[#f3f7f9] p-2 xl:col-span-1 xl:content-center xl:border-s-2 xl:border-t-0 xl:p-4 2xl:p-6" dir="ltr">
