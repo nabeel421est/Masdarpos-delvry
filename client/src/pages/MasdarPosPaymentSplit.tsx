@@ -447,6 +447,16 @@ export default function MasdarPosPaymentSplit() {
     onError: error => toast.error(error.message),
   });
   const payableTotal = Math.max(0, Number((total - rewardDiscount).toFixed(3)));
+  const deferredCreditLimit = Number(selectedCustomer?.deferredCreditLimit ?? 0);
+  const deferredBalance = Number(selectedCustomer?.deferredBalance ?? 0);
+  const availableDeferredCredit = deferredCreditLimit > 0
+    ? Math.max(0, deferredCreditLimit - deferredBalance)
+    : null;
+  const deferredCreditExceeded = Boolean(
+    canUseDeferred &&
+    availableDeferredCredit != null &&
+    payableTotal > availableDeferredCredit + 0.0005
+  );
   useEffect(() => {
     if (canUseDeferred || !isDeferred) return;
     setIsDeferred(false);
@@ -781,16 +791,11 @@ export default function MasdarPosPaymentSplit() {
       );
       return;
     }
-    if (
-      isDeferred &&
-      Number(selectedCustomer?.deferredCreditLimit ?? 0) > 0 &&
-      Number(selectedCustomer?.deferredBalance ?? 0) + total >
-        Number(selectedCustomer?.deferredCreditLimit ?? 0)
-    ) {
+    if (isDeferred && deferredCreditExceeded) {
       toast.error(
         isArabic
-          ? "إجمالي البيع يتجاوز الحد الائتماني الممنوح للعميل."
-          : "This sale exceeds the customer's approved credit limit."
+          ? `لا يمكن إتمام البيع الآجل: قيمة الفاتورة ${money(payableTotal)} د.ب تتجاوز الرصيد الائتماني المتاح ${money(availableDeferredCredit ?? 0)} د.ب.`
+          : `Deferred sale cannot be completed: the invoice total of ${money(payableTotal)} BHD exceeds the available credit of ${money(availableDeferredCredit ?? 0)} BHD.`
       );
       return;
     }
@@ -1413,6 +1418,16 @@ export default function MasdarPosPaymentSplit() {
               )}
             </div>
           ) : null}
+          {deferredCreditExceeded ? (
+            <div
+              role="alert"
+              className="mt-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-[12px] font-bold leading-5 text-rose-800"
+            >
+              {isArabic
+                ? `تنبيه: لا يمكن إتمام البيع الآجل. قيمة الفاتورة ${money(payableTotal)} د.ب، بينما الرصيد الائتماني المتاح ${money(availableDeferredCredit ?? 0)} د.ب فقط.`
+                : `Alert: deferred sale cannot be completed. The invoice is ${money(payableTotal)} BHD, while only ${money(availableDeferredCredit ?? 0)} BHD credit is available.`}
+            </div>
+          ) : null}
           <div className="mt-3 grid overflow-hidden rounded-xl border border-[#d5e1e8] text-[15px] shadow-sm">
             {[
               [isArabic ? "عدد الأصناف" : "Items", String(itemCount)],
@@ -1463,7 +1478,7 @@ export default function MasdarPosPaymentSplit() {
           <button
             type="button"
             onClick={() => completeTransaction()}
-            disabled={completeSaleMutation.isPending || paymentCompleted}
+            disabled={completeSaleMutation.isPending || paymentCompleted || (isDeferred && deferredCreditExceeded)}
             className={`flex h-[68px] w-full items-center justify-center gap-2 rounded-xl text-[17px] font-semibold text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] transition-all duration-200 active:scale-[0.99] disabled:cursor-wait disabled:opacity-65 ${paymentCompleted ? "bg-gradient-to-l from-emerald-600 to-emerald-500 ring-4 ring-emerald-200" : "bg-gradient-to-l from-[#5eaf69] to-[#86cc8e]"}`}
           >
             <CheckCircle2
