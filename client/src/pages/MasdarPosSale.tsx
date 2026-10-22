@@ -1364,6 +1364,7 @@ export default function MasdarPosSale() {
         open={barcodeScannerOpen}
         onOpenChange={setBarcodeScannerOpen}
         onDetected={handleBarcodeDetected}
+        continuous
       />
       <BarcodeCameraScanner
         open={customerScannerOpen}

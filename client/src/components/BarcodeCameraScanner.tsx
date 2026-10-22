@@ -21,6 +21,7 @@ type BarcodeCameraScannerProps = {
   manualLabel?: string;
   placeholder?: string;
   useLabel?: string;
+  continuous?: boolean;
 };
 
 type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
@@ -32,15 +33,17 @@ type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
  * قارئ باركود متجاوب يعتمد كاميرا الجهاز الخلفية عند توفرها.
  * يطلب الإذن من حدث نقر مباشر، وهو الشرط الذي تفرضه متصفحات الهاتف لإظهار نافذة السماح.
  */
-export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, title, description, manualLabel, placeholder, useLabel }: BarcodeCameraScannerProps) {
+export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, title, description, manualLabel, placeholder, useLabel, continuous = false }: BarcodeCameraScannerProps) {
   const { t, dir } = useLanguage();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const detectedHandlerRef = useRef(onDetected);
   const isOpenRef = useRef(open);
+  const lastDetectedRef = useRef<{ barcode: string; at: number } | null>(null);
   const [manualValue, setManualValue] = useState("");
   const [cameraState, setCameraState] = useState<CameraState>("ready");
+  const [lastScanFeedback, setLastScanFeedback] = useState("");
 
   detectedHandlerRef.current = onDetected;
 
@@ -62,6 +65,8 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
       stopCamera();
       setManualValue("");
       setCameraState("ready");
+      setLastScanFeedback("");
+      lastDetectedRef.current = null;
     }
 
     return () => {
@@ -132,6 +137,18 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
         (result) => {
           const barcode = result?.getText().trim();
           if (!isOpenRef.current || !barcode) return;
+          if (continuous) {
+            const now = Date.now();
+            const previous = lastDetectedRef.current;
+            // لا نضيف نفس الباركود عدة مرات بسبب بقائه أمام العدسة، مع السماح
+            // بإعادة مسحه بعد فترة قصيرة لزيادة الكمية عمداً.
+            if (previous?.barcode === barcode && now - previous.at < 900) return;
+            lastDetectedRef.current = { barcode, at: now };
+            detectedHandlerRef.current(barcode);
+            setLastScanFeedback(barcode);
+            window.setTimeout(() => setLastScanFeedback((current) => current === barcode ? "" : current), 700);
+            return;
+          }
           stopCamera();
           detectedHandlerRef.current(barcode);
           onOpenChange(false);
@@ -155,7 +172,8 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
     const barcode = manualValue.trim();
     if (!barcode) return;
     onDetected(barcode);
-    onOpenChange(false);
+    setManualValue("");
+    if (!continuous) onOpenChange(false);
   };
 
   return (
@@ -174,7 +192,7 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
         <div className="space-y-5 p-5">
           <div className="relative aspect-video overflow-hidden rounded-2xl bg-slate-950 shadow-inner">
             <video ref={videoRef} className="h-full w-full object-cover" muted playsInline autoPlay />
-            {cameraState === "active" && <><div className="pointer-events-none absolute inset-x-8 top-1/2 h-20 -translate-y-1/2 rounded-xl border-2 border-emerald-300/90 shadow-[0_0_0_999px_rgba(15,23,42,.3)]" /><div className="pointer-events-none absolute inset-x-12 top-1/2 h-px -translate-y-1/2 bg-emerald-300 shadow-[0_0_12px_3px_rgba(110,231,183,.8)]" /></>}
+            {cameraState === "active" && <><div className={`pointer-events-none absolute inset-x-8 top-1/2 h-20 -translate-y-1/2 rounded-xl border-2 ${lastScanFeedback ? "border-emerald-200 shadow-[0_0_0_999px_rgba(16,185,129,.18),0_0_24px_6px_rgba(110,231,183,.9)]" : "border-emerald-300/90 shadow-[0_0_0_999px_rgba(15,23,42,.3)]"}`} /><div className="pointer-events-none absolute inset-x-12 top-1/2 h-px -translate-y-1/2 bg-emerald-300 shadow-[0_0_12px_3px_rgba(110,231,183,.8)]" />{continuous && lastScanFeedback ? <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-emerald-500/95 px-3 py-1 text-[11px] font-bold text-white shadow-lg" dir="ltr" aria-live="polite">✓ {lastScanFeedback}</span> : null}</>}
             {cameraState === "ready" && <div className="absolute inset-0 grid place-items-center bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 px-6 text-center text-slate-100"><div><span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-400/15 text-emerald-200"><ShieldCheck className="h-6 w-6" /></span><p className="font-semibold">{t("inventoryCameraStarting")}</p></div></div>}
             {cameraState === "starting" && <div className="absolute inset-0 grid place-items-center bg-slate-950/75 text-white"><div className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />{t("inventoryCameraStarting")}</div></div>}
             {(cameraState === "denied" || cameraState === "unavailable") && <div className="absolute inset-0 grid place-items-center bg-slate-950/90 px-6 text-center text-sm text-slate-100"><div><Camera className="mx-auto mb-2 h-7 w-7 text-amber-300" /><p className="font-medium">{cameraState === "denied" ? t("inventoryCameraDenied") : t("inventoryCameraUnavailable")}</p><p className="mt-1 text-xs leading-relaxed text-slate-300">{cameraState === "denied" ? t("inventoryCameraDeniedHint") : t("inventoryCameraUnavailableHint")}</p><Button type="button" variant="outline" className="mt-3 border-slate-500 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={() => void startCamera()}>{t("inventoryCameraRetry")}</Button></div></div>}
