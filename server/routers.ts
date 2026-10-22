@@ -5652,6 +5652,24 @@ function parseCustomerAdminProfile(raw: string | null) {
   }
 }
 
+/** إرسال قالب الترحيب للعميل الجديد دون تعطيل إنشاء الحساب عند فشل الخدمة. */
+export async function notifyNewCustomerWelcome(customer: {
+  name: string;
+  phone: string;
+}): Promise<{ sent: boolean; reason?: string }> {
+  try {
+    const { template, enabled } = await readWaTemplate("welcome");
+    if (!enabled) return { sent: false, reason: "disabled" };
+    const message = renderWaTemplate(template, { customerName: customer.name });
+    if (!message) return { sent: false, reason: "empty_message" };
+    const sent = await wa.trySendWhatsAppMessage(customer.phone, message, "customer_welcome");
+    return { sent, reason: sent ? undefined : "send_failed" };
+  } catch (error) {
+    console.error("[WA] notifyNewCustomerWelcome failed", error);
+    return { sent: false, reason: "service_error" };
+  }
+}
+
 const customersRouter = router({
   // قائمة جميع العملاء مع عدد الطلبات (للوحة الإدارة)
   list: adminSessionProcedure.query(async () => {
@@ -5725,6 +5743,8 @@ const customersRouter = router({
         deferredBalance: (input.deferredBalance ?? 0).toFixed(3),
         deferredCreditLimit: (input.deferredCreditLimit ?? 0).toFixed(3),
       });
+      // لا نعطل إنشاء الحساب إذا كانت خدمة واتساب غير متصلة أو غير مهيأة.
+      void notifyNewCustomerWelcome({ name: input.name, phone: input.phone });
       return { id: id as number, name: input.name, phone: input.phone };
     }),
   // تعديل بيانات العميل من لوحة الإدارة
@@ -8150,6 +8170,7 @@ export async function readDeliveryOptionsConfig(): Promise<
 // ==================== قوالب رسائل واتساب لحالات الطلب ====================
 /** أنواع القوالب المدعومة */
 export const WA_TEMPLATE_KINDS = [
+  "welcome",
   "approved",
   "rejected",
   "accepted",
@@ -8160,6 +8181,7 @@ export type WaTemplateKind = (typeof WA_TEMPLATE_KINDS)[number];
 
 /** مفاتيح تخزين القوالب في appSettings */
 export const WA_TEMPLATE_KEYS = {
+  welcome: "wa_template_customer_welcome",
   approved: "wa_template_order_approved",
   rejected: "wa_template_order_rejected",
   accepted: "wa_template_order_accepted",
@@ -8170,6 +8192,7 @@ export const WA_TEMPLATE_KEYS = {
   acceptedEnabled: "wa_template_order_accepted_enabled",
   inDeliveryEnabled: "wa_template_order_in_delivery_enabled",
   deliveredEnabled: "wa_template_order_delivered_enabled",
+  welcomeEnabled: "wa_template_customer_welcome_enabled",
 } as const;
 
 /** المتغيّرات المتاحة للمديرين داخل القوالب */
@@ -8209,8 +8232,12 @@ export const DEFAULT_WA_IN_DELIVERY_TEMPLATE =
 export const DEFAULT_WA_DELIVERED_TEMPLATE =
   "مرحباً {{customerName}}، تم تسليم طلبك رقم #{{orderNumber}} بنجاح.\nوسيلة الدفع: {{paymentMethod}}\nالإجمالي: {{total}}\n\nنشكرك على ثقتك، ويسعدنا تقييمك لخدمة التوصيل.";
 
+export const DEFAULT_WA_WELCOME_TEMPLATE =
+  "عزيزي العميل {{customerName}}\nنرحب بكم في برنامج المكافآت من مصدر\nللاطلاع على نقاط المكافآت لديكم\nيمكنكم الدخول إلى برنامج العملاء\nالذي يحتوي على الطلبات ومتابعة الطلبات\nونقاط المكافآت المكتسبة\nمن خلال الموقع التالي :\n\nhttps://delivdash-fptcqsw5.manus.space/customer\nلاستفسار والتواصل\nخدمة العملاء\n33030137";
+
 /** خرائط القوالب الافتراضية ومفاتيحها لكل نوع */
 export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, string> = {
+  welcome: DEFAULT_WA_WELCOME_TEMPLATE,
   approved: DEFAULT_WA_APPROVED_TEMPLATE,
   rejected: DEFAULT_WA_REJECTED_TEMPLATE,
   accepted: DEFAULT_WA_ACCEPTED_TEMPLATE,
@@ -8219,6 +8246,7 @@ export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, string> = {
 };
 
 const WA_TEMPLATE_SETTING_KEY: Record<WaTemplateKind, string> = {
+  welcome: WA_TEMPLATE_KEYS.welcome,
   approved: WA_TEMPLATE_KEYS.approved,
   rejected: WA_TEMPLATE_KEYS.rejected,
   accepted: WA_TEMPLATE_KEYS.accepted,
@@ -8227,6 +8255,7 @@ const WA_TEMPLATE_SETTING_KEY: Record<WaTemplateKind, string> = {
 };
 
 const WA_TEMPLATE_ENABLED_KEY: Record<WaTemplateKind, string> = {
+  welcome: WA_TEMPLATE_KEYS.welcomeEnabled,
   approved: WA_TEMPLATE_KEYS.approvedEnabled,
   rejected: WA_TEMPLATE_KEYS.rejectedEnabled,
   accepted: WA_TEMPLATE_KEYS.acceptedEnabled,
@@ -8264,8 +8293,8 @@ export function renderWaTemplate(
   };
   return template
     .replace(
-      /\{\{\s*(customerName|orderNumber|total|reason|zone|paymentMethod|driverName|driverPhone|invoiceNumber|status)\s*\}\}/g,
-      (_m, k: string) => map[k] ?? ""
+      /\{\{\s*(customerName|customer name|orderNumber|total|reason|zone|paymentMethod|driverName|driverPhone|invoiceNumber|status)\s*\}\}/g,
+      (_m, k: string) => map[k === "customer name" ? "customerName" : k] ?? ""
     )
     .trim();
 }

@@ -22,7 +22,7 @@ vi.mock("./whatsappService", async (importOriginal) => {
 });
 
 import * as db from "./db";
-import { appRouter, renderWaTemplate, WA_TEMPLATE_KEYS } from "./routers";
+import { appRouter, notifyNewCustomerWelcome, renderWaTemplate, WA_TEMPLATE_KEYS } from "./routers";
 import { registerVerifiedCustomer } from "./test-helpers";
 
 function makeCtx() {
@@ -171,6 +171,22 @@ describe("دالة عرض قوالب واتساب", () => {
     expect(out).toBe("مرحباً علي");
     expect(out).not.toContain("{{");
   });
+
+  it("ترسل رسالة الترحيب باسم العميل وتدعم صيغة الاسم ذات المسافة", async () => {
+    await db.setAppSetting(WA_TEMPLATE_KEYS.welcome, "عزيزي {{customer name}}، أهلاً بك");
+    await db.setAppSetting(WA_TEMPLATE_KEYS.welcomeEnabled, "1");
+    const result = await notifyNewCustomerWelcome({ name: "عميل جديد", phone: "97333030137" });
+    expect(result.sent).toBe(true);
+    expect(waCalls.at(-1)?.type).toBe("customer_welcome");
+    expect(waCalls.at(-1)?.message).toBe("عزيزي عميل جديد، أهلاً بك");
+    const database = await db.getDb();
+    if (database) {
+      const { appSettings } = await import("../drizzle/schema");
+      const { eq } = await import("drizzle-orm");
+      await database.delete(appSettings).where(eq(appSettings.settingKey, WA_TEMPLATE_KEYS.welcome));
+      await database.delete(appSettings).where(eq(appSettings.settingKey, WA_TEMPLATE_KEYS.welcomeEnabled));
+    }
+  });
 });
 
 describe("قوالب واتساب من لوحة الإدارة", () => {
@@ -180,11 +196,11 @@ describe("قوالب واتساب من لوحة الإدارة", () => {
     expect(res.approvedTemplate).toContain("{{orderNumber}}");
     expect(res.rejectedTemplate).toContain("{{reason}}");
     expect(res.variables.length).toBeGreaterThanOrEqual(6);
-    // الأنواع الخمسة موجودة مع قوالب افتراضية غير فارغة
-    expect(res.kinds).toEqual(["approved", "rejected", "accepted", "inDelivery", "delivered"]);
+    // قالب الترحيب وقوالب مراحل الطلب موجودة مع قوالب افتراضية غير فارغة
+    expect(res.kinds).toEqual(["welcome", "approved", "rejected", "accepted", "inDelivery", "delivered"]);
     for (const kind of res.kinds) {
       expect(res.templates[kind].template.trim().length).toBeGreaterThan(0);
-      expect(res.templates[kind].defaultTemplate).toContain("{{orderNumber}}");
+      expect(res.templates[kind].defaultTemplate).toContain(kind === "welcome" ? "{{customerName}}" : "{{orderNumber}}");
     }
   });
 

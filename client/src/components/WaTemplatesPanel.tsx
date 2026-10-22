@@ -9,6 +9,7 @@ import { trpc } from "@/lib/trpc";
 import {
   Check,
   Copy,
+  Gift,
   Loader2,
   MessageSquareText,
   PackageCheck,
@@ -23,7 +24,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 /** أنواع قوالب رسائل واتساب المدعومة (مطابقة لـ WA_TEMPLATE_KINDS في الخادم) */
-export const WA_KINDS = ["approved", "rejected", "accepted", "inDelivery", "delivered"] as const;
+export const WA_KINDS = ["welcome", "approved", "rejected", "accepted", "inDelivery", "delivered"] as const;
 export type WaKind = (typeof WA_KINDS)[number];
 
 /** إعدادات العرض لكل نوع قالب: عنوان، أيقونة، ألوان، والمتغيّرات غير المناسبة */
@@ -31,12 +32,14 @@ const WA_KIND_META: Record<
   WaKind,
   {
     labelKey:
+      | "waWelcomeTemplate"
       | "waApprovedTemplate"
       | "waRejectedTemplate"
       | "waAcceptedTemplate"
       | "waInDeliveryTemplate"
       | "waDeliveredTemplate";
     hintKey:
+      | "waStageWelcomeHint"
       | "waStageApprovedHint"
       | "waStageRejectedHint"
       | "waStageAcceptedHint"
@@ -49,6 +52,15 @@ const WA_KIND_META: Record<
     hiddenVars: string[];
   }
 > = {
+  welcome: {
+    labelKey: "waWelcomeTemplate",
+    hintKey: "waStageWelcomeHint",
+    icon: Gift,
+    wrap: "border-violet-200 bg-violet-50/40",
+    iconColor: "text-violet-600",
+    iconBg: "bg-violet-100",
+    hiddenVars: ["{{orderNumber}}", "{{total}}", "{{reason}}", "{{zone}}", "{{paymentMethod}}", "{{driverName}}", "{{driverPhone}}", "{{invoiceNumber}}", "{{status}}"],
+  },
   approved: {
     labelKey: "waApprovedTemplate",
     hintKey: "waStageApprovedHint",
