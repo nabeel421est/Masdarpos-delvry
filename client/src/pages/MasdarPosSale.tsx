@@ -28,6 +28,7 @@ type PosSearchProduct = {
   unitConversions: string | null;
   availableUnits?: string[] | null;
   tierPrices: string | null;
+  costPrice?: string | null;
   stockQuantity: number | null;
   taxCategory?: "vat" | "excise" | "exempt" | null;
   taxType?: "inclusive" | "exclusive" | "exempt" | null;
@@ -261,6 +262,7 @@ export default function MasdarPosSale() {
   const [cancellationPin, setCancellationPin] = useState("");
   const [cancellationAuditOpen, setCancellationAuditOpen] = useState(false);
   const [animatedProductId, setAnimatedProductId] = useState<number | null>(null);
+  const [productDetailsId, setProductDetailsId] = useState<number | null>(null);
   const [barcodeSuccessFlash, setBarcodeSuccessFlash] = useState(false);
   const [unknownBarcodeDialogOpen, setUnknownBarcodeDialogOpen] = useState(false);
   const [unknownBarcodes, setUnknownBarcodes] = useState<UnknownBarcodeRecord[]>(() => {
@@ -625,6 +627,17 @@ export default function MasdarPosSale() {
   const taxAmount = round3(lineTaxDetails.reduce((sum, line) => sum + line.taxAmount, 0));
   const addedTaxAmount = round3(lineTaxDetails.reduce((sum, line) => sum + line.addedAmount, 0));
   const cartTotal = round3(taxableAmount + addedTaxAmount);
+  const productDetailsItem = useMemo(
+    () => cart.find((item) => item.id === productDetailsId) ?? null,
+    [cart, productDetailsId],
+  );
+  const productDetailsPricing = productDetailsItem ? getLinePricing(productDetailsItem) : null;
+  const productDetailsTax = productDetailsItem
+    ? lineTaxDetails.find((line) => line.item.id === productDetailsItem.id)?.taxAmount ?? 0
+    : 0;
+  const productDetailsAddedTax = productDetailsItem
+    ? lineTaxDetails.find((line) => line.item.id === productDetailsItem.id)?.addedAmount ?? 0
+    : 0;
 
   const validateCouponMutation = trpc.pos.validateCoupon.useMutation({
     onSuccess: (result) => {
@@ -1276,7 +1289,15 @@ export default function MasdarPosSale() {
               >
                 <div className="flex min-w-0 items-center justify-center gap-1 px-1">
                   <div className="min-w-0 flex-1 text-center">
-                    <span className="block truncate font-medium">{isArabic ? item.name : item.nameEn || item.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setProductDetailsId(item.id)}
+                      className="block w-full truncate font-medium text-inherit underline decoration-transparent underline-offset-2 transition-colors hover:text-[#216596] hover:decoration-[#216596] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#2774a9]"
+                      title={isArabic ? "عرض معلومات الصنف" : "View product details"}
+                      aria-label={isArabic ? `عرض معلومات ${item.name}` : `View details for ${item.nameEn || item.name}`}
+                    >
+                      {isArabic ? item.name : item.nameEn || item.name}
+                    </button>
                     {appliedTierLabel ? (
                       <span className="mt-0.5 inline-flex max-w-full items-center rounded-sm bg-sky-100 px-1 py-px text-[6px] font-semibold text-[#216596]" title={isArabic ? `الشريحة السعرية النشطة: ${appliedTierLabel} ${item.unitLabel || "وحدة"}` : `Active price tier: ${appliedTierLabel} ${item.unitLabel || "units"}`}>
                         {isArabic ? `شريحة ${appliedTierLabel}${item.unitLabel ? ` ${item.unitLabel}` : ""}` : `Tier ${appliedTierLabel}`}
@@ -1408,6 +1429,81 @@ export default function MasdarPosSale() {
           <div className="mt-2 rounded-b-xl border border-sky-100 bg-white px-3 py-1.5 text-center text-[10px] font-semibold tracking-wide text-[#235f8b]" dir={dir}>{isArabic ? "MASDAR POS · بيع واضح وآمن وسريع" : "MASDAR POS · Clear, secure, fast selling"}</div>
         </footer>
       </main>
+      <Dialog open={Boolean(productDetailsItem)} onOpenChange={(open) => { if (!open) setProductDetailsId(null); }}>
+        <DialogContent dir={dir} className="max-h-[92dvh] max-w-[calc(100%-1rem)] overflow-y-auto border-slate-300 bg-white p-0 text-slate-900 shadow-[0_20px_60px_rgba(15,23,42,0.28)] sm:max-w-[620px]">
+          {productDetailsItem && productDetailsPricing ? (
+            <>
+              <DialogHeader className="border-b border-slate-200 bg-slate-50 px-4 py-3 text-start sm:px-6">
+                <DialogTitle className="flex items-center justify-between gap-3 text-lg font-bold text-slate-900">
+                  <span className="min-w-0 truncate">{isArabic ? productDetailsItem.name : productDetailsItem.nameEn || productDetailsItem.name}</span>
+                  <span className="shrink-0 rounded bg-rose-600 px-2 py-1 text-sm font-mono font-bold text-white" dir="ltr">{productDetailsItem.productCode || productDetailsItem.barcode || "—"}</span>
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500">
+                  {isArabic ? "تعديل ومراجعة معلومات الصنف قبل إغلاق النافذة." : "Review and adjust the item details before closing."}
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-3 px-4 py-4 sm:px-6" dir={dir}>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm font-semibold text-slate-700">
+                    {isArabic ? "وحدة المنتج" : "Product unit"}
+                    <select
+                      value={productDetailsItem.selectedUnit}
+                      onChange={(event) => updateProductUnit(productDetailsItem.id, productDetailsItem.selectedUnit, event.target.value)}
+                      className="mt-1 h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-center text-base font-medium outline-none focus:border-[#2774a9] focus:ring-2 focus:ring-[#2774a9]/20"
+                    >
+                      {getProductUnits(productDetailsItem).map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-sm font-semibold text-slate-700">
+                    {isArabic ? "العرض" : "Offer"}
+                    <select value={productDetailsItem.salePrice != null && (productDetailsItem.saleUnitLabel ?? productDetailsItem.unitLabel) === productDetailsItem.selectedUnit ? "offer" : "regular"} disabled className="mt-1 h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-center text-base outline-none disabled:cursor-default disabled:opacity-100">
+                      <option value="offer">{productDetailsItem.salePrice != null && (productDetailsItem.saleUnitLabel ?? productDetailsItem.unitLabel) === productDetailsItem.selectedUnit ? (isArabic ? `عرض ${toMoney(Number(productDetailsItem.salePrice))}` : `Offer ${toMoney(Number(productDetailsItem.salePrice))}`) : (isArabic ? "لا يوجد عرض" : "No offer")}</option>
+                      <option value="regular">{isArabic ? "السعر العادي" : "Regular price"}</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-md border border-slate-300 bg-white p-2">
+                    <p className="mb-1 text-sm font-semibold text-slate-700">{isArabic ? "سعر الوحدة" : "Unit price"}</p>
+                    <div className="flex h-9 items-center justify-center border border-slate-300 bg-slate-50 font-mono font-bold" dir="ltr">{toMoney(productDetailsPricing.selectedUnitPrice)}</div>
+                  </div>
+                  <div className="rounded-md border border-slate-300 bg-white p-2">
+                    <p className="mb-1 text-sm font-semibold text-slate-700">{isArabic ? "الكمية" : "Quantity"}</p>
+                    <div className="flex items-center gap-2" dir="ltr">
+                      <button type="button" onClick={() => updateProductQuantity(productDetailsItem.id, -1)} className="h-9 w-12 rounded border border-slate-300 bg-white text-lg hover:bg-slate-100">−</button>
+                      <input type="number" value={productDetailsItem.quantity} min={supportsDecimalQuantity(productDetailsItem.selectedUnit) ? 0.001 : 1} step={supportsDecimalQuantity(productDetailsItem.selectedUnit) ? 0.001 : 1} onChange={(event) => setProductQuantity(productDetailsItem.id, event.target.value)} className="h-9 min-w-0 flex-1 border border-slate-300 text-center font-mono font-bold outline-none focus:border-[#2774a9]" />
+                      <button type="button" onClick={() => updateProductQuantity(productDetailsItem.id, 1)} className="h-9 w-12 rounded border border-slate-300 bg-white text-lg hover:bg-slate-100">+</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="overflow-hidden rounded-md border border-slate-200">
+                  {[
+                    [isArabic ? "الخصم" : "Discount", "0.000"],
+                    [isArabic ? "التكلفة" : "Cost", toMoney(Number(productDetailsItem.costPrice ?? 0) * productDetailsPricing.conversionFactor)],
+                    [isArabic ? "متوسط التكلفة" : "Average cost", toMoney(Number(productDetailsItem.costPrice ?? 0) * productDetailsPricing.conversionFactor)],
+                    [isArabic ? "صافي سعر الوحدة" : "Net unit price", toMoney(productDetailsPricing.selectedUnitPrice)],
+                    [isArabic ? "ضريبة المنتج" : "Product tax", toMoney(productDetailsTax)],
+                    [isArabic ? "السعر" : "Price", toMoney(productDetailsPricing.selectedUnitPrice)],
+                    [isArabic ? "الكمية" : "Quantity", productDetailsItem.quantity.toFixed(3)],
+                    [isArabic ? "المجموع" : "Total", toMoney(productDetailsPricing.total + productDetailsAddedTax)],
+                  ].map(([label, value]) => <div key={label} className="grid grid-cols-[1fr_1.4fr] border-b border-slate-200 last:border-b-0"><span className="bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">{label}</span><span className="px-3 py-2 text-end font-mono text-sm font-semibold text-slate-900" dir="ltr">{value}</span></div>)}
+                </div>
+
+                <label className="block text-sm font-semibold text-slate-700">
+                  {isArabic ? "ملاحظات" : "Notes"}
+                  <textarea readOnly value={isArabic ? "لا توجد ملاحظات محفوظة لهذا الصنف" : "No saved notes for this product"} className="mt-1 min-h-20 w-full resize-none rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500 outline-none" />
+                </label>
+              </div>
+              <DialogFooter className="border-t border-slate-200 px-4 py-3 sm:px-6">
+                <button type="button" onClick={() => setProductDetailsId(null)} className="rounded-md bg-[#348dcc] px-6 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#2774a9]">{isArabic ? "حفظ وإغلاق" : "Save and close"}</button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
       <Dialog open={unknownBarcodeDialogOpen} onOpenChange={setUnknownBarcodeDialogOpen}>
         <DialogContent dir={dir} className="max-w-[calc(100%-2rem)] sm:max-w-[520px]">
           <DialogHeader>
