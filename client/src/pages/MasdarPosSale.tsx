@@ -797,10 +797,14 @@ export default function MasdarPosSale() {
     // ثم نضيف الصنف مباشرة دون مطالبة الكاشير بالضغط على Enter.
     const addTimer = window.setTimeout(() => {
       barcodeInputRef.current = { lastAt: 0, rapid: false, value: "" };
-      addProduct(exactBarcode, barcodeMatch?.selectedUnit);
+      const selectedUnit = barcodeMatch?.selectedUnit ?? exactBarcode.unitLabel ?? "";
+      addProduct(exactBarcode, selectedUnit);
       playBarcodeSuccessTone();
       flashBarcodeSuccess();
-      toast.success(isArabic ? `تمت إضافة ${exactBarcode.name}` : `${exactBarcode.nameEn || exactBarcode.name} added`);
+      const offerApplied = exactBarcode.salePrice != null && (exactBarcode.saleUnitLabel ?? exactBarcode.unitLabel) === selectedUnit;
+      toast.success(offerApplied
+        ? (isArabic ? `تمت إضافة ${exactBarcode.name} بوحدة ${selectedUnit} وتطبيق العرض` : `${exactBarcode.nameEn || exactBarcode.name} added with the ${selectedUnit} offer`)
+        : (isArabic ? `تمت إضافة ${exactBarcode.name}` : `${exactBarcode.nameEn || exactBarcode.name} added`));
     }, barcodeScanDelay);
     return () => window.clearTimeout(addTimer);
   }, [barcodeScanDelay, barcodeUnknownSound, isArabic, products, search]);
@@ -971,9 +975,13 @@ export default function MasdarPosSale() {
     const barcodeMatch = findBarcodeProduct(barcode);
     const product = barcodeMatch?.product;
     if (product) {
-      addProduct(product, barcodeMatch.selectedUnit);
+      const selectedUnit = barcodeMatch.selectedUnit;
+      addProduct(product, selectedUnit);
       flashBarcodeSuccess();
-      toast.success(isArabic ? `تمت إضافة ${product.name}` : `${product.nameEn || product.name} added`);
+      const offerApplied = product.salePrice != null && (product.saleUnitLabel ?? product.unitLabel) === selectedUnit;
+      toast.success(offerApplied
+        ? (isArabic ? `تمت إضافة ${product.name} بوحدة ${selectedUnit} وتطبيق العرض` : `${product.nameEn || product.name} added with the ${selectedUnit} offer`)
+        : (isArabic ? `تمت إضافة ${product.name}` : `${product.nameEn || product.name} added`));
       return "success" as const;
     }
     const couponCode = barcode.trim().toUpperCase();
