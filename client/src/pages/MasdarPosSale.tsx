@@ -630,6 +630,20 @@ export default function MasdarPosSale() {
   const taxAmount = round3(lineTaxDetails.reduce((sum, line) => sum + line.taxAmount, 0));
   const addedTaxAmount = round3(lineTaxDetails.reduce((sum, line) => sum + line.addedAmount, 0));
   const baseCartTotal = round3(taxableAmount + addedTaxAmount);
+  const cartSignature = useMemo(
+    () => cart.map((item) => `${item.id}:${item.selectedUnit}:${item.quantity}`).join("|"),
+    [cart],
+  );
+  const previousCartSignatureRef = useRef("");
+  useEffect(() => {
+    // لا نسمح لإجمالي يدوي قديم (مثل 0.000) بأن يبقى بعد إضافة أو تعديل صنف.
+    // عند تغيير السلة يعود الإجمالي تلقائياً إلى قيمة الأصناف والضريبة الحالية.
+    if (previousCartSignatureRef.current !== cartSignature && manualTotalOverride != null) {
+      setManualTotalOverride(null);
+      setEditingTotal(false);
+    }
+    previousCartSignatureRef.current = cartSignature;
+  }, [cartSignature, manualTotalOverride]);
   const cartTotal = round3(manualTotalOverride == null
     ? baseCartTotal
     : Math.min(baseCartTotal, Math.max(addedTaxAmount, manualTotalOverride)));
