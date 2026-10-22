@@ -40,7 +40,7 @@ import {
 type PaymentContext = {
   terminalId?: number | null;
   customerId?: number | null;
-  items: Array<{ productId: number; quantity: number }>;
+  items: Array<{ productId: number; quantity: number; unitLabel?: string }>;
   subtotal?: number;
   discount?: number;
   couponCode?: string;

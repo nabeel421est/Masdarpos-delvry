@@ -5155,6 +5155,7 @@ export async function getStoreProductById(id: number) {
 export async function findStoreProductIdentityConflict(input: {
   productCode?: string | null;
   barcode?: string | null;
+  unitBarcodes?: string[] | null;
   excludeProductId?: number;
 }) {
   const db = await getDb();
@@ -5183,6 +5184,27 @@ export async function findStoreProductIdentityConflict(input: {
       .where(withoutCurrent(eq(storeProducts.barcode, barcode)) as never)
       .limit(1);
     if (rows[0]) return { field: "barcode" as const, product: rows[0] };
+  }
+  const unitBarcodes = new Set((input.unitBarcodes ?? []).map((value) => value.trim().toLocaleLowerCase()).filter(Boolean));
+  if (unitBarcodes.size > 0) {
+    const candidates = await db
+      .select({ id: storeProducts.id, name: storeProducts.name, barcode: storeProducts.barcode, unitConversions: storeProducts.unitConversions })
+      .from(storeProducts)
+      .where(input.excludeProductId ? ne(storeProducts.id, input.excludeProductId) : undefined)
+      .limit(10000);
+    for (const candidate of candidates) {
+      if (candidate.barcode && unitBarcodes.has(candidate.barcode.trim().toLocaleLowerCase())) {
+        return { field: "unitBarcode" as const, product: candidate };
+      }
+      try {
+        const conversions = candidate.unitConversions ? JSON.parse(candidate.unitConversions) as Array<{ barcode?: string }> : [];
+        if (conversions.some((conversion) => conversion.barcode && unitBarcodes.has(conversion.barcode.trim().toLocaleLowerCase()))) {
+          return { field: "unitBarcode" as const, product: candidate };
+        }
+      } catch {
+        // تجاهل JSON القديم غير الصالح واستمر في فحص بقية الأصناف.
+      }
+    }
   }
   return undefined;
 }

@@ -33,7 +33,7 @@ type PosSearchProduct = {
 };
 
 type SaleLine = PosSearchProduct & { quantity: number; selectedUnit: string };
-type UnitConversion = { barcode?: string; label: string; factor: number };
+type UnitConversion = { barcode?: string; label: string; factor: number; price?: number | null };
 
 type PosCustomer = {
   id: number;
@@ -140,16 +140,19 @@ function getUnitConversionFactor(product: Pick<PosSearchProduct, "unitLabel" | "
 }
 
 function getLinePricing(item: SaleLine) {
-  const fallbackUnitPrice = Number(item.salePrice ?? item.price ?? 0);
+  const selectedConversion = parseUnitConversions(item.unitConversions).find((conversion) => conversion.label === item.selectedUnit);
+  const independentUnitPrice = selectedConversion?.price;
+  const fallbackUnitPrice = independentUnitPrice ?? Number(item.salePrice ?? item.price ?? 0);
   const conversionFactor = getUnitConversionFactor(item, item.selectedUnit);
   const baseQuantity = item.quantity * conversionFactor;
-  const tiers = parseTiers(item.tierPrices);
-  const appliedTier = getAppliedQuantityTier(tiers, baseQuantity);
+  const tiers = independentUnitPrice == null ? parseTiers(item.tierPrices) : null;
+  const pricingQuantity = independentUnitPrice == null ? baseQuantity : item.quantity;
+  const appliedTier = getAppliedQuantityTier(tiers, pricingQuantity);
   return {
-    ...resolveQuantityTierPricing(tiers, baseQuantity, fallbackUnitPrice),
+    ...resolveQuantityTierPricing(tiers, pricingQuantity, fallbackUnitPrice),
     conversionFactor,
     baseQuantity,
-    selectedUnitPrice: round3((appliedTier?.price ?? fallbackUnitPrice) * conversionFactor),
+    selectedUnitPrice: round3(independentUnitPrice ?? (appliedTier?.price ?? fallbackUnitPrice) * conversionFactor),
   };
 }
 
@@ -820,8 +823,8 @@ export default function MasdarPosSale() {
     }, 180);
   };
 
-  const updateProductUnit = (productId: number, selectedUnit: string) => {
-    setCart((current) => current.map((item) => item.id === productId ? { ...item, selectedUnit } : item));
+  const updateProductUnit = (productId: number, currentUnit: string, selectedUnit: string) => {
+    setCart((current) => current.map((item) => item.id === productId && item.selectedUnit === currentUnit ? { ...item, selectedUnit } : item));
   };
 
   const saveCurrentDraft = () => {
@@ -1042,7 +1045,7 @@ export default function MasdarPosSale() {
       sessionStorage.setItem("masdarpos-payment-context", JSON.stringify({
         terminalId: activeTerminalId,
         customerId: selectedCustomer?.id ?? null,
-        items: cart.map((item) => ({ productId: item.id, quantity: getLinePricing(item).baseQuantity })),
+        items: cart.map((item) => ({ productId: item.id, quantity: item.quantity, unitLabel: item.selectedUnit || undefined })),
         subtotal,
         discount: effectiveManualDiscount,
         couponCode: appliedCouponCode || undefined,
@@ -1292,12 +1295,16 @@ export default function MasdarPosSale() {
                   {getProductUnits(item).length ? (
                     <select
                       value={item.selectedUnit}
-                      onChange={(event) => updateProductUnit(item.id, event.target.value)}
+                      onChange={(event) => updateProductUnit(item.id, item.selectedUnit, event.target.value)}
                       className="h-4 max-w-[58px] rounded-sm border border-slate-200 bg-white px-0.5 text-[7px] text-slate-700 outline-none focus:ring-1 focus:ring-[#2774a9]"
                       aria-label={isArabic ? `وحدة ${item.name}` : `Unit for ${item.nameEn || item.name}`}
                       title={isArabic ? "وحدة الصنف" : "Product unit"}
                     >
-                      {getProductUnits(item).map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+                      {getProductUnits(item).map((unit) => {
+                        const conversion = parseUnitConversions(item.unitConversions).find((candidate) => candidate.label === unit);
+                        const priceLabel = conversion?.price != null ? ` — ${toMoney(conversion.price)}` : "";
+                        return <option key={unit} value={unit}>{unit}{priceLabel}</option>;
+                      })}
                     </select>
                   ) : null}
                 </div>

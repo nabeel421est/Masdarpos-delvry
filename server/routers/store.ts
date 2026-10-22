@@ -38,6 +38,7 @@ const unitConversionSchema = z.object({
   barcode: z.string().trim().max(64).optional().default(""),
   label: z.string().trim().min(1).max(40),
   factor: z.number().int().min(1).max(9999999),
+  price: z.number().min(0).max(9999999).optional().nullable(),
 });
 
 const productSupplierSchema = z.object({
@@ -108,16 +109,17 @@ const bulkProductImportInput = z.object({
 });
 
 async function assertUniqueProductIdentity(
-  input: Pick<z.infer<typeof productInput>, "productCode" | "barcode">,
+  input: Pick<z.infer<typeof productInput>, "productCode" | "barcode" | "unitConversions">,
   excludeProductId?: number
 ) {
   const conflict = await db.findStoreProductIdentityConflict({
     productCode: input.productCode,
     barcode: input.barcode,
+    unitBarcodes: input.unitConversions?.map((conversion) => conversion.barcode).filter(Boolean),
     excludeProductId,
   });
   if (!conflict) return;
-  const label = conflict.field === "productCode" ? "رقم المنتج" : "رقم الباركود";
+  const label = conflict.field === "productCode" ? "رقم المنتج" : conflict.field === "unitBarcode" ? "باركود الوحدة" : "رقم الباركود";
   throw new TRPCError({
     code: "CONFLICT",
     message: `${label} مستخدم بالفعل للصنف «${conflict.product.name}».`,
@@ -256,13 +258,14 @@ function tiersToJson(
 
 /** تحويل معاملات الوحدات إلى JSON ثابت للحفظ. */
 function unitConversionsToJson(
-  conversions: { barcode?: string; label: string; factor: number }[] | null | undefined,
+  conversions: { barcode?: string; label: string; factor: number; price?: number | null }[] | null | undefined,
 ): string | null {
   if (!conversions || conversions.length === 0) return null;
   return JSON.stringify(conversions.map((conversion) => ({
     barcode: conversion.barcode?.trim() || "",
     label: conversion.label.trim(),
     factor: conversion.factor,
+    price: conversion.price == null ? null : conversion.price,
   })));
 }
 

@@ -808,6 +808,7 @@ const posRouter = router({
             z.object({
               productId: z.number().int().positive(),
               quantity: z.number().int().min(1).max(999),
+              unitLabel: z.string().trim().max(40).optional(),
             })
           )
           .min(1)
@@ -919,9 +920,20 @@ const posRouter = router({
               message: "أحد أصناف الفاتورة غير متاح حالياً",
             });
           }
+          let selectedConversion: { label: string; factor: number; price?: number | null } | null = null;
+          if (item.unitLabel && product.unitConversions) {
+            try {
+              const conversions = JSON.parse(product.unitConversions) as Array<{ label?: string; factor?: number; price?: number | null }>;
+              const match = conversions.find((conversion) => conversion.label === item.unitLabel && Number(conversion.factor) > 0);
+              if (match?.label) selectedConversion = { label: match.label, factor: Number(match.factor), price: match.price == null ? null : Number(match.price) };
+            } catch {
+              // تُستخدم الوحدة الأساسية عند وجود بيانات تحويل قديمة غير صالحة.
+            }
+          }
+          const baseQuantity = selectedConversion ? item.quantity * selectedConversion.factor : item.quantity;
           if (
             product.stockQuantity != null &&
-            item.quantity > product.stockQuantity
+            baseQuantity > product.stockQuantity
           ) {
             throw new TRPCError({
               code: "BAD_REQUEST",
@@ -930,6 +942,7 @@ const posRouter = router({
           }
           const baseUnitPrice = Number(product.price);
           const saleUnitPrice = Number(product.salePrice ?? baseUnitPrice);
+          const independentUnitPrice = selectedConversion?.price;
           const remainingSaleQuantity =
             product.saleQuantity == null
               ? null
@@ -944,41 +957,46 @@ const posRouter = router({
                 new Date(product.saleEndsAt).getTime() > Date.now()) &&
               (remainingSaleQuantity == null || remainingSaleQuantity > 0)
           );
-          const tiers = parseTiers(product.tierPrices);
+          const tiers = independentUnitPrice == null ? parseTiers(product.tierPrices) : null;
+          const pricingQuantity = selectedConversion && independentUnitPrice == null ? baseQuantity : item.quantity;
           const offerQuantity =
-            !tiers && offerActive
-              ? remainingSaleQuantity == null
-                ? item.quantity
-                : Math.min(item.quantity, remainingSaleQuantity)
+            independentUnitPrice == null && !tiers && offerActive
+                ? remainingSaleQuantity == null
+                  ? pricingQuantity
+                  : Math.min(pricingQuantity, remainingSaleQuantity)
               : 0;
-          const fallbackUnitPrice = offerActive ? saleUnitPrice : baseUnitPrice;
+          const fallbackUnitPrice = independentUnitPrice ?? (offerActive ? saleUnitPrice : baseUnitPrice);
           const tierPricing = resolveQuantityTierPricing(
             tiers,
-            item.quantity,
+            pricingQuantity,
             fallbackUnitPrice
           );
           const lineTotal = tiers
             ? tierPricing.total
+            : independentUnitPrice != null
+              ? round3(item.quantity * independentUnitPrice)
             : round3(
                 offerQuantity * saleUnitPrice +
-                  (item.quantity - offerQuantity) * baseUnitPrice
+                  (pricingQuantity - offerQuantity) * baseUnitPrice
               );
-          const unitPrice = tierPricing.tier
+          const unitPrice = independentUnitPrice ?? (tierPricing.tier
             ? tierPricing.unitPrice
-            : round3(lineTotal / item.quantity);
+            : round3(lineTotal / item.quantity));
           const appliedTierLabel = tierPricing.tier
             ? tierPricing.tier.maxQty == null
               ? `${tierPricing.tier.minQty}+`
               : `${tierPricing.tier.minQty}–${tierPricing.tier.maxQty}`
             : null;
           const savedAmount = round3(
-            Math.max(0, item.quantity * baseUnitPrice - lineTotal)
+            Math.max(0, baseQuantity * baseUnitPrice - lineTotal)
           );
           return {
             productId: product.id,
             name: product.name,
             nameEn: product.nameEn ?? null,
             quantity: item.quantity,
+            baseQuantity,
+            unitLabel: selectedConversion?.label ?? product.unitLabel ?? null,
             baseUnitPrice,
             unitPrice,
             lineTotal,
@@ -1408,7 +1426,7 @@ const posRouter = router({
       await db.decrementStoreStock(
         verifiedItems.map(item => ({
           productId: item.productId,
-          qty: item.quantity,
+          qty: item.baseQuantity ?? item.quantity,
         }))
       );
       await db.incrementSaleSoldCount(
