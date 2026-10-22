@@ -95,6 +95,7 @@ type CustomerRow = {
   ordersCount: number;
   hasDeferredAccount?: boolean;
   deferredBalance?: string | number | null;
+  deferredCreditLimit?: string | number | null;
   adminProfile?: string | null;
 };
 
@@ -985,6 +986,7 @@ function DeferredAccountPanel({ customer, language }: { customer: CustomerRow; l
   const utils = trpc.useUtils();
   const [collectionAmount, setCollectionAmount] = useState("");
   const [targetBalance, setTargetBalance] = useState(String(customer.deferredBalance ?? "0"));
+  const [creditLimit, setCreditLimit] = useState(String(customer.deferredCreditLimit ?? "0"));
   const [note, setNote] = useState("");
   const { data: statement, isLoading } = trpc.pos.customerAccountStatement.useQuery({ customerId: customer.id });
   const configureMutation = trpc.customers.configureDeferredAccount.useMutation({
@@ -1014,6 +1016,7 @@ function DeferredAccountPanel({ customer, language }: { customer: CustomerRow; l
 
   const balance = Number(customer.deferredBalance ?? 0);
   const accountEnabled = Boolean(customer.hasDeferredAccount);
+  const parsedCreditLimit = Number(creditLimit);
   const entryLabels: Record<string, string> = language === "ar"
     ? { deferred_sale: "بيع آجل", payment: "تحصيل", adjustment: "تسوية رصيد" }
     : { deferred_sale: "Deferred sale", payment: "Collection", adjustment: "Balance adjustment" };
@@ -1025,18 +1028,51 @@ function DeferredAccountPanel({ customer, language }: { customer: CustomerRow; l
           <div>
             <p className="text-sm text-muted-foreground">{language === "ar" ? "الرصيد المستحق الحالي" : "Current outstanding balance"}</p>
             <p className="mt-1 text-3xl font-black tracking-tight text-violet-700">{balance.toFixed(3)} <span className="text-base">BD</span></p>
+            <p className="mt-1 text-xs font-semibold text-slate-600">
+              {language === "ar"
+                ? `المتاح: ${Number(customer.deferredCreditLimit ?? 0) > 0 ? Math.max(0, Number(customer.deferredCreditLimit) - balance).toFixed(3) : "غير محدد"} BD`
+                : `Available: ${Number(customer.deferredCreditLimit ?? 0) > 0 ? Math.max(0, Number(customer.deferredCreditLimit) - balance).toFixed(3) : "Unlimited"} BD`}
+            </p>
           </div>
-          <Button
-            variant={accountEnabled ? "outline" : "default"}
-            className={accountEnabled ? "border-violet-200 text-violet-700" : "bg-violet-600 hover:bg-violet-700"}
-            disabled={configureMutation.isPending}
-            onClick={() => configureMutation.mutate({ customerId: customer.id, enabled: !accountEnabled })}
-          >
-            <WalletCards className="h-4 w-4 me-2" />
-            {accountEnabled
-              ? (language === "ar" ? "الحساب الآجل مفعّل — تعطيل" : "Credit enabled — disable")
-              : (language === "ar" ? "تفعيل الحساب الآجل" : "Enable credit account")}
-          </Button>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[180px] space-y-1">
+              <Label className="text-xs text-violet-800">{language === "ar" ? "الحد الائتماني الممنوح" : "Granted credit limit"}</Label>
+              <div className="flex items-center gap-1">
+                <Input
+                  value={creditLimit}
+                  onChange={(event) => setCreditLimit(event.target.value)}
+                  inputMode="decimal"
+                  min="0"
+                  step="0.001"
+                  placeholder="0.000"
+                  className="h-9 bg-white text-center font-mono"
+                  aria-label={language === "ar" ? "الحد الائتماني الممنوح للعميل" : "Granted customer credit limit"}
+                />
+                <span className="text-xs font-bold text-violet-700">BD</span>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 border-violet-200 text-violet-700 hover:bg-violet-50"
+              disabled={configureMutation.isPending || !Number.isFinite(parsedCreditLimit) || parsedCreditLimit < 0}
+              onClick={() => configureMutation.mutate({ customerId: customer.id, enabled: accountEnabled, creditLimit: parsedCreditLimit })}
+            >
+              {language === "ar" ? "حفظ الحد" : "Save limit"}
+            </Button>
+            <Button
+              type="button"
+              variant={accountEnabled ? "outline" : "default"}
+              className={accountEnabled ? "h-9 border-violet-200 text-violet-700" : "h-9 bg-violet-600 hover:bg-violet-700"}
+              disabled={configureMutation.isPending}
+              onClick={() => configureMutation.mutate({ customerId: customer.id, enabled: !accountEnabled, creditLimit: Number.isFinite(parsedCreditLimit) && parsedCreditLimit >= 0 ? parsedCreditLimit : 0 })}
+            >
+              <WalletCards className="h-4 w-4 me-2" />
+              {accountEnabled
+                ? (language === "ar" ? "الحساب الآجل مفعّل — تعطيل" : "Credit enabled — disable")
+                : (language === "ar" ? "تفعيل الحساب الآجل" : "Enable credit account")}
+            </Button>
+          </div>
         </div>
       </div>
 

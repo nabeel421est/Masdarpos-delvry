@@ -6145,6 +6145,12 @@ const customersRouter = router({
       z.object({
         customerId: z.number().int().positive(),
         enabled: z.boolean(),
+        creditLimit: z.coerce
+          .number()
+          .finite()
+          .min(0)
+          .max(999999999.999)
+          .optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -6153,8 +6159,15 @@ const customersRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "العميل غير موجود" });
       await db.adminUpdateCustomer(input.customerId, {
         hasDeferredAccount: input.enabled,
+        ...(input.creditLimit !== undefined
+          ? { deferredCreditLimit: input.creditLimit.toFixed(3) }
+          : {}),
       });
-      return { success: true, enabled: input.enabled };
+      return {
+        success: true,
+        enabled: input.enabled,
+        creditLimit: input.creditLimit?.toFixed(3),
+      };
     }),
 
   // سجل طلبات عميل محدد بالتفصيل (للوحة الإدارة)
