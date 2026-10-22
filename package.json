@@ -1,6 +1,6 @@
 {
   "name": "delivery-admin",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "description": "Masdar MPos connected Windows desktop client",
   "author": "Masdar",
   "type": "module",
@@ -117,7 +117,7 @@
     "add": "^2.0.6",
     "autoprefixer": "^10.4.20",
     "drizzle-kit": "^0.31.4",
-    "electron": "^44.9.2",
+    "electron": "^22.3.27",
     "electron-builder": "^26.15.3",
     "esbuild": "^0.25.0",
     "pnpm": "^10.34.4",
@@ -167,5 +167,10 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Masdar MPos"
     }
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron"
+    ]
   }
 }
