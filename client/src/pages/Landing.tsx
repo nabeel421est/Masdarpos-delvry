@@ -4,6 +4,7 @@ import {
   BarChart3,
   Barcode,
   Check,
+  CheckCircle2,
   ChevronDown,
   CloudOff,
   CreditCard,
@@ -12,7 +13,11 @@ import {
   FileText,
   Gift,
   HardDriveDownload,
+  Loader2,
+  Mail,
+  MessageCircle,
   Monitor,
+  Phone,
   Play,
   RefreshCw,
   Send,
@@ -25,6 +30,7 @@ import {
   Zap,
 } from "lucide-react";
 import { Link } from "wouter";
+import { useState } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { usePageMeta } from "@/hooks/usePageMeta";
@@ -32,6 +38,7 @@ import SocialLinksCards from "@/components/SocialLinksCards";
 import AppLogo from "@/components/AppLogo";
 import SiteFooter from "@/components/SiteFooter";
 import { PORTAL_ICON_URLS } from "@/components/ManifestPortalSync";
+import { trpc } from "@/lib/trpc";
 
 const VIDEO_URL = "/manus-storage/Masdar_120s_Intro_AR_Final_a5a4878d.mp4";
 const VIDEO_POSTER_URL = "/manus-storage/Masdar-landing-poster_af72de7a.jpg";
@@ -58,6 +65,24 @@ type Copy = {
   techLead: string;
   ctaTitle: string;
   ctaLead: string;
+  trialEyebrow: string;
+  trialTitle: string;
+  trialLead: string;
+  trialName: string;
+  trialPhone: string;
+  trialEmail: string;
+  trialCompany: string;
+  trialMessage: string;
+  trialContact: string;
+  trialContactPhone: string;
+  trialContactWhatsapp: string;
+  trialContactEmail: string;
+  trialSubmit: string;
+  trialSubmitting: string;
+  trialSuccessTitle: string;
+  trialSuccessLead: string;
+  trialAgain: string;
+  trialRequired: string;
   open: string;
   footerNote: string;
 };
@@ -84,6 +109,24 @@ const copy: Record<"ar" | "en", Copy> = {
     techLead: "تقنيات حديثة، اتصال آمن، وتجربة تستمر حتى عند ضعف الاتصال.",
     ctaTitle: "اجعل كل طلب جزءاً من صورة أكبر",
     ctaLead: "ابدأ من البوابة المناسبة واستكشف كيف يعمل مصدر مع فريقك وعملائك.",
+    trialEyebrow: "ابدأ بخطوة بسيطة",
+    trialTitle: "اطلب نسختك التجريبية المجانية",
+    trialLead: "اترك بياناتك وسيتواصل معك فريق مصدر لشرح النظام وتجهيز تجربة مناسبة لنشاطك.",
+    trialName: "الاسم الكامل",
+    trialPhone: "رقم الهاتف",
+    trialEmail: "البريد الإلكتروني (اختياري)",
+    trialCompany: "اسم المنشأة (اختياري)",
+    trialMessage: "ما الذي ترغب في معرفته؟ (اختياري)",
+    trialContact: "طريقة التواصل المفضلة",
+    trialContactPhone: "مكالمة هاتفية",
+    trialContactWhatsapp: "واتساب",
+    trialContactEmail: "البريد الإلكتروني",
+    trialSubmit: "اطلب التجربة المجانية",
+    trialSubmitting: "جارٍ إرسال الطلب…",
+    trialSuccessTitle: "تم استلام طلبك بنجاح",
+    trialSuccessLead: "شكراً لاهتمامك بمصدر. سيتواصل معك فريقنا قريباً لتنسيق النسخة التجريبية.",
+    trialAgain: "إرسال طلب آخر",
+    trialRequired: "الحقول المعلّمة بنجمة مطلوبة",
     open: "فتح البوابة",
     footerNote: "مصدر — إدارة أذكى، توصيل أسرع",
   },
@@ -108,6 +151,24 @@ const copy: Record<"ar" | "en", Copy> = {
     techLead: "Modern technology, secure connectivity, and continuity when the network is weak.",
     ctaTitle: "Make every order part of a bigger picture",
     ctaLead: "Open the right portal and discover how Masdar works with your team and customers.",
+    trialEyebrow: "Start with one simple step",
+    trialTitle: "Request your free trial",
+    trialLead: "Share your details and the Masdar team will help you explore the system for your business.",
+    trialName: "Full name",
+    trialPhone: "Phone number",
+    trialEmail: "Email address (optional)",
+    trialCompany: "Company name (optional)",
+    trialMessage: "What would you like to know? (optional)",
+    trialContact: "Preferred contact method",
+    trialContactPhone: "Phone call",
+    trialContactWhatsapp: "WhatsApp",
+    trialContactEmail: "Email",
+    trialSubmit: "Request free trial",
+    trialSubmitting: "Sending request…",
+    trialSuccessTitle: "Your request was received",
+    trialSuccessLead: "Thanks for your interest in Masdar. Our team will contact you shortly to arrange the trial.",
+    trialAgain: "Send another request",
+    trialRequired: "Fields marked with an asterisk are required",
     open: "Open portal",
     footerNote: "Masdar — smarter operations, faster delivery",
   },
@@ -118,6 +179,37 @@ export default function Landing() {
   usePageMeta("landingTitle", "landingMetaDesc");
   const text = copy[language];
   const Arrow = dir === "rtl" ? ArrowLeft : ArrowRight;
+  const [trialSubmitted, setTrialSubmitted] = useState(false);
+  const [trialForm, setTrialForm] = useState({
+    name: "",
+    phone: "",
+    email: "",
+    company: "",
+    preferredContact: "whatsapp" as "phone" | "whatsapp" | "email",
+    message: "",
+  });
+  const trialMutation = trpc.landing.requestTrial.useMutation({
+    onSuccess: () => {
+      setTrialSubmitted(true);
+      setTrialForm({ name: "", phone: "", email: "", company: "", preferredContact: "whatsapp", message: "" });
+    },
+  });
+
+  const updateTrialField = (field: keyof typeof trialForm, value: string) => {
+    setTrialForm(current => ({ ...current, [field]: value }));
+  };
+
+  const submitTrialRequest = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    trialMutation.mutate({
+      name: trialForm.name.trim(),
+      phone: trialForm.phone.trim(),
+      email: trialForm.email.trim() || undefined,
+      company: trialForm.company.trim() || undefined,
+      preferredContact: trialForm.preferredContact,
+      message: trialForm.message.trim() || undefined,
+    });
+  };
 
   const portals = [
     {
@@ -350,6 +442,66 @@ export default function Landing() {
               <Link href="/admin" className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 font-bold text-[#0b416a] transition hover:-translate-y-0.5 hover:bg-cyan-50">{t("adminPanel")}<Arrow className="h-4 w-4" /></Link>
               <Link href="/customer" className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/5 px-5 py-3 font-semibold transition hover:-translate-y-0.5 hover:bg-white/10">{t("customerPortal")}<ExternalLink className="h-4 w-4" /></Link>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="trial" className="scroll-mt-8 bg-[#f4f9fc] px-5 py-20 sm:px-8 lg:px-12 lg:py-28">
+        <div className="mx-auto grid max-w-7xl items-start gap-10 lg:grid-cols-[0.72fr_1.28fr]">
+          <div className="lg:sticky lg:top-8">
+            <p className="text-sm font-bold uppercase tracking-[0.2em] text-cyan-700">{text.trialEyebrow}</p>
+            <h2 className="mt-3 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">{text.trialTitle}</h2>
+            <p className="mt-4 text-lg leading-8 text-slate-500">{text.trialLead}</p>
+            <div className="mt-7 space-y-3 text-sm text-slate-600">
+              {[t("adminPanel"), t("customerPortal"), t("driverPortal"), t("masdarPosPortal")].map((item) => (
+                <div key={item} className="flex items-center gap-3"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><Check className="h-4 w-4" /></span>{item}</div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-[0_22px_70px_-34px_rgba(15,54,86,0.45)] sm:p-8">
+            {trialSubmitted ? (
+              <div className="flex min-h-[360px] flex-col items-center justify-center text-center">
+                <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-emerald-100 text-emerald-700"><CheckCircle2 className="h-8 w-8" /></div>
+                <h3 className="mt-6 text-2xl font-black text-slate-950">{text.trialSuccessTitle}</h3>
+                <p className="mt-3 max-w-md text-base leading-7 text-slate-500">{text.trialSuccessLead}</p>
+                <button type="button" onClick={() => setTrialSubmitted(false)} className="mt-7 rounded-full border border-cyan-200 bg-cyan-50 px-5 py-3 text-sm font-bold text-cyan-800 transition hover:bg-cyan-100">{text.trialAgain}</button>
+              </div>
+            ) : (
+              <form onSubmit={submitTrialRequest} className="space-y-5" noValidate={false}>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <label className="space-y-2">
+                    <span className="text-sm font-bold text-slate-800">{text.trialName} <span className="text-rose-500">*</span></span>
+                    <input required minLength={2} maxLength={180} value={trialForm.name} onChange={(event) => updateTrialField("name", event.target.value)} autoComplete="name" placeholder={language === "ar" ? "مثال: أحمد محمد" : "e.g. Alex Morgan"} className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyan-500 focus:bg-white focus:ring-4 focus:ring-cyan-500/10" />
+                  </label>
+                  <label className="space-y-2">
+                    <span className="text-sm font-bold text-slate-800">{text.trialPhone} <span className="text-rose-500">*</span></span>
+                    <div className="relative"><Phone className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input required minLength={6} maxLength={30} value={trialForm.phone} onChange={(event) => updateTrialField("phone", event.target.value)} autoComplete="tel" dir="ltr" placeholder="+973 3303 0137" className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 py-2 ps-11 pe-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyan-500 focus:bg-white focus:ring-4 focus:ring-cyan-500/10" /></div>
+                  </label>
+                  <label className="space-y-2">
+                    <span className="text-sm font-bold text-slate-800">{text.trialEmail}</span>
+                    <div className="relative"><Mail className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input type="email" maxLength={320} value={trialForm.email} onChange={(event) => updateTrialField("email", event.target.value)} autoComplete="email" dir="ltr" placeholder="name@company.com" className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 py-2 ps-11 pe-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyan-500 focus:bg-white focus:ring-4 focus:ring-cyan-500/10" /></div>
+                  </label>
+                  <label className="space-y-2">
+                    <span className="text-sm font-bold text-slate-800">{text.trialCompany}</span>
+                    <div className="relative"><Monitor className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input maxLength={180} value={trialForm.company} onChange={(event) => updateTrialField("company", event.target.value)} autoComplete="organization" placeholder={language === "ar" ? "اسم المتجر أو الشركة" : "Store or company name"} className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 py-2 ps-11 pe-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyan-500 focus:bg-white focus:ring-4 focus:ring-cyan-500/10" /></div>
+                  </label>
+                </div>
+                <div className="grid gap-5 sm:grid-cols-[1fr_1fr]">
+                  <label className="space-y-2">
+                    <span className="text-sm font-bold text-slate-800">{text.trialContact}</span>
+                    <div className="relative"><MessageCircle className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><select value={trialForm.preferredContact} onChange={(event) => updateTrialField("preferredContact", event.target.value)} className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-11 text-sm text-slate-900 outline-none transition focus:border-cyan-500 focus:bg-white focus:ring-4 focus:ring-cyan-500/10"><option value="whatsapp">{text.trialContactWhatsapp}</option><option value="phone">{text.trialContactPhone}</option><option value="email">{text.trialContactEmail}</option></select></div>
+                  </label>
+                  <div className="flex items-end text-xs leading-6 text-slate-400">{text.trialRequired}</div>
+                </div>
+                <label className="block space-y-2">
+                  <span className="text-sm font-bold text-slate-800">{text.trialMessage}</span>
+                  <textarea maxLength={1000} value={trialForm.message} onChange={(event) => updateTrialField("message", event.target.value)} rows={4} placeholder={language === "ar" ? "اكتب نوع نشاطك أو أي أسئلة لديك…" : "Tell us about your business or questions…"} className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyan-500 focus:bg-white focus:ring-4 focus:ring-cyan-500/10" />
+                </label>
+                {trialMutation.error ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold leading-6 text-rose-700">{language === "ar" ? "تعذر إرسال الطلب حالياً. تحقق من البيانات وحاول مرة أخرى." : "We could not send your request right now. Please check the details and try again."}</div> : null}
+                <button type="submit" disabled={trialMutation.isPending} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0b416a] px-5 text-sm font-bold text-white shadow-lg shadow-cyan-900/15 transition hover:-translate-y-0.5 hover:bg-[#0d527f] active:scale-[0.98] disabled:cursor-wait disabled:opacity-70">{trialMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin" />{text.trialSubmitting}</> : <><Send className="h-4 w-4" />{text.trialSubmit}</>}</button>
+              </form>
+            )}
           </div>
         </div>
       </section>

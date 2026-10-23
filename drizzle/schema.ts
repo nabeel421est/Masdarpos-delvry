@@ -1310,7 +1310,23 @@ export const subscriptionAuditLogs = mysqlTable("subscription_audit_logs", {
 }));
 export type SubscriptionAuditLog = typeof subscriptionAuditLogs.$inferSelect;
 export type InsertSubscriptionAuditLog = typeof subscriptionAuditLogs.$inferInsert;
-
+/** طلبات تجربة مجانية تصل من صفحة الهبوط العامة. */
+export const trialRequests = mysqlTable("trial_requests", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 180 }).notNull(),
+  phone: varchar("phone", { length: 30 }).notNull(),
+  email: varchar("email", { length: 320 }),
+  company: varchar("company", { length: 180 }),
+  preferredContact: mysqlEnum("preferredContact", ["phone", "whatsapp", "email"]).default("whatsapp").notNull(),
+  message: text("message"),
+  status: mysqlEnum("status", ["new", "contacted", "qualified", "closed"]).default("new").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  statusCreatedIdx: index("trial_requests_status_created_idx").on(table.status, table.createdAt),
+  phoneIdx: index("trial_requests_phone_idx").on(table.phone),
+}));
+export type TrialRequest = typeof trialRequests.$inferSelect;
+export type InsertTrialRequest = typeof trialRequests.$inferInsert;
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;

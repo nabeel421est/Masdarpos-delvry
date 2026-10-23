@@ -9669,5 +9669,27 @@ export const appRouter = router({
   pos: posRouter,
   taxes: taxRouter,
   rewards: rewardsRouter,
+  landing: router({
+    requestTrial: publicProcedure
+      .input(z.object({
+        name: z.string().trim().min(2).max(180),
+        phone: z.string().trim().min(6).max(30),
+        email: z.string().trim().email().max(320).optional(),
+        company: z.string().trim().max(180).optional(),
+        preferredContact: z.enum(["phone", "whatsapp", "email"]).default("whatsapp"),
+        message: z.string().trim().max(1000).optional(),
+      }))
+      .mutation(async ({ input }) => {
+        const result = await db.createTrialRequest({
+          name: input.name,
+          phone: input.phone,
+          email: input.email || null,
+          company: input.company || null,
+          preferredContact: input.preferredContact,
+          message: input.message || null,
+        });
+        return { ...result, accepted: true };
+      }),
+  }),
 });
 export type AppRouter = typeof appRouter;

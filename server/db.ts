@@ -92,6 +92,8 @@ import {
   type InsertPosSale,
   type InsertPosSaleDraft,
   type InsertPosSaleCancellationAudit,
+  trialRequests,
+  type InsertTrialRequest,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import {
@@ -114,6 +116,13 @@ export async function getDb() {
     }
   }
   return _db;
+}
+
+export async function createTrialRequest(data: InsertTrialRequest) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(trialRequests).values(data);
+  return { id: Number(result[0].insertId) };
 }
 
 // ==================== USERS (Admin via Manus OAuth) ====================

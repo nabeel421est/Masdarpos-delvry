@@ -19,4 +19,13 @@ describe("Landing page contract", () => {
       expect(landingSource).toContain(label);
     }
   });
+
+  it("includes an accessible free-trial form with success and error states", () => {
+    for (const field of ["trialForm.name", "trialForm.phone", "trialForm.email", "trialForm.company", "trialForm.message"]) {
+      expect(landingSource).toContain(field);
+    }
+    expect(landingSource).toContain("trpc.landing.requestTrial.useMutation");
+    expect(landingSource).toContain("trialSubmitted");
+    expect(landingSource).toContain('role="alert"');
+  });
 });
