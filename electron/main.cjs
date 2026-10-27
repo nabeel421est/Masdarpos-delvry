@@ -117,7 +117,12 @@ function configureAutoUpdates() {
   autoUpdater.on("checking-for-update", () => sendUpdateStatus("checking"));
   autoUpdater.on("update-available", info => sendUpdateStatus("available", { version: info.version, currentVersion: app.getVersion() }));
   autoUpdater.on("update-not-available", info => sendUpdateStatus("up-to-date", { version: info.version }));
-  autoUpdater.on("download-progress", progress => sendUpdateStatus("downloading", { percent: Math.round(progress.percent) }));
+  autoUpdater.on("download-progress", progress => sendUpdateStatus("downloading", {
+    percent: Math.round(progress.percent),
+    transferred: progress.transferred,
+    total: progress.total,
+    bytesPerSecond: progress.bytesPerSecond,
+  }));
   autoUpdater.on("update-downloaded", info => sendUpdateStatus("downloaded", { version: info.version, currentVersion: app.getVersion() }));
   autoUpdater.on("error", error => {
     const message = error instanceof Error ? error.message : String(error);
@@ -245,14 +250,27 @@ ipcMain.handle("desktop-update-install", () => {
 ipcMain.handle("desktop-update-download", async () => {
   if (!app.isPackaged || !getUpdateFeedUrl()) return { status: "not-configured" };
   try {
+    sendUpdateStatus("download-starting", { version: app.getVersion() });
     await autoUpdater.downloadUpdate();
     return { status: "downloading" };
   } catch (error) {
-    return { status: "error", message: error instanceof Error ? error.message : String(error) };
+    const feedUrl = getUpdateFeedUrl();
+    const diagnostic = await diagnoseUpdateConnection(feedUrl);
+    const details = {
+      status: "error",
+      phase: "download",
+      message: error instanceof Error ? error.message : String(error),
+      ...diagnostic,
+      endpoint: feedUrl,
+      fallbackAttempted: fallbackUpdateAttempted,
+    };
+    sendUpdateStatus("error", details);
+    return details;
   }
 });
 ipcMain.handle("desktop-update-install-on-quit", () => {
   if (app.isPackaged) autoUpdater.autoInstallOnAppQuit = true;
+  sendUpdateStatus("install-on-quit");
   return { status: "install-on-quit" };
 });
 app.whenReady().then(() => {
