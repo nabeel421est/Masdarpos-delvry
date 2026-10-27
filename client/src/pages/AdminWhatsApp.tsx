@@ -80,6 +80,7 @@ export default function AdminWhatsApp() {
   const { data: customers } = trpc.customers.list.useQuery();
   const { data: healthData } = trpc.whatsapp.health.useQuery(undefined, { refetchInterval: 15000 });
   const health = healthData?.available ? healthData.health : null;
+  const healthError = healthData?.available ? null : healthData?.error;
   const filteredInvoiceSendLogs = (invoiceSendLogs ?? []).filter((entry) => {
     const searchTerm = invoiceLogSearch.trim().toLocaleLowerCase();
     const matchesText = !searchTerm || entry.invoiceNumber.toLocaleLowerCase().includes(searchTerm) || (entry.customerName ?? "").toLocaleLowerCase().includes(searchTerm);
@@ -290,15 +291,24 @@ export default function AdminWhatsApp() {
                     <QrCode className="h-8 w-8 text-muted-foreground" />
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    {status?.error
-                      ? status.error
+                    {qrData?.error || status?.error
+                      ? qrData?.error || status?.error
+                      : !status?.configured
+                        ? ar
+                          ? "خدمة واتساب غير مهيأة على الخادم. أضف إعدادات الخدمة ثم أعد المحاولة."
+                          : "The WhatsApp service is not configured on the server. Add its settings, then retry."
                       : ar
                         ? "اضغط الزر لبدء الربط وتوليد رمز QR"
                         : "Click to start linking and generate a QR code"}
                   </p>
+                  {(qrData?.error || status?.error) && (
+                    <div className="mx-auto max-w-md rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs leading-5 text-rose-800" role="alert">
+                      {qrData?.error || status?.error}
+                    </div>
+                  )}
                   <Button
                     className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
-                    disabled={connectMutation.isPending || status?.status === "connecting"}
+                    disabled={!status?.configured || connectMutation.isPending || status?.status === "connecting"}
                     onClick={retryConnection}
                   >
                     {connectMutation.isPending || status?.status === "connecting" ? (
@@ -308,6 +318,13 @@ export default function AdminWhatsApp() {
                     )}
                     {ar ? "إعادة المحاولة" : "Retry connection"}
                   </Button>
+                  {!status?.configured && (
+                    <p className="text-xs text-amber-700">
+                      {ar
+                        ? "لا يمكن توليد QR قبل تشغيل خدمة واتساب وربط عنوانها ومفتاحها السري بالخادم."
+                        : "A QR code cannot be generated until the WhatsApp service URL and API key are configured on the server."}
+                    </p>
+                  )}
                   {autoReconnectRef.current.attempts > 0 && autoReconnectRef.current.attempts < 3 ? (
                     <p className="text-xs text-sky-600">
                       {ar ? `ستتم إعادة المحاولة تلقائياً (${autoReconnectRef.current.attempts}/3)` : `Automatic retry scheduled (${autoReconnectRef.current.attempts}/3)`}
@@ -345,9 +362,12 @@ export default function AdminWhatsApp() {
             </CardHeader>
             <CardContent>
               {!health ? (
-                <p className="text-sm text-muted-foreground text-center py-6">
-                  {ar ? "تعذر جلب مقاييس الصحة من الخدمة" : "Health metrics unavailable"}
-                </p>
+                <div className="space-y-2 py-6 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    {ar ? "تعذر جلب مقاييس الصحة من الخدمة" : "Health metrics unavailable"}
+                  </p>
+                  {healthError && <p className="text-xs leading-5 text-rose-700" role="alert">{healthError}</p>}
+                </div>
               ) : (
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

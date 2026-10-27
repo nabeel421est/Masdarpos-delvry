@@ -1,5 +1,5 @@
 // عميل خدمة واتساب — يتصل بخدمة Baileys على الحاسوب السحابي
-const BASE_URL = process.env.WHATSAPP_SERVICE_URL || "";
+const BASE_URL = (process.env.WHATSAPP_SERVICE_URL || "").replace(/\/+$/, "");
 const API_KEY = process.env.WHATSAPP_SERVICE_API_KEY || "";
 
 export type WhatsAppStatus = {
@@ -12,36 +12,49 @@ export type WhatsAppStatus = {
 
 async function waFetch(path: string, init?: RequestInit): Promise<Response> {
   if (!BASE_URL || !API_KEY) throw new Error("WhatsApp service not configured");
-  return fetch(`${BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": API_KEY,
-      ...(init?.headers || {}),
-    },
-    signal: AbortSignal.timeout(15000),
-  });
+  try {
+    return await fetch(`${BASE_URL}${path.startsWith("/") ? path : `/${path}`}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": API_KEY,
+        ...(init?.headers || {}),
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new Error("WhatsApp service timed out after 15 seconds");
+    }
+    throw new Error(error instanceof Error ? `WhatsApp service unreachable: ${error.message}` : "WhatsApp service unreachable");
+  }
+}
+
+async function responseError(res: Response, fallback: string) {
+  const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+  return body.error || body.message || `${fallback}: HTTP ${res.status}`;
 }
 
 export async function getWhatsAppStatus(): Promise<WhatsAppStatus> {
   const res = await waFetch("/status");
-  if (!res.ok) throw new Error(`WhatsApp service error: ${res.status}`);
+  if (!res.ok) throw new Error(await responseError(res, "WhatsApp status request failed"));
   return res.json() as Promise<WhatsAppStatus>;
 }
 
-export async function getWhatsAppQR(): Promise<{ status: string; qr: string | null }> {
+export async function getWhatsAppQR(): Promise<{ status: string; qr: string | null; error?: string | null }> {
   const res = await waFetch("/qr");
-  if (!res.ok) throw new Error(`WhatsApp service error: ${res.status}`);
-  return res.json() as Promise<{ status: string; qr: string | null }>;
+  if (!res.ok) throw new Error(await responseError(res, "WhatsApp QR request failed"));
+  return res.json() as Promise<{ status: string; qr: string | null; error?: string | null }>;
 }
 
 export async function connectWhatsApp(): Promise<void> {
-  await waFetch("/connect", { method: "POST" });
+  const res = await waFetch("/connect", { method: "POST" });
+  if (!res.ok) throw new Error(await responseError(res, "WhatsApp connection request failed"));
 }
 
 export async function disconnectWhatsApp(): Promise<void> {
   const res = await waFetch("/disconnect", { method: "POST" });
-  if (!res.ok) throw new Error(`WhatsApp service error: ${res.status}`);
+  if (!res.ok) throw new Error(await responseError(res, "WhatsApp disconnect request failed"));
 }
 
 // إرسال رسالة واحدة — يرمي خطأ إن لم تكن الجلسة متصلة
@@ -84,7 +97,7 @@ export async function sendWhatsAppBulk(
 
 export async function getWhatsAppLog(): Promise<{ log: unknown[] }> {
   const res = await waFetch("/log");
-  if (!res.ok) throw new Error(`WhatsApp service error: ${res.status}`);
+  if (!res.ok) throw new Error(await responseError(res, "WhatsApp log request failed"));
   return res.json() as Promise<{ log: unknown[] }>;
 }
 
@@ -101,8 +114,7 @@ export async function sendWhatsAppDocument(
     body: JSON.stringify({ phone, base64, fileName, caption, type, mimetype: "application/pdf" }),
   });
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error || `WhatsApp document send failed: ${res.status}`);
+    throw new Error(await responseError(res, "WhatsApp document send failed"));
   }
 }
 
@@ -149,7 +161,7 @@ export type WhatsAppHealth = {
 
 export async function getWhatsAppHealth(): Promise<WhatsAppHealth> {
   const res = await waFetch("/health");
-  if (!res.ok) throw new Error(`WhatsApp service error: ${res.status}`);
+  if (!res.ok) throw new Error(await responseError(res, "WhatsApp health request failed"));
   return res.json() as Promise<WhatsAppHealth>;
 }
 
@@ -160,8 +172,7 @@ export async function cleanupWhatsAppSession(maxAgeDays = 14): Promise<{ removed
     body: JSON.stringify({ maxAgeDays }),
   });
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error || `WhatsApp cleanup failed: ${res.status}`);
+    throw new Error(await responseError(res, "WhatsApp cleanup failed"));
   }
   return res.json() as Promise<{ removed: number; kept: number; total: number }>;
 }

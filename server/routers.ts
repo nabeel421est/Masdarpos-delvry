@@ -7621,6 +7621,7 @@ const whatsappRouter = router({
         number: null,
         name: null,
         error: null,
+        configurationError: "WhatsApp service credentials are missing",
         queueLength: 0,
       };
     }
@@ -7634,6 +7635,7 @@ const whatsappRouter = router({
         number: null,
         name: null,
         error: err instanceof Error ? err.message : "service unreachable",
+        configurationError: null,
         queueLength: 0,
       };
     }
@@ -7642,14 +7644,21 @@ const whatsappRouter = router({
   qr: adminSessionProcedure.query(async () => {
     try {
       return await wa.getWhatsAppQR();
-    } catch {
-      return { status: "disconnected", qr: null };
+    } catch (error) {
+      return { status: "disconnected", qr: null, error: error instanceof Error ? error.message : "QR service unavailable" };
     }
   }),
   // بدء الاتصال (توليد QR جديد)
   connect: adminSessionProcedure.mutation(async () => {
-    await wa.connectWhatsApp();
-    return { success: true };
+    try {
+      await wa.connectWhatsApp();
+      return { success: true };
+    } catch (error) {
+      throw new TRPCError({
+        code: "SERVICE_UNAVAILABLE",
+        message: error instanceof Error ? error.message : "تعذر الاتصال بخدمة واتساب",
+      });
+    }
   }),
   // فصل الجلسة ومسح بياناتها
   disconnect: adminSessionProcedure.mutation(async () => {
@@ -7736,12 +7745,16 @@ const whatsappRouter = router({
   // مؤشر صحة الإرسال الشامل (للوحة الإدارة)
   health: adminSessionProcedure.query(async () => {
     if (!wa.isWhatsAppConfigured())
-      return { available: false as const, health: null };
+      return { available: false as const, health: null, error: "WhatsApp service is not configured" };
     try {
       const h = await wa.getWhatsAppHealth();
-      return { available: true as const, health: h };
-    } catch {
-      return { available: false as const, health: null };
+      return { available: true as const, health: h, error: null };
+    } catch (error) {
+      return {
+        available: false as const,
+        health: null,
+        error: error instanceof Error ? error.message : "WhatsApp service unavailable",
+      };
     }
   }),
   // تنظيف فوري لملفات الجلسة القديمة (يدوي من لوحة الإدارة)
