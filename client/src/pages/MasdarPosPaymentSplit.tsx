@@ -1532,7 +1532,9 @@ export default function MasdarPosPaymentSplit() {
             className={`flex h-[68px] w-full items-center justify-center gap-2 rounded-xl text-[17px] font-semibold text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] transition-all duration-200 active:scale-[0.99] disabled:cursor-wait disabled:opacity-65 ${paymentCompleted ? "bg-gradient-to-l from-emerald-600 to-emerald-500 ring-4 ring-emerald-200" : "bg-gradient-to-l from-[#5eaf69] to-[#86cc8e]"}`}
           >
             <CheckCircle2
-              className={`h-5 w-5 ${paymentCompleted ? "animate-pulse" : ""}`}
+              aria-hidden="true"
+              strokeWidth={2.6}
+              className={`h-6 w-6 shrink-0 text-white ${paymentCompleted ? "animate-pulse" : ""}`}
             />
             {paymentCompleted
               ? isArabic

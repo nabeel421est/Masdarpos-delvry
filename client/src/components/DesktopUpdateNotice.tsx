@@ -183,7 +183,7 @@ export default function DesktopUpdateNotice() {
                 {openMenu === label ? <div className="absolute end-0 top-9 z-[140] min-w-[210px] overflow-hidden rounded-b-md border border-slate-200 bg-white text-end text-[12px] text-slate-800 shadow-[0_10px_24px_rgba(15,23,42,0.22)]">
                   {items.map(([item, target]) => {
                     const LinkTypeIcon = isExternalTarget(target) ? ExternalLink : ArrowLeft;
-                    return <button key={item} type="button" onClick={() => runMenuItem(target)} className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5 transition hover:bg-sky-50 hover:text-[#216596]"><span className="flex items-center gap-2"><span>{item}</span><LinkTypeIcon className="h-3 w-3 text-slate-400" aria-label={isExternalTarget(target) ? "يفتح في متصفح خارجي" : "يفتح داخل البرنامج"} /></span><Icon className="h-3.5 w-3.5 text-[#216596]" /></button>;
+                    return <button key={item} type="button" onClick={() => runMenuItem(target)} className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5 text-slate-800 transition hover:bg-sky-50 hover:text-[#216596]"><span className="flex min-w-0 items-center gap-2 text-slate-800"><span className="whitespace-nowrap leading-5">{item}</span><LinkTypeIcon className="h-3 w-3 shrink-0 text-slate-400" aria-label={isExternalTarget(target) ? "يفتح في متصفح خارجي" : "يفتح داخل البرنامج"} /></span><Icon className="h-3.5 w-3.5 shrink-0 text-[#216596]" /></button>;
                   })}
                 </div> : null}
               </div>
