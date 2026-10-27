@@ -54,13 +54,13 @@ export default function AdminWhatsApp() {
     const normalized = error.toLowerCase();
     if (normalized.includes("unreachable") || normalized.includes("fetch failed") || normalized.includes("timed out")) {
       return ar
-        ? "تعذر الوصول إلى خدمة واتساب الخارجية. أعد تشغيل خدمة واتساب على الخادم ثم اضغط إعادة المحاولة."
-        : "The external WhatsApp service is unreachable. Restart the WhatsApp service on the server, then retry.";
+        ? "خدمة واتساب داخل خادم مصدر غير متاحة مؤقتاً. اضغط إعادة المحاولة؛ سيستمر النظام بإعادة الاتصال وتوليد QR تلقائياً."
+        : "The WhatsApp service inside Masdar is temporarily unavailable. Retry; the system will reconnect and generate a QR code automatically.";
     }
     if (normalized.includes("not configured") || normalized.includes("credentials are missing")) {
       return ar
-        ? "خدمة واتساب غير مهيأة على الخادم. يجب إضافة عنوان الخدمة ومفتاح API ثم إعادة تشغيل التطبيق."
-        : "The WhatsApp service is not configured on the server. Add the service URL and API key, then restart the app.";
+        ? "خدمة واتساب غير مهيأة داخل خادم مصدر. تحقق من إعداد Reserved Hosting ثم أعد المحاولة."
+        : "The WhatsApp service is not configured inside Masdar. Check Reserved Hosting configuration, then retry.";
     }
     return error;
   };

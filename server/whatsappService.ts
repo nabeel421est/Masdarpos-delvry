@@ -1,6 +1,9 @@
 // عميل خدمة واتساب — يتصل بخدمة Baileys على الحاسوب السحابي
+import { localWhatsApp } from "./localWhatsAppService";
+
 const BASE_URL = (process.env.WHATSAPP_SERVICE_URL || "").replace(/\/+$/, "");
 const API_KEY = process.env.WHATSAPP_SERVICE_API_KEY || "";
+const USE_LOCAL_SERVICE = process.env.WHATSAPP_LOCAL_ENABLED === "true";
 
 export type WhatsAppServiceErrorKind =
   | "not_configured"
@@ -79,30 +82,50 @@ function parseJson<T>(res: Response, fallback: string): Promise<T> {
 }
 
 export async function getWhatsAppStatus(): Promise<WhatsAppStatus> {
+  if (USE_LOCAL_SERVICE) {
+    await localWhatsApp.ensureStarted();
+    return localWhatsApp.getStatus();
+  }
   const res = await waFetch("/status");
   if (!res.ok) throw new Error(await responseError(res, "WhatsApp status request failed"));
   return parseJson<WhatsAppStatus>(res, "WhatsApp status returned an invalid response");
 }
 
 export async function getWhatsAppQR(): Promise<{ status: string; qr: string | null; error?: string | null }> {
+  if (USE_LOCAL_SERVICE) {
+    await localWhatsApp.ensureStarted();
+    return localWhatsApp.getQR();
+  }
   const res = await waFetch("/qr", undefined, 20000);
   if (!res.ok) throw new Error(await responseError(res, "WhatsApp QR request failed"));
   return parseJson<{ status: string; qr: string | null; error?: string | null }>(res, "WhatsApp QR returned an invalid response");
 }
 
 export async function connectWhatsApp(): Promise<void> {
+  if (USE_LOCAL_SERVICE) {
+    await localWhatsApp.reconnect();
+    return;
+  }
   // بدء Baileys قد يستغرق وقتاً عند استعادة جلسة أو إنشاء QR جديد.
   const res = await waFetch("/connect", { method: "POST" }, 60000);
   if (!res.ok) throw new Error(await responseError(res, "WhatsApp connection request failed"));
 }
 
 export async function disconnectWhatsApp(): Promise<void> {
+  if (USE_LOCAL_SERVICE) {
+    await localWhatsApp.disconnect();
+    return;
+  }
   const res = await waFetch("/disconnect", { method: "POST" });
   if (!res.ok) throw new Error(await responseError(res, "WhatsApp disconnect request failed"));
 }
 
 // إرسال رسالة واحدة — يرمي خطأ إن لم تكن الجلسة متصلة
 export async function sendWhatsAppMessage(phone: string, message: string, type = "manual"): Promise<void> {
+  if (USE_LOCAL_SERVICE) {
+    await localWhatsApp.send(phone, message, type);
+    return;
+  }
   const res = await waFetch("/send", {
     method: "POST",
     body: JSON.stringify({ phone, message, type }),
@@ -128,6 +151,7 @@ export async function sendWhatsAppBulk(
   message: string,
   type = "reminder"
 ): Promise<{ queued: number }> {
+  if (USE_LOCAL_SERVICE) return localWhatsApp.sendBulk(recipients, message, type);
   const res = await waFetch("/send-bulk", {
     method: "POST",
     body: JSON.stringify({ recipients, message, type }),
@@ -140,6 +164,10 @@ export async function sendWhatsAppBulk(
 }
 
 export async function getWhatsAppLog(): Promise<{ log: unknown[] }> {
+  if (USE_LOCAL_SERVICE) {
+    await localWhatsApp.ensureStarted();
+    return localWhatsApp.getLog();
+  }
   const res = await waFetch("/log");
   if (!res.ok) throw new Error(await responseError(res, "WhatsApp log request failed"));
   return parseJson<{ log: unknown[] }>(res, "WhatsApp log returned an invalid response");
@@ -153,6 +181,10 @@ export async function sendWhatsAppDocument(
   caption?: string,
   type = "invoice"
 ): Promise<void> {
+  if (USE_LOCAL_SERVICE) {
+    await localWhatsApp.sendDocument(phone, base64, fileName, caption, type);
+    return;
+  }
   const res = await waFetch("/send-document", {
     method: "POST",
     body: JSON.stringify({ phone, base64, fileName, caption, type, mimetype: "application/pdf" }),
@@ -204,6 +236,10 @@ export type WhatsAppHealth = {
 };
 
 export async function getWhatsAppHealth(): Promise<WhatsAppHealth> {
+  if (USE_LOCAL_SERVICE) {
+    await localWhatsApp.ensureStarted();
+    return localWhatsApp.getHealth();
+  }
   const res = await waFetch("/health");
   if (!res.ok) throw new Error(await responseError(res, "WhatsApp health request failed"));
   return parseJson<WhatsAppHealth>(res, "WhatsApp health returned an invalid response");
@@ -211,6 +247,7 @@ export async function getWhatsAppHealth(): Promise<WhatsAppHealth> {
 
 // تنظيف ملفات الجلسة القديمة على الخدمة
 export async function cleanupWhatsAppSession(maxAgeDays = 14): Promise<{ removed: number; kept: number; total: number }> {
+  if (USE_LOCAL_SERVICE) return { removed: 0, kept: 1, total: 1 };
   const res = await waFetch("/cleanup-session", {
     method: "POST",
     body: JSON.stringify({ maxAgeDays }),
@@ -222,5 +259,5 @@ export async function cleanupWhatsAppSession(maxAgeDays = 14): Promise<{ removed
 }
 
 export function isWhatsAppConfigured(): boolean {
-  return Boolean(BASE_URL && API_KEY);
+  return USE_LOCAL_SERVICE || Boolean(BASE_URL && API_KEY);
 }
