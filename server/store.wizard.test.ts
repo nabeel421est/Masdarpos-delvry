@@ -41,7 +41,7 @@ describe("معالج إضافة الصنف", () => {
   });
 
   it("يبقي حقول العرض اليومية ظاهرة ومعطلة إلى أن يتوفر سعر عرض", () => {
-    expect(source).toContain('const hasSalePrice = form.salePrice.trim() !== "" && Number(form.salePrice) > 0;');
+    expect(source).toContain('const hasSalePrice = Boolean(form.saleUnitLabel.trim()) && form.salePrice.trim() !== "" && Number(form.salePrice) > 0;');
     expect(source).toContain('disabled={!hasSalePrice} value={form.saleQuantity}');
     expect(source).toContain('disabled={!hasSalePrice} checked={form.saleOncePerDay}');
     expect(source).toContain('disabled={!hasSalePrice} value={form.saleEndsAt}');
@@ -234,7 +234,8 @@ describe("معالج إضافة الصنف", () => {
     expect(schema).toContain('productCode: varchar("productCode", { length: 100 }).unique()');
     expect(schema).toContain('barcode: varchar("barcode", { length: 64 }).unique()');
     expect(storeRouter).toContain("findStoreProductIdentityConflict");
-    expect(storeRouter).toContain('"رقم المنتج" : "رقم الباركود"');
+    expect(storeRouter).toContain('conflict.field === "productCode" ? "رقم المنتج"');
+    expect(storeRouter).toContain('conflict.field === "unitBarcode" ? "باركود الوحدة"');
     expect(storeRouter).toContain("مستخدم بالفعل للصنف");
   });
 

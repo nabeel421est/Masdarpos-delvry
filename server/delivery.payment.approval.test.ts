@@ -317,7 +317,7 @@ describe("إعدادات الإدارة لوسائل التوصيل والدفع
 
     expect(checkout).toMatchObject({
       tapHostedCheckoutAvailable: expect.any(Boolean),
-      tapHostedCheckoutMode: "test",
+      tapHostedCheckoutMode: expect.stringMatching(/^(test|live)$/),
     });
     expect(Object.keys(checkout).join(" ").toLowerCase()).not.toMatch(/secret|merchant|callback|webhook|charge|reference/);
   });

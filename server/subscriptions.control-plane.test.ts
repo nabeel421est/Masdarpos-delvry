@@ -114,7 +114,8 @@ describe("حراس التحكم المركزي", () => {
   });
 
   it("يسجل Stripe قبل محلل JSON ويمنع Checkout وإعادة الدفع دون حارس الأسرار", () => {
-    expect(serverSource).toContain('app.post("/api/stripe/webhook", express.raw');
+    expect(serverSource).toContain('"/api/stripe/webhook"');
+    expect(serverSource).toContain("express.raw({ type: \"application/json\", limit: \"256kb\" })");
     expect(routerSource).toContain("createCheckout: superadminProcedure");
     expect(routerSource).toContain("retryPayment: superadminProcedure");
     expect(routerSource).toContain("getStripeReadiness().configured");

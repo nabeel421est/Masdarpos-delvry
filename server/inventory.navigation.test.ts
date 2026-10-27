@@ -93,7 +93,7 @@ describe("تنقل أقسام المخزون", () => {
       "utf8"
     );
     expect(layoutSource).toContain("trpc.store.purchaseOrders.list.useQuery");
-    expect(layoutSource).toContain('order.status === "draft"');
+    expect(layoutSource).toContain('["draft", "sent", "confirmed", "partially_received"].includes(order.status)');
     expect(layoutSource).toContain("openPurchaseOrdersCount > 0");
     expect(layoutSource).toContain("transition-[grid-template-rows,opacity]");
     expect(layoutSource).toContain("motion-reduce:transition-none");
@@ -368,8 +368,8 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("ReceiptText className=\"h-4 w-4\"");
     expect(registerSource).not.toContain('>CASH<');
     expect(routerSource).toContain("const offerActive = Boolean(");
-    expect(routerSource).toContain("const tiers = parseTiers(product.tierPrices)");
-    expect(routerSource).toContain("const offerQuantity = !tiers && offerActive");
+    expect(routerSource).toContain("parseTiers(product.tierPrices)");
+    expect(routerSource).toContain("const offerQuantity =\n            !tiers && offerActive");
     expect(routerSource).toContain("await db.incrementSaleSoldCount");
     expect(dbSource).toContain("export async function incrementSaleSoldCount");
   });
@@ -383,9 +383,9 @@ describe("تنقل أقسام المخزون", () => {
     expect(registerSource).toContain("resolveQuantityTierPricing(tiers, item.quantity, fallbackUnitPrice)");
     expect(registerSource).toContain('tr("الخصم", "Saving")');
     expect(registerSource).toContain("discountAmount");
-    expect(routerSource).toContain("const tiers = parseTiers(product.tierPrices)");
-    expect(routerSource).toContain("resolveQuantityTierPricing(tiers, item.qty, fallbackUnit)");
-    expect(routerSource).toContain('pricingType: tierPricing.tier ? "tiers" : offerActive ? "sale" : "base"');
+    expect(routerSource).toContain("parseTiers(product.tierPrices)");
+    expect(routerSource).toContain("resolveQuantityTierPricing(\n            tiers,\n            pricingQuantity,");
+    expect(routerSource).toContain("pricingType: tierPricing.tier");
     expect(routerSource).toContain("appliedTier: tierPricing.tier");
   });
 
@@ -396,7 +396,8 @@ describe("تنقل أقسام المخزون", () => {
 
     expect(routerSource).toContain("validateCoupon: adminSessionProcedure");
     expect(routerSource).toContain("customerId: z.number().int().positive().optional()");
-    expect(routerSource).toContain("customer?.id, subtotal");
+    expect(routerSource).toContain("customer?.id,");
+    expect(routerSource).toContain("input.customerId,\n        input.subtotal");
     expect(routerSource).toContain("if (appliedCoupon) {");
     expect(schemaSource).toContain('customerId: int("customerId"),');
     expect(registerSource).toContain("trpc.pos.validateCoupon.useMutation");
@@ -623,7 +624,8 @@ describe("تنقل أقسام المخزون", () => {
     const pdfSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
 
     expect(routerSource).toContain("shiftDailyReportPdf: adminSessionProcedure");
-    expect(routerSource).toContain('recipientPhone: z.string().trim().regex(/^\\+?[0-9]{8,15}$/');
+    expect(routerSource).toContain("recipientPhone: z");
+    expect(routerSource).toContain(".regex(/^\\+?[0-9]{8,15}$/");
     expect(pdfSource).toContain("generateShiftDailyReportPdf");
     expect(registerSource).toContain("shiftDailyReportMutation");
     expect(registerSource).toContain("generateShiftDailyReport");

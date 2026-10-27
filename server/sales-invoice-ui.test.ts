@@ -28,9 +28,9 @@ describe("هوية واجهات فواتير المبيعات", () => {
   it("يضيف الصنف تلقائياً عند اكتمال قراءة الباركود دون Enter", () => {
     const source = readSource("client/src/pages/MasdarPosSale.tsx");
 
-    expect(source).toContain("const exactBarcode = products.find(");
+    expect(source).toContain("const exactBarcode = barcodeMatch?.product ?? null;");
     expect(source).toContain("const addTimer = window.setTimeout(() => {");
-    expect(source).toContain("addProduct(exactBarcode);");
+    expect(source).toContain("addProduct(exactBarcode, selectedUnit);");
     expect(source).toContain("window.clearTimeout(addTimer)");
   });
 

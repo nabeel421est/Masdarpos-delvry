@@ -73,7 +73,7 @@ describe("distinct portal icons", () => {
     expect(landing).toContain("PORTAL_ICON_URLS.customer");
     expect(landing).toContain("PORTAL_ICON_URLS.driver");
     expect(landing).toContain("PORTAL_ICON_URLS.admin");
-    expect(landing).toContain('src={p.iconUrl}');
+    expect(landing).toContain("src={portal.iconUrl}");
   });
 });
 
