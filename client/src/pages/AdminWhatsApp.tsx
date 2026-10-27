@@ -164,7 +164,7 @@ export default function AdminWhatsApp() {
       autoReconnectRef.current = { attempts: 0, lastAttemptAt: 0 };
       return;
     }
-    if (!status?.configured || status.status !== "disconnected" || connectMutation.isPending) return;
+    if (!status?.configured || status.status !== "disconnected" || connectMutation.isPending || status.retryable === false) return;
     if (autoReconnectRef.current.attempts >= 3) return;
     const elapsed = Date.now() - autoReconnectRef.current.lastAttemptAt;
     const delay = Math.max(250, 30_000 - elapsed);

@@ -7611,6 +7611,24 @@ const pushRouter = router({
 });
 
 // ==================== راوتر واتساب (ربط مباشر عبر الحاسوب السحابي) ====================
+function whatsappFailure(error: unknown) {
+  const typed = error instanceof wa.WhatsAppServiceError ? error : null;
+  const kind = typed?.kind ?? "network";
+  const messages: Record<string, string> = {
+    not_configured: "خدمة واتساب غير مهيأة على الخادم",
+    unauthorized: "تعذر التحقق من بيانات اعتماد خدمة واتساب",
+    timeout: "انتهت مهلة الاتصال بخدمة واتساب",
+    network: "تعذر الوصول إلى خدمة واتساب الخارجية",
+    server: "خدمة واتساب أعادت خطأ داخلياً",
+    invalid_response: "خدمة واتساب أعادت استجابة غير صالحة",
+  };
+  return {
+    kind,
+    message: messages[kind] ?? "تعذر الوصول إلى خدمة واتساب",
+    retryable: typed?.retryable ?? true,
+  };
+}
+
 const whatsappRouter = router({
   // حالة الاتصال الحالية
   status: adminSessionProcedure.query(async () => {
@@ -7629,12 +7647,15 @@ const whatsappRouter = router({
       const s = await wa.getWhatsAppStatus();
       return { configured: true, ...s };
     } catch (err) {
+      const failure = whatsappFailure(err);
       return {
         configured: true,
         status: "disconnected" as const,
         number: null,
         name: null,
-        error: err instanceof Error ? err.message : "service unreachable",
+        error: failure.message,
+        errorCode: failure.kind,
+        retryable: failure.retryable,
         configurationError: null,
         queueLength: 0,
       };
@@ -7645,7 +7666,8 @@ const whatsappRouter = router({
     try {
       return await wa.getWhatsAppQR();
     } catch (error) {
-      return { status: "disconnected", qr: null, error: error instanceof Error ? error.message : "QR service unavailable" };
+      const failure = whatsappFailure(error);
+      return { status: "disconnected", qr: null, error: failure.message, errorCode: failure.kind, retryable: failure.retryable };
     }
   }),
   // بدء الاتصال (توليد QR جديد)
@@ -7654,9 +7676,10 @@ const whatsappRouter = router({
       await wa.connectWhatsApp();
       return { success: true };
     } catch (error) {
+      const failure = whatsappFailure(error);
       throw new TRPCError({
         code: "SERVICE_UNAVAILABLE",
-        message: error instanceof Error ? error.message : "تعذر الاتصال بخدمة واتساب",
+        message: failure.message,
       });
     }
   }),

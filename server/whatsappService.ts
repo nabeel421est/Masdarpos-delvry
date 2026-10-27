@@ -2,6 +2,26 @@
 const BASE_URL = (process.env.WHATSAPP_SERVICE_URL || "").replace(/\/+$/, "");
 const API_KEY = process.env.WHATSAPP_SERVICE_API_KEY || "";
 
+export type WhatsAppServiceErrorKind =
+  | "not_configured"
+  | "timeout"
+  | "network"
+  | "unauthorized"
+  | "server"
+  | "invalid_response";
+
+export class WhatsAppServiceError extends Error {
+  constructor(
+    message: string,
+    public readonly kind: WhatsAppServiceErrorKind,
+    public readonly retryable = true,
+    public readonly httpStatus?: number,
+  ) {
+    super(message);
+    this.name = "WhatsAppServiceError";
+  }
+}
+
 export type WhatsAppStatus = {
   status: "disconnected" | "connecting" | "qr" | "connected";
   number: string | null;
@@ -11,40 +31,63 @@ export type WhatsAppStatus = {
 };
 
 async function waFetch(path: string, init?: RequestInit): Promise<Response> {
-  if (!BASE_URL || !API_KEY) throw new Error("WhatsApp service not configured");
+  if (!BASE_URL || !API_KEY) {
+    throw new WhatsAppServiceError("WhatsApp service not configured", "not_configured", false);
+  }
   try {
-    return await fetch(`${BASE_URL}${path.startsWith("/") ? path : `/${path}`}`, {
+    const response = await fetch(`${BASE_URL}${path.startsWith("/") ? path : `/${path}`}`, {
       ...init,
       headers: {
         "Content-Type": "application/json",
         "x-api-key": API_KEY,
         ...(init?.headers || {}),
       },
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(10000),
     });
-  } catch (error) {
-    if (error instanceof Error && error.name === "TimeoutError") {
-      throw new Error("WhatsApp service timed out after 15 seconds");
+    if (response.status === 401 || response.status === 403) {
+      throw new WhatsAppServiceError("WhatsApp service authentication failed", "unauthorized", false, response.status);
     }
-    throw new Error(error instanceof Error ? `WhatsApp service unreachable: ${error.message}` : "WhatsApp service unreachable");
+    return response;
+  } catch (error) {
+    if (error instanceof WhatsAppServiceError) throw error;
+    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+      throw new WhatsAppServiceError("WhatsApp service timed out after 10 seconds", "timeout");
+    }
+    throw new WhatsAppServiceError(
+      error instanceof Error ? `WhatsApp service unreachable: ${error.message}` : "WhatsApp service unreachable",
+      "network",
+    );
   }
 }
 
 async function responseError(res: Response, fallback: string) {
-  const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-  return body.error || body.message || `${fallback}: HTTP ${res.status}`;
+  const text = await res.text().catch(() => "");
+  let body: { error?: string; message?: string } = {};
+  try {
+    body = text ? (JSON.parse(text) as { error?: string; message?: string }) : {};
+  } catch {
+    // الخدمة قد تعيد نصاً أو HTML عند تعطلها؛ لا نعرض جسم الاستجابة للمستخدم.
+  }
+  const detail = body.error || body.message;
+  return detail ? `${fallback}: ${detail}` : `${fallback}: HTTP ${res.status}`;
+}
+
+function parseJson<T>(res: Response, fallback: string): Promise<T> {
+  return res.json().catch(() => {
+    throw new WhatsAppServiceError(fallback, "invalid_response");
+  }) as Promise<T>;
 }
 
 export async function getWhatsAppStatus(): Promise<WhatsAppStatus> {
   const res = await waFetch("/status");
   if (!res.ok) throw new Error(await responseError(res, "WhatsApp status request failed"));
-  return res.json() as Promise<WhatsAppStatus>;
+  return parseJson<WhatsAppStatus>(res, "WhatsApp status returned an invalid response");
 }
 
 export async function getWhatsAppQR(): Promise<{ status: string; qr: string | null; error?: string | null }> {
   const res = await waFetch("/qr");
   if (!res.ok) throw new Error(await responseError(res, "WhatsApp QR request failed"));
-  return res.json() as Promise<{ status: string; qr: string | null; error?: string | null }>;
+  return parseJson<{ status: string; qr: string | null; error?: string | null }>(res, "WhatsApp QR returned an invalid response");
 }
 
 export async function connectWhatsApp(): Promise<void> {
@@ -92,13 +135,13 @@ export async function sendWhatsAppBulk(
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error || `WhatsApp bulk send failed: ${res.status}`);
   }
-  return res.json() as Promise<{ queued: number }>;
+  return parseJson<{ queued: number }>(res, "WhatsApp bulk request returned an invalid response");
 }
 
 export async function getWhatsAppLog(): Promise<{ log: unknown[] }> {
   const res = await waFetch("/log");
   if (!res.ok) throw new Error(await responseError(res, "WhatsApp log request failed"));
-  return res.json() as Promise<{ log: unknown[] }>;
+  return parseJson<{ log: unknown[] }>(res, "WhatsApp log returned an invalid response");
 }
 
 // إرسال مستند (فاتورة PDF وغيرها) عبر واتساب — base64
@@ -162,7 +205,7 @@ export type WhatsAppHealth = {
 export async function getWhatsAppHealth(): Promise<WhatsAppHealth> {
   const res = await waFetch("/health");
   if (!res.ok) throw new Error(await responseError(res, "WhatsApp health request failed"));
-  return res.json() as Promise<WhatsAppHealth>;
+  return parseJson<WhatsAppHealth>(res, "WhatsApp health returned an invalid response");
 }
 
 // تنظيف ملفات الجلسة القديمة على الخدمة
@@ -174,7 +217,7 @@ export async function cleanupWhatsAppSession(maxAgeDays = 14): Promise<{ removed
   if (!res.ok) {
     throw new Error(await responseError(res, "WhatsApp cleanup failed"));
   }
-  return res.json() as Promise<{ removed: number; kept: number; total: number }>;
+  return parseJson<{ removed: number; kept: number; total: number }>(res, "WhatsApp cleanup returned an invalid response");
 }
 
 export function isWhatsAppConfigured(): boolean {
