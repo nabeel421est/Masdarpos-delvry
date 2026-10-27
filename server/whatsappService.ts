@@ -30,7 +30,7 @@ export type WhatsAppStatus = {
   queueLength: number;
 };
 
-async function waFetch(path: string, init?: RequestInit): Promise<Response> {
+async function waFetch(path: string, init?: RequestInit, timeoutMs = 10000): Promise<Response> {
   if (!BASE_URL || !API_KEY) {
     throw new WhatsAppServiceError("WhatsApp service not configured", "not_configured", false);
   }
@@ -42,7 +42,7 @@ async function waFetch(path: string, init?: RequestInit): Promise<Response> {
         "x-api-key": API_KEY,
         ...(init?.headers || {}),
       },
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.status === 401 || response.status === 403) {
       throw new WhatsAppServiceError("WhatsApp service authentication failed", "unauthorized", false, response.status);
@@ -85,13 +85,14 @@ export async function getWhatsAppStatus(): Promise<WhatsAppStatus> {
 }
 
 export async function getWhatsAppQR(): Promise<{ status: string; qr: string | null; error?: string | null }> {
-  const res = await waFetch("/qr");
+  const res = await waFetch("/qr", undefined, 20000);
   if (!res.ok) throw new Error(await responseError(res, "WhatsApp QR request failed"));
   return parseJson<{ status: string; qr: string | null; error?: string | null }>(res, "WhatsApp QR returned an invalid response");
 }
 
 export async function connectWhatsApp(): Promise<void> {
-  const res = await waFetch("/connect", { method: "POST" });
+  // بدء Baileys قد يستغرق وقتاً عند استعادة جلسة أو إنشاء QR جديد.
+  const res = await waFetch("/connect", { method: "POST" }, 60000);
   if (!res.ok) throw new Error(await responseError(res, "WhatsApp connection request failed"));
 }
 
