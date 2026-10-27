@@ -15,5 +15,11 @@ describe("خدمة واتساب على الحاسوب السحابي", () => {
     const qr = await getWhatsAppQR();
     expect(qr).toHaveProperty("status");
   });
-});
 
+  it("يستخدم مسار واتساب الداخلي عند تفعيل متغير البيئة", async () => {
+    expect(process.env.WHATSAPP_LOCAL_ENABLED).toBe("true");
+    const status = await getWhatsAppStatus();
+    expect(["disconnected", "connecting", "qr", "connected"]).toContain(status.status);
+    expect(status).toHaveProperty("queueLength");
+  });
+});
