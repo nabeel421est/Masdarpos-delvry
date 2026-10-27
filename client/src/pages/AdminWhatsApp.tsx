@@ -49,6 +49,22 @@ export default function AdminWhatsApp() {
   const { language } = useLanguage();
   const ar = language === "ar";
 
+  const friendlyWhatsAppError = (error?: string | null) => {
+    if (!error) return null;
+    const normalized = error.toLowerCase();
+    if (normalized.includes("unreachable") || normalized.includes("fetch failed") || normalized.includes("timed out")) {
+      return ar
+        ? "تعذر الوصول إلى خدمة واتساب الخارجية. أعد تشغيل خدمة واتساب على الخادم ثم اضغط إعادة المحاولة."
+        : "The external WhatsApp service is unreachable. Restart the WhatsApp service on the server, then retry.";
+    }
+    if (normalized.includes("not configured") || normalized.includes("credentials are missing")) {
+      return ar
+        ? "خدمة واتساب غير مهيأة على الخادم. يجب إضافة عنوان الخدمة ومفتاح API ثم إعادة تشغيل التطبيق."
+        : "The WhatsApp service is not configured on the server. Add the service URL and API key, then restart the app.";
+    }
+    return error;
+  };
+
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [testPhone, setTestPhone] = useState("");
   const [testMessage, setTestMessage] = useState("");
@@ -292,7 +308,7 @@ export default function AdminWhatsApp() {
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {qrData?.error || status?.error
-                      ? qrData?.error || status?.error
+                      ? friendlyWhatsAppError(qrData?.error || status?.error)
                       : !status?.configured
                         ? ar
                           ? "خدمة واتساب غير مهيأة على الخادم. أضف إعدادات الخدمة ثم أعد المحاولة."
@@ -303,7 +319,7 @@ export default function AdminWhatsApp() {
                   </p>
                   {(qrData?.error || status?.error) && (
                     <div className="mx-auto max-w-md rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs leading-5 text-rose-800" role="alert">
-                      {qrData?.error || status?.error}
+                      {friendlyWhatsAppError(qrData?.error || status?.error)}
                     </div>
                   )}
                   <Button
@@ -366,7 +382,7 @@ export default function AdminWhatsApp() {
                   <p className="text-sm text-muted-foreground">
                     {ar ? "تعذر جلب مقاييس الصحة من الخدمة" : "Health metrics unavailable"}
                   </p>
-                  {healthError && <p className="text-xs leading-5 text-rose-700" role="alert">{healthError}</p>}
+                  {healthError && <p className="text-xs leading-5 text-rose-700" role="alert">{friendlyWhatsAppError(healthError)}</p>}
                 </div>
               ) : (
                 <div className="space-y-4">
