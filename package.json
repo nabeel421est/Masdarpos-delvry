@@ -1,6 +1,6 @@
 {
   "name": "delivery-admin",
-  "version": "1.0.18",
+  "version": "1.0.19",
   "description": "Masdar MPos connected Windows desktop client",
   "author": "Masdar",
   "type": "module",
@@ -9,8 +9,8 @@
     "dev": "NODE_ENV=development tsx watch server/_core/index.ts",
     "build": "vite build && esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
     "desktop:dev": "pnpm build && electron electron/main.cjs",
-    "desktop:dist": "pnpm build && electron-builder --win nsis --x64",
-    "desktop:portable": "pnpm build && electron-builder --win portable --x64",
+    "desktop:dist": "pnpm build && electron-builder --win nsis --x64 --ia32",
+    "desktop:portable": "pnpm build && electron-builder --win portable --x64 --ia32",
     "desktop:update": "node scripts/publish-desktop-update.mjs",
     "desktop:update:auto": "node scripts/publish-desktop-update.mjs",
     "desktop:update:patch": "node scripts/publish-desktop-update.mjs --bump patch",
@@ -153,11 +153,12 @@
         {
           "target": "nsis",
           "arch": [
-            "x64"
+            "x64",
+            "ia32"
           ]
         }
       ],
-      "artifactName": "Masdar-MPos-Setup-${version}.${ext}"
+      "artifactName": "Masdar-MPos-Setup-${version}-${arch}.${ext}"
     },
     "publish": {
       "provider": "generic",

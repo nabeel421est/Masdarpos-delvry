@@ -27,28 +27,37 @@ const packageJson = JSON.parse(readFileSync(path.join(root, "package.json"), "ut
 const version = packageJson.version;
 execFileSync("pnpm", ["run", "desktop:dist"], { cwd: root, stdio: "inherit", env: buildEnv });
 
-const installer = path.join(root, "release", `Masdar-MPos-Setup-${version}.exe`);
-const installerStats = statSync(installer);
-const sha512 = createHash("sha512").update(readFileSync(installer)).digest("hex");
-const uploadOutput = execFileSync("manus-upload-file", ["--webdev", installer], { cwd: root, encoding: "utf8" });
-const storagePath = uploadOutput.match(/Storage Path:\s*(\/manus-storage\/\S+)/)?.[1];
-if (!storagePath) throw new Error(`Could not parse storage path from upload output:\n${uploadOutput}`);
+const installers = ["x64", "ia32"].map(arch => {
+  const filePath = path.join(root, "release", `Masdar-MPos-Setup-${version}-${arch}.exe`);
+  const stats = statSync(filePath);
+  const sha512 = createHash("sha512").update(readFileSync(filePath)).digest("base64");
+  const uploadOutput = execFileSync("manus-upload-file", ["--webdev", filePath], { cwd: root, encoding: "utf8" });
+  const storagePath = uploadOutput.match(/Storage Path:\s*(\/manus-storage\/\S+)/)?.[1];
+  if (!storagePath) throw new Error(`Could not parse storage path for ${arch}:\n${uploadOutput}`);
+  return { arch, filePath, url: `${publicBase}${storagePath}`, size: stats.size, sha512 };
+});
 
-const installerUrl = `${publicBase}${storagePath}`;
-const manifest = [
-  `version: ${version}`,
-  "files:",
-  "  - url: " + installerUrl,
-  "    sha512: " + sha512,
-  "    size: " + installerStats.size,
-  "path: " + installerUrl,
-  "sha512: " + sha512,
-  `releaseDate: ${new Date().toISOString()}`,
-  "",
-].join("\n");
-const manifestPath = path.join(root, "client/public/updates/latest.yml");
-mkdirSync(path.dirname(manifestPath), { recursive: true });
-writeFileSync(manifestPath, manifest);
+const releaseDate = new Date().toISOString();
+const manifestPaths = installers.map(installer => {
+  const manifest = [
+    `version: ${version}`,
+    "files:",
+    "  - url: " + installer.url,
+    "    sha512: " + installer.sha512,
+    "    size: " + installer.size,
+    "path: " + installer.url,
+    "sha512: " + installer.sha512,
+    `releaseDate: ${releaseDate}`,
+    "",
+  ].join("\n");
+  const manifestPath = path.join(root, "client/public/updates", installer.arch, "latest.yml");
+  mkdirSync(path.dirname(manifestPath), { recursive: true });
+  writeFileSync(manifestPath, manifest);
+  return manifestPath;
+});
+// Keep the legacy root route pointed at x64 for older 1.0.18 clients.
+const legacyManifestPath = path.join(root, "client/public/updates/latest.yml");
+writeFileSync(legacyManifestPath, readFileSync(manifestPaths[0], "utf8"));
 // desktop:dist يبني الواجهة قبل إنشاء latest.yml، لذلك يجب إعادة بناء ملفات
 // الإنتاج بعد كتابته حتى يقرأ مسار الخادم manifest الجديد بدلاً من النسخة القديمة.
 execFileSync("pnpm", ["run", "build"], { cwd: root, stdio: "inherit", env: buildEnv });
@@ -57,8 +66,10 @@ const productionManifest = readFileSync(productionManifestPath, "utf8");
 if (!productionManifest.startsWith(`version: ${version}\n`)) {
   throw new Error(`Production manifest is stale; expected version ${version}`);
 }
-const manifestUploadOutput = execFileSync("manus-upload-file", ["--webdev", manifestPath], { cwd: root, encoding: "utf8" });
 console.log(`Published desktop update ${version}`);
-console.log(`Installer: ${installerUrl}`);
+for (const installer of installers) console.log(`${installer.arch} installer: ${installer.url}`);
 console.log(`Manifest route: ${publicBase}/updates/latest.yml`);
-console.log(manifestUploadOutput.trim());
+for (const manifestPath of [legacyManifestPath, ...manifestPaths]) {
+  const manifestUploadOutput = execFileSync("manus-upload-file", ["--webdev", manifestPath], { cwd: root, encoding: "utf8" });
+  console.log(`${manifestPath}: ${manifestUploadOutput.trim()}`);
+}

@@ -1,8 +1,19 @@
 const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, shell, session } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const https = require("node:https");
+
+// Windows Server/RDP environments often expose an unstable or unavailable GPU.
+// Disable hardware acceleration before app.ready so Chromium uses software rendering.
+// The sandbox remains enabled by default; disabling it is an explicit emergency opt-in.
+if (process.platform === "win32") {
+  app.disableHardwareAcceleration();
+  app.commandLine.appendSwitch("disable-gpu");
+  app.commandLine.appendSwitch("disable-gpu-compositing");
+  if (process.env.MPOS_DISABLE_SANDBOX === "1") app.commandLine.appendSwitch("no-sandbox");
+}
 
 const DEFAULT_SERVER_URL = "https://delivdash-fptcqsw5.manus.space";
 const SERVER_URL = (process.env.MPOS_SERVER_URL || DEFAULT_SERVER_URL).replace(/\/$/, "");
@@ -11,20 +22,33 @@ const START_URL = `${SERVER_URL}/masdar-pos`;
 const UPDATE_CONFIG_PATH = path.join(__dirname, "update-config.json");
 const WINDOW_STATE_PATH = path.join(app.getPath("userData"), "window-state.json");
 
+function getWindowsCompatibilityInfo() {
+  return process.platform === "win32"
+    ? { architecture: process.arch, release: os.release(), gpuDisabled: true, sandboxDisabled: process.env.MPOS_DISABLE_SANDBOX === "1" }
+    : { architecture: process.arch, release: os.release(), gpuDisabled: false, sandboxDisabled: false };
+}
+
 function getUpdateFeedUrl() {
-  if (process.env.MPOS_UPDATE_URL) return process.env.MPOS_UPDATE_URL;
+  if (process.env.MPOS_UPDATE_URL) return appendArchitecturePath(process.env.MPOS_UPDATE_URL);
   try {
     const config = JSON.parse(fs.readFileSync(UPDATE_CONFIG_PATH, "utf8"));
-    return typeof config.feedUrl === "string" ? config.feedUrl.trim() : "";
+    return typeof config.feedUrl === "string" ? appendArchitecturePath(config.feedUrl.trim()) : "";
   } catch {
     return "";
   }
 }
 
+function appendArchitecturePath(url) {
+  if (!url) return "";
+  const normalized = url.endsWith("/") ? url : `${url}/`;
+  const architecture = process.arch === "ia32" ? "ia32" : "x64";
+  return normalized.endsWith(`${architecture}/`) ? normalized : `${normalized}${architecture}/`;
+}
+
 function getBackupUpdateFeedUrl() {
   try {
     const config = JSON.parse(fs.readFileSync(UPDATE_CONFIG_PATH, "utf8"));
-    return typeof config.backupFeedUrl === "string" ? config.backupFeedUrl.trim() : "";
+    return typeof config.backupFeedUrl === "string" ? appendArchitecturePath(config.backupFeedUrl.trim()) : "";
   } catch {
     return "";
   }
@@ -200,7 +224,7 @@ ipcMain.handle("desktop-app-info", () => {
   try {
     updatedAt = fs.statSync(process.execPath).mtime.toISOString();
   } catch {}
-  return { version: app.getVersion(), updatedAt };
+  return { version: app.getVersion(), updatedAt, compatibility: getWindowsCompatibilityInfo() };
 });
 ipcMain.handle("desktop-toggle-fullscreen", () => {
   return toggleFullscreen();
