@@ -75,11 +75,13 @@ export function BannerCarousel({ audience }: { audience: "driver" | "customer" }
               }}
             >
               {slide.imageUrl ? (
-                <div className="relative h-36 sm:h-44 w-full">
+                <div className="relative aspect-[5/2] min-h-36 w-full overflow-hidden bg-slate-100 sm:min-h-44">
                   <img
                     src={slide.imageUrl}
                     alt={slide.title || `slide-${i + 1}`}
-                    className="w-full h-full object-cover"
+                    loading={i === current ? "eager" : "lazy"}
+                    decoding="async"
+                    className="h-full w-full object-contain bg-white p-1 sm:p-2"
                   />
                   {(slide.title || slide.text) && (
                     <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 text-white">

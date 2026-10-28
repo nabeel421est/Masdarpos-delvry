@@ -550,7 +550,7 @@ function BannerSettingsCard({ audience }: { audience: "driver" | "customer" }) {
                       {uploadingIndex === idx ? (
                         <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
                       ) : slide.imageUrl ? (
-                        <img src={slide.imageUrl} alt="" className="w-full h-full object-cover" />
+                        <img src={slide.imageUrl} alt="" className="h-full w-full object-contain bg-white p-1" />
                       ) : (
                         <ImagePlus className="w-5 h-5 text-muted-foreground" />
                       )}
