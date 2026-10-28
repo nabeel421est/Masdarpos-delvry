@@ -1548,9 +1548,11 @@ export default function MasdarPosSale() {
       </Dialog>
       <BarcodeCameraScanner
         open={barcodeScannerOpen}
-        onOpenChange={setBarcodeScannerOpen}
+        onOpenChange={(open) => {
+          setBarcodeScannerOpen(open);
+          if (!open) window.setTimeout(() => searchInputRef.current?.focus(), 80);
+        }}
         onDetected={handleBarcodeDetected}
-        continuous
         errorFeedbackEnabled={barcodeUnknownSound}
       />
       <BarcodeCameraScanner

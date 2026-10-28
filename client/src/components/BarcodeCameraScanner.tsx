@@ -26,7 +26,7 @@ type BarcodeCameraScannerProps = {
 };
 
 type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
-const CAMERA_PERMISSION_KEY = "masdarpos-camera-permission-granted";
+const CAMERA_PERMISSION_KEY = "masdar-camera-permission-granted";
 
 // تبقى مفاتيح حالات الإذن التالية جزءاً من عقد القارئ: inventoryCameraPermissionTitle,
 // inventoryCameraPermissionHint, inventoryCameraEnable, inventoryCameraRetry.
@@ -96,12 +96,23 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
   useEffect(() => {
     isOpenRef.current = open;
     if (open) {
-      // لا نطلب الإذن لأول مرة من useEffect؛ بعض متصفحات الهاتف تعتبر ذلك
-      // خارج إيماءة المستخدم وتعيد NotAllowedError. بعد منح الإذن نحاول
-      // التشغيل تلقائياً في الزيارات اللاحقة دون نافذة إذن جديدة.
+      // لا نطلب الإذن لأول مرة من useEffect. نبدأ تلقائياً فقط إذا أكد
+      // المتصفح أن الإذن ما زال granted؛ وإلا يبقى زر السماح مرتبطاً بإيماءة المستخدم.
       const permissionGranted = window.localStorage.getItem(CAMERA_PERMISSION_KEY) === "1";
-      if (permissionGranted) void startCamera();
-      else setCameraState("ready");
+      if (!permissionGranted) {
+        setCameraState("ready");
+      } else if (navigator.permissions?.query) {
+        void navigator.permissions.query({ name: "camera" as PermissionName }).then((permission) => {
+          if (!isOpenRef.current) return;
+          if (permission.state === "granted") void startCamera();
+          else if (permission.state === "denied") {
+            window.localStorage.removeItem(CAMERA_PERMISSION_KEY);
+            setCameraState("denied");
+          } else setCameraState("ready");
+        }).catch(() => void startCamera());
+      } else {
+        void startCamera();
+      }
     }
     if (!open) {
       stopCamera();
