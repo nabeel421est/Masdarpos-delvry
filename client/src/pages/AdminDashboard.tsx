@@ -18,6 +18,7 @@ import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { TranslationKey } from "@/i18n/translations";
+import { AsyncState } from "@/components/AsyncState";
 
 const statusMap: Record<string, { labelKey: TranslationKey; color: string }> = {
   new: { labelKey: "statusNew", color: "bg-blue-100 text-blue-700" },
@@ -37,7 +38,7 @@ export default function AdminDashboard() {
   }, [isAuthenticated, loading, navigate]);
 
   const { data: stats, isLoading: statsLoading } = trpc.orders.stats.useQuery(undefined, { refetchInterval: 10000 });
-  const { data: orders, isLoading: ordersLoading } = trpc.orders.listAll.useQuery(undefined, { refetchInterval: 10000 });
+  const { data: orders, isLoading: ordersLoading, isError: ordersError, refetch: refetchOrders } = trpc.orders.listAll.useQuery(undefined, { refetchInterval: 10000 });
   const { data: drivers } = trpc.drivers.list.useQuery(undefined, { refetchInterval: 15000 });
   const { data: pendingApprovals } = trpc.orders.pendingApprovalsCount.useQuery(undefined, {
     refetchInterval: 15000,
@@ -282,14 +283,8 @@ export default function AdminDashboard() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                {ordersLoading ? (
-                  <div className="space-y-3">
-                    {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-14 rounded-lg" />)}
-                  </div>
-                ) : recentOrders.length === 0 ? (
-                  <p className="text-center text-muted-foreground py-8">{t("noData")}</p>
-                ) : (
-                  <div className="space-y-3">
+                <AsyncState loading={ordersLoading} error={ordersError} empty={!recentOrders.length} onRetry={() => void refetchOrders()} loadingLabel={language === "ar" ? "جارٍ تحميل الطلبات…" : "Loading orders…"} errorLabel={language === "ar" ? "تعذر تحميل الطلبات" : "Unable to load orders"} emptyLabel={t("noData")} retryLabel={language === "ar" ? "إعادة المحاولة" : "Retry"}>
+                  <div className="ui-list-content space-y-3">
                     {recentOrders.map((order) => (
                       <div
                         key={order.id}
@@ -310,7 +305,7 @@ export default function AdminDashboard() {
                       </div>
                     ))}
                   </div>
-                )}
+                </AsyncState>
               </CardContent>
             </Card>
           </div>

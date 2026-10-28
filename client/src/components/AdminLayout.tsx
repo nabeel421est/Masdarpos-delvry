@@ -1118,7 +1118,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar: زر القائمة + الإشعارات + مبدل اللغة */}
-        <header className="relative flex items-center justify-between gap-2 border-b bg-background/80 backdrop-blur px-4 py-2.5">
+        <header className="safe-area-top relative flex min-h-14 items-center justify-between gap-2 border-b bg-background/80 px-3 py-2.5 backdrop-blur sm:px-4">
           {/* خط رقيق بتدرّج القسم أسفل شريط الرأس */}
           <span
             aria-hidden="true"
@@ -1140,7 +1140,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             <NotificationBell />
           </div>
         </header>
-        <main className="flex-1 overflow-auto">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto scroll-smooth">
           <div className="min-h-full flex flex-col">
             <div className="flex-1">{children}</div>
             <SiteFooter />

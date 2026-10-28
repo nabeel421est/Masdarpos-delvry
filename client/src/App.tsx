@@ -109,6 +109,7 @@ function App() {
         <LanguageProvider>
           <TooltipProvider>
             <Toaster position="top-right" />
+            <a href="#main-content" className="skip-to-content">تجاوز إلى المحتوى الرئيسي</a>
             <Router />
             <ManifestPortalSync />
             <PortalSplashScreen />

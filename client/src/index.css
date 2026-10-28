@@ -26,6 +26,36 @@
   .version-update-icon { animation: none; }
 }
 
+/* المرحلة 9: نقطة دخول لوحة المفاتيح إلى المحتوى الرئيسي. */
+.skip-to-content {
+  position: fixed;
+  inset-inline-start: 1rem;
+  top: -4rem;
+  z-index: 200;
+  border-radius: 0.75rem;
+  background: #216596;
+  color: #fff;
+  padding: 0.7rem 1rem;
+  font-size: 0.8rem;
+  font-weight: 800;
+  box-shadow: 0 8px 20px rgb(15 23 42 / 22%);
+  transition: top 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.skip-to-content:focus { top: 1rem; }
+.safe-area-top { padding-top: max(0.625rem, env(safe-area-inset-top)); }
+
+/* المرحلة 13: تقليل تكلفة رسم القوائم الطويلة دون إخفاء المحتوى عن الوصول. */
+.ui-list-content { content-visibility: auto; contain-intrinsic-size: 0 420px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
