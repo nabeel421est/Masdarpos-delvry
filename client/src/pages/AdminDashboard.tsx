@@ -19,6 +19,7 @@ import { Link, useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { TranslationKey } from "@/i18n/translations";
 import { AsyncState } from "@/components/AsyncState";
+import { OperationsPulse } from "@/components/OperationsPulse";
 
 const statusMap: Record<string, { labelKey: TranslationKey; color: string }> = {
   new: { labelKey: "statusNew", color: "bg-blue-100 text-blue-700" },
@@ -92,6 +93,14 @@ export default function AdminDashboard() {
           <h2 className="relative text-2xl font-bold">{t("dashboard")}</h2>
           <p className="relative text-sm mt-1 text-blue-100">{t("systemDescription")}</p>
         </div>
+
+        <OperationsPulse
+          totalOrders={stats?.total ?? 0}
+          pendingOrders={stats?.new ?? 0}
+          onlineDrivers={onlineDrivers}
+          totalDrivers={drivers?.length ?? 0}
+          pendingApprovals={pendingCount}
+        />
 
         {/* بطاقة الطلبات بانتظار الموافقة الإدارية */}
         {pendingCount > 0 && (

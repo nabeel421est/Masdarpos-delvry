@@ -53,6 +53,7 @@ import { toast } from "sonner";
 import { gradientForPath } from "@shared/sectionGradients";
 import { PORTAL_ICON_URLS } from "@/components/ManifestPortalSync";
 import { AdminCustomerCreateModal } from "@/components/AdminCustomerCreateModal";
+import { AdminQuickSearch } from "@/components/AdminQuickSearch";
 
 // نغمة تحذير للطلبات المتأخرة (Web Audio — ثلاث نبضات هابطة)
 function playDelayAlertSound() {
@@ -1134,7 +1135,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           >
             <Menu className="h-5 w-5" />
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+            <AdminQuickSearch />
             <LanguageSwitcher />
             <PushToggle role="admin" compact />
             <NotificationBell />
