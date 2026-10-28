@@ -369,6 +369,8 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("const baseQuantity = item.quantity * conversionFactor");
     expect(saleSource).toContain("selectedUnitPrice");
     expect(saleSource).toContain("الشريحة السعرية النشطة");
+    expect(saleSource).toContain("item.scaleBarcode || supportsDecimalQuantity(item.selectedUnit)");
+    expect(saleSource).toContain("سعر الوحدة ${toMoney(linePricing.selectedUnitPrice)}");
     expect(saleSource).toContain("const removeProduct");
     expect(saleSource).toContain("removeProduct(item.id)");
     expect(saleSource).not.toContain("onClick={() => addProduct(item)}");

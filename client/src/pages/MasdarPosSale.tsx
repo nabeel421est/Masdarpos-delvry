@@ -1471,7 +1471,17 @@ export default function MasdarPosSale() {
                       : `Quantity tier ${appliedTierLabel} applied at ${toMoney(linePricing.selectedUnitPrice)} per ${item.selectedUnit}`)
                     : undefined}
                 >
-                  <span>{toMoney(linePricing.total)}</span>
+                  <div className="flex min-w-0 flex-col items-center leading-tight">
+                    <span>{toMoney(linePricing.total)}</span>
+                    {item.scaleBarcode || supportsDecimalQuantity(item.selectedUnit) ? (
+                      <span
+                        className="mt-0.5 whitespace-nowrap text-[7px] font-sans font-medium text-slate-500"
+                        title={isArabic ? `سعر الوحدة الأساسي: ${toMoney(linePricing.selectedUnitPrice)} لكل ${item.selectedUnit || item.unitLabel || "وحدة"}` : `Base unit price: ${toMoney(linePricing.selectedUnitPrice)} per ${item.selectedUnit || item.unitLabel || "unit"}`}
+                      >
+                        {isArabic ? `سعر الوحدة ${toMoney(linePricing.selectedUnitPrice)}` : `Unit price ${toMoney(linePricing.selectedUnitPrice)}`}
+                      </span>
+                    ) : null}
+                  </div>
                   <button type="button" onClick={() => removeProduct(item.id)} className="grid h-4 w-4 place-items-center rounded-sm text-rose-500 transition-colors hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-500" aria-label={isArabic ? `حذف ${item.name} من الفاتورة` : `Remove ${item.nameEn || item.name} from invoice`} title={isArabic ? "حذف الصنف" : "Remove item"}><Trash2 className="h-3 w-3" strokeWidth={2.1} /></button>
                 </div>
               </div>
