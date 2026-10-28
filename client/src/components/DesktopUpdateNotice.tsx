@@ -180,10 +180,10 @@ export default function DesktopUpdateNotice() {
             {menuGroups.map(({ label, icon: Icon, items }) => (
               <div key={label} className="relative">
                 <button type="button" onClick={() => setOpenMenu(openMenu === label ? null : label)} className={`flex h-9 items-center gap-1 px-2 text-[11px] text-white transition ${openMenu === label ? "bg-white text-[#14517d]" : "hover:bg-white/15"}`} aria-expanded={openMenu === label}><span>{label}</span><ChevronDown className="h-3 w-3" /></button>
-                {openMenu === label ? <div className="absolute end-0 top-9 z-[140] min-w-[210px] overflow-hidden rounded-b-md border border-slate-200 bg-white text-end text-[12px] text-slate-800 shadow-[0_10px_24px_rgba(15,23,42,0.22)]">
+                {openMenu === label ? <div style={{ color: "#1e293b", backgroundColor: "#ffffff" }} className="absolute end-0 top-9 z-[140] min-w-[210px] overflow-hidden rounded-b-md border border-slate-200 bg-white text-end text-[12px] !text-slate-800 shadow-[0_10px_24px_rgba(15,23,42,0.22)]">
                   {items.map(([item, target]) => {
                     const LinkTypeIcon = isExternalTarget(target) ? ExternalLink : ArrowLeft;
-                    return <button key={item} type="button" onClick={() => runMenuItem(target)} className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5 text-slate-800 transition hover:bg-sky-50 hover:text-[#216596]"><span className="flex min-w-0 items-center gap-2 text-slate-800"><span className="whitespace-nowrap leading-5">{item}</span><LinkTypeIcon className="h-3 w-3 shrink-0 text-slate-400" aria-label={isExternalTarget(target) ? "يفتح في متصفح خارجي" : "يفتح داخل البرنامج"} /></span><Icon className="h-3.5 w-3.5 shrink-0 text-[#216596]" /></button>;
+                    return <button key={item} type="button" onClick={() => runMenuItem(target)} style={{ color: "#1e293b" }} className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5 !text-slate-800 transition hover:bg-sky-50 hover:!text-[#216596]"><span className="flex min-w-0 items-center gap-2 !text-slate-800"><span className="whitespace-nowrap leading-5">{item}</span><LinkTypeIcon className="h-3 w-3 shrink-0 text-slate-400" aria-label={isExternalTarget(target) ? "يفتح في متصفح خارجي" : "يفتح داخل البرنامج"} /></span><Icon className="h-3.5 w-3.5 shrink-0 text-[#216596]" /></button>;
                   })}
                 </div> : null}
               </div>
