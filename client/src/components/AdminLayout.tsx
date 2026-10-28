@@ -220,10 +220,10 @@ const SIDEBAR_SECTION_HEADER_CLASS =
 const SIDEBAR_SECTION_PANEL_CLASS =
   `grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${SIDEBAR_PURCHASES_PANEL_SURFACE_CLASS}`;
 const SIDEBAR_SECTION_CHILD_CLASS =
-  "block w-full border-s-2 border-transparent px-8 py-2 text-start text-[13px] font-medium text-slate-100/90 transition-[background-color,color,border-color] duration-200 hover:border-s-sky-200/80 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:bg-white/10 focus-visible:text-white motion-reduce:transition-none";
+  "block w-full border-s-2 border-transparent px-8 py-2 text-start text-[13px] font-medium !text-slate-100/90 transition-[background-color,color,border-color] duration-200 hover:border-s-sky-200/80 hover:bg-white/10 hover:!text-white focus-visible:outline-none focus-visible:bg-white/10 focus-visible:!text-white motion-reduce:transition-none";
 // العناصر الرئيسية ترث سطوح المشتريات نفسها دون إعادة تعريف ألوانها.
 const SIDEBAR_PRIMARY_NAV_ITEM_CLASS =
-  "relative flex w-full items-center gap-3 px-5 py-3 text-sm transition-[background-color,color,filter,box-shadow,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-100/80 active:scale-[0.99] motion-reduce:transition-none";
+  "relative flex w-full items-center gap-3 px-5 py-3 text-sm !text-white transition-[background-color,color,filter,box-shadow,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-100/80 active:scale-[0.99] motion-reduce:transition-none";
 const SIDEBAR_PRIMARY_NAV_ACTIVE_CLASS =
   SIDEBAR_PURCHASES_HEADER_SURFACE_CLASS;
 const SIDEBAR_PRIMARY_NAV_IDLE_CLASS =
@@ -845,7 +845,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                     title={t("inventoryShortcutHint")}
                     className={SIDEBAR_SECTION_HEADER_CLASS}
                   >
-                    <span className="flex items-center gap-2 font-bold text-sm">
+                      <span className="flex items-center gap-2 font-bold text-sm !text-white">
                       <Icon className="h-5 w-5 shrink-0" />
                       {t(labelKey)}
                     </span>
@@ -879,7 +879,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                                   <div className="overflow-hidden">
                                     {section.children!.map((item) => item.href ? (
                                       <Link key={item.labelKey} href={item.href} onClick={closeSidebarOnMobile}>
-                                        <div className={`flex items-center gap-2 px-8 py-2 text-[13px] font-medium transition-colors ${item.action === "create" ? "my-1 mx-3 rounded-lg bg-white/15 text-white shadow-sm hover:bg-white/25" : "text-slate-100/90 hover:bg-white/10 hover:text-white"}`}>
+                                        <div className={`flex items-center gap-2 px-8 py-2 text-[13px] font-medium !text-slate-100/90 transition-colors ${item.action === "create" ? "my-1 mx-3 rounded-lg !bg-white/15 !text-white shadow-sm hover:!bg-white/25" : "hover:bg-white/10 hover:!text-white"}`}>
                                           {item.action === "create" && <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                                           {t(item.labelKey)}
                                         </div>
@@ -962,7 +962,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 <div className="overflow-hidden">
                   <div className={`py-1 transition-transform duration-300 ease-out motion-reduce:transition-none ${purchasesMenuOpen ? "translate-y-0" : "-translate-y-1"}`}>
                     <Link href={purchaseInvoicePath} onClick={closeSidebarOnMobile}>
-                      <div className="flex items-center gap-2 px-8 py-2 text-[13px] font-medium text-slate-100/90 transition-colors hover:bg-white/10 hover:text-white">
+                        <div className="flex items-center gap-2 px-8 py-2 text-[13px] font-medium !text-slate-100/90 transition-colors hover:bg-white/10 hover:!text-white">
                         {t("purchasesAddExternal")}
                       </div>
                     </Link>

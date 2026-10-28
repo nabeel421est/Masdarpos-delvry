@@ -219,6 +219,26 @@
 }
 
 @layer components {
+  /* نظام مصدر الموحد: ألوان النص والخلفية لا تعتمد على الوراثة من الحاويات. */
+  .masdar-nav-item {
+    color: #1e293b !important;
+    background-color: #ffffff;
+  }
+  .masdar-nav-item:hover,
+  .masdar-nav-item:focus-visible {
+    color: #216596 !important;
+    background-color: #f0f9ff;
+  }
+  .masdar-payment-submit {
+    color: #ffffff !important;
+    background-color: #5eaf69;
+    background-image: linear-gradient(to left, #5eaf69, #86cc8e);
+  }
+  .masdar-payment-submit[data-completed="true"] {
+    background-color: #059669;
+    background-image: linear-gradient(to left, #059669, #10b981);
+  }
+
   /* حركات سلة MPos: قصيرة وناعمة، وتتعطل تلقائياً مع تفضيل تقليل الحركة. */
   .mpos-cart-line-enter {
     animation: mpos-cart-line-enter 220ms cubic-bezier(0.23, 1, 0.32, 1) both;

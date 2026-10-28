@@ -1529,8 +1529,9 @@ export default function MasdarPosPaymentSplit() {
             type="button"
             onClick={() => completeTransaction()}
             disabled={completeSaleMutation.isPending || paymentCompleted || (hasDeferredPayment && deferredCreditExceeded && !deferredCreditOverridePin.trim())}
-            style={{ color: "#ffffff", backgroundColor: paymentCompleted ? "#059669" : "#5eaf69", backgroundImage: paymentCompleted ? "linear-gradient(to left, #059669, #10b981)" : "linear-gradient(to left, #5eaf69, #86cc8e)" }}
-            className={`flex h-[68px] w-full items-center justify-center gap-2 rounded-xl !text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] transition-all duration-200 active:scale-[0.99] disabled:cursor-wait disabled:opacity-65 ${paymentCompleted ? "ring-4 ring-emerald-200" : ""}`}
+            data-completed={paymentCompleted ? "true" : "false"}
+            style={{ color: "#ffffff" }}
+            className={`masdar-payment-submit flex h-[68px] w-full items-center justify-center gap-2 rounded-xl !text-white shadow-[inset_0_-2px_0_rgba(38,113,38,0.18)] transition-all duration-200 active:scale-[0.99] disabled:cursor-wait disabled:opacity-65 ${paymentCompleted ? "ring-4 ring-emerald-200" : ""}`}
           >
             <CheckCircle2
               aria-hidden="true"
