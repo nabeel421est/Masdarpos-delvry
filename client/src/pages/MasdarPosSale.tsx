@@ -743,8 +743,12 @@ export default function MasdarPosSale() {
       itemTail.padStart(6, "0"),
       `99${itemTail}`,
       `99${itemTail.padStart(4, "0")}`,
+      `99${itemCode}`,
+      `0${itemCode}`,
     ]);
-    const normalizeCode = (value: string) => value.trim().replace(/\D/g, "");
+    const normalizeCode = (value: string) => value.trim()
+      .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+      .replace(/\D/g, "");
     const exactProductCode = products.find((candidate) => {
       const storedProductCode = normalizeCode(String(candidate.productCode ?? ""));
       const storedBarcode = normalizeCode(String(candidate.barcode ?? ""));
