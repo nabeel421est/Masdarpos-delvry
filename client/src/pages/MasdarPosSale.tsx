@@ -1333,6 +1333,7 @@ export default function MasdarPosSale() {
             <input
               ref={searchInputRef}
               type="search"
+              dir="ltr"
               value={search}
               onChange={(event) => {
                 const value = event.target.value;
@@ -1343,7 +1344,7 @@ export default function MasdarPosSale() {
               }}
               onKeyDown={handleSearchKeyDown}
               placeholder={labels.search}
-              className="h-full w-full border-0 bg-white px-4 text-end text-[23px] font-medium text-slate-800 outline-none placeholder:text-[20px] placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35 md:px-6 md:text-[28px] md:placeholder:text-[23px] xl:px-8 xl:text-[34px] xl:placeholder:text-[28px]"
+              className="barcode-field h-full w-full border-0 bg-white px-4 text-start text-[23px] font-medium text-slate-800 outline-none placeholder:text-end placeholder:text-[20px] placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35 md:px-6 md:text-[28px] md:placeholder:text-[23px] xl:px-8 xl:text-[34px] xl:placeholder:text-[28px]"
               aria-label={labels.search}
               autoComplete="off"
               autoFocus

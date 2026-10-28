@@ -12,7 +12,10 @@
 }
 
 :root {
-  --masdar-font-family: "NSD26-4-PATTERN", "Cairo", "Noto Sans Arabic", "Segoe UI", sans-serif;
+  /* الخط الرقمي المرفق زخرفي وقد يباعد الأرقام في بعض محركات Chromium؛
+     لذلك يبقى متاحاً للهوية فقط، بينما تستخدم الواجهة خطاً عربياً مستقراً. */
+  --masdar-brand-font-family: "NSD26-4-PATTERN", sans-serif;
+  --masdar-font-family: "Noto Sans Arabic", "Cairo", "Segoe UI", sans-serif;
 }
 
 @keyframes version-notice-enter {
@@ -256,6 +259,19 @@
   select,
   [role="button"] {
     font-family: inherit;
+  }
+  /* توحيد الأرقام في كل البطاقات والجداول والحقول ومنع تشتتها داخل RTL. */
+  :where(.tabular-nums, .font-mono, input[type="number"], input[type="tel"], input[inputmode="numeric"], input[inputmode="decimal"], .numeric-field, .barcode-field) {
+    font-family: "Segoe UI", "Noto Sans", Arial, sans-serif;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+    letter-spacing: normal;
+    font-synthesis: none;
+  }
+  :where(input[type="number"], input[type="tel"], input[inputmode="numeric"], input[inputmode="decimal"], .numeric-field, .barcode-field) {
+    direction: ltr;
+    unicode-bidi: plaintext;
+    text-align: start;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),

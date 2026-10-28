@@ -102,7 +102,7 @@ export default function PhoneInput({
               role="combobox"
               aria-expanded={open}
               disabled={disabled}
-              className="shrink-0 px-2.5 bg-white font-normal gap-1"
+              className="numeric-field shrink-0 px-2.5 bg-white font-normal gap-1"
             >
               <span className="text-base leading-none">{countryFlag(dialCountry)}</span>
               <span className="text-sm tabular-nums">+{dialCodeFor(dialCountry)}</span>
@@ -154,7 +154,7 @@ export default function PhoneInput({
             id={id}
             type="tel"
             dir="ltr"
-            className={`ps-9 ${inputClassName ?? ""}`}
+            className={`numeric-field ps-9 ${inputClassName ?? ""}`}
             placeholder={placeholder ?? t("localPhonePlaceholder")}
             value={value}
             onChange={(e) => onChange(e.target.value)}
