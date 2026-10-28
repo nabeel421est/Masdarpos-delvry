@@ -37,6 +37,7 @@ type PosSearchProduct = {
 type SaleLine = PosSearchProduct & { quantity: number; selectedUnit: string };
 type UnitConversion = { barcode?: string; label: string; factor: number; price?: number | null };
 type BarcodeMatch = { product: PosSearchProduct; selectedUnit: string; quantity?: number; scaleBarcode?: boolean };
+type ScaleBarcodeParts = { itemCode: string; quantity: number };
 
 type PosCustomer = {
   id: number;
@@ -716,23 +717,39 @@ export default function MasdarPosSale() {
     window.setTimeout(() => setBarcodeSuccessFlash(false), 650);
   };
 
+  const parseScaleBarcode = (barcode: string): ScaleBarcodeParts | null => {
+    let normalized = barcode.trim().replace(/\D/g, "");
+    // بعض قارئات EAN تعيد 0 بادئاً أو لا تعيد رقم التحقق، لذلك نقبل
+    // 12/13 رقماً ونسخة 14 رقماً ذات الصفر البادئ أيضاً.
+    if (normalized.length === 14 && normalized.startsWith("0")) normalized = normalized.slice(1);
+    if (!normalized.startsWith("99") || (normalized.length !== 12 && normalized.length !== 13)) return null;
+    const payload = normalized.length === 13 ? normalized.slice(2, -1) : normalized.slice(2);
+    const itemCode = payload.slice(0, -5);
+    const weightGrams = Number(payload.slice(-5));
+    if (!/^9\d{3,6}$/.test(itemCode) || !Number.isFinite(weightGrams) || weightGrams <= 0) return null;
+    return { itemCode, quantity: Number((weightGrams / 1000).toFixed(3)) };
+  };
+
   const findScaleBarcodeProduct = (barcode: string): BarcodeMatch | null => {
-    const normalized = barcode.trim().replace(/\D/g, "");
-    // EAN-13 للميزان: 99 + كود الصنف (5) + الوزن بالغرامات (5) + رقم التحقق (1).
-    if (normalized.length !== 13 || !normalized.startsWith("99")) return null;
-    const itemCode = normalized.slice(2, 7);
-    const weightGrams = Number(normalized.slice(7, 12));
-    if (!/^9\d{4}$/.test(itemCode) || !Number.isFinite(weightGrams) || weightGrams <= 0) return null;
+    const parts = parseScaleBarcode(barcode);
+    if (!parts) return null;
+    const normalizeCode = (value: string) => value.replace(/\D/g, "").replace(/^0+/, "") || "0";
+    const codeVariants = new Set([
+      parts.itemCode,
+      parts.itemCode.slice(1),
+      parts.itemCode.slice(1).padStart(6, "0"),
+    ].map(normalizeCode));
     const product = products.find((candidate) => {
       const productCode = String(candidate.productCode ?? "").replace(/\D/g, "");
       const productBarcode = String(candidate.barcode ?? "").replace(/\D/g, "");
-      return productCode === itemCode || productBarcode === itemCode;
+      return codeVariants.has(normalizeCode(productCode)) || codeVariants.has(normalizeCode(productBarcode)) ||
+        Array.from(codeVariants).some((code) => productCode.endsWith(code) || productBarcode.endsWith(code));
     });
     if (!product) return null;
     return {
       product,
       selectedUnit: product.unitLabel ?? getProductUnits(product)[0] ?? "كجم",
-      quantity: Number((weightGrams / 1000).toFixed(3)),
+      quantity: parts.quantity,
       scaleBarcode: true,
     };
   };
@@ -1018,7 +1035,10 @@ export default function MasdarPosSale() {
     setSearch(barcode.trim());
     window.setTimeout(() => searchInputRef.current?.focus(), 0);
     recordUnknownBarcode(barcode);
-    toast.error(isArabic ? "لم يتم العثور على منتج بهذا الباركود" : "No product was found for this barcode");
+        const scaleParts = parseScaleBarcode(barcode);
+        toast.error(scaleParts
+          ? (isArabic ? `تم التعرف على باركود ميزان بكمية ${scaleParts.quantity.toFixed(3)} كجم، لكن كود الصنف ${scaleParts.itemCode} غير مسجل.` : `Scale barcode recognized (${scaleParts.quantity.toFixed(3)} kg), but item code ${scaleParts.itemCode} is not registered.`)
+          : (isArabic ? "لم يتم العثور على منتج بهذا الباركود" : "No product was found for this barcode"));
     return "error" as const;
   };
 
