@@ -1048,6 +1048,30 @@ export default function MasdarPosSale() {
     proceedToPayment();
   };
 
+  // اختصارات الكاشير: Ctrl/Cmd+K للبحث، Ctrl/Cmd+S للحفظ، وF4 للانتقال للدفع.
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isTyping = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.isContentEditable;
+      if (event.key === "F4") {
+        event.preventDefault();
+        if (cart.length > 0) handleProceedToPayment();
+        return;
+      }
+      if (!(event.ctrlKey || event.metaKey)) return;
+      if (event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      } else if (event.key.toLowerCase() === "s" && !isTyping) {
+        event.preventDefault();
+        void saveCurrentDraft();
+      }
+    };
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [cart.length, handleProceedToPayment, saveCurrentDraft]);
+
   const proceedToPayment = (customerIdOverride?: number) => {
     const paymentCustomerId = customerIdOverride ?? selectedCustomer?.id ?? null;
 
@@ -1370,7 +1394,7 @@ export default function MasdarPosSale() {
           })}
         </section>
 
-        <footer className="mpos-sale-footer shrink-0 border-t border-sky-100 bg-[#f8fbfd] px-2 pt-2" aria-label={isArabic ? "ملخص الفاتورة" : "Invoice summary"}>
+        <footer className="mpos-sale-footer sticky bottom-0 z-30 shrink-0 border-t border-sky-100 bg-[#f8fbfd]/95 px-2 pt-2 shadow-[0_-8px_24px_rgba(39,116,169,0.08)] backdrop-blur supports-[backdrop-filter]:backdrop-blur" aria-label={isArabic ? "ملخص الفاتورة" : "Invoice summary"}>
           <div className="overflow-hidden rounded-xl border border-[#c9deed] bg-white shadow-sm xl:grid xl:grid-cols-[1.45fr_1fr]">
           <div className="min-w-0 xl:col-span-1">
           <div className="grid grid-cols-4 divide-x divide-x-reverse divide-slate-100" dir={dir}>

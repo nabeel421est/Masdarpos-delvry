@@ -22,8 +22,8 @@ export default function SiteFooter() {
   });
 
   return (
-    <footer className="mt-auto border-t border-indigo-200/60 bg-white/70 backdrop-blur">
-      <div className="max-w-3xl mx-auto px-4 py-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+    <footer className="mt-auto border-t border-indigo-200/60 bg-white/85 shadow-[0_-8px_28px_rgba(79,70,229,0.06)] backdrop-blur">
+      <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-4 px-4 py-6 sm:flex-row sm:px-6">
         <div className="flex flex-wrap items-center justify-center gap-2 text-indigo-800">
           <Headphones className="h-4 w-4 text-indigo-500" />
           <span className="text-sm font-medium">{t("footerSupportTitle")}</span>
@@ -112,9 +112,10 @@ export default function SiteFooter() {
             </a>
           ) : null}
         </div>
-        <p className="text-xs text-indigo-600/70 text-center">
+        <p className="text-center text-xs text-indigo-600/70 sm:max-w-xs">
           {t("systemDescription")}
         </p>
+        <span className="text-[10px] font-semibold tracking-wide text-slate-400" dir="ltr">MASDAR · 2026</span>
       </div>
     </footer>
   );

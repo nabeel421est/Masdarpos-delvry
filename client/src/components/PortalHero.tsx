@@ -17,7 +17,8 @@ type PortalHeroProps = {
 export default function PortalHero({ portal, children, className = "" }: PortalHeroProps) {
   return (
     <div
-      className={`portal-hero ${className}`}
+      role="banner"
+      className={`portal-hero animate-in fade-in slide-in-from-top-2 duration-500 motion-reduce:animate-none ${className}`}
       style={{ ["--portal-grad" as string]: gradientForPortal(portal) }}
     >
       <div className="relative">{children}</div>
@@ -44,7 +45,7 @@ export function PortalSurface({
   return (
     <div
       dir={dir}
-      className={`portal-surface ${className}`}
+      className={`portal-surface min-h-screen ${className}`}
       style={{
         ["--portal-grad" as string]: gradientForPortal(portal),
         ["--portal-glow" as string]: glow,

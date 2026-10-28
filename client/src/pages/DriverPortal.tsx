@@ -194,11 +194,13 @@ function DriverLogin({ onLogin }: { onLogin: (token: string, info: { id: number;
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4">
+    <div className="relative min-h-[100dvh] overflow-hidden bg-gradient-to-br from-orange-50 via-white to-amber-100 px-4 py-8 sm:p-6">
+      <div className="pointer-events-none absolute -start-20 -top-20 h-64 w-64 rounded-full bg-orange-200/40 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 -end-20 h-72 w-72 rounded-full bg-amber-200/40 blur-3xl" />
       <div className="absolute top-4 start-4">
         <LanguageSwitcher />
       </div>
-      <div className="flex flex-col items-center mb-8">
+      <div className="relative z-10 mb-8 flex flex-col items-center text-center">
         <AppLogo scope="driver"
           className="w-24 h-24 mb-4"
           imgClassName="max-w-full max-h-full drop-shadow-md"
@@ -211,7 +213,7 @@ function DriverLogin({ onLogin }: { onLogin: (token: string, info: { id: number;
         <p className="text-orange-600 mt-1">{t("driverPortalDescription")}</p>
       </div>
 
-      <Card className="w-full max-w-md border-0 shadow-xl bg-white/90 backdrop-blur">
+      <Card className="relative z-10 w-full max-w-md border-0 bg-white/90 shadow-xl backdrop-blur">
         <CardHeader>
           <CardTitle className="text-center text-xl">{t("login")}</CardTitle>
         </CardHeader>
