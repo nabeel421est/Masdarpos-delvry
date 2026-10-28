@@ -352,6 +352,7 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("resolveQuantityTierPricing(tiers, pricingQuantity, fallbackUnitPrice)");
     expect(saleSource).toContain("getLinePricing(item).total");
     expect(saleSource).toContain("const linePricing = getLinePricing(item)");
+    expect(saleSource).toContain("cart.slice().reverse().map((item) => {");
   });
 
   it("يحسب تحويل الوحدة ويبرز الشريحة النشطة ويمنع زيادة الكمية عند النقر على اسم الصنف", () => {

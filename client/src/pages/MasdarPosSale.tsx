@@ -1384,7 +1384,7 @@ export default function MasdarPosSale() {
               <span className="text-[10px] leading-5 text-slate-400">{isArabic ? "ابحث باسم الصنف أو امسح الباركود لإضافة المنتجات بسرعة" : "Search by product name or scan a barcode to add items quickly"}</span>
               <span className="rounded-full bg-[#216596] px-3 py-1 text-[10px] font-bold text-white shadow-sm">{isArabic ? "ابدأ بإضافة صنف" : "Add your first item"}</span>
             </button>
-          ) : cart.map((item) => {
+          ) : cart.slice().reverse().map((item) => {
             const linePricing = getLinePricing(item);
             const appliedTierLabel = linePricing.tier
               ? (linePricing.tier.maxQty == null
