@@ -53,6 +53,7 @@ function formatBytes(bytes?: number) {
 }
 
 const manualUpdateLinks = [
+  { version: "1.0.41", url: "https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.41-x64_dc3e2056.exe" },
   { version: "1.0.12", url: "https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.12_b61ed931.exe" },
   { version: "1.0.11", url: "https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.11_4ba18ef1.exe" },
 ];
@@ -100,6 +101,7 @@ export default function DesktopUpdateNotice() {
     const version = api.appVersion;
     const lastSeenVersion = window.localStorage.getItem("mpos-last-seen-release");
     const releaseFeatures: Record<string, string[]> = {
+      "1.0.41": ["إضافة مركز العمليات لمتابعة الطلبات والاتصال والموافقات", "إضافة البحث الموحد السريع باختصار Ctrl + K", "تحسين تشخيص حالة الاتصال والمزامنة في شاشة MPos"],
       "1.0.8": ["إصلاح توافق نافذة عن البرنامج مع النسخ القديمة", "عرض شعار المتجر ورقم الإصدار وتاريخ التحديث تلقائياً", "تحسين التحقق من تحديثات البرنامج داخل التطبيق"],
       "1.0.7": ["تصغير شريط عناوين الأصناف وتحسين وضوحه", "إضافة معاينة مباشرة لكثافة شاشة البيع", "إضافة تحكم مستقل بحجم خط جدول الأصناف"],
       "1.0.5": ["إزالة شريط الأيقونات الكبير من شاشة البيع", "إضافة زر التحقق اليدوي من التحديثات", "إظهار نسبة تنزيل التحديث ونافذة الميزات الجديدة"],

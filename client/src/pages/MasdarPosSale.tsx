@@ -298,6 +298,7 @@ export default function MasdarPosSale() {
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [offlineReferenceData, setOfflineReferenceData] = useState<Awaited<ReturnType<typeof readMposReferenceData>>>(null);
   const [offlineSalesCount, setOfflineSalesCount] = useState(0);
+  const [syncStatusOpen, setSyncStatusOpen] = useState(false);
   const [uiScale, setUiScale] = useState(() => {
     const stored = Number(window.localStorage.getItem("mpos-ui-scale"));
     const isDesktopApp = Boolean((window as Window & { masdarDesktop?: { isDesktop?: boolean } }).masdarDesktop?.isDesktop);
@@ -1252,7 +1253,7 @@ export default function MasdarPosSale() {
       <main data-density={uiDensity} style={{ zoom: uiScale, ["--mpos-table-font-scale" as string]: uiFontScale } as CSSProperties} className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl md:max-w-[920px] lg:max-w-[1080px] xl:max-w-[1320px] 2xl:max-w-[1680px]">
         <section className="mpos-sale-status flex h-[24px] shrink-0 items-center justify-between gap-2 border-b border-sky-100 bg-[#f7fbfe] px-3 text-[8px] font-semibold text-[#245b7f]" dir={dir} aria-label={isArabic ? "حالة شاشة البيع" : "Sale screen status"}>
           <span className="flex min-w-0 items-center gap-1.5 truncate"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" /><span className="truncate">{activeTerminal ? `${activeTerminal.name}${activeTerminal.code ? ` · ${activeTerminal.code}` : ""}` : (isArabic ? "جارِ التحقق من الكاشير" : "Verifying cashier")}</span></span>
-          <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 shadow-sm ${isOnline ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}><Wifi className="h-3 w-3" />{isOnline ? (isArabic ? "متصل" : "Online") : (isArabic ? `بدون اتصال · ${offlineSalesCount} بانتظار المزامنة` : `Offline · ${offlineSalesCount} queued`)}</span>
+          <button type="button" onClick={() => setSyncStatusOpen(true)} className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 shadow-sm transition hover:ring-2 hover:ring-sky-200 ${isOnline ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`} aria-label={isArabic ? "عرض حالة الاتصال والمزامنة" : "Show connection and sync status"}><Wifi className="h-3 w-3" />{isOnline ? (isArabic ? "متصل" : "Online") : (isArabic ? `بدون اتصال · ${offlineSalesCount} بانتظار المزامنة` : `Offline · ${offlineSalesCount} queued`)}</button>
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 shadow-sm"><ShoppingCart className="h-3 w-3 text-[#216596]" />{cart.reduce((sum, item) => sum + item.quantity, 0)}</span>
         </section>
         {referenceDataQuery.isError && isOnline ? (
@@ -1806,6 +1807,20 @@ export default function MasdarPosSale() {
               </article>
             )) : <p className="py-5 text-center text-[13px] text-slate-500">{isArabic ? "لا توجد فواتير ملغاة في هذه المحطة." : "No cancelled invoices for this terminal."}</p>}
           </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={syncStatusOpen} onOpenChange={setSyncStatusOpen}>
+        <DialogContent dir={dir} className="max-w-[calc(100%-2rem)] border-sky-200 bg-white p-4 text-slate-900 shadow-[0_18px_48px_rgba(20,71,112,0.25)] sm:max-w-[420px]">
+          <DialogHeader className="gap-1 text-start">
+            <DialogTitle className="flex items-center gap-2 text-[18px] text-[#216596]"><Wifi className="h-5 w-5" />{isArabic ? "حالة الاتصال والمزامنة" : "Connection and sync status"}</DialogTitle>
+            <DialogDescription className="text-[12px] text-slate-500">{isArabic ? "تشخيص سريع لمعرفة ما إذا كانت الفواتير تعمل online أو تنتظر المزامنة." : "A quick diagnostic showing whether invoices are online or waiting for synchronization."}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <div className={`flex items-center justify-between rounded-xl border p-3 ${isOnline ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}><span className="text-sm font-semibold">{isArabic ? "اتصال الخادم" : "Server connection"}</span><span className={`rounded-full px-2 py-1 text-xs font-bold ${isOnline ? "bg-emerald-600 text-white" : "bg-amber-600 text-white"}`}>{isOnline ? (isArabic ? "متصل" : "Online") : (isArabic ? "غير متصل" : "Offline")}</span></div>
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3"><span className="text-sm font-semibold">{isArabic ? "فواتير بانتظار المزامنة" : "Invoices waiting to sync"}</span><span className="font-mono text-lg font-black text-slate-800">{offlineSalesCount}</span></div>
+            <div className="rounded-xl border border-sky-100 bg-sky-50 p-3 text-xs leading-5 text-sky-800">{isOnline ? (isArabic ? "الفواتير الجديدة سترسل مباشرة. وإذا حدث عطل مؤقت ستُحفظ محلياً وتُعاد محاولة مزامنتها." : "New invoices are sent directly. Temporary failures are saved locally and retried automatically.") : (isArabic ? "يمكن متابعة البيع محلياً، وستتم إعادة المزامنة تلقائياً عند عودة الاتصال." : "You can continue selling locally; synchronization will retry automatically when the connection returns.")}</div>
+          </div>
+          <DialogFooter><button type="button" onClick={() => setSyncStatusOpen(false)} className="h-10 rounded-lg bg-[#216596] px-5 text-sm font-bold text-white hover:bg-[#174d76]">{isArabic ? "إغلاق" : "Close"}</button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
