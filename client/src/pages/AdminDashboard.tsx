@@ -20,6 +20,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import type { TranslationKey } from "@/i18n/translations";
 import { AsyncState } from "@/components/AsyncState";
 import { OperationsPulse } from "@/components/OperationsPulse";
+import { DecisionAnalytics } from "@/components/DecisionAnalytics";
 
 const statusMap: Record<string, { labelKey: TranslationKey; color: string }> = {
   new: { labelKey: "statusNew", color: "bg-blue-100 text-blue-700" },
@@ -161,6 +162,14 @@ export default function AdminDashboard() {
             </>
           )}
         </div>
+
+        <DecisionAnalytics
+          stats={stats}
+          recentOrders={recentOrders}
+          onlineDrivers={onlineDrivers}
+          totalDrivers={drivers?.length ?? 0}
+          pendingApprovals={pendingCount}
+        />
 
         {/* ملخص طلبات المتجر الجديدة */}
         <Card className="border-0 overflow-hidden rounded-2xl shadow-md shadow-violet-200/50">
