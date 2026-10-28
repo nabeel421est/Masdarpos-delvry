@@ -1,6 +1,20 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* الخط المرفق من الهوية البصرية؛ يُستخدم أولاً للأرقام واللاتينية،
+   مع fallback عربي يحافظ على وضوح الحروف لأن ملف OTF لا يتضمن نطاق U+0600. */
+@font-face {
+  font-family: "NSD26-4-PATTERN";
+  src: url("/manus-storage/NSD26-4-PATTERN_c4635412.otf") format("opentype");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 100 900;
+}
+
+:root {
+  --masdar-font-family: "NSD26-4-PATTERN", "Cairo", "Noto Sans Arabic", "Segoe UI", sans-serif;
+}
+
 @keyframes version-notice-enter {
   from { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.98); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
@@ -234,6 +248,14 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-family: var(--masdar-font-family);
+  }
+  button,
+  input,
+  textarea,
+  select,
+  [role="button"] {
+    font-family: inherit;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
