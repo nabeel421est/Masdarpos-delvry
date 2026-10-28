@@ -734,18 +734,23 @@ export default function MasdarPosSale() {
     const parts = parseScaleBarcode(barcode);
     if (!parts) return null;
     const itemCode = parts.itemCode;
-    // في الملصق: 90105 هي خانة الميزان، بينما رقم الصنف المطبوع هو 000105.
-    // لذلك تزال بادئة الميزان 9 ثم يُعاد الكود إلى 6 خانات مع الأصفار اليسارية.
-    const printedProductCode = itemCode.startsWith("9")
-      ? itemCode.slice(1).padStart(6, "0")
-      : itemCode.padStart(6, "0");
+    // قد يُحفظ نفس الصنف في النظام بإحدى الصيغ الظاهرة في بطاقة الصنف:
+    // 000105 (الكود المطبوع) أو 990105 (99 + الجزء بعد بادئة الميزان)،
+    // بينما الجزء الموجود داخل باركود الميزان هو 90105.
+    const itemTail = itemCode.startsWith("9") ? itemCode.slice(1) : itemCode;
+    const productCodeCandidates = new Set([
+      itemCode,
+      itemTail.padStart(6, "0"),
+      `99${itemTail}`,
+      `99${itemTail.padStart(4, "0")}`,
+    ]);
     const normalizeCode = (value: string) => value.trim().replace(/\D/g, "");
-    const exactProductCode = products.find((candidate) => normalizeCode(String(candidate.productCode ?? "")) === printedProductCode);
+    const exactProductCode = products.find((candidate) => productCodeCandidates.has(normalizeCode(String(candidate.productCode ?? ""))));
     const product = exactProductCode ?? products.find((candidate) => {
       // fallback محدود فقط للأكواد القديمة التي أزيلت منها الأصفار في التخزين؛
       // لا نستخدم barcode أو endsWith حتى لا نختار صنفاً غير صحيح.
       const productCode = normalizeCode(String(candidate.productCode ?? ""));
-      return productCode.replace(/^0+/, "") === printedProductCode.replace(/^0+/, "");
+      return Array.from(productCodeCandidates).some((code) => productCode.replace(/^0+/, "") === code.replace(/^0+/, ""));
     });
     if (!product) return null;
     return {
