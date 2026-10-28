@@ -34,7 +34,7 @@ type PosSearchProduct = {
   taxType?: "inclusive" | "exclusive" | "exempt" | null;
 };
 
-type SaleLine = PosSearchProduct & { quantity: number; selectedUnit: string };
+type SaleLine = PosSearchProduct & { quantity: number; selectedUnit: string; scaleBarcode?: boolean };
 type UnitConversion = { barcode?: string; label: string; factor: number; price?: number | null };
 type BarcodeMatch = { product: PosSearchProduct; selectedUnit: string; quantity?: number; scaleBarcode?: boolean };
 type ScaleBarcodeParts = { itemCode: string; quantity: number };
@@ -107,6 +107,11 @@ function round3(value: number) {
   return Number(value.toFixed(3));
 }
 
+function roundScaleTotal(value: number) {
+  // ملصقات الميزان تطبع الإجمالي إلى منزلتين (0.156 ← 0.160، 1.32925 ← 1.330)
+  return Number((Math.round((value + Number.EPSILON) * 100) / 100).toFixed(3));
+}
+
 function calculateLineTax(amount: number, category: PosSearchProduct["taxCategory"], type: PosSearchProduct["taxType"], settings: { vatEnabled: boolean; vatRate: string | number; vatPricesInclusive: boolean; exciseEnabled: boolean; exciseRate: string | number; excisePricesInclusive: boolean } | null | undefined) {
   if (!settings || category === "exempt" || type === "exempt") return { taxAmount: 0, addedAmount: 0 };
   const mode = category === "excise"
@@ -158,6 +163,20 @@ function getLinePricing(item: SaleLine) {
   const offerTargetsUnit = item.salePrice != null && (item.saleUnitLabel ?? item.unitLabel) === item.selectedUnit;
   const offerUnitPrice = offerTargetsUnit ? Number(item.salePrice) : null;
   const fallbackUnitPrice = offerUnitPrice ?? regularUnitPrice;
+  if (item.scaleBarcode) {
+    const selectedUnitPrice = round3(offerUnitPrice ?? independentUnitPrice ?? Number(item.price ?? 0) * conversionFactor);
+    const total = roundScaleTotal(item.quantity * selectedUnitPrice);
+    return {
+      tier: null,
+      unitPrice: selectedUnitPrice,
+      total,
+      savings: 0,
+      segments: [{ fromQty: 1, toQty: item.quantity, unitPrice: selectedUnitPrice, quantity: item.quantity, total }],
+      conversionFactor,
+      baseQuantity,
+      selectedUnitPrice,
+    };
+  }
   const tiers = independentUnitPrice == null ? parseTiers(item.tierPrices) : null;
   const pricingQuantity = independentUnitPrice == null ? baseQuantity : item.quantity;
   const appliedTier = getAppliedQuantityTier(tiers, pricingQuantity);
@@ -788,7 +807,7 @@ export default function MasdarPosSale() {
     return null;
   };
 
-  const addProduct = (product: PosSearchProduct, selectedUnit = product.unitLabel ?? getProductUnits(product)[0] ?? "", quantity = 1) => {
+  const addProduct = (product: PosSearchProduct, selectedUnit = product.unitLabel ?? getProductUnits(product)[0] ?? "", quantity = 1, scaleBarcode = false) => {
     setExitingProductIds((current) => {
       if (!current.has(product.id)) return current;
       const next = new Set(current);
@@ -799,7 +818,7 @@ export default function MasdarPosSale() {
       const existing = current.find((item) => item.id === product.id && item.selectedUnit === selectedUnit);
       return existing
         ? current.map((item) => item.id === product.id && item.selectedUnit === selectedUnit ? { ...item, quantity: Number((item.quantity + quantity).toFixed(3)) } : item)
-        : [...current, { ...product, quantity, selectedUnit }];
+        : [...current, { ...product, quantity, selectedUnit, scaleBarcode }];
     });
     setAnimatedProductId(product.id);
     window.setTimeout(() => setAnimatedProductId((current) => current === product.id ? null : current), 260);
@@ -837,7 +856,7 @@ export default function MasdarPosSale() {
     const addTimer = window.setTimeout(() => {
       barcodeInputRef.current = { lastAt: 0, rapid: false, value: "" };
       const selectedUnit = barcodeMatch?.selectedUnit ?? exactBarcode.unitLabel ?? "";
-      addProduct(exactBarcode, selectedUnit, barcodeMatch?.quantity ?? 1);
+      addProduct(exactBarcode, selectedUnit, barcodeMatch?.quantity ?? 1, barcodeMatch?.scaleBarcode ?? false);
       playBarcodeSuccessTone();
       flashBarcodeSuccess();
       const offerApplied = exactBarcode.salePrice != null && (exactBarcode.saleUnitLabel ?? exactBarcode.unitLabel) === selectedUnit;
@@ -1034,7 +1053,7 @@ export default function MasdarPosSale() {
     const product = barcodeMatch?.product;
     if (product) {
       const selectedUnit = barcodeMatch.selectedUnit;
-      addProduct(product, selectedUnit, barcodeMatch.quantity ?? 1);
+      addProduct(product, selectedUnit, barcodeMatch.quantity ?? 1, barcodeMatch.scaleBarcode ?? false);
       flashBarcodeSuccess();
       const offerApplied = product.salePrice != null && (product.saleUnitLabel ?? product.unitLabel) === selectedUnit;
       toast.success(offerApplied
