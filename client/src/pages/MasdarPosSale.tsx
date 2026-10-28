@@ -745,12 +745,19 @@ export default function MasdarPosSale() {
       `99${itemTail.padStart(4, "0")}`,
     ]);
     const normalizeCode = (value: string) => value.trim().replace(/\D/g, "");
-    const exactProductCode = products.find((candidate) => productCodeCandidates.has(normalizeCode(String(candidate.productCode ?? ""))));
+    const exactProductCode = products.find((candidate) => {
+      const storedProductCode = normalizeCode(String(candidate.productCode ?? ""));
+      const storedBarcode = normalizeCode(String(candidate.barcode ?? ""));
+      // قد يكون الرقم الظاهر في بطاقة الصنف محفوظاً كـ productCode أو barcode.
+      return productCodeCandidates.has(storedProductCode) || productCodeCandidates.has(storedBarcode);
+    });
     const product = exactProductCode ?? products.find((candidate) => {
-      // fallback محدود فقط للأكواد القديمة التي أزيلت منها الأصفار في التخزين؛
-      // لا نستخدم barcode أو endsWith حتى لا نختار صنفاً غير صحيح.
+      // fallback محدود فقط للأكواد القديمة التي أزيلت منها الأصفار في التخزين.
       const productCode = normalizeCode(String(candidate.productCode ?? ""));
-      return Array.from(productCodeCandidates).some((code) => productCode.replace(/^0+/, "") === code.replace(/^0+/, ""));
+      const barcodeCode = normalizeCode(String(candidate.barcode ?? ""));
+      return Array.from(productCodeCandidates).some((code) =>
+        productCode.replace(/^0+/, "") === code.replace(/^0+/, "") ||
+        barcodeCode.replace(/^0+/, "") === code.replace(/^0+/, ""));
     });
     if (!product) return null;
     return {
