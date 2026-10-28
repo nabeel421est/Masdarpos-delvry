@@ -36,6 +36,7 @@ type PosSearchProduct = {
 
 type SaleLine = PosSearchProduct & { quantity: number; selectedUnit: string };
 type UnitConversion = { barcode?: string; label: string; factor: number; price?: number | null };
+type BarcodeMatch = { product: PosSearchProduct; selectedUnit: string; quantity?: number; scaleBarcode?: boolean };
 
 type PosCustomer = {
   id: number;
@@ -715,8 +716,31 @@ export default function MasdarPosSale() {
     window.setTimeout(() => setBarcodeSuccessFlash(false), 650);
   };
 
-  const findBarcodeProduct = (barcode: string) => {
+  const findScaleBarcodeProduct = (barcode: string): BarcodeMatch | null => {
+    const normalized = barcode.trim().replace(/\D/g, "");
+    // EAN-13 للميزان: 99 + كود الصنف (5) + الوزن بالغرامات (5) + رقم التحقق (1).
+    if (normalized.length !== 13 || !normalized.startsWith("99")) return null;
+    const itemCode = normalized.slice(2, 7);
+    const weightGrams = Number(normalized.slice(7, 12));
+    if (!/^9\d{4}$/.test(itemCode) || !Number.isFinite(weightGrams) || weightGrams <= 0) return null;
+    const product = products.find((candidate) => {
+      const productCode = String(candidate.productCode ?? "").replace(/\D/g, "");
+      const productBarcode = String(candidate.barcode ?? "").replace(/\D/g, "");
+      return productCode === itemCode || productBarcode === itemCode;
+    });
+    if (!product) return null;
+    return {
+      product,
+      selectedUnit: product.unitLabel ?? getProductUnits(product)[0] ?? "كجم",
+      quantity: Number((weightGrams / 1000).toFixed(3)),
+      scaleBarcode: true,
+    };
+  };
+
+  const findBarcodeProduct = (barcode: string): BarcodeMatch | null => {
     const normalized = barcode.trim().toLocaleLowerCase();
+    const scaleMatch = findScaleBarcodeProduct(normalized);
+    if (scaleMatch) return scaleMatch;
     for (const product of products) {
       if (product.barcode?.trim().toLocaleLowerCase() === normalized) {
         return { product, selectedUnit: product.unitLabel ?? getProductUnits(product)[0] ?? "" };
@@ -729,7 +753,7 @@ export default function MasdarPosSale() {
     return null;
   };
 
-  const addProduct = (product: PosSearchProduct, selectedUnit = product.unitLabel ?? getProductUnits(product)[0] ?? "") => {
+  const addProduct = (product: PosSearchProduct, selectedUnit = product.unitLabel ?? getProductUnits(product)[0] ?? "", quantity = 1) => {
     setExitingProductIds((current) => {
       if (!current.has(product.id)) return current;
       const next = new Set(current);
@@ -739,8 +763,8 @@ export default function MasdarPosSale() {
     setCart((current) => {
       const existing = current.find((item) => item.id === product.id && item.selectedUnit === selectedUnit);
       return existing
-        ? current.map((item) => item.id === product.id && item.selectedUnit === selectedUnit ? { ...item, quantity: item.quantity + 1 } : item)
-        : [...current, { ...product, quantity: 1, selectedUnit }];
+        ? current.map((item) => item.id === product.id && item.selectedUnit === selectedUnit ? { ...item, quantity: Number((item.quantity + quantity).toFixed(3)) } : item)
+        : [...current, { ...product, quantity, selectedUnit }];
     });
     setAnimatedProductId(product.id);
     window.setTimeout(() => setAnimatedProductId((current) => current === product.id ? null : current), 260);
@@ -778,13 +802,15 @@ export default function MasdarPosSale() {
     const addTimer = window.setTimeout(() => {
       barcodeInputRef.current = { lastAt: 0, rapid: false, value: "" };
       const selectedUnit = barcodeMatch?.selectedUnit ?? exactBarcode.unitLabel ?? "";
-      addProduct(exactBarcode, selectedUnit);
+      addProduct(exactBarcode, selectedUnit, barcodeMatch?.quantity ?? 1);
       playBarcodeSuccessTone();
       flashBarcodeSuccess();
       const offerApplied = exactBarcode.salePrice != null && (exactBarcode.saleUnitLabel ?? exactBarcode.unitLabel) === selectedUnit;
       toast.success(offerApplied
         ? (isArabic ? `تمت إضافة ${exactBarcode.name} بوحدة ${selectedUnit} وتطبيق العرض` : `${exactBarcode.nameEn || exactBarcode.name} added with the ${selectedUnit} offer`)
-        : (isArabic ? `تمت إضافة ${exactBarcode.name}` : `${exactBarcode.nameEn || exactBarcode.name} added`));
+        : barcodeMatch?.scaleBarcode
+          ? (isArabic ? `تمت إضافة ${exactBarcode.name} بكمية ${barcodeMatch.quantity?.toFixed(3)} كجم` : `${exactBarcode.nameEn || exactBarcode.name} added: ${barcodeMatch.quantity?.toFixed(3)} kg`)
+          : (isArabic ? `تمت إضافة ${exactBarcode.name}` : `${exactBarcode.nameEn || exactBarcode.name} added`));
     }, barcodeScanDelay);
     return () => window.clearTimeout(addTimer);
   }, [barcodeScanDelay, barcodeUnknownSound, isArabic, products, search]);
@@ -973,12 +999,14 @@ export default function MasdarPosSale() {
     const product = barcodeMatch?.product;
     if (product) {
       const selectedUnit = barcodeMatch.selectedUnit;
-      addProduct(product, selectedUnit);
+      addProduct(product, selectedUnit, barcodeMatch.quantity ?? 1);
       flashBarcodeSuccess();
       const offerApplied = product.salePrice != null && (product.saleUnitLabel ?? product.unitLabel) === selectedUnit;
       toast.success(offerApplied
         ? (isArabic ? `تمت إضافة ${product.name} بوحدة ${selectedUnit} وتطبيق العرض` : `${product.nameEn || product.name} added with the ${selectedUnit} offer`)
-        : (isArabic ? `تمت إضافة ${product.name}` : `${product.nameEn || product.name} added`));
+        : barcodeMatch.scaleBarcode
+          ? (isArabic ? `تمت إضافة ${product.name} بكمية ${barcodeMatch.quantity?.toFixed(3)} كجم` : `${product.nameEn || product.name} added: ${barcodeMatch.quantity?.toFixed(3)} kg`)
+          : (isArabic ? `تمت إضافة ${product.name}` : `${product.nameEn || product.name} added`));
       return "success" as const;
     }
     const couponCode = barcode.trim().toUpperCase();

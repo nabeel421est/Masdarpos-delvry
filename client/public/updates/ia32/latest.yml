@@ -1,8 +1,8 @@
-version: 1.0.30
+version: 1.0.31
 files:
-  - url: https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.30-ia32_664db99a.exe
-    sha512: RDPaDHDR9D2Io5bu3EodMd9rEXjEubQnh4H8h9ziqiZHmkCMmdJmOZ2y1fEj4K19xSbnaVku74pWqCDsnW7z/w==
-    size: 132594723
-path: https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.30-ia32_664db99a.exe
-sha512: RDPaDHDR9D2Io5bu3EodMd9rEXjEubQnh4H8h9ziqiZHmkCMmdJmOZ2y1fEj4K19xSbnaVku74pWqCDsnW7z/w==
-releaseDate: 2026-10-28T08:24:59.486Z
+  - url: https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.31-ia32_01e102f1.exe
+    sha512: Af8LgPgYNVWo1i1O4dvqeURHl8skl77I0bubU8SPbqh8bAW5vffpJcDIQN9X+tzbuDfkdTfwna95WxVnGPGbDQ==
+    size: 132594601
+path: https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.31-ia32_01e102f1.exe
+sha512: Af8LgPgYNVWo1i1O4dvqeURHl8skl77I0bubU8SPbqh8bAW5vffpJcDIQN9X+tzbuDfkdTfwna95WxVnGPGbDQ==
+releaseDate: 2026-10-28T08:42:59.138Z
