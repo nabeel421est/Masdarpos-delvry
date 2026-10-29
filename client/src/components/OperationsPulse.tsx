@@ -73,6 +73,18 @@ export function OperationsPulse({ totalOrders, pendingOrders, onlineDrivers, tot
         {lowStockItems > 0 && <Link href="/inventory?tab=count" className="ms-auto inline-flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1.5 font-bold text-rose-700 hover:bg-rose-100">{ar ? `${lowStockItems} أصناف تحتاج متابعة` : `${lowStockItems} items need attention`}<ArrowUpLeft className="h-3.5 w-3.5" /></Link>}
         {pendingApprovals > 0 && <Link href="/delivery-payments" className="ms-auto inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1.5 font-bold text-amber-700 hover:bg-amber-100">{ar ? "مراجعة الموافقات" : "Review approvals"}<ArrowUpLeft className="h-3.5 w-3.5" /></Link>}
       </div>
+      <div className="grid grid-cols-2 gap-2 border-t border-slate-100 bg-white px-4 py-3 sm:grid-cols-4 sm:px-5">
+        {[
+          ["/orders", ar ? "إدارة الطلبات" : "Orders"],
+          ["/inventory", ar ? "المخزون والتوريد" : "Inventory"],
+          ["/masdar-pos", ar ? "نقطة البيع" : "Point of sale"],
+          ["/whatsapp", ar ? "مركز واتساب" : "WhatsApp center"],
+        ].map(([href, label]) => (
+          <Link key={href} href={href} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs font-bold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800">
+            {label}
+          </Link>
+        ))}
+      </div>
     </section>
   );
 }

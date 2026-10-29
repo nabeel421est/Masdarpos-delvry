@@ -45,6 +45,9 @@ export default function AdminDashboard() {
   const { data: pendingApprovals } = trpc.orders.pendingApprovalsCount.useQuery(undefined, {
     refetchInterval: 15000,
   });
+  const { data: lowStockSuggestions } = trpc.store.purchaseOrders.lowStockSuggestions.useQuery(undefined, {
+    refetchInterval: 30000,
+  });
   const { data: storeSummary, isLoading: storeLoading } = trpc.orders.storeSummary.useQuery(
     undefined,
     { refetchInterval: 15000 },
@@ -101,6 +104,7 @@ export default function AdminDashboard() {
           onlineDrivers={onlineDrivers}
           totalDrivers={drivers?.length ?? 0}
           pendingApprovals={pendingCount}
+          lowStockItems={lowStockSuggestions?.length ?? 0}
         />
 
         {/* بطاقة الطلبات بانتظار الموافقة الإدارية */}
