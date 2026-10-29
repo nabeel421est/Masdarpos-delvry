@@ -1,5 +1,5 @@
-// مولد فاتورة PDF بالعربية لطلبات المتجر — pdfmake مع خط Cairo
-// يُحمَّل الخط من تخزين S3 عند أول استخدام ويُخزَّن مؤقتاً في الذاكرة
+// مولد الفواتير وملفات PDF — pdfmake مع هوية Tajawal Bold
+// يُحمَّل الخط من تخزين المشروع عند أول استخدام ويُخزَّن مؤقتاً في الذاكرة
 // pdfmake 0.3: واجهة singleton مع virtual-fs — نسجل الخطوط في نظام ملفات افتراضي
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import pdfmake from "pdfmake";
@@ -9,9 +9,8 @@ import { getMposPrintBranding, type MposPrintBranding } from "./mposPrintBrandin
 import { DEFAULT_COUPON_CARD_THEME, getCouponCardTheme, type CouponCardTheme } from "./couponCardTheme";
 import { storagePut, storageGetSignedUrl } from "./storage";
 
-// مسارات الخطوط في تخزين المشروع (رُفعت عبر manus-upload-file --webdev)
-const FONT_REGULAR_KEY = "Cairo-Regular_48b61ae8.ttf";
-const FONT_BOLD_KEY = "Cairo-Bold_9116508c.ttf";
+// Tajawal Bold هو الخط الموحد للفواتير الحرارية وملفات PDF
+const TAJAWAL_BOLD_KEY = "Tajawal-Bold_30f4a9a0.ttf";
 
 let fontsLoaded = false;
 
@@ -23,11 +22,8 @@ async function fetchBuffer(url: string): Promise<Buffer> {
 
 async function loadFonts() {
   if (fontsLoaded) return;
-  const [regUrl, boldUrl] = await Promise.all([
-    storageGetSignedUrl(FONT_REGULAR_KEY),
-    storageGetSignedUrl(FONT_BOLD_KEY),
-  ]);
-  const [regular, bold] = await Promise.all([fetchBuffer(regUrl), fetchBuffer(boldUrl)]);
+  const boldUrl = await storageGetSignedUrl(TAJAWAL_BOLD_KEY);
+  const bold = await fetchBuffer(boldUrl);
   const pm = pdfmake as unknown as {
     virtualfs?: { writeFileSync: (p: string, d: Buffer | ArrayBuffer | string) => void };
     setFonts: (fonts: Record<string, Record<string, string | Buffer>>) => void;
@@ -36,14 +32,13 @@ async function loadFonts() {
   };
   // pdfmake 0.3: يجب كتابة الخطوط في نظام الملفات الافتراضي وتمرير أسماء الملفات
   if (!pm.virtualfs) throw new Error("pdfmake virtualfs unavailable");
-  pm.virtualfs.writeFileSync("Cairo-Regular.ttf", regular);
-  pm.virtualfs.writeFileSync("Cairo-Bold.ttf", bold);
+  pm.virtualfs.writeFileSync("Tajawal-Bold.ttf", bold);
   pm.setFonts({
-    Cairo: {
-      normal: "Cairo-Regular.ttf",
-      bold: "Cairo-Bold.ttf",
-      italics: "Cairo-Regular.ttf",
-      bolditalics: "Cairo-Bold.ttf",
+    Tajawal: {
+      normal: "Tajawal-Bold.ttf",
+      bold: "Tajawal-Bold.ttf",
+      italics: "Tajawal-Bold.ttf",
+      bolditalics: "Tajawal-Bold.ttf",
     },
   });
   if (pm.setLocalAccessPolicy) pm.setLocalAccessPolicy(() => false);
@@ -292,7 +287,7 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
   const doc: TDocumentDefinitions = {
     pageSize: { width: receiptWidth, height: receiptHeight },
     pageMargins: [14, 16, 14, 16],
-    defaultStyle: { font: "Cairo", fontSize: invoiceFontSize, alignment: "right" },
+    defaultStyle: { font: "Tajawal", fontSize: invoiceFontSize, alignment: "right" },
     content: [
       invoiceLogoBase64 ? { image: `data:image/png;base64,${invoiceLogoBase64}`, fit: [160, 74] as [number, number], alignment: "center" as const, margin: [0, 0, 0, 4] } : { text: rtl(data.storeName), fontSize: 18, bold: true, alignment: "center" as const, color: BRAND.primaryDark },
       { text: rtl(data.storeName), fontSize: 15, bold: true, alignment: "center" as const, color: "#111827", margin: [0, 0, 0, 2] },
@@ -512,7 +507,7 @@ export async function generateCouponCardPdf(data: CouponCardData): Promise<Buffe
     pageSize: { width: 420, height: 260 },
     pageMargins: [0, 0, 0, 0],
     background: couponCardBackground(theme),
-    defaultStyle: { font: "Cairo", color: "#ffffff" },
+    defaultStyle: { font: "Tajawal", color: "#ffffff" },
     content: [{ stack: await couponCardContent(themedData), margin: [24, 20, 24, 18] as [number, number, number, number] }],
   };
   const pm = pdfmake as unknown as { createPdf: (doc: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };
@@ -577,7 +572,7 @@ export async function generateCouponCardsPdf(
   const doc: TDocumentDefinitions = {
     pageSize: { width: layout.width, height: layout.height },
     pageMargins: [pageMargin, pageMargin, pageMargin, pageMargin],
-    defaultStyle: { font: "Cairo", color: "#ffffff" },
+    defaultStyle: { font: "Tajawal", color: "#ffffff" },
     content: pageContent,
   };
   const pm = pdfmake as unknown as { createPdf: (doc: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> } };
@@ -621,7 +616,7 @@ export async function generatePurchaseInvoicePdf(data: PurchaseInvoicePdfData): 
   const doc: TDocumentDefinitions = {
     pageSize: "A4",
     pageMargins: [42, 36, 42, 42],
-    defaultStyle: { font: "Cairo", fontSize: 9, color: "#172033" },
+    defaultStyle: { font: "Tajawal", fontSize: 9, color: "#172033" },
     content: [
       { columns: [data.logoBase64 ? { image: `data:image/png;base64,${data.logoBase64}`, fit: [72, 72], width: 82 } : { text: "", width: 82 }, { stack: [{ text: rtl(data.storeName), alignment: "center", fontSize: 22, bold: true, color: BRAND.primaryDark }, data.storeAddress ? { text: rtl(data.storeAddress), alignment: "center", fontSize: 9, color: BRAND.muted } : ""] }], columnGap: 8, margin: [0, 0, 0, 3] },
       { text: rtl("فاتورة مشتريات | PURCHASE INVOICE"), alignment: "center", fontSize: 12, bold: true, color: BRAND.primary },
@@ -717,7 +712,7 @@ export async function generateShiftDailyReportPdf(data: ShiftDailyReportData): P
   const doc: TDocumentDefinitions = {
     pageSize: "A4",
     pageMargins: [32, 36, 32, 38],
-    defaultStyle: { font: "Cairo", fontSize: 9, alignment: "right" },
+    defaultStyle: { font: "Tajawal", fontSize: 9, alignment: "right" },
     background: () => ({
       canvas: [
         { type: "rect", x: 0, y: 0, w: 595.28, h: 8, color: BRAND.primary },

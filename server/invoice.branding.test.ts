@@ -16,6 +16,16 @@ describe("هوية قالب فاتورة العميل", () => {
     expect(routerSource).toContain("taxNumber");
   });
 
+  it("يوحّد Tajawal Bold في ملفات PDF والفواتير الحرارية", () => {
+    const invoiceSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
+    const thermalSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
+    const shiftPrintSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSTerminals.tsx"), "utf8");
+    expect(invoiceSource).toContain('TAJAWAL_BOLD_KEY = "Tajawal-Bold_30f4a9a0.ttf"');
+    expect(invoiceSource).toContain('font: "Tajawal"');
+    expect(thermalSource).toContain("font-family:Tajawal");
+    expect(shiftPrintSource).toContain("font-family:Tajawal");
+  });
+
   it("يطبع كل وسيلة دفع ومبلغها ورقم التفويض عند وجوده", () => {
     const invoiceSource = readFileSync(resolve(process.cwd(), "server/invoicePdf.ts"), "utf8");
     expect(invoiceSource).toContain("printablePaymentLines");
