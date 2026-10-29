@@ -158,6 +158,17 @@ const navItems: { path: string; icon: typeof LayoutDashboard; labelKey: Translat
   { path: "/settings", icon: Settings, labelKey: "settings" },
 ];
 
+// Masdar OS workspace rail: مسارات العمل الرئيسية التي يحتاجها المدير يومياً.
+// تبقى القائمة التفصيلية أسفلها حتى لا تتغير الروابط أو الصلاحيات الحالية.
+const workspaceItems: { path: string; icon: typeof LayoutDashboard; labelKey: TranslationKey; permission: string }[] = [
+  { path: "/dashboard", icon: LayoutDashboard, labelKey: "dashboard", permission: "dashboard" },
+  { path: "/orders", icon: Package, labelKey: "orders", permission: "orders" },
+  { path: "/masdar-pos", icon: MonitorSmartphone, labelKey: "adminPointOfSaleNav", permission: "point-of-sale" },
+  { path: "/inventory", icon: Boxes, labelKey: "inventoryNav", permission: "inventory" },
+  { path: "/customers", icon: Users, labelKey: "customers", permission: "customers" },
+  { path: "/stats", icon: BarChart3, labelKey: "stats", permission: "stats" },
+];
+
 export const inventoryMenuSections: {
   id: string;
   labelKey: TranslationKey;
@@ -832,6 +843,26 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         {/* Navigation — منطقة مستقلة قابلة للسحب مع شريط تمرير ظاهر للقوائم الطويلة */}
         <ScrollArea className="flex-1 min-h-0" dir={dir} type="always">
         <nav className="p-4 space-y-1">
+          <div className="mb-4 rounded-2xl border border-sky-200/20 bg-slate-950/15 p-2">
+            <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-sky-100/60">
+              {t("appName")}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {workspaceItems
+                .filter((item) => isSuperadmin || (allowedPerms ?? []).includes(item.permission))
+                .map(({ path, icon: Icon, labelKey }) => {
+                  const active = location === path;
+                  return (
+                    <Link key={path} href={path} onClick={closeSidebarOnMobile}>
+                      <div className={`flex min-h-10 items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-bold transition-[background-color,color,transform] duration-200 hover:-translate-y-0.5 ${active ? "bg-sky-300 text-slate-950 shadow-lg shadow-sky-950/20" : "text-slate-100/85 hover:bg-white/10 hover:text-white"}`}>
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{t(labelKey)}</span>
+                      </div>
+                    </Link>
+                  );
+                })}
+            </div>
+          </div>
           {visibleNavItems.map(({ path, icon: Icon, labelKey }) => {
             const isActive = location === path;
             if (path === "/inventory") {
