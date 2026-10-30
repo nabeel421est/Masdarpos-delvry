@@ -411,6 +411,21 @@ export const notifications = mysqlTable("notifications", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+// سجل تشغيل التنبيهات الذكية: يحتفظ بوقت الاكتشاف والإجراء والحالة النهائية بدقة.
+export const smartAlertHistory = mysqlTable("smart_alert_history", {
+  id: int("id").autoincrement().primaryKey(),
+  alertKey: varchar("alertKey", { length: 80 }).notNull().unique(),
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description").notNull(),
+  status: mysqlEnum("status", ["active", "in_progress", "resolved", "dismissed"]).default("active").notNull(),
+  detectedAt: timestamp("detectedAt").defaultNow().notNull(),
+  actionAt: timestamp("actionAt"),
+  resolvedAt: timestamp("resolvedAt"),
+  actionType: varchar("actionType", { length: 80 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
 // سجل قابل للتدقيق لتنبيهات واتساب الموجّهة للمناديب من لوحة المراقبة.
 export const driverDelayWhatsAppAlerts = mysqlTable("driver_delay_whatsapp_alerts", {
   id: int("id").autoincrement().primaryKey(),
@@ -1339,6 +1354,7 @@ export type Order = typeof orders.$inferSelect;
 export type InsertOrder = typeof orders.$inferInsert;
 export type Notification = typeof notifications.$inferSelect;
 export type InsertNotification = typeof notifications.$inferInsert;
+export type SmartAlertHistory = typeof smartAlertHistory.$inferSelect;
 export type Rating = typeof ratings.$inferSelect;
 export type InsertRating = typeof ratings.$inferInsert;
 export type AppSetting = typeof appSettings.$inferSelect;

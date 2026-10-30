@@ -5278,6 +5278,20 @@ const notificationsRouter = router({
   listAdmin: adminSessionProcedure.query(async () => {
     return db.getNotificationsForAdmin(50);
   }),
+  smartAlertHistory: adminSessionProcedure.query(async () => {
+    return db.getSmartAlertHistory(50);
+  }),
+  recordSmartAlert: adminSessionProcedure
+    .input(z.object({ alertKey: z.string().min(1).max(80), title: z.string().min(1).max(255), description: z.string().min(1) }))
+    .mutation(async ({ input }) => {
+      return db.recordSmartAlert(input);
+    }),
+  updateSmartAlert: adminSessionProcedure
+    .input(z.object({ alertKey: z.string().min(1).max(80), status: z.enum(["in_progress", "resolved", "dismissed"]), actionType: z.string().max(80).optional() }))
+    .mutation(async ({ input }) => {
+      await db.updateSmartAlertStatus(input.alertKey, input.status, input.actionType);
+      return { success: true };
+    }),
   markRead: adminSessionProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {

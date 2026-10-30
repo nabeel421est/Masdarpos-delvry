@@ -568,6 +568,13 @@
       "when": 1792760260385,
       "tag": "0080_fast_living_mummy",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "5",
+      "when": 1793329599488,
+      "tag": "0081_purple_argent",
+      "breakpoints": true
     }
   ]
 }

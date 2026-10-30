@@ -46,6 +46,7 @@ import {
   conversationMessages,
   drivers,
   notifications,
+  smartAlertHistory,
   orderReassignments,
   orders,
   ratings,
@@ -2350,6 +2351,34 @@ export async function markNotificationRead(id: number) {
     .update(notifications)
     .set({ isRead: true, readAt: new Date() })
     .where(eq(notifications.id, id));
+}
+
+export async function recordSmartAlert(input: { alertKey: string; title: string; description: string }) {
+  const db = await getDb();
+  if (!db) return null;
+  const existing = await db.select().from(smartAlertHistory).where(eq(smartAlertHistory.alertKey, input.alertKey)).limit(1);
+  if (existing[0]) {
+    if (existing[0].status === "resolved" || existing[0].status === "dismissed") {
+      await db.update(smartAlertHistory).set({ title: input.title, description: input.description, status: "active", detectedAt: new Date(), actionAt: null, resolvedAt: null, actionType: null }).where(eq(smartAlertHistory.alertKey, input.alertKey));
+    }
+    return existing[0];
+  }
+  await db.insert(smartAlertHistory).values(input);
+  const created = await db.select().from(smartAlertHistory).where(eq(smartAlertHistory.alertKey, input.alertKey)).limit(1);
+  return created[0] ?? null;
+}
+
+export async function updateSmartAlertStatus(alertKey: string, status: "in_progress" | "resolved" | "dismissed", actionType?: string) {
+  const db = await getDb();
+  if (!db) return;
+  const now = new Date();
+  await db.update(smartAlertHistory).set({ status, actionAt: now, resolvedAt: status === "resolved" || status === "dismissed" ? now : null, actionType: actionType ?? null }).where(eq(smartAlertHistory.alertKey, alertKey));
+}
+
+export async function getSmartAlertHistory(limit = 50) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(smartAlertHistory).orderBy(desc(smartAlertHistory.updatedAt)).limit(limit);
 }
 
 // إشعارات مندوب محدد (أحدث أولاً)
