@@ -170,10 +170,12 @@ export default function AdminDashboard() {
         <DecisionAnalytics
           stats={stats}
           recentOrders={recentOrders}
-          onlineDrivers={onlineDrivers}
-          totalDrivers={drivers?.length ?? 0}
-          pendingApprovals={pendingCount}
-        />
+        onlineDrivers={onlineDrivers}
+        totalDrivers={drivers?.length ?? 0}
+        pendingApprovals={pendingCount}
+        lowStockItems={lowStockSuggestions ?? []}
+        storeSummary={storeSummary}
+      />
 
         {/* ملخص طلبات المتجر الجديدة */}
         <Card className="border-0 overflow-hidden rounded-2xl shadow-md shadow-violet-200/50">
