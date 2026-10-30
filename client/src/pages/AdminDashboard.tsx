@@ -21,6 +21,7 @@ import type { TranslationKey } from "@/i18n/translations";
 import { AsyncState } from "@/components/AsyncState";
 import { OperationsPulse } from "@/components/OperationsPulse";
 import { DecisionAnalytics } from "@/components/DecisionAnalytics";
+import { SmartActionCenter } from "@/components/SmartActionCenter";
 
 const statusMap: Record<string, { labelKey: TranslationKey; color: string }> = {
   new: { labelKey: "statusNew", color: "bg-blue-100 text-blue-700" },
@@ -105,6 +106,15 @@ export default function AdminDashboard() {
           totalDrivers={drivers?.length ?? 0}
           pendingApprovals={pendingCount}
           lowStockItems={lowStockSuggestions?.length ?? 0}
+        />
+
+        <SmartActionCenter
+          pendingApprovals={pendingCount}
+          newOrders={stats?.new ?? 0}
+          lowStockItems={lowStockSuggestions?.length ?? 0}
+          onlineDrivers={onlineDrivers}
+          totalDrivers={drivers?.length ?? 0}
+          cancellationRate={stats?.total ? Math.round(((stats.cancelled ?? 0) / stats.total) * 100) : 0}
         />
 
         {/* بطاقة الطلبات بانتظار الموافقة الإدارية */}
