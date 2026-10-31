@@ -20,4 +20,12 @@ describe("WhatsApp connection resilience", () => {
     expect(source).toContain("code === DisconnectReason.badSession");
     expect(source).toContain("code !== DisconnectReason.connectionReplaced");
   });
+
+  it("renders a live connection-quality indicator in the admin page", () => {
+    const adminWhatsApp = readFileSync(resolve(process.cwd(), "client/src/pages/AdminWhatsApp.tsx"), "utf8");
+    expect(adminWhatsApp).toContain("connectionScore");
+    expect(adminWhatsApp).toContain("role=\"progressbar\"");
+    expect(adminWhatsApp).toContain("Updates automatically every 5 seconds");
+    expect(adminWhatsApp).toContain("health.lastDisconnectAt");
+  });
 });

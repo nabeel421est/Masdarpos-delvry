@@ -34,9 +34,12 @@ import {
   QrCode,
   RefreshCw,
   Send,
+  Signal,
   Smartphone,
   Unplug,
   Users,
+  Wifi,
+  WifiOff,
   XCircle,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -196,6 +199,35 @@ export default function AdminWhatsApp() {
     const days = Math.floor(hrs / 24);
     return ar ? `قبل ${days} يوم` : `${days}d ago`;
   };
+
+  const liveConnectionStatus = health?.status ?? status?.status ?? "disconnected";
+  const connectionPenalty = health
+    ? Math.min(25, health.failed24h * 5 + Math.min(10, health.reconnectCount))
+    : 0;
+  const connectionScore = Math.max(
+    0,
+    Math.round(
+      liveConnectionStatus === "connected"
+        ? 100 - connectionPenalty
+        : liveConnectionStatus === "connecting"
+          ? 65
+          : liveConnectionStatus === "qr"
+            ? 45
+            : 10
+    )
+  );
+  const connectionTone = connectionScore >= 80
+    ? { bar: "bg-emerald-500", text: "text-emerald-700", surface: "bg-emerald-50 border-emerald-100" }
+    : connectionScore >= 50
+      ? { bar: "bg-amber-500", text: "text-amber-700", surface: "bg-amber-50 border-amber-100" }
+      : { bar: "bg-rose-500", text: "text-rose-700", surface: "bg-rose-50 border-rose-100" };
+  const connectionLabel = liveConnectionStatus === "connected"
+    ? (ar ? "اتصال مستقر" : "Stable connection")
+    : liveConnectionStatus === "connecting"
+      ? (ar ? "جاري تثبيت الاتصال" : "Stabilizing connection")
+      : liveConnectionStatus === "qr"
+        ? (ar ? "بانتظار مسح QR" : "Waiting for QR scan")
+        : (ar ? "يحتاج إلى إعادة اتصال" : "Reconnect required");
 
   const statusBadge = () => {
     const s = status?.status;
@@ -386,6 +418,37 @@ export default function AdminWhatsApp() {
                 </div>
               ) : (
                 <div className="space-y-4">
+                  <div className={`rounded-2xl border p-4 ${connectionTone.surface}`} role="status" aria-live="polite">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white shadow-sm ${connectionTone.text}`}>
+                          {liveConnectionStatus === "connected" ? <Wifi className="h-5 w-5" /> : <WifiOff className="h-5 w-5" />}
+                          {liveConnectionStatus === "connected" && <span className="absolute -end-0.5 -top-0.5 h-3 w-3 animate-pulse rounded-full border-2 border-white bg-emerald-500" />}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className={`font-bold ${connectionTone.text}`}>{ar ? "جودة الاتصال" : "Connection quality"}</p>
+                            <Badge variant="outline" className={`${connectionTone.text} border-current/20 bg-white/70`}>{connectionLabel}</Badge>
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">{ar ? "تتحدث تلقائياً كل 5 ثوانٍ" : "Updates automatically every 5 seconds"}</p>
+                        </div>
+                      </div>
+                      <div className={`flex shrink-0 items-center gap-1 font-black ${connectionTone.text}`}>
+                        <Signal className="h-4 w-4" />
+                        <span className="text-2xl leading-none">{connectionScore}</span>
+                        <span className="text-xs font-bold">%</span>
+                      </div>
+                    </div>
+                    <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-white/80" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={connectionScore} aria-label={ar ? "نسبة جودة اتصال واتساب" : "WhatsApp connection quality percentage"}>
+                      <div className={`h-full rounded-full transition-[width,background-color] duration-700 ${connectionTone.bar}`} style={{ width: `${connectionScore}%` }} />
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                      <div className="rounded-lg bg-white/70 p-2"><span className="block text-muted-foreground">{ar ? "الحالة" : "Status"}</span><b className="mt-0.5 block">{connectionLabel}</b></div>
+                      <div className="rounded-lg bg-white/70 p-2"><span className="block text-muted-foreground">{ar ? "آخر اتصال" : "Last connected"}</span><b className="mt-0.5 block">{timeAgo(health.lastConnectedAt)}</b></div>
+                      <div className="rounded-lg bg-white/70 p-2"><span className="block text-muted-foreground">{ar ? "إعادات الاتصال" : "Reconnects"}</span><b className="mt-0.5 block">{health.reconnectCount}</b></div>
+                      <div className="rounded-lg bg-white/70 p-2"><span className="block text-muted-foreground">{ar ? "آخر فصل" : "Last disconnect"}</span><b className="mt-0.5 block">{timeAgo(health.lastDisconnectAt)}</b></div>
+                    </div>
+                  </div>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <div className="rounded-xl bg-green-50 border border-green-100 p-3 text-center">
                       <p className="text-2xl font-bold text-green-700">{health.sent24h}</p>
