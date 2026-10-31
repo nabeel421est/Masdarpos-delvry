@@ -1,6 +1,7 @@
 // صفحة إدارة المتجر الإلكتروني — إدارة أصناف المتجر (صورة، اسم، سعر، تصنيف) المعروضة في بوابة العملاء
 import AdminLayout from "@/components/AdminLayout";
 import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
+import { DataTableToolbar } from "@/components/DataTableToolbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -1468,18 +1469,23 @@ export default function AdminStore() {
           </TabsList>
 
         <TabsContent value="products" className="space-y-4 pt-3">
-        <div className="rounded-2xl border border-sky-100 bg-white/90 p-3 shadow-sm">
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sky-500" />
-              <Input
-                value={productSearch}
-                onChange={(event) => setProductSearch(event.target.value)}
-                placeholder={t("storeProductsSearchPh")}
-                className="h-10 border-sky-100 bg-sky-50/50 ps-9 focus-visible:ring-sky-400"
-                aria-label={t("storeProductsSearch")}
-              />
-            </div>
+        <DataTableToolbar
+          search={productSearch}
+          onSearchChange={setProductSearch}
+          searchPlaceholder={t("storeProductsSearchPh")}
+          resultCount={filteredProducts.length}
+          resultLabel={language === "ar" ? "صنف" : "products"}
+          totalCount={products?.length ?? 0}
+          totalLabel={language === "ar" ? "إجمالي" : "total"}
+          hasActiveFilters={Boolean(productSearch.trim()) || productCategoryFilter !== "all" || productTypeFilter !== "all" || productStatusFilter !== "all"}
+          onReset={() => {
+            setProductSearch("");
+            setProductCategoryFilter("all");
+            setProductTypeFilter("all");
+            setProductStatusFilter("all");
+          }}
+          dir={language === "ar" ? "rtl" : "ltr"}
+        >
             <div className="grid gap-2 sm:grid-cols-3 xl:flex xl:items-center">
               <Select value={productCategoryFilter} onValueChange={setProductCategoryFilter}>
                 <SelectTrigger className="h-10 min-w-36 bg-white"><SelectValue placeholder={t("storeFilterCategory")} /></SelectTrigger>
@@ -1508,14 +1514,10 @@ export default function AdminStore() {
                 </SelectContent>
               </Select>
             </div>
-            <Badge variant="outline" className="h-9 shrink-0 justify-center border-sky-200 bg-sky-50 px-3 text-sky-800">
-              {t("storeProductCount").replace("{count}", String(filteredProducts.length))}
-            </Badge>
             <Button onClick={openCreate} className="h-10 shrink-0 bg-gradient-to-l from-sky-600 to-cyan-500 shadow-sm hover:from-sky-700 hover:to-cyan-600">
               <Plus className="h-4 w-4" />{t("storeAddProduct")}
             </Button>
-          </div>
-        </div>
+        </DataTableToolbar>
 
         {isLoading ? (
           <div className="flex justify-center py-16">
@@ -1547,10 +1549,10 @@ export default function AdminStore() {
           </Card>
         ) : (
           <>
-            <Card id="all-store-products" className="overflow-hidden border-0 shadow-sm scroll-mt-4">
-              <CardContent className="p-0">
+            <Card id="all-store-products" className="overflow-hidden border border-sky-100 shadow-sm scroll-mt-4">
+              <CardContent className="overflow-x-auto p-0">
                 <Table data-testid="store-products-table" className="min-w-[1120px]">
-                  <TableHeader className="bg-gradient-to-l from-sky-50 via-white to-cyan-50">
+                  <TableHeader className="sticky top-0 z-10 bg-gradient-to-l from-sky-50/95 via-white/95 to-cyan-50/95 backdrop-blur">
                     <TableRow className="border-sky-100 hover:bg-transparent">
                       <TableHead className="h-12 text-start font-bold text-sky-950">{t("storeTableImage")}</TableHead>
                       <TableHead className="text-start font-bold text-sky-950">{t("storeTableName")}</TableHead>
@@ -1569,7 +1571,7 @@ export default function AdminStore() {
                       const stockLabel = p.stockQuantity == null ? t("storeUnlimitedStock") : p.stockQuantity === 0 ? t("storeOutOfStock") : t("storeStockLeft").replace("{count}", String(p.stockQuantity));
                       const stockClass = p.stockQuantity === 0 ? "border-rose-200 bg-rose-50 text-rose-700" : p.stockQuantity != null && p.reorderPoint != null && p.stockQuantity <= p.reorderPoint ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-700";
                       return (
-                        <TableRow key={p.id} className={`border-slate-100 ${!p.isActive ? "bg-slate-50/60" : "hover:bg-sky-50/40"}`}>
+                        <TableRow key={p.id} className={`border-slate-100 transition-colors ${!p.isActive ? "bg-slate-50/60 hover:bg-slate-100/70" : "hover:bg-sky-50/60"}`}>
                           <TableCell className="py-3">
                             <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-sky-100 bg-gradient-to-br from-sky-50 to-cyan-50">
                               {p.imageUrl ? <img src={p.imageUrl} alt={p.name} className="h-full w-full object-contain p-1" loading="lazy" /> : <Package className="h-5 w-5 text-sky-300" />}
