@@ -33,6 +33,8 @@ class LocalWhatsAppService {
   private lastError: string | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private reconnecting = false;
+  private generation = 0;
+  private manualDisconnect = false;
   private started = false;
   private startedAt = Date.now();
   private lastConnectedAt: number | null = null;
@@ -44,16 +46,18 @@ class LocalWhatsAppService {
   async start() {
     if (this.started) return;
     this.started = true;
+    this.manualDisconnect = false;
     this.startedAt = Date.now();
     await fs.mkdir(authDir, { recursive: true });
     await this.connect();
   }
 
   private async connect() {
-    if (this.reconnecting) return;
+    if (this.reconnecting || this.manualDisconnect) return;
     this.reconnecting = true;
     this.status = "connecting";
     this.lastError = null;
+    const generation = ++this.generation;
     try {
       const { state, saveCreds } = await useMultiFileAuthState(authDir);
       const socket = makeWASocket({
@@ -64,10 +68,14 @@ class LocalWhatsAppService {
         syncFullHistory: false,
         connectTimeoutMs: 60000,
         defaultQueryTimeoutMs: 60000,
+        keepAliveIntervalMs: 20000,
+        qrTimeout: 120000,
       });
       this.socket = socket;
       socket.ev.on("creds.update", saveCreds);
       socket.ev.on("connection.update", async (update) => {
+        // تجاهل أحداث socket قديم وصلت بعد إنشاء socket جديد.
+        if (generation !== this.generation || this.socket !== socket) return;
         const { connection, lastDisconnect, qr } = update;
         if (qr) {
           this.qr = await QRCode.toDataURL(qr, { width: 320, margin: 2 });
@@ -78,6 +86,7 @@ class LocalWhatsAppService {
           this.status = "connected";
           this.qr = null;
           this.lastError = null;
+          this.reconnectCount = 0;
           this.number = socket.user?.id?.split(":")[0] || null;
           this.name = socket.user?.name || null;
           this.lastConnectedAt = Date.now();
@@ -85,15 +94,28 @@ class LocalWhatsAppService {
           this.socket = null;
           this.status = "disconnected";
           this.lastDisconnectAt = Date.now();
-          const code = (lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+          const disconnectError = lastDisconnect?.error as
+            | { message?: string; output?: { statusCode?: number } }
+            | undefined;
+          const code = disconnectError?.output?.statusCode;
+          const reason = code ? DisconnectReason[code] || `code ${code}` : "unknown";
           if (code === DisconnectReason.loggedOut) {
             this.lastError = "WhatsApp session was logged out. Scan a new QR code to reconnect.";
             await fs.rm(authDir, { recursive: true, force: true }).catch(() => undefined);
             await fs.mkdir(authDir, { recursive: true });
+          } else if (code === DisconnectReason.badSession) {
+            this.lastError = "WhatsApp session is invalid. Scan a new QR code to reconnect.";
+            await fs.rm(authDir, { recursive: true, force: true }).catch(() => undefined);
+            await fs.mkdir(authDir, { recursive: true });
+          } else if (code === DisconnectReason.connectionReplaced) {
+            this.lastError = "WhatsApp was connected from another device or service. Reconnect from this server after closing the other session.";
           } else {
-            this.lastError = "WhatsApp connection closed; reconnecting automatically.";
+            this.lastError = `WhatsApp connection closed (${reason}${disconnectError?.message ? `: ${disconnectError.message}` : ""}); reconnecting automatically.`;
           }
-          this.scheduleReconnect();
+          logger.warn({ code, reason, error: disconnectError?.message }, "WhatsApp connection closed");
+          if (!this.manualDisconnect && code !== DisconnectReason.connectionReplaced) {
+            this.scheduleReconnect(code === DisconnectReason.restartRequired ? 500 : undefined);
+          }
         }
       });
     } catch (error) {
@@ -105,13 +127,13 @@ class LocalWhatsAppService {
     }
   }
 
-  private scheduleReconnect() {
+  private scheduleReconnect(delayMs?: number) {
     if (this.reconnectTimer) return;
     this.reconnectCount += 1;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       void this.connect();
-    }, Math.min(30000, 2000 + this.reconnectCount * 1000));
+    }, delayMs ?? Math.min(30000, 2000 + this.reconnectCount * 1000));
   }
 
   private jid(phone: string) {
@@ -172,6 +194,10 @@ class LocalWhatsAppService {
 
   async reconnect() {
     await this.ensureStarted();
+    this.manualDisconnect = false;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.generation += 1;
     if (this.socket) await this.socket.ws?.close?.();
     this.socket = null;
     this.qr = null;
@@ -180,6 +206,8 @@ class LocalWhatsAppService {
   }
 
   async disconnect() {
+    this.manualDisconnect = true;
+    this.generation += 1;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
     await this.socket?.logout().catch(() => undefined);
@@ -188,6 +216,7 @@ class LocalWhatsAppService {
     this.status = "disconnected";
     this.number = null;
     this.name = null;
+    this.lastError = null;
   }
 
   async send(phone: string, message: string, type = "manual") {

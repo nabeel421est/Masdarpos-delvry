@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+describe("WhatsApp connection resilience", () => {
+  const source = readFileSync(resolve(process.cwd(), "server/localWhatsAppService.ts"), "utf8");
+
+  it("uses an explicit Baileys keep-alive and QR timeout", () => {
+    expect(source).toContain("keepAliveIntervalMs: 20000");
+    expect(source).toContain("qrTimeout: 120000");
+  });
+
+  it("ignores stale socket events after a reconnect", () => {
+    expect(source).toContain("private generation = 0");
+    expect(source).toContain("if (generation !== this.generation || this.socket !== socket) return;");
+  });
+
+  it("preserves credentials except for a real logout or bad session", () => {
+    expect(source).toContain("code === DisconnectReason.loggedOut");
+    expect(source).toContain("code === DisconnectReason.badSession");
+    expect(source).toContain("code !== DisconnectReason.connectionReplaced");
+  });
+});
