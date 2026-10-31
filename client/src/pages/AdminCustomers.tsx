@@ -1,6 +1,7 @@
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import AdminLayout from "@/components/AdminLayout";
 import { AdminCustomerCreateModal } from "@/components/AdminCustomerCreateModal";
+import { DataTableToolbar } from "@/components/DataTableToolbar";
 import { LocationPicker } from "@/components/LocationPicker";
 import {
   AlertDialog,
@@ -66,7 +67,6 @@ import {
   Pencil,
   Phone,
   RotateCcw,
-  Search,
   Store,
   Trash2,
   Truck,
@@ -237,15 +237,6 @@ export default function AdminCustomers() {
                 : "View and edit registered customers' data"}
             </p>
           </div>
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              className="ps-9 bg-white/95 border-0 shadow-sm text-foreground"
-              placeholder={language === "ar" ? "بحث بالاسم أو الهاتف أو المدينة..." : "Search by name, phone or city..."}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
         </div>
 
         {/* أدوات الترتيب والتصفية */}
@@ -318,13 +309,28 @@ export default function AdminCustomers() {
           </Card>
         )}
 
-        <div className="flex flex-wrap items-center gap-3">
+        <DataTableToolbar
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder={language === "ar" ? "بحث بالاسم أو الهاتف أو المدينة..." : "Search by name, phone or city..."}
+          resultCount={filtered.length}
+          resultLabel={language === "ar" ? "عميل" : "customers"}
+          totalCount={customers?.length ?? 0}
+          totalLabel={language === "ar" ? "إجمالي" : "total"}
+          hasActiveFilters={Boolean(search.trim()) || orderFilter !== "all" || sortBy !== "newest"}
+          onReset={() => {
+            setSearch("");
+            setSortBy("newest");
+            setOrderFilter("all");
+          }}
+          dir={dir}
+        >
           <div className="flex items-center gap-2">
-            <Label className="text-xs text-muted-foreground whitespace-nowrap">
+            <Label className="sr-only" htmlFor="customers-sort">
               {language === "ar" ? "ترتيب حسب" : "Sort by"}
             </Label>
             <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
-              <SelectTrigger className="w-44 h-9">
+              <SelectTrigger id="customers-sort" className="h-9 w-44 border-slate-200 bg-white">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -336,11 +342,11 @@ export default function AdminCustomers() {
             </Select>
           </div>
           <div className="flex items-center gap-2">
-            <Label className="text-xs text-muted-foreground whitespace-nowrap">
+            <Label className="sr-only" htmlFor="customers-filter">
               {language === "ar" ? "تصفية" : "Filter"}
             </Label>
             <Select value={orderFilter} onValueChange={(v) => setOrderFilter(v as typeof orderFilter)}>
-              <SelectTrigger className="w-44 h-9">
+              <SelectTrigger id="customers-filter" className="h-9 w-44 border-slate-200 bg-white">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -350,10 +356,7 @@ export default function AdminCustomers() {
               </SelectContent>
             </Select>
           </div>
-          <Badge variant="outline" className="ms-auto">
-            {filtered.length} {language === "ar" ? "عميل" : "customers"}
-          </Badge>
-        </div>
+        </DataTableToolbar>
 
         {isLoading ? (
           <div className="space-y-3">
@@ -369,26 +372,26 @@ export default function AdminCustomers() {
             </CardContent>
           </Card>
         ) : (
-          <Card className="border-0 shadow-sm">
-            <CardContent className="p-0 overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="text-start">{language === "ar" ? "الاسم" : "Name"}</TableHead>
-                    <TableHead className="text-start">{language === "ar" ? "الهاتف" : "Phone"}</TableHead>
-                    <TableHead className="text-start">{t("country")}</TableHead>
-                    <TableHead className="text-start">{t("city")}</TableHead>
-                    <TableHead className="text-start">{language === "ar" ? "العنوان" : "Address"}</TableHead>
-                    <TableHead className="text-start">{language === "ar" ? "الموقع" : "Location"}</TableHead>
-                    <TableHead className="text-start">{language === "ar" ? "الطلبات" : "Orders"}</TableHead>
-                    <TableHead className="text-start">{language === "ar" ? "تاريخ التسجيل" : "Registered"}</TableHead>
-                    <TableHead className="text-start">{language === "ar" ? "الملف الإداري" : "Admin profile"}</TableHead>
-                    <TableHead className="text-start">{language === "ar" ? "إجراءات" : "Actions"}</TableHead>
+          <Card className="overflow-hidden border border-slate-200/80 shadow-sm">
+            <CardContent className="overflow-x-auto p-0">
+              <Table className="min-w-[1180px]">
+                <TableHeader className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur">
+                  <TableRow className="border-b border-slate-200 hover:bg-transparent">
+                    <TableHead className="text-start font-bold text-slate-700">{language === "ar" ? "الاسم" : "Name"}</TableHead>
+                    <TableHead className="text-start font-bold text-slate-700">{language === "ar" ? "الهاتف" : "Phone"}</TableHead>
+                    <TableHead className="text-start font-bold text-slate-700">{t("country")}</TableHead>
+                    <TableHead className="text-start font-bold text-slate-700">{t("city")}</TableHead>
+                    <TableHead className="text-start font-bold text-slate-700">{language === "ar" ? "العنوان" : "Address"}</TableHead>
+                    <TableHead className="text-start font-bold text-slate-700">{language === "ar" ? "الموقع" : "Location"}</TableHead>
+                    <TableHead className="text-start font-bold text-slate-700">{language === "ar" ? "الطلبات" : "Orders"}</TableHead>
+                    <TableHead className="text-start font-bold text-slate-700">{language === "ar" ? "تاريخ التسجيل" : "Registered"}</TableHead>
+                    <TableHead className="text-start font-bold text-slate-700">{language === "ar" ? "الملف الإداري" : "Admin profile"}</TableHead>
+                    <TableHead className="text-start font-bold text-slate-700">{language === "ar" ? "إجراءات" : "Actions"}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filtered.map((c) => (
-                    <TableRow key={c.id}>
+                    <TableRow key={c.id} className="transition-colors hover:bg-sky-50/50 even:bg-slate-50/45">
                       <TableCell className="font-medium whitespace-nowrap">{c.name}</TableCell>
                       <TableCell className="whitespace-nowrap">
                         <span dir="ltr" className="inline-flex items-center gap-1">
