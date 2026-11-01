@@ -242,7 +242,9 @@ describe("تنقل أقسام المخزون", () => {
     expect(settingsSource).toContain("سجل تدقيق إعدادات المحطة");
     expect(settingsSource).toContain("حفظ إعدادات المحطة");
     expect(settingsSource).not.toContain('localStorage.setItem("masdar-pos-settings"');
-    expect(registerSource).toContain('get("terminalId") ?? new URLSearchParams(window.location.search).get("terminal")');
+    expect(registerSource).toContain('const routeSearchParams = new URLSearchParams(window.location.search)');
+    expect(registerSource).toContain('routeSearchParams.get("terminalId") ?? routeSearchParams.get("terminal")');
+    expect(registerSource).toContain('routeSearchParams.get("endShift") === "1"');
     expect(registerSource).toContain("trpc.pos.cashRegister.useQuery");
     expect(registerSource).toContain("gridTemplateColumns: `minmax(0,1fr) 84px ${paymentPanelWidth}px 176px`");
     expect(registerSource).toContain("النقد السريع");

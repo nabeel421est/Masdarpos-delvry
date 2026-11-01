@@ -205,7 +205,9 @@ export default function AdminPOSRegister() {
   const isMasdarPosRoute = window.location.pathname.startsWith("/masdar-pos");
   const isArabic = language === "ar";
   const tr = (ar: string, en: string) => (isArabic ? ar : en);
-  const routeTerminalId = new URLSearchParams(window.location.search).get("terminalId") ?? new URLSearchParams(window.location.search).get("terminal");
+  const routeSearchParams = new URLSearchParams(window.location.search);
+  const routeTerminalId = routeSearchParams.get("terminalId") ?? routeSearchParams.get("terminal");
+  const shouldOpenEndShift = routeSearchParams.get("endShift") === "1";
   const terminalId = Number(routeTerminalId);
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -755,6 +757,11 @@ export default function AdminPOSRegister() {
     setDailyReportNumber("");
     setEndShiftDialogOpen(true);
   };
+
+  useEffect(() => {
+    if (!shouldOpenEndShift || loading || registerQuery.isLoading || !openShift) return;
+    requestShiftClose();
+  }, [loading, openShift?.id, registerQuery.isLoading, shouldOpenEndShift]);
 
   const printThermalReceipt = (invoice: CompletedPosInvoice) => {
     const pendingReceipt = pendingThermalReceiptRef.current;
