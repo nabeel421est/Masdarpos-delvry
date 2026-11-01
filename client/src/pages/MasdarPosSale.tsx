@@ -30,6 +30,7 @@ type PosSearchProduct = {
   tierPrices: string | null;
   costPrice?: string | null;
   stockQuantity: number | null;
+  allowDeferredSale?: boolean;
   taxCategory?: "vat" | "excise" | "exempt" | null;
   taxType?: "inclusive" | "exclusive" | "exempt" | null;
 };
@@ -1419,6 +1420,11 @@ export default function MasdarPosSale() {
                       const tax = lineTaxDetails.find((line) => line.item.id === item.id)?.taxAmount ?? 0;
                       return tax > 0 ? <span className="mt-0.5 inline-flex rounded-sm bg-emerald-50 px-1 py-px text-[6px] font-semibold text-emerald-700" title={isArabic ? `ضريبة الصنف: ${toMoney(tax)}` : `Item tax: ${toMoney(tax)}`}>{isArabic ? `ضريبة ${toMoney(tax)}` : `Tax ${toMoney(tax)}`}</span> : null;
                     })()}
+                    {item.allowDeferredSale === false ? (
+                      <span className="mt-0.5 inline-flex items-center rounded-sm border border-rose-200 bg-rose-50 px-1 py-px text-[6px] font-bold text-rose-700" title={isArabic ? "هذا الصنف لا يقبل البيع الآجل أو الدفع المختلط" : "This item cannot be sold on credit or mixed payment"}>
+                        {isArabic ? "منع البيع الآجل" : "Credit blocked"}
+                      </span>
+                    ) : null}
                   </div>
                   {getProductUnits(item).length ? (
                     <select

@@ -1,6 +1,7 @@
 import AdminLayout from "@/components/AdminLayout";
 import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
 import { DataTableToolbar } from "@/components/DataTableToolbar";
+import NegativeStockSalesReport from "@/components/NegativeStockSalesReport";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -82,7 +83,7 @@ type ProductCatalogImportRow = {
 };
 
 const emptyPurchaseLine = (): PurchaseLine => ({ productId: "", quantity: "", purchaseUnitLabel: "", unitCost: "" });
-const inventoryTabs = ["overview", "movements", "purchases", "count"] as const;
+const inventoryTabs = ["overview", "movements", "negativeSales", "purchases", "count"] as const;
 
 export function inventoryTabFromSearch(search: string): (typeof inventoryTabs)[number] {
   try {
@@ -731,6 +732,7 @@ export default function AdminInventory() {
           <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-2xl bg-emerald-50/80 p-1.5 print:hidden">
             <TabsTrigger value="overview" className="rounded-xl px-4 py-2.5 gap-2"><PackageOpen className="h-4 w-4" />{t("inventoryOverview")}</TabsTrigger>
             <TabsTrigger value="movements" className="rounded-xl px-4 py-2.5 gap-2"><History className="h-4 w-4" />{t("inventoryMovements")}</TabsTrigger>
+            <TabsTrigger value="negativeSales" className="rounded-xl px-4 py-2.5 gap-2"><PackageX className="h-4 w-4" />{language === "ar" ? "مبيعات الرصيد السالب" : "Negative stock sales"}</TabsTrigger>
             <TabsTrigger value="purchases" className="rounded-xl px-4 py-2.5 gap-2"><Truck className="h-4 w-4" />{t("inventoryPurchaseOrders")}</TabsTrigger>
             <TabsTrigger value="count" className="rounded-xl px-4 py-2.5 gap-2"><ClipboardCheck className="h-4 w-4" />{t("inventoryCountAndAdjust")}</TabsTrigger>
           </TabsList>
@@ -798,6 +800,10 @@ export default function AdminInventory() {
               <div className="border-b border-emerald-50 p-5"><div><h2 className="font-bold text-lg">{t("inventoryMovements")}</h2><p className="text-sm text-muted-foreground">{t("inventoryMovementsHint")}</p></div><div className="mt-4 print:hidden"><DataTableToolbar search={movementSearch} onSearchChange={setMovementSearch} searchPlaceholder={language === "ar" ? "بحث باسم الصنف أو الملاحظة..." : "Search product or note..."} resultCount={filteredMovements.length} resultLabel={language === "ar" ? "حركة" : "movements"} totalCount={movements.length} totalLabel={language === "ar" ? "إجمالي" : "total"} hasActiveFilters={Boolean(movementSearch.trim()) || movementProduct !== "all" || movementType !== "all"} onReset={() => { setMovementSearch(""); setMovementProduct("all"); setMovementType("all"); }} dir={dir}><Select value={movementProduct} onValueChange={setMovementProduct}><SelectTrigger className="h-9 w-[180px] border-emerald-100 bg-white"><SelectValue placeholder={t("inventoryAllProducts")} /></SelectTrigger><SelectContent><SelectItem value="all">{t("inventoryAllProducts")}</SelectItem>{summary.map((product) => <SelectItem key={product.id} value={String(product.id)}>{product.name}</SelectItem>)}</SelectContent></Select><Select value={movementType} onValueChange={setMovementType}><SelectTrigger className="h-9 w-[175px] border-emerald-100 bg-white"><SelectValue placeholder={t("inventoryAllTypes")} /></SelectTrigger><SelectContent><SelectItem value="all">{t("inventoryAllTypes")}</SelectItem>{["opening", "purchase", "sale", "adjustment_in", "adjustment_out", "stock_count", "return"].map((type) => <SelectItem key={type} value={type}>{t(`inventoryMovement${type.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("")}` as any)}</SelectItem>)}</SelectContent></Select></DataTableToolbar></div></div>
               <div className="overflow-x-auto"><table className="w-full min-w-[780px] text-sm"><thead className="sticky top-0 z-10 bg-emerald-50/95 text-muted-foreground backdrop-blur"><tr><th className="px-5 py-3 text-start font-bold">{t("inventoryDate")}</th><th className="px-5 py-3 text-start font-bold">{t("inventoryProduct")}</th><th className="px-5 py-3 text-start font-bold">{t("inventoryMovementType")}</th><th className="px-5 py-3 text-center font-bold">{t("inventoryChange")}</th><th className="px-5 py-3 text-center font-bold">{t("inventoryBalance")}</th><th className="px-5 py-3 text-start font-bold">{t("inventoryNote")}</th></tr></thead><tbody>{isMovementsLoading ? <tr><td colSpan={6} className="p-10 text-center"><Loader2 className="h-5 w-5 animate-spin mx-auto text-emerald-600" /></td></tr> : filteredMovements.length === 0 ? <tr><td colSpan={6} className="p-12 text-center text-muted-foreground"><History className="h-8 w-8 mx-auto mb-2 opacity-30" />{t("inventoryNoMovements")}</td></tr> : filteredMovements.map((movement) => <tr key={movement.id} className="border-t border-border/70 transition-colors hover:bg-emerald-50/40 even:bg-slate-50/40"><td className="px-5 py-3 whitespace-nowrap text-muted-foreground">{formatDate(movement.createdAt, language)}</td><td className="px-5 py-3 font-medium">{movement.productName ?? `#${movement.productId}`}</td><td className="px-5 py-3"><Badge variant="outline" className={movementStyles[movement.movementType] ?? ""}>{t(`inventoryMovement${movement.movementType.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("")}` as any)}</Badge></td><td className={`px-5 py-3 text-center font-bold ${movement.quantity > 0 ? "text-emerald-600" : "text-rose-600"}`}>{movement.quantity > 0 ? "+" : ""}{movement.quantity}</td><td className="px-5 py-3 text-center font-mono">{movement.quantityBefore} <span className="text-muted-foreground">→</span> {movement.quantityAfter}</td><td className="px-5 py-3 max-w-[240px] truncate text-muted-foreground">{movement.note ?? "—"}</td></tr>)}</tbody></table></div>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="negativeSales" className="m-0">
+            <NegativeStockSalesReport />
           </TabsContent>
 
           <TabsContent value="purchases" className="m-0 space-y-4">

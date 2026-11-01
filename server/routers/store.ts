@@ -526,6 +526,23 @@ export const storeRouter = router({
         })
       ),
 
+    /** تقرير مبيعات POS التي نتج عنها رصيد سالب، مع الموظف والوقت. */
+    negativeStockSales: adminSessionProcedure
+      .input(
+        z.object({
+          fromTs: z.number().int().optional(),
+          toTs: z.number().int().optional(),
+          limit: z.number().int().min(1).max(1000).default(200),
+        }).optional()
+      )
+      .query(async ({ input }) =>
+        db.getNegativeStockSales({
+          from: input?.fromTs ? new Date(input.fromTs) : undefined,
+          to: input?.toTs ? new Date(input.toTs) : undefined,
+          limit: input?.limit ?? 200,
+        })
+      ),
+
     /** تسوية يدوية بفرق موجب أو سالب. */
     adjust: adminSessionProcedure
       .input(

@@ -8,6 +8,7 @@ import {
   isNotNull,
   isNull,
   like,
+  lt,
   lte,
   ne,
   or,
@@ -5667,6 +5668,42 @@ export async function getInventoryMovements(filters?: {
     .from(inventoryMovements)
     .leftJoin(storeProducts, eq(inventoryMovements.productId, storeProducts.id))
     .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(inventoryMovements.createdAt), desc(inventoryMovements.id));
+  return filters?.limit ? query.limit(filters.limit) : query;
+}
+
+/** مبيعات POS التي دفعت رصيد الصنف إلى قيمة سالبة، مع الموظف المنفذ. */
+export async function getNegativeStockSales(filters?: { limit?: number; from?: Date; to?: Date }) {
+  const db = await getDb();
+  if (!db) return [];
+  const conditions = [
+    eq(inventoryMovements.movementType, "sale" as const),
+    lt(inventoryMovements.quantityAfter, 0),
+  ];
+  if (filters?.from) conditions.push(gte(inventoryMovements.createdAt, filters.from));
+  if (filters?.to) conditions.push(lte(inventoryMovements.createdAt, filters.to));
+  const query = db
+    .select({
+      id: inventoryMovements.id,
+      productId: inventoryMovements.productId,
+      productName: storeProducts.name,
+      productCode: storeProducts.productCode,
+      barcode: storeProducts.barcode,
+      quantity: inventoryMovements.quantity,
+      quantityBefore: inventoryMovements.quantityBefore,
+      quantityAfter: inventoryMovements.quantityAfter,
+      referenceId: inventoryMovements.referenceId,
+      referenceType: inventoryMovements.referenceType,
+      note: inventoryMovements.note,
+      performedByAdminId: inventoryMovements.performedByAdminId,
+      employeeName: admins.name,
+      employeeUsername: admins.username,
+      createdAt: inventoryMovements.createdAt,
+    })
+    .from(inventoryMovements)
+    .leftJoin(storeProducts, eq(inventoryMovements.productId, storeProducts.id))
+    .leftJoin(admins, eq(inventoryMovements.performedByAdminId, admins.id))
+    .where(and(...conditions))
     .orderBy(desc(inventoryMovements.createdAt), desc(inventoryMovements.id));
   return filters?.limit ? query.limit(filters.limit) : query;
 }
