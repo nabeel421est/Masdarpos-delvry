@@ -274,8 +274,22 @@ ipcMain.handle("desktop-update-install-on-quit", () => {
   return { status: "install-on-quit" };
 });
 app.whenReady().then(() => {
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    callback(["camera", "notifications", "fullscreen"].includes(permission));
+  const isMasdarPermissionOrigin = requestingOrigin => {
+    try {
+      return new URL(requestingOrigin || SERVER_URL).origin === SERVER_ORIGIN;
+    } catch {
+      return false;
+    }
+  };
+  // Electron reports getUserMedia requests as "media" on some Chromium
+  // versions and as "camera" on others. Accept both for the trusted Masdar
+  // origin so the user grants the camera once per installed app/profile.
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const origin = details?.requestingUrl || webContents?.getURL() || SERVER_URL;
+    callback(isMasdarPermissionOrigin(origin) && ["media", "camera", "notifications", "fullscreen"].includes(permission));
+  });
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+    return isMasdarPermissionOrigin(requestingOrigin) && ["media", "camera"].includes(permission);
   });
   globalShortcut.register("F11", toggleFullscreen);
   createWindow();

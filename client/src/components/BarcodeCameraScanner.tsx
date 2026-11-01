@@ -27,6 +27,7 @@ type BarcodeCameraScannerProps = {
 
 type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
 const CAMERA_PERMISSION_KEY = "masdar-camera-permission-granted";
+const CAMERA_PERMISSION_VERSION = "2";
 
 // تبقى مفاتيح حالات الإذن التالية جزءاً من عقد القارئ: inventoryCameraPermissionTitle,
 // inventoryCameraPermissionHint, inventoryCameraEnable, inventoryCameraRetry.
@@ -98,7 +99,7 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
     if (open) {
       // لا نطلب الإذن لأول مرة من useEffect. نبدأ تلقائياً فقط إذا أكد
       // المتصفح أن الإذن ما زال granted؛ وإلا يبقى زر السماح مرتبطاً بإيماءة المستخدم.
-      const permissionGranted = window.localStorage.getItem(CAMERA_PERMISSION_KEY) === "1";
+      const permissionGranted = window.localStorage.getItem(CAMERA_PERMISSION_KEY) === CAMERA_PERMISSION_VERSION;
       if (!permissionGranted) {
         setCameraState("ready");
       } else if (navigator.permissions?.query) {
@@ -150,7 +151,7 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
         try {
           const permission = await navigator.permissions.query({ name: "camera" as PermissionName });
           if (permission.state === "granted") {
-            window.localStorage.setItem(CAMERA_PERMISSION_KEY, "1");
+            window.localStorage.setItem(CAMERA_PERMISSION_KEY, CAMERA_PERMISSION_VERSION);
           } else if (permission.state === "denied") {
             window.localStorage.removeItem(CAMERA_PERMISSION_KEY);
             setCameraState("denied");
@@ -171,7 +172,9 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
         },
       });
       streamRef.current = stream;
-      window.localStorage.setItem(CAMERA_PERMISSION_KEY, "1");
+      // لا نطلب إذناً جديداً عند فتح القارئ مرة أخرى؛ الاحتفاظ بالعلامة
+      // ينسجم مع إذن الموقع الذي يحفظه المتصفح أو ملف تعريف Electron.
+      window.localStorage.setItem(CAMERA_PERMISSION_KEY, CAMERA_PERMISSION_VERSION);
       setShowPermissionHelp(false);
 
       const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([

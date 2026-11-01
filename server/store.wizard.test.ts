@@ -195,6 +195,13 @@ describe("معالج إضافة الصنف", () => {
     });
   });
 
+  it("يحفظ إذن كاميرا قارئ الباركود ولا يعيد طلبه بعد الموافقة", () => {
+    expect(barcodeScanner).toContain('const CAMERA_PERMISSION_KEY = "masdar-camera-permission-granted"');
+    expect(barcodeScanner).toContain('const CAMERA_PERMISSION_VERSION = "2"');
+    expect(barcodeScanner).toContain("window.localStorage.setItem(CAMERA_PERMISSION_KEY, CAMERA_PERMISSION_VERSION)");
+    expect(barcodeScanner).toContain('permission.state === "granted"');
+  });
+
   it("يوفر قارئ باركود داخل بحث متجر العملاء ويعرض نتيجة المسح ضمن البحث الحالي", () => {
     [
       'import BarcodeCameraScanner from "@/components/BarcodeCameraScanner"',
