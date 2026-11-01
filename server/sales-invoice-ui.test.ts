@@ -30,7 +30,7 @@ describe("هوية واجهات فواتير المبيعات", () => {
 
     expect(source).toContain("const exactBarcode = barcodeMatch?.product ?? null;");
     expect(source).toContain("const addTimer = window.setTimeout(() => {");
-    expect(source).toContain("addProduct(exactBarcode, selectedUnit);");
+    expect(source).toContain("addProduct(exactBarcode, selectedUnit");
     expect(source).toContain("window.clearTimeout(addTimer)");
   });
 
@@ -38,7 +38,7 @@ describe("هوية واجهات فواتير المبيعات", () => {
     const saleSource = readSource("client/src/pages/MasdarPosSale.tsx");
     const settingsSource = readSource("client/src/pages/AdminPOSSettings.tsx");
 
-    expect(saleSource).toContain("quantity: item.quantity + 1");
+    expect(saleSource).toContain("Number((item.quantity + quantity).toFixed(3))");
     expect(saleSource).toContain("barcodeScanDelay");
     expect(saleSource).toContain("playBarcodeErrorTone");
     expect(settingsSource).toContain('barcodeScanDelay: "90"');

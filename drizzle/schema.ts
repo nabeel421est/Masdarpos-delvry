@@ -890,8 +890,10 @@ export const storeProducts = mysqlTable("store_products", {
   saleOncePerDay: boolean("saleOncePerDay").default(false).notNull(),
   /** الحد الأقصى للكمية المسموح بطلبها في الطلب الواحد (NULL = بلا حد) — لمنع استنزاف العرض */
   maxPerOrder: int("maxPerOrder"),
-  /** كمية المخزون المتاحة (NULL = غير محدود) */
-  stockQuantity: int("stockQuantity"),
+	/** كمية المخزون المتاحة (NULL = غير محدود) */
+	stockQuantity: int("stockQuantity"),
+	/** السماح باستخدام الصنف في البيع الآجل */
+	allowDeferredSale: boolean("allowDeferredSale").default(true).notNull(),
   /** حد إعادة الطلب والتنبيه عند بلوغه (اختياري) */
   reorderPoint: int("reorderPoint"),
   /** تفعيل تنبيه حد إعادة الطلب لهذا الصنف */

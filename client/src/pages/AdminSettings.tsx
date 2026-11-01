@@ -2412,7 +2412,7 @@ function DelayThresholdCard() {
 }
 
 // ==================== إدارة مستخدمي النظام والصلاحيات (superadmin فقط) ====================
-const PERMISSION_KEYS = ["dashboard", "orders", "drivers", "customers", "map", "stats", "archive", "settings", "pos_shift_review"] as const;
+const PERMISSION_KEYS = ["dashboard", "orders", "drivers", "customers", "map", "stats", "archive", "settings", "pos_shift_review", "pos_sell_negative_stock"] as const;
 type PermissionKey = (typeof PERMISSION_KEYS)[number];
 
 function SystemUsersCard() {
@@ -2521,6 +2521,8 @@ function SystemUsersCard() {
 
   const permLabel = (p: PermissionKey) => p === "pos_shift_review"
     ? (language === "ar" ? "مراجعة تقارير ورديات نقاط البيع" : "POS shift closeout review")
+    : p === "pos_sell_negative_stock"
+      ? (language === "ar" ? "البيع عند نفاد المخزون" : "Sell with negative stock")
     : t(p === "archive" ? "ordersArchive" : (p as PermissionKey & Parameters<typeof t>[0]));
 
   return (

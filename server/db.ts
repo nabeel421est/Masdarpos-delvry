@@ -5496,7 +5496,8 @@ export async function deleteStoreProduct(id: number) {
 /** خصم المخزون لأصناف طلب متجر مع تسجيل حركة بيع لكل صنف ذي رصيد محدود. */
 export async function decrementStoreStock(
   items: { productId: number; qty: number }[],
-  reference?: { referenceType?: string; referenceId?: number }
+  reference?: { referenceType?: string; referenceId?: number },
+  options?: { allowNegative?: boolean; performedByAdminId?: number }
 ) {
   const db = await getDb();
   if (!db) return;
@@ -5514,7 +5515,9 @@ export async function decrementStoreStock(
       if (!product || product.stockQuantity == null) continue;
 
       const quantityBefore = product.stockQuantity;
-      const soldQuantity = Math.min(item.qty, quantityBefore);
+      const soldQuantity = options?.allowNegative
+        ? item.qty
+        : Math.min(item.qty, quantityBefore);
       if (soldQuantity <= 0) continue;
       const quantityAfter = quantityBefore - soldQuantity;
       await tx
@@ -5530,6 +5533,7 @@ export async function decrementStoreStock(
         referenceType: reference?.referenceType ?? "store_order",
         referenceId: reference?.referenceId ?? null,
         note: "خصم تلقائي عند إنشاء طلب متجر",
+        performedByAdminId: options?.performedByAdminId ?? null,
       });
     }
   });

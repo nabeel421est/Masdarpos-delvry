@@ -575,6 +575,13 @@
       "when": 1793329599488,
       "tag": "0081_purple_argent",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "5",
+      "when": 1793477030954,
+      "tag": "0082_cold_black_crow",
+      "breakpoints": true
     }
   ]
 }

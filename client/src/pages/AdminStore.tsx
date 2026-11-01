@@ -95,9 +95,10 @@ type ProductRow = {
   saleQuantity: number | null;
   saleSoldCount: number;
   saleOncePerDay: boolean;
-  maxPerOrder: number | null;
-  stockQuantity: number | null;
-  reorderPoint: number | null;
+	  maxPerOrder: number | null;
+	  stockQuantity: number | null;
+	  allowDeferredSale: boolean;
+	  reorderPoint: number | null;
   stockAlertEnabled: boolean;
   outOfStockBehavior: "badge" | "hide";
   costPrice: string | null;
@@ -144,9 +145,10 @@ const emptyForm = {
   saleEndsAt: "",
   saleQuantity: "",
   saleOncePerDay: false,
-  maxPerOrder: "",
-  stockQuantity: "",
-  reorderPoint: "",
+	  maxPerOrder: "",
+	  stockQuantity: "",
+	  allowDeferredSale: true,
+	  reorderPoint: "",
   stockAlertEnabled: false,
   outOfStockBehavior: "badge" as "badge" | "hide",
   costPrice: "",
@@ -385,9 +387,10 @@ export default function AdminStore() {
       saleEndsAt: p.saleEndsAt ? toLocalInputValue(new Date(p.saleEndsAt)) : "",
       saleQuantity: p.saleQuantity != null ? String(p.saleQuantity) : "",
       saleOncePerDay: p.saleOncePerDay ?? false,
-      maxPerOrder: p.maxPerOrder != null ? String(p.maxPerOrder) : "",
-      stockQuantity: p.stockQuantity != null ? String(p.stockQuantity) : "",
-      reorderPoint: p.reorderPoint != null ? String(p.reorderPoint) : "",
+	      maxPerOrder: p.maxPerOrder != null ? String(p.maxPerOrder) : "",
+	      stockQuantity: p.stockQuantity != null ? String(p.stockQuantity) : "",
+	      allowDeferredSale: p.allowDeferredSale ?? true,
+	      reorderPoint: p.reorderPoint != null ? String(p.reorderPoint) : "",
       stockAlertEnabled: p.stockAlertEnabled ?? false,
       outOfStockBehavior: p.outOfStockBehavior ?? "badge",
       costPrice: p.costPrice != null ? String(Number(p.costPrice)) : "",
@@ -780,6 +783,7 @@ export default function AdminStore() {
       saleOncePerDay: form.saleOncePerDay,
       maxPerOrder,
       stockQuantity,
+      allowDeferredSale: form.allowDeferredSale,
       reorderPoint,
       stockAlertEnabled: form.stockAlertEnabled,
       outOfStockBehavior: form.outOfStockBehavior,
@@ -1398,7 +1402,8 @@ export default function AdminStore() {
 
                 {wizardStep === 3 && (
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4"><Label className="text-emerald-900">{t("storeStockQuantity")}</Label><Input type="number" min="0" dir="ltr" value={form.stockQuantity} onChange={(event) => setForm((value) => ({ ...value, stockQuantity: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] text-emerald-800/70">{t("storeStockHint")}</p></div>
+	                    <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4"><Label className="text-emerald-900">{t("storeStockQuantity")}</Label><Input type="number" min="0" dir="ltr" value={form.stockQuantity} onChange={(event) => setForm((value) => ({ ...value, stockQuantity: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] text-emerald-800/70">{t("storeStockHint")}</p></div>
+	                    <div className="flex items-center justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50/70 p-4"><div><Label className="text-rose-900">{t("storeAllowDeferredSale")}</Label><p className="mt-1 max-w-xs text-[11px] leading-relaxed text-rose-800/70">{t("storeAllowDeferredSaleHint")}</p></div><Switch checked={form.allowDeferredSale} onCheckedChange={(value) => setForm((current) => ({ ...current, allowDeferredSale: value }))} /></div>
                     <div className={`rounded-2xl border p-4 ${hasSalePrice ? "border-sky-200 bg-sky-50/60" : "border-slate-200 bg-slate-50 opacity-60"}`}><Label className={hasSalePrice ? "text-sky-900" : "text-muted-foreground"}>{t("storeMaxPerOrder")}</Label><Input type="number" min="1" dir="ltr" disabled={!hasSalePrice} value={form.maxPerOrder} onChange={(event) => setForm((value) => ({ ...value, maxPerOrder: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] text-muted-foreground">{hasSalePrice ? t("storeMaxPerOrderHint") : t("storeSaleFieldsDisabledHint")}</p></div>
                     <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4"><Label className="text-amber-900">{t("storeReorderPoint")}</Label><Input type="number" min="0" dir="ltr" value={form.reorderPoint} onChange={(event) => setForm((value) => ({ ...value, reorderPoint: event.target.value }))} placeholder={t("storeReorderPointPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] leading-relaxed text-amber-800/70">{t("storeStockAlertHint")}</p></div>
                     <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4"><Label className="text-indigo-900">{t("storePurchaseQuantity")}</Label><Input type="number" min="1" dir="ltr" value={form.reorderQuantity} onChange={(event) => setForm((value) => ({ ...value, reorderQuantity: event.target.value }))} placeholder={t("storePurchaseQuantityPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] leading-relaxed text-indigo-800/70">{t("storePurchaseQuantityHint")}</p></div>
@@ -1895,7 +1900,8 @@ export default function AdminStore() {
                 </Select>
               </div>
             </div>
-            <p className="text-[11px] text-muted-foreground -mt-1">{t("storeStockHint")}</p>
+	            <p className="text-[11px] text-muted-foreground -mt-1">{t("storeStockHint")}</p>
+	            <div className="flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50/60 p-3"><div><Label className="text-rose-800">{t("storeAllowDeferredSale")}</Label><p className="text-[11px] text-rose-800/70">{t("storeAllowDeferredSaleHint")}</p></div><Switch checked={form.allowDeferredSale} onCheckedChange={(value) => setForm((current) => ({ ...current, allowDeferredSale: value }))} /></div>
             <div className="space-y-1.5">
               <Label className="flex items-center gap-1.5">
                 <Barcode className="w-4 h-4 text-muted-foreground" />

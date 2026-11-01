@@ -224,6 +224,16 @@ function hasPosShiftReviewPermission(admin: {
   }
 }
 
+function hasAdminPermission(admin: { role: string; permissions: string | null }, permission: string) {
+  if (admin.role === "superadmin") return true;
+  try {
+    const permissions = JSON.parse(admin.permissions ?? "[]");
+    return Array.isArray(permissions) && permissions.includes(permission);
+  } catch {
+    return false;
+  }
+}
+
 function posShiftReviewBranchScope(admin: {
   role: string;
   permissions: string | null;
@@ -943,10 +953,12 @@ const posRouter = router({
             product.stockQuantity != null &&
             baseQuantity > product.stockQuantity
           ) {
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: `المخزون غير كافٍ للصنف: ${product.name}`,
-            });
+            if (!hasAdminPermission(ctx.admin, "pos_sell_negative_stock")) {
+              throw new TRPCError({
+                code: "BAD_REQUEST",
+                message: `المخزون غير كافٍ للصنف: ${product.name}. يلزم تفعيل صلاحية البيع بالرصيد السالب.`,
+              });
+            }
           }
           const baseUnitPrice = Number(product.price);
           const baseUnitCost = Number(product.costPrice ?? 0);
@@ -1017,6 +1029,7 @@ const posRouter = router({
           const marginPercent = lineTotal > 0 ? round3((grossProfit / lineTotal) * 100) : 0;
           return {
             productId: product.id,
+            allowDeferredSale: product.allowDeferredSale !== false,
             name: product.name,
             nameEn: product.nameEn ?? null,
             quantity: item.quantity,
@@ -1214,6 +1227,15 @@ const posRouter = router({
         line => line.method === "deferred"
       );
       const isDeferred = hasDeferredLine;
+      if (isDeferred) {
+        const blockedDeferredItem = verifiedItems.find(item => !item.allowDeferredSale);
+        if (blockedDeferredItem) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `الصنف ${blockedDeferredItem.name} غير مسموح بيعه بالآجل`,
+          });
+        }
+      }
       if (
         (!isDeferred || paymentLines.length > 1) &&
         (paymentTotal < total - 0.0005 ||
@@ -1480,7 +1502,12 @@ const posRouter = router({
         verifiedItems.map(item => ({
           productId: item.productId,
           qty: item.baseQuantity ?? item.quantity,
-        }))
+        })),
+        { referenceType: "pos_sale", referenceId: saleId },
+        {
+          allowNegative: hasAdminPermission(ctx.admin, "pos_sell_negative_stock"),
+          performedByAdminId: ctx.admin.id,
+        }
       );
       await db.incrementSaleSoldCount(
         verifiedItems
@@ -7065,6 +7092,7 @@ const ALL_PERMISSIONS = [
   "archive",
   "settings",
   "pos_shift_review",
+  "pos_sell_negative_stock",
 ] as const;
 
 const usersRouter = router({
