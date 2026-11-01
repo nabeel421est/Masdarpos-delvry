@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
-import { ArchiveRestore, Barcode, Camera, ClipboardList, KeyRound, Plus, RefreshCw, ShieldCheck, ShoppingCart, Trash2, UserRound, Wifi } from "lucide-react";
+import type { CSSProperties, TouchEvent } from "react";
+import { ArchiveRestore, ArrowLeft, Barcode, BarChart3, Camera, ClipboardList, FileClock, History, KeyRound, Plus, RefreshCw, ShieldCheck, ShoppingCart, Trash2, UserRound, Wifi, X } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
@@ -280,6 +280,7 @@ export default function MasdarPosSale() {
   const [newCustomerDialCountry, setNewCustomerDialCountry] = useState("BH");
   const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
+  const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancellationPin, setCancellationPin] = useState("");
   const [cancellationAuditOpen, setCancellationAuditOpen] = useState(false);
@@ -316,7 +317,25 @@ export default function MasdarPosSale() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const barcodeInputRef = useRef({ lastAt: 0, rapid: false, value: "" });
   const customerPickerRef = useRef<HTMLDivElement>(null);
+  const mobileSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
+
+  const handleMposTouchStart = (event: TouchEvent<HTMLElement>) => {
+    const touch = event.changedTouches[0];
+    mobileSwipeStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+  };
+
+  const handleMposTouchEnd = (event: TouchEvent<HTMLElement>) => {
+    const start = mobileSwipeStartRef.current;
+    mobileSwipeStartRef.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch) return;
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+    if (Math.abs(deltaX) < 64 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
+    if (deltaX < 0) setMobileActionsOpen(true);
+    if (deltaX > 0) setMobileActionsOpen(false);
+  };
 
   useEffect(() => {
     const handleScaleChange = (event: Event) => {
@@ -1251,12 +1270,34 @@ export default function MasdarPosSale() {
 
   return (
     <div className={`${isDesktopApp ? "pt-9" : ""} min-h-[100dvh] bg-[linear-gradient(135deg,#eaf5fb_0%,#f7fbfd_52%,#e8f7f1_100%)] text-slate-950`} dir={dir}>
-      <main data-density={uiDensity} style={{ zoom: uiScale, ["--mpos-table-font-scale" as string]: uiFontScale } as CSSProperties} className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl md:max-w-[920px] lg:max-w-[1080px] xl:max-w-[1320px] 2xl:max-w-[1680px]">
+      <main data-density={uiDensity} onTouchStart={handleMposTouchStart} onTouchEnd={handleMposTouchEnd} style={{ zoom: uiScale, ["--mpos-table-font-scale" as string]: uiFontScale, touchAction: "pan-y" } as CSSProperties} className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.22)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl md:max-w-[920px] lg:max-w-[1080px] xl:max-w-[1320px] 2xl:max-w-[1680px]">
         <section className="mpos-sale-status flex h-[24px] shrink-0 items-center justify-between gap-2 border-b border-sky-100 bg-[#f7fbfe] px-3 text-[8px] font-semibold text-[#245b7f]" dir={dir} aria-label={isArabic ? "حالة شاشة البيع" : "Sale screen status"}>
           <span className="flex min-w-0 items-center gap-1.5 truncate"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" /><span className="truncate">{activeTerminal ? `${activeTerminal.name}${activeTerminal.code ? ` · ${activeTerminal.code}` : ""}` : (isArabic ? "جارِ التحقق من الكاشير" : "Verifying cashier")}</span></span>
           <button type="button" onClick={() => setSyncStatusOpen(true)} className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 shadow-sm transition hover:ring-2 hover:ring-sky-200 ${isOnline ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`} aria-label={isArabic ? "عرض حالة الاتصال والمزامنة" : "Show connection and sync status"}><Wifi className="h-3 w-3" />{isOnline ? (isArabic ? "متصل" : "Online") : (isArabic ? `بدون اتصال · ${offlineSalesCount} بانتظار المزامنة` : `Offline · ${offlineSalesCount} queued`)}</button>
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 shadow-sm"><ShoppingCart className="h-3 w-3 text-[#216596]" />{cart.reduce((sum, item) => sum + item.quantity, 0)}</span>
         </section>
+        {mobileActionsOpen ? (
+          <div className="absolute inset-0 z-50 flex justify-end bg-slate-950/25 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label={isArabic ? "إجراءات نقطة البيع" : "Point of sale actions"}>
+            <aside className="flex h-full w-[min(88%,360px)] flex-col border-s border-sky-100 bg-white p-4 shadow-[-18px_0_45px_rgba(19,64,96,0.24)]" dir={dir}>
+              <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#2f89c2]">MASDAR POS</p><h2 className="mt-1 text-lg font-black text-[#173c5c]">{isArabic ? "اختصارات التشغيل" : "Operations shortcuts"}</h2><p className="mt-1 text-xs text-slate-500">{isArabic ? "اسحب الشاشة إلى اليمين أو اضغط الإغلاق للعودة إلى السلة." : "Swipe right or close to return to the cart."}</p></div>
+                <button type="button" onClick={() => setMobileActionsOpen(false)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100" aria-label={isArabic ? "إغلاق اختصارات التشغيل" : "Close operations shortcuts"}><X className="h-5 w-5" /></button>
+              </div>
+              <div className="grid gap-3 pt-5">
+                <button type="button" onClick={() => { setMobileActionsOpen(false); navigate(`/masdar-pos/register?terminalId=${activeTerminalId || ""}`); }} className="group flex items-center gap-3 rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 to-white p-4 text-start shadow-sm transition hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#216596] text-white shadow-[0_8px_18px_rgba(33,101,150,0.22)]"><BarChart3 className="h-6 w-6" /></span><span className="min-w-0"><strong className="block text-sm font-black text-[#173c5c]">{isArabic ? "بيانات الوردية" : "Shift data"}</strong><span className="mt-1 block text-[11px] leading-5 text-slate-500">{isArabic ? "ملخص المبيعات والمدفوعات وحالة السجل." : "Sales, payments, and register summary."}</span></span><ArrowLeft className="ms-auto h-4 w-4 shrink-0 text-sky-500 transition group-hover:-translate-x-1" />
+                </button>
+                <button type="button" onClick={() => { setMobileActionsOpen(false); navigate(`/masdar-pos/sales?terminalId=${activeTerminalId || ""}`); }} className="group flex items-center gap-3 rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50 to-white p-4 text-start shadow-sm transition hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-md">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-violet-600 text-white shadow-[0_8px_18px_rgba(124,58,237,0.2)]"><History className="h-6 w-6" /></span><span className="min-w-0"><strong className="block text-sm font-black text-[#173c5c]">{isArabic ? "استعراض المبيعات" : "Review sales"}</strong><span className="mt-1 block text-[11px] leading-5 text-slate-500">{isArabic ? "الوصول السريع إلى سجل مبيعات نقطة البيع." : "Quick access to the POS sales history."}</span></span><ArrowLeft className="ms-auto h-4 w-4 shrink-0 text-violet-500 transition group-hover:-translate-x-1" />
+                </button>
+                <button type="button" onClick={() => { setMobileActionsOpen(false); setDraftsOpen(true); }} className="group flex items-center gap-3 rounded-2xl border border-amber-100 bg-gradient-to-br from-amber-50 to-white p-4 text-start shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md">
+                  <span className="relative grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-amber-500 text-white shadow-[0_8px_18px_rgba(245,158,11,0.22)]"><FileClock className="h-6 w-6" />{draftsQuery.data?.length ? <span className="absolute -end-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-black text-white">{Math.min(99, draftsQuery.data.length)}</span> : null}</span><span className="min-w-0"><strong className="block text-sm font-black text-[#173c5c]">{isArabic ? "الفواتير المعلقة" : "Suspended invoices"}</strong><span className="mt-1 block text-[11px] leading-5 text-slate-500">{isArabic ? "استعادة الفواتير المحفوظة ومتابعة البيع." : "Restore saved invoices and continue selling."}</span></span><ArrowLeft className="ms-auto h-4 w-4 shrink-0 text-amber-500 transition group-hover:-translate-x-1" />
+                </button>
+              </div>
+              <div className="mt-auto rounded-2xl border border-emerald-100 bg-emerald-50 p-3 text-xs leading-5 text-emerald-800"><span className="font-bold">{isArabic ? "نصيحة:" : "Tip:"}</span> {isArabic ? "يمكنك فتح هذه اللوحة في أي وقت بسحب الشاشة من اليمين إلى اليسار." : "Open this panel anytime by swiping from right to left."}</div>
+            </aside>
+          </div>
+        ) : null}
         {referenceDataQuery.isError && isOnline ? (
           <div className="mx-2 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-[9px] text-rose-800" role="alert">
             <span className="min-w-0 truncate">{isArabic ? "تعذر تحميل المنتجات والعملاء. تحقق من الاتصال ثم أعد المحاولة." : "Products and customers could not be loaded. Check the connection and retry."}</span>
