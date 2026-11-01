@@ -4486,9 +4486,11 @@ const ordersRouter = router({
               productId: z.number().int().optional(),
               name: z.string(),
               qty: z.number().int().min(1),
-              price: z.number().min(0),
-              salePrice: z.number().min(0).nullable().optional(),
-              lineTotal: z.number().min(0).optional(),
+	              price: z.number().min(0),
+	              salePrice: z.number().min(0).nullable().optional(),
+	              unitLabel: z.string().trim().max(40).optional().nullable(),
+	              unitFactor: z.number().positive().max(9999999).optional(),
+	              lineTotal: z.number().min(0).optional(),
             })
           )
           .optional(),
@@ -4659,6 +4661,25 @@ const ordersRouter = router({
               .catch(() => null);
             if (!product) return item;
             const basePrice = Number(product.price);
+            const baseUnitLabel = product.unitLabel?.trim() || "وحدة";
+            const requestedUnitLabel = item.unitLabel?.trim() || baseUnitLabel;
+            let unitFactor = 1;
+            let selectedUnitPrice = basePrice;
+            const isAlternativeUnit = requestedUnitLabel !== baseUnitLabel;
+            if (isAlternativeUnit) {
+              let conversions: Array<{ label?: string; factor?: number; price?: number | null }> = [];
+              try {
+                conversions = product.unitConversions ? JSON.parse(product.unitConversions) : [];
+              } catch {
+                conversions = [];
+              }
+              const conversion = conversions.find(entry => entry.label?.trim() === requestedUnitLabel);
+              if (!conversion || Number(conversion.factor) <= 0) {
+                throw new TRPCError({ code: "BAD_REQUEST", message: `وحدة الصنف المحددة غير متاحة للصنف "${product.name}"` });
+              }
+              unitFactor = Number(conversion.factor);
+              selectedUnitPrice = conversion.price == null ? round3(basePrice * unitFactor) : Number(conversion.price);
+            }
             // فرض الحد الأقصى للكمية المسموح بها في الطلب الواحد (لمنع استنزاف العرض)
             if (product.maxPerOrder != null && item.qty > product.maxPerOrder) {
               throw new TRPCError({
@@ -4678,12 +4699,13 @@ const ordersRouter = router({
                   )
                 : null;
             const saleActive =
+              !isAlternativeUnit &&
               !promoBlockedToday &&
               product.salePrice != null &&
               (!product.saleEndsAt ||
                 new Date(product.saleEndsAt).getTime() > Date.now()) &&
               (saleRemaining == null || saleRemaining > 0);
-            const tiers = promoBlockedToday
+            const tiers = isAlternativeUnit || promoBlockedToday
               ? null
               : parseTiers(product.tierPrices);
             let lineTotal: number;
@@ -4708,11 +4730,11 @@ const ordersRouter = router({
                   (item.qty - saleUnits) * basePrice
               );
             } else {
-              lineTotal = round3(item.qty * basePrice);
+              lineTotal = round3(item.qty * (isAlternativeUnit ? selectedUnitPrice : basePrice));
             }
             const avgUnit = round3(lineTotal / item.qty);
             // تسجيل الاستفادة من التسعير الترويجي في سجل العروض
-            const fullBase = round3(item.qty * basePrice);
+            const fullBase = round3(item.qty * (isAlternativeUnit ? selectedUnitPrice : basePrice));
             if (lineTotal < fullBase) {
               usageRows.push({
                 customerId: session.userId,
@@ -4727,8 +4749,10 @@ const ordersRouter = router({
             }
             return {
               ...item,
-              price: basePrice,
+              price: isAlternativeUnit ? selectedUnitPrice : basePrice,
               salePrice: avgUnit !== basePrice ? avgUnit : null,
+              unitLabel: requestedUnitLabel,
+              unitFactor,
               lineTotal,
               taxCategory: product.taxCategory ?? "vat",
               taxType: product.taxType ?? "inclusive",

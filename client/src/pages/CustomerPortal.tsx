@@ -1626,6 +1626,10 @@ type CartItem = {
   maxPerOrder: number | null;
   /** هل استفاد العميل اليوم من عرض هذا الصنف؟ (يُحسب بالسعر الأساسي) */
   promoUsedToday: boolean;
+  unitLabel: string;
+  unitFactor: number;
+  unitPrice: number;
+  unitOptions: { label: string; factor: number; price: number | null }[];
 };
 
 /**
@@ -1664,6 +1668,27 @@ const cartAvgUnit = (i: {
   qty: number;
   saleRemaining?: number | null;
 }) => (i.qty > 0 ? round3(cartLineTotal(i) / i.qty) : i.price);
+
+const parseCustomerUnitOptions = (
+  unitLabel: string | null | undefined,
+  basePrice: number,
+  rawConversions: string | null | undefined
+) => {
+  const options = [{ label: unitLabel?.trim() || "وحدة", factor: 1, price: basePrice }];
+  try {
+    const conversions = rawConversions ? JSON.parse(rawConversions) as Array<{ label?: string; factor?: number; price?: number | null }> : [];
+    for (const conversion of conversions) {
+      const label = conversion.label?.trim();
+      const factor = Number(conversion.factor);
+      if (label && factor > 0 && !options.some((option) => option.label === label)) {
+        options.push({ label, factor, price: conversion.price == null ? round3(basePrice * factor) : Number(conversion.price) });
+      }
+    }
+  } catch {
+    // تجاهل إعداد وحدات قديم غير صالح، وتبقى الوحدة الأساسية متاحة.
+  }
+  return options;
+};
 
 /** هل العرض الخاص فعّال الآن؟ (يعود السعر الأصلي تلقائياً بعد الانقضاء) */
 const isSaleActive = (
@@ -1900,9 +1925,11 @@ function StoreTab({
     saleOncePerDay?: boolean;
     maxPerOrder?: number | null;
     stockQuantity: number | null;
-    imageUrl: string | null;
-    tierPrices: string | null;
-  }) => {
+	    imageUrl: string | null;
+	    tierPrices: string | null;
+	    unitLabel?: string | null;
+	    unitConversions?: string | null;
+	  }) => {
     const promoUsedToday = !!p.saleOncePerDay && usedPromoIds.has(p.id);
     const saleOn = !promoUsedToday && isSaleActive(p, Date.now());
     setCart((c) => {
@@ -1934,11 +1961,31 @@ function StoreTab({
             saleOn && p.saleQuantity != null
               ? Math.max(p.saleQuantity - (p.saleSoldCount ?? 0), 0)
               : null,
-          maxPerOrder: p.maxPerOrder ?? null,
-          promoUsedToday,
-        },
+	          maxPerOrder: p.maxPerOrder ?? null,
+	          promoUsedToday,
+	          unitLabel: p.unitLabel?.trim() || "وحدة",
+	          unitFactor: 1,
+	          unitPrice: Number(p.price),
+	          unitOptions: parseCustomerUnitOptions(p.unitLabel, Number(p.price), p.unitConversions),
+	        },
       ];
     });
+  };
+
+  const changeUnit = (id: number, label: string) => {
+    setCart((current) => current.map((item) => {
+      if (item.id !== id) return item;
+      const selected = item.unitOptions.find((option) => option.label === label) ?? item.unitOptions[0];
+      return {
+        ...item,
+        unitLabel: selected.label,
+        unitFactor: selected.factor,
+        unitPrice: selected.price ?? round3(item.price * selected.factor),
+        price: selected.price ?? round3(item.price * selected.factor),
+        salePrice: selected.factor === 1 ? item.salePrice : null,
+        tiers: selected.factor === 1 ? item.tiers : null,
+      };
+    }));
   };
 
   const changeQty = (id: number, delta: number) => {
@@ -2170,9 +2217,11 @@ function StoreTab({
         name: i.name,
         qty: i.qty,
         price: i.price,
-        salePrice: cartAvgUnit(i) !== i.price ? cartAvgUnit(i) : i.salePrice,
-        lineTotal: cartLineTotal(i),
-      })),
+	        salePrice: cartAvgUnit(i) !== i.price ? cartAvgUnit(i) : i.salePrice,
+	        lineTotal: cartLineTotal(i),
+	        unitLabel: i.unitLabel,
+	        unitFactor: i.unitFactor,
+	      })),
     });
   };
 
@@ -2768,9 +2817,27 @@ function StoreTab({
                         </div>
                       )}
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold line-clamp-1">{i.name}</p>
-                      <p className="text-xs font-bold" dir="ltr">
+	                    <div className="flex-1 min-w-0">
+	                      <p className="text-sm font-semibold line-clamp-1">{i.name}</p>
+	                      {i.unitOptions.length > 1 ? (
+	                        <label className="mt-1 flex items-center gap-1.5 text-[10px] font-semibold text-violet-700">
+	                          <span className="shrink-0">الوحدة:</span>
+	                          <select
+	                            value={i.unitLabel}
+	                            onChange={(event) => changeUnit(i.id, event.target.value)}
+	                            className="min-w-0 flex-1 rounded-md border border-violet-200 bg-white px-1.5 py-1 text-[11px] font-bold text-slate-700 outline-none focus:ring-2 focus:ring-violet-300"
+	                          >
+	                            {i.unitOptions.map((option) => (
+	                              <option key={option.label} value={option.label}>
+	                                {option.label} · {(option.price ?? i.price).toFixed(3)} {t("currencyBHD")}
+	                              </option>
+	                            ))}
+	                          </select>
+	                        </label>
+                      ) : (
+                        <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">الوحدة: {i.unitLabel}</p>
+                      )}
+	                      <p className="text-xs font-bold" dir="ltr">
                         <span
                           className={
                             cartAvgUnit(i) < i.price
@@ -2864,8 +2931,8 @@ function StoreTab({
               <div className="rounded-xl border border-violet-100 divide-y divide-violet-50 overflow-hidden">
                 {cart.map((i) => (
                   <div key={i.id} className="flex items-center justify-between gap-2 px-3 py-2 bg-violet-50/30">
-                    <span className="text-sm line-clamp-1">
-                      {i.name} <span className="text-muted-foreground text-xs">× {i.qty}</span>
+	                    <span className="text-sm line-clamp-1">
+	                      {i.name} <span className="text-muted-foreground text-xs">· {i.unitLabel} × {i.qty}</span>
                     </span>
                     <span className="text-sm font-semibold shrink-0" dir="ltr">
                       {cartLineTotal(i).toFixed(3)} {t("currencyBHD")}
