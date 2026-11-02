@@ -40,14 +40,19 @@ describe("Masdar external integration API", () => {
     expect(routerSource).toContain("لن يتم عرضه مرة أخرى");
   });
 
-  it("requires idempotency keys for external sales and purchases", () => {
+  it("requires idempotency keys for external sales, purchases, customers and suppliers", () => {
     expect(apiSource).toContain('router.post("/sales", requireScope("write:sales")');
     expect(apiSource).toContain('router.post("/purchases", requireScope("write:purchases")');
+    expect(apiSource).toContain('router.post("/customers", requireScope("write:customers")');
+    expect(apiSource).toContain('router.post("/suppliers", requireScope("write:suppliers")');
     expect(apiSource).toContain('req.header("idempotency-key")');
     expect(apiSource).toContain('"IDEMPOTENCY_KEY_REQUIRED"');
     expect(apiSource).toContain('"IDEMPOTENCY_CONFLICT"');
     expect(apiSource).toContain('"IDEMPOTENCY_IN_PROGRESS"');
     expect(apiSource).toContain('"Idempotent-Replayed"');
+    expect(apiSource).toContain('"customers.upsert"');
+    expect(apiSource).toContain('"suppliers.upsert"');
+    expect(apiSource).toContain("getCustomerByPhone");
     expect(schemaSource).toContain('keyOperationUnique: uniqueIndex("integration_idempotency_key_operation_unique")');
     expect(schemaSource).toContain('status: mysqlEnum("status", ["processing", "completed", "failed"])');
   });

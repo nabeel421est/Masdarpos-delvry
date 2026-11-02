@@ -1,7 +1,8 @@
 import type { Express, NextFunction, Request, Response } from "express";
 import express from "express";
+import * as bcrypt from "bcryptjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import * as db from "./db";
 import {
@@ -30,6 +31,8 @@ export const INTEGRATION_SCOPES = [
   "read:rewards",
   "write:sales",
   "write:purchases",
+  "write:customers",
+  "write:suppliers",
 ] as const;
 export type IntegrationScope = (typeof INTEGRATION_SCOPES)[number];
 
@@ -177,15 +180,34 @@ const externalPurchaseSchema = z.object({
   notes: z.string().trim().max(2000).nullable().optional(),
   items: z.array(z.object({ productId: z.number().int().positive(), quantity: z.number().int().positive().max(999999), purchaseUnitLabel: z.string().trim().max(40).nullable().optional(), unitCost: z.number().finite().nonnegative().nullable().optional() })).min(1).max(500),
 });
+const externalCustomerSchema = z.object({
+  name: z.string().trim().min(1).max(255),
+  phone: z.string().trim().min(3).max(20),
+  preferredLanguage: z.enum(["ar", "en"]).default("ar"),
+  country: z.string().trim().max(100).nullable().optional(),
+  city: z.string().trim().max(100).nullable().optional(),
+  area: z.string().trim().max(100).nullable().optional(),
+  address: z.string().trim().max(500).nullable().optional(),
+  hasDeferredAccount: z.boolean().optional(),
+  deferredCreditLimit: z.number().finite().nonnegative().optional(),
+});
+const externalSupplierSchema = z.object({
+  productId: z.number().int().positive(),
+  supplierName: z.string().trim().min(1).max(200),
+  phone: z.string().trim().max(40).nullable().optional(),
+  supplierCode: z.string().trim().max(100).nullable().optional(),
+  notes: z.string().trim().max(500).nullable().optional(),
+  isPrimary: z.boolean().optional(),
+});
 
 const openApiResources = ["customers", "products", "inventory", "sales", "purchases", "suppliers", "promotions", "rewards"] as const;
 const openApiDocument = {
-  openapi: "3.0.3", info: { title: "Masdar Integration API", version: "1.1.0", description: "Masdar synchronization API with idempotent sales and purchase writes." },
+  openapi: "3.0.3", info: { title: "Masdar Integration API", version: "1.2.0", description: "Masdar synchronization API with idempotent customer, supplier, sales and purchase writes." },
   servers: [{ url: "/api/v1" }], security: [{ bearerAuth: [] }],
   components: { securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "msk_live_*" } } },
   paths: Object.fromEntries(openApiResources.map(resource => {
     const path: { get: Record<string, unknown>; post?: Record<string, unknown> } = { get: { summary: `List ${resource}`, parameters: [{ name: "updatedSince", in: "query", schema: { type: "string", format: "date-time" } }, { name: "limit", in: "query", schema: { type: "integer", maximum: 500 } }], responses: { "200": { description: "Paginated data" }, "401": { description: "Unauthorized" }, "403": { description: "Insufficient scope" } } } };
-    if (resource === "sales" || resource === "purchases") path.post = { summary: `Create idempotent ${resource}`, requiredHeaders: ["Authorization", "Idempotency-Key"], responses: { "201": { description: "Created" }, "409": { description: "Conflict or request in progress" }, "428": { description: "Idempotency-Key required" } } };
+    if (resource === "sales" || resource === "purchases" || resource === "customers" || resource === "suppliers") path.post = { summary: `Create idempotent ${resource}`, requiredHeaders: ["Authorization", "Idempotency-Key"], responses: { "201": { description: "Created" }, "409": { description: "Conflict or request in progress" }, "428": { description: "Idempotency-Key required" } } };
     return [`/${resource}`, path];
   })),
 };
@@ -200,6 +222,21 @@ export function registerExternalApiRoutes(app: Express) {
     const since = updatedSince(req); const conditions = since ? [gt(customers.updatedAt, since)] : [];
     const items = await database.select({ id: customers.id, name: customers.name, phone: customers.phone, preferredLanguage: customers.preferredLanguage, country: customers.country, city: customers.city, area: customers.area, hasDeferredAccount: customers.hasDeferredAccount, deferredBalance: customers.deferredBalance, deferredCreditLimit: customers.deferredCreditLimit, rewardPoints: customers.rewardPoints, createdAt: customers.createdAt, updatedAt: customers.updatedAt }).from(customers).where(conditions.length ? and(...conditions) : undefined).orderBy(customers.updatedAt, customers.id).limit(queryLimit(req));
     success(res, items, items.length ? items[items.length - 1].updatedAt : null);
+  });
+  router.post("/customers", requireScope("write:customers"), async (req, res) => {
+    await runIdempotent(req, res, "customers.upsert", async () => {
+      const input = externalCustomerSchema.parse(req.body);
+      const database = await db.getDb(); if (!database) throw new Error("Database unavailable");
+      const existing = await db.getCustomerByPhone(input.phone);
+      const values = { name: input.name, phone: input.phone, preferredLanguage: input.preferredLanguage, country: input.country ?? null, city: input.city ?? null, area: input.area ?? null, hasDeferredAccount: input.hasDeferredAccount ?? false, deferredCreditLimit: (input.deferredCreditLimit ?? 0).toFixed(3) };
+      if (existing) {
+        await database.update(customers).set(values).where(eq(customers.id, existing.id));
+        return { status: 200, body: { ok: true, data: { id: existing.id, created: false, updated: true }, meta: { idempotencyKey: req.header("idempotency-key") } } };
+      }
+      const passwordHash = await bcrypt.hash(randomUUID(), 10);
+      const result = await database.insert(customers).values({ ...values, passwordHash });
+      return { status: 201, body: { ok: true, data: { id: Number(result[0].insertId), created: true, updated: false }, meta: { idempotencyKey: req.header("idempotency-key") } } };
+    });
   });
   router.get("/products", requireScope("read:products"), async (req, res) => {
     const database = await db.getDb(); if (!database) return failure(res, 503, "DATABASE_UNAVAILABLE", "Database unavailable");
@@ -256,6 +293,19 @@ export function registerExternalApiRoutes(app: Express) {
     const since = updatedSince(req); const conditions = since ? [gt(storeProductSuppliers.updatedAt, since)] : [];
     const items = await database.select({ id: storeProductSuppliers.id, productId: storeProductSuppliers.productId, supplierName: storeProductSuppliers.supplierName, phone: storeProductSuppliers.phone, supplierCode: storeProductSuppliers.supplierCode, isPrimary: storeProductSuppliers.isPrimary, createdAt: storeProductSuppliers.createdAt, updatedAt: storeProductSuppliers.updatedAt }).from(storeProductSuppliers).where(conditions.length ? and(...conditions) : undefined).orderBy(desc(storeProductSuppliers.updatedAt), desc(storeProductSuppliers.id)).limit(queryLimit(req));
     success(res, items, items.length ? items[items.length - 1].updatedAt : null);
+  });
+  router.post("/suppliers", requireScope("write:suppliers"), async (req, res) => {
+    await runIdempotent(req, res, "suppliers.upsert", async () => {
+      const input = externalSupplierSchema.parse(req.body);
+      const database = await db.getDb(); if (!database) throw new Error("Database unavailable");
+      const [product] = await database.select({ id: storeProducts.id }).from(storeProducts).where(eq(storeProducts.id, input.productId)).limit(1);
+      if (!product) throw new Error("Product not found");
+      const duplicateConditions = [eq(storeProductSuppliers.productId, input.productId), eq(storeProductSuppliers.supplierName, input.supplierName), input.phone ? eq(storeProductSuppliers.phone, input.phone) : isNull(storeProductSuppliers.phone), input.supplierCode ? eq(storeProductSuppliers.supplierCode, input.supplierCode) : isNull(storeProductSuppliers.supplierCode)];
+      const [existing] = await database.select({ id: storeProductSuppliers.id }).from(storeProductSuppliers).where(and(...duplicateConditions)).limit(1);
+      if (existing) return { status: 200, body: { ok: true, data: { id: existing.id, created: false, duplicate: true }, meta: { idempotencyKey: req.header("idempotency-key") } } };
+      const result = await database.insert(storeProductSuppliers).values({ productId: input.productId, supplierName: input.supplierName, phone: input.phone ?? null, supplierCode: input.supplierCode ?? null, notes: input.notes ?? null, isPrimary: input.isPrimary ?? false });
+      return { status: 201, body: { ok: true, data: { id: Number(result[0].insertId), created: true, duplicate: false }, meta: { idempotencyKey: req.header("idempotency-key") } } };
+    });
   });
   router.get("/promotions", requireScope("read:promotions"), async (req, res) => {
     const database = await db.getDb(); if (!database) return failure(res, 503, "DATABASE_UNAVAILABLE", "Database unavailable");
