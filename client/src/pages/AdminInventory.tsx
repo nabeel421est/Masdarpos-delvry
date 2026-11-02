@@ -2,6 +2,7 @@ import AdminLayout from "@/components/AdminLayout";
 import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
 import { DataTableToolbar } from "@/components/DataTableToolbar";
 import NegativeStockSalesReport from "@/components/NegativeStockSalesReport";
+import UnitConsumptionReport from "@/components/UnitConsumptionReport";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -46,6 +47,7 @@ import {
   Plus,
   Printer,
   RefreshCw,
+  Scale,
   ShoppingCart,
   Trash2,
   Truck,
@@ -83,7 +85,7 @@ type ProductCatalogImportRow = {
 };
 
 const emptyPurchaseLine = (): PurchaseLine => ({ productId: "", quantity: "", purchaseUnitLabel: "", unitCost: "" });
-const inventoryTabs = ["overview", "movements", "negativeSales", "purchases", "count"] as const;
+const inventoryTabs = ["overview", "movements", "negativeSales", "unitConsumption", "purchases", "count"] as const;
 
 export function inventoryTabFromSearch(search: string): (typeof inventoryTabs)[number] {
   try {
@@ -733,6 +735,7 @@ export default function AdminInventory() {
             <TabsTrigger value="overview" className="rounded-xl px-4 py-2.5 gap-2"><PackageOpen className="h-4 w-4" />{t("inventoryOverview")}</TabsTrigger>
             <TabsTrigger value="movements" className="rounded-xl px-4 py-2.5 gap-2"><History className="h-4 w-4" />{t("inventoryMovements")}</TabsTrigger>
             <TabsTrigger value="negativeSales" className="rounded-xl px-4 py-2.5 gap-2"><PackageX className="h-4 w-4" />{language === "ar" ? "مبيعات الرصيد السالب" : "Negative stock sales"}</TabsTrigger>
+            <TabsTrigger value="unitConsumption" className="rounded-xl px-4 py-2.5 gap-2"><Scale className="h-4 w-4" />{language === "ar" ? "استهلاك الوحدات" : "Unit consumption"}</TabsTrigger>
             <TabsTrigger value="purchases" className="rounded-xl px-4 py-2.5 gap-2"><Truck className="h-4 w-4" />{t("inventoryPurchaseOrders")}</TabsTrigger>
             <TabsTrigger value="count" className="rounded-xl px-4 py-2.5 gap-2"><ClipboardCheck className="h-4 w-4" />{t("inventoryCountAndAdjust")}</TabsTrigger>
           </TabsList>
@@ -804,6 +807,10 @@ export default function AdminInventory() {
 
           <TabsContent value="negativeSales" className="m-0">
             <NegativeStockSalesReport />
+          </TabsContent>
+
+          <TabsContent value="unitConsumption" className="m-0">
+            <UnitConsumptionReport />
           </TabsContent>
 
           <TabsContent value="purchases" className="m-0 space-y-4">

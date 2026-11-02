@@ -27,7 +27,7 @@ describe("ضوابط مخزون وبيع POS", () => {
     expect(routersSource).toContain('"pos_sell_negative_stock",');
     expect(settingsSource).toContain('"pos_sell_negative_stock"');
     expect(dbSource).toContain("const soldQuantity = options?.allowNegative");
-    expect(dbSource).toContain(": Math.min(item.qty, quantityBefore);");
+    expect(dbSource).toContain(": Math.min(requestedBaseQuantity, quantityBefore);");
     expect(routersSource).toContain("allowNegative: hasAdminPermission(ctx.admin, \"pos_sell_negative_stock\")");
   });
 });

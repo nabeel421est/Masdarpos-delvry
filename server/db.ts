@@ -6306,6 +6306,104 @@ export type StoreSalesRow = {
   ordersCount: number;
 };
 
+export type StoreUnitConsumptionRow = {
+  productId: number | null;
+  name: string;
+  unitLabel: string;
+  unitFactor: number;
+  soldQuantity: number;
+  baseQuantityConsumed: number;
+  revenue: number;
+  ordersCount: number;
+};
+
+/** تقرير حركة وحدات المتجر: يوضح الوحدة المباعة وما استهلكته من الوحدة الأساسية. */
+export async function getStoreUnitConsumptionReport(
+  from: Date | null,
+  to: Date | null,
+  productId?: number | null,
+) {
+  const db = await getDb();
+  if (!db) {
+    return {
+      totalOrders: 0,
+      totalSoldQuantity: 0,
+      totalBaseQuantityConsumed: 0,
+      totalRevenue: 0,
+      rows: [] as StoreUnitConsumptionRow[],
+    };
+  }
+  const conditions = [isNotNull(orders.storeItems), ne(orders.status, "cancelled")];
+  if (from) conditions.push(gte(orders.createdAt, from));
+  if (to) conditions.push(lte(orders.createdAt, to));
+  const orderRows = await db
+    .select({ id: orders.id, storeItems: orders.storeItems })
+    .from(orders)
+    .where(and(...conditions));
+
+  const grouped = new Map<string, StoreUnitConsumptionRow>();
+  let totalSoldQuantity = 0;
+  let totalBaseQuantityConsumed = 0;
+  let totalRevenue = 0;
+  for (const order of orderRows) {
+    let items: Array<{
+      productId?: number | null;
+      name: string;
+      qty: number;
+      price?: number;
+      salePrice?: number | null;
+      lineTotal?: number | null;
+      unitLabel?: string | null;
+      unitFactor?: number | null;
+    }>;
+    try {
+      items = JSON.parse(order.storeItems || "[]");
+    } catch {
+      continue;
+    }
+    for (const item of items) {
+      if (productId != null && item.productId !== productId) continue;
+      const soldQuantity = Number(item.qty) || 0;
+      if (soldQuantity <= 0) continue;
+      const unitFactor = Number(item.unitFactor) > 0 ? Number(item.unitFactor) : 1;
+      const baseQuantityConsumed = soldQuantity * unitFactor;
+      const revenue = Number(item.lineTotal ?? (item.salePrice ?? item.price ?? 0) * soldQuantity) || 0;
+      const unitLabel = item.unitLabel?.trim() || "الوحدة الأساسية";
+      const key = `${item.productId ?? item.name}::${unitLabel}::${unitFactor}`;
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.soldQuantity += soldQuantity;
+        existing.baseQuantityConsumed += baseQuantityConsumed;
+        existing.revenue += revenue;
+        existing.ordersCount += 1;
+      } else {
+        grouped.set(key, {
+          productId: item.productId ?? null,
+          name: item.name,
+          unitLabel,
+          unitFactor,
+          soldQuantity,
+          baseQuantityConsumed,
+          revenue,
+          ordersCount: 1,
+        });
+      }
+      totalSoldQuantity += soldQuantity;
+      totalBaseQuantityConsumed += baseQuantityConsumed;
+      totalRevenue += revenue;
+    }
+  }
+  const round3 = (value: number) => Math.round(value * 1000) / 1000;
+  return {
+    totalOrders: orderRows.length,
+    totalSoldQuantity: round3(totalSoldQuantity),
+    totalBaseQuantityConsumed: round3(totalBaseQuantityConsumed),
+    totalRevenue: round3(totalRevenue),
+    rows: Array.from(grouped.values())
+      .map(row => ({ ...row, revenue: round3(row.revenue), baseQuantityConsumed: round3(row.baseQuantityConsumed) }))
+      .sort((a, b) => b.baseQuantityConsumed - a.baseQuantityConsumed),
+  };
+}
 // ==================== تصنيفات المتجر ====================
 
 /** جميع التصنيفات (للوحة الإدارة) */

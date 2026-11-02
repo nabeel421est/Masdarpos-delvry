@@ -463,6 +463,23 @@ export const storeRouter = router({
       );
     }),
 
+  /** تقرير الوحدات المباعة والكمية الأساسية المستهلكة لكل صنف */
+  unitConsumptionReport: adminSessionProcedure
+    .input(
+      z.object({
+        fromTs: z.number().int().optional().nullable(),
+        toTs: z.number().int().optional().nullable(),
+        productId: z.number().int().optional().nullable(),
+      })
+    )
+    .query(async ({ input }) => {
+      return db.getStoreUnitConsumptionReport(
+        input.fromTs != null ? new Date(input.fromTs) : null,
+        input.toTs != null ? new Date(input.toTs) : null,
+        input.productId ?? null,
+      );
+    }),
+
   /** تقرير استفادة العملاء من العروض اليومية — اسم العميل والصنف والكمية والوفر والتاريخ */
   saleUsageReport: adminSessionProcedure
     .input(
