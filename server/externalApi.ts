@@ -2,7 +2,7 @@ import type { Express, NextFunction, Request, Response } from "express";
 import express from "express";
 import * as bcrypt from "bcryptjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import * as db from "./db";
 import {
@@ -33,6 +33,8 @@ export const INTEGRATION_SCOPES = [
   "write:purchases",
   "write:customers",
   "write:suppliers",
+  "write:products",
+  "write:inventory",
 ] as const;
 export type IntegrationScope = (typeof INTEGRATION_SCOPES)[number];
 
@@ -199,15 +201,39 @@ const externalSupplierSchema = z.object({
   notes: z.string().trim().max(500).nullable().optional(),
   isPrimary: z.boolean().optional(),
 });
+const externalProductSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  nameEn: z.string().trim().max(200).nullable().optional(),
+  productCode: z.string().trim().max(100).nullable().optional(),
+  barcode: z.string().trim().max(64).nullable().optional(),
+  price: z.number().finite().nonnegative(),
+  salePrice: z.number().finite().nonnegative().nullable().optional(),
+  unitLabel: z.string().trim().max(40).nullable().optional(),
+  purchaseUnitLabel: z.string().trim().max(40).nullable().optional(),
+  costPrice: z.number().finite().nonnegative().nullable().optional(),
+  taxCategory: z.enum(["vat", "excise", "exempt"]).optional(),
+  taxType: z.enum(["inclusive", "exclusive", "exempt"]).optional(),
+  category: z.string().trim().max(100).nullable().optional(),
+  unitConversions: z.string().max(10000).nullable().optional(),
+  isActive: z.boolean().optional(),
+}).refine(input => Boolean(input.productCode?.trim() || input.barcode?.trim()), "productCode or barcode is required for safe synchronization");
+const externalInventorySchema = z.object({
+  productId: z.number().int().positive().optional(),
+  productCode: z.string().trim().max(100).optional(),
+  barcode: z.string().trim().max(64).optional(),
+  mode: z.enum(["set", "adjust"]).default("set"),
+  quantity: z.number().int(),
+  note: z.string().trim().max(500).nullable().optional(),
+}).refine(input => Boolean(input.productId || input.productCode || input.barcode), "productId, productCode or barcode is required").refine(input => input.mode === "adjust" ? input.quantity !== 0 : input.quantity >= 0, "Invalid inventory quantity");
 
 const openApiResources = ["customers", "products", "inventory", "sales", "purchases", "suppliers", "promotions", "rewards"] as const;
 const openApiDocument = {
-  openapi: "3.0.3", info: { title: "Masdar Integration API", version: "1.2.0", description: "Masdar synchronization API with idempotent customer, supplier, sales and purchase writes." },
+  openapi: "3.0.3", info: { title: "Masdar Integration API", version: "1.3.0", description: "Masdar synchronization API with idempotent product, inventory, customer, supplier, sales and purchase writes." },
   servers: [{ url: "/api/v1" }], security: [{ bearerAuth: [] }],
   components: { securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "msk_live_*" } } },
   paths: Object.fromEntries(openApiResources.map(resource => {
     const path: { get: Record<string, unknown>; post?: Record<string, unknown> } = { get: { summary: `List ${resource}`, parameters: [{ name: "updatedSince", in: "query", schema: { type: "string", format: "date-time" } }, { name: "limit", in: "query", schema: { type: "integer", maximum: 500 } }], responses: { "200": { description: "Paginated data" }, "401": { description: "Unauthorized" }, "403": { description: "Insufficient scope" } } } };
-    if (resource === "sales" || resource === "purchases" || resource === "customers" || resource === "suppliers") path.post = { summary: `Create idempotent ${resource}`, requiredHeaders: ["Authorization", "Idempotency-Key"], responses: { "201": { description: "Created" }, "409": { description: "Conflict or request in progress" }, "428": { description: "Idempotency-Key required" } } };
+    if (["sales", "purchases", "customers", "suppliers", "products", "inventory"].includes(resource)) path.post = { summary: `Create idempotent ${resource}`, requiredHeaders: ["Authorization", "Idempotency-Key"], responses: { "200": { description: "Updated or synchronized" }, "201": { description: "Created" }, "409": { description: "Conflict or request in progress" }, "428": { description: "Idempotency-Key required" } } };
     return [`/${resource}`, path];
   })),
 };
@@ -244,11 +270,41 @@ export function registerExternalApiRoutes(app: Express) {
     const items = await database.select({ id: storeProducts.id, name: storeProducts.name, nameEn: storeProducts.nameEn, productCode: storeProducts.productCode, barcode: storeProducts.barcode, price: storeProducts.price, salePrice: storeProducts.salePrice, saleUnitLabel: storeProducts.saleUnitLabel, unitLabel: storeProducts.unitLabel, unitConversions: storeProducts.unitConversions, category: storeProducts.category, isActive: storeProducts.isActive, createdAt: storeProducts.createdAt, updatedAt: storeProducts.updatedAt }).from(storeProducts).where(conditions.length ? and(...conditions) : undefined).orderBy(storeProducts.updatedAt, storeProducts.id).limit(queryLimit(req));
     success(res, items, items.length ? items[items.length - 1].updatedAt : null);
   });
+  router.post("/products", requireScope("write:products"), async (req, res) => {
+    await runIdempotent(req, res, "products.upsert", async () => {
+      const input = externalProductSchema.parse(req.body);
+      const database = await db.getDb(); if (!database) throw new Error("Database unavailable");
+      const productCode = input.productCode?.trim() || null;
+      const barcode = input.barcode?.trim() || null;
+      const [existingByCode] = productCode ? await database.select().from(storeProducts).where(eq(storeProducts.productCode, productCode)).limit(1) : [];
+      const [existingByBarcode] = barcode ? await database.select().from(storeProducts).where(eq(storeProducts.barcode, barcode)).limit(1) : [];
+      if (existingByCode && existingByBarcode && existingByCode.id !== existingByBarcode.id) throw new Error("productCode and barcode belong to different products");
+      const existing = existingByCode ?? existingByBarcode;
+      const values = { name: input.name, nameEn: input.nameEn ?? null, productCode, barcode, price: input.price.toFixed(3), salePrice: input.salePrice == null ? null : input.salePrice.toFixed(3), unitLabel: input.unitLabel ?? null, purchaseUnitLabel: input.purchaseUnitLabel ?? null, costPrice: input.costPrice == null ? null : input.costPrice.toFixed(3), taxCategory: input.taxCategory ?? "vat" as const, taxType: input.taxType ?? "inclusive" as const, category: input.category ?? null, unitConversions: input.unitConversions ?? null, isActive: input.isActive ?? false };
+      if (existing) {
+        await database.update(storeProducts).set(values).where(eq(storeProducts.id, existing.id));
+        return { status: 200, body: { ok: true, data: { id: existing.id, created: false, updated: true }, meta: { idempotencyKey: req.header("idempotency-key") } } };
+      }
+      const result = await database.insert(storeProducts).values(values);
+      return { status: 201, body: { ok: true, data: { id: Number(result[0].insertId), created: true, updated: false }, meta: { idempotencyKey: req.header("idempotency-key") } } };
+    });
+  });
   router.get("/inventory", requireScope("read:inventory"), async (req, res) => {
     const database = await db.getDb(); if (!database) return failure(res, 503, "DATABASE_UNAVAILABLE", "Database unavailable");
     const since = updatedSince(req); const conditions = [isNotNull(storeProducts.stockQuantity), ...(since ? [gt(storeProducts.updatedAt, since)] : [])];
     const items = await database.select({ id: storeProducts.id, productCode: storeProducts.productCode, name: storeProducts.name, unitLabel: storeProducts.unitLabel, stockQuantity: storeProducts.stockQuantity, reorderPoint: storeProducts.reorderPoint, updatedAt: storeProducts.updatedAt }).from(storeProducts).where(and(...conditions)).orderBy(storeProducts.updatedAt, storeProducts.id).limit(queryLimit(req));
     success(res, items, items.length ? items[items.length - 1].updatedAt : null);
+  });
+  router.post("/inventory", requireScope("write:inventory"), async (req, res) => {
+    await runIdempotent(req, res, "inventory.sync", async () => {
+      const input = externalInventorySchema.parse(req.body);
+      const database = await db.getDb(); if (!database) throw new Error("Database unavailable");
+      const conditions = input.productId ? eq(storeProducts.id, input.productId) : or(input.productCode ? eq(storeProducts.productCode, input.productCode) : undefined, input.barcode ? eq(storeProducts.barcode, input.barcode) : undefined);
+      const [product] = await database.select({ id: storeProducts.id }).from(storeProducts).where(conditions).limit(1);
+      if (!product) throw new Error("Product not found");
+      const result = input.mode === "set" ? await db.setInventoryCount({ productId: product.id, countedQuantity: input.quantity, note: input.note }) : await db.adjustStoreStock({ productId: product.id, quantityChange: input.quantity, note: input.note });
+      return { status: 200, body: { ok: true, data: result, meta: { idempotencyKey: req.header("idempotency-key") } } };
+    });
   });
   router.get("/sales", requireScope("read:sales"), async (req, res) => {
     const database = await db.getDb(); if (!database) return failure(res, 503, "DATABASE_UNAVAILABLE", "Database unavailable");

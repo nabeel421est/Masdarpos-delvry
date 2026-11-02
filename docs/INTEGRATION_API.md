@@ -32,6 +32,8 @@ Authorization: Bearer msk_live_...
 - `write:purchases` إنشاء أوامر شراء واردة من نظام خارجي
 - `write:customers` إنشاء أو تحديث العملاء عبر رقم الهاتف
 - `write:suppliers` إنشاء المورد المرتبط بالصنف مع منع التكرار الطبيعي
+- `write:products` إنشاء أو تحديث الأصناف عبر كود الصنف أو الباركود
+- `write:inventory` تحديث الرصيد أو تطبيق تسوية مخزون مسجلة
 
 ## المسارات
 
@@ -49,11 +51,13 @@ Authorization: Bearer msk_live_...
 | `POST /purchases` | `write:purchases` | إنشاء أمر شراء وبنوده |
 | `POST /customers` | `write:customers` | إنشاء أو تحديث عميل بالمفتاح والهاتف |
 | `POST /suppliers` | `write:suppliers` | إنشاء مورد مرتبط بصنف مع مطابقة الاسم والهاتف والكود |
+| `POST /products` | `write:products` | إنشاء أو تحديث صنف بالمطابقة على كود الصنف أو الباركود |
+| `POST /inventory` | `write:inventory` | ضبط الرصيد أو تطبيق فرق مخزون مع سجل حركة |
 | `GET /openapi.json` | — | عقد OpenAPI قابل للتحميل |
 
 ## منع تكرار عمليات الكتابة
 
-كل طلب `POST /sales` أو `POST /purchases` أو `POST /customers` أو `POST /suppliers` يجب أن يرسل مفتاحاً فريداً في الرأس:
+كل طلب `POST /sales` أو `POST /purchases` أو `POST /customers` أو `POST /suppliers` أو `POST /products` أو `POST /inventory` يجب أن يرسل مفتاحاً فريداً في الرأس:
 
 ```http
 Idempotency-Key: accounting-sale-20261102-000123
@@ -124,4 +128,4 @@ console.log(payload.data, payload.meta.nextCursor);
 - لا يتم إرجاع كلمات مرور العملاء أو رموز الدخول أو بيانات الدفع الحساسة.
 - يُسجل النظام طلبات API في `integration_api_logs` مع رقم الطلب وحالته للتدقيق.
 
-تستخدم مبيعات ومشتريات والعملاء والموردون نفس طبقة المزامنة الخارجية الآمنة. وتظل مسارات كتابة الأصناف والمخزون والمكافآت منفصلة حتى تُضاف لها قواعد مراجعة وصلاحيات خاصة بها.
+تستخدم المبيعات والمشتريات والعملاء والموردون والأصناف والمخزون نفس طبقة المزامنة الخارجية الآمنة. مسار المنتجات لا يعدّل الرصيد؛ وتتم تغييرات المخزون حصراً عبر مسار inventory الذي يسجل حركة جرد أو تسوية قابلة للتدقيق.

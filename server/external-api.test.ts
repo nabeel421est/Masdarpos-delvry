@@ -45,6 +45,8 @@ describe("Masdar external integration API", () => {
     expect(apiSource).toContain('router.post("/purchases", requireScope("write:purchases")');
     expect(apiSource).toContain('router.post("/customers", requireScope("write:customers")');
     expect(apiSource).toContain('router.post("/suppliers", requireScope("write:suppliers")');
+    expect(apiSource).toContain('router.post("/products", requireScope("write:products")');
+    expect(apiSource).toContain('router.post("/inventory", requireScope("write:inventory")');
     expect(apiSource).toContain('req.header("idempotency-key")');
     expect(apiSource).toContain('"IDEMPOTENCY_KEY_REQUIRED"');
     expect(apiSource).toContain('"IDEMPOTENCY_CONFLICT"');
@@ -52,7 +54,10 @@ describe("Masdar external integration API", () => {
     expect(apiSource).toContain('"Idempotent-Replayed"');
     expect(apiSource).toContain('"customers.upsert"');
     expect(apiSource).toContain('"suppliers.upsert"');
+    expect(apiSource).toContain('"products.upsert"');
+    expect(apiSource).toContain('"inventory.sync"');
     expect(apiSource).toContain("getCustomerByPhone");
+    expect(apiSource).toContain("productCode and barcode belong to different products");
     expect(schemaSource).toContain('keyOperationUnique: uniqueIndex("integration_idempotency_key_operation_unique")');
     expect(schemaSource).toContain('status: mysqlEnum("status", ["processing", "completed", "failed"])');
   });
