@@ -250,6 +250,44 @@ describe("store stock management", () => {
     const p = await db.getStoreProductById(id);
     expect(p?.stockQuantity).toBeNull();
   });
+
+  it("deducts base units using the selected alternative unit factor", async () => {
+    const id = await db.createStoreProduct({
+      name: "صنف وحدة بديلة اختبار",
+      price: "1.000",
+      unitLabel: "حبة",
+      unitConversions: JSON.stringify([{ label: "كرتون", factor: 12, price: 12 }]),
+      stockQuantity: 30,
+      sortOrder: 997,
+      isActive: true,
+    });
+    createdIds.push(id);
+
+    await db.decrementStoreStock([
+      { productId: id, qty: 2, unitFactor: 12, unitLabel: "كرتون" },
+    ]);
+
+    const product = await db.getStoreProductById(id);
+    expect(product?.stockQuantity).toBe(6);
+  });
+
+  it("uses the factor when a limited stock order is larger than the remaining base units", async () => {
+    const id = await db.createStoreProduct({
+      name: "صنف وحدة جزئية اختبار",
+      price: "1.000",
+      stockQuantity: 10,
+      sortOrder: 996,
+      isActive: true,
+    });
+    createdIds.push(id);
+
+    await db.decrementStoreStock([
+      { productId: id, qty: 1, unitFactor: 12, unitLabel: "كرتون" },
+    ]);
+
+    const product = await db.getStoreProductById(id);
+    expect(product?.stockQuantity).toBe(0);
+  });
 });
 
 describe("store sales report", () => {

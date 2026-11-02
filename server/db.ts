@@ -5496,7 +5496,7 @@ export async function deleteStoreProduct(id: number) {
 
 /** خصم المخزون لأصناف طلب متجر مع تسجيل حركة بيع لكل صنف ذي رصيد محدود. */
 export async function decrementStoreStock(
-  items: { productId: number; qty: number }[],
+  items: { productId: number; qty: number; unitFactor?: number; unitLabel?: string | null }[],
   reference?: { referenceType?: string; referenceId?: number },
   options?: { allowNegative?: boolean; performedByAdminId?: number }
 ) {
@@ -5515,10 +5515,14 @@ export async function decrementStoreStock(
         .limit(1);
       if (!product || product.stockQuantity == null) continue;
 
+      const unitFactor = Number.isFinite(item.unitFactor) && (item.unitFactor ?? 1) > 0
+        ? Math.round(item.unitFactor ?? 1)
+        : 1;
+      const requestedBaseQuantity = item.qty * unitFactor;
       const quantityBefore = product.stockQuantity;
       const soldQuantity = options?.allowNegative
-        ? item.qty
-        : Math.min(item.qty, quantityBefore);
+        ? requestedBaseQuantity
+        : Math.min(requestedBaseQuantity, quantityBefore);
       if (soldQuantity <= 0) continue;
       const quantityAfter = quantityBefore - soldQuantity;
       await tx
@@ -5533,7 +5537,9 @@ export async function decrementStoreStock(
         quantityAfter,
         referenceType: reference?.referenceType ?? "store_order",
         referenceId: reference?.referenceId ?? null,
-        note: "خصم تلقائي عند إنشاء طلب متجر",
+        note: item.unitLabel
+          ? `خصم تلقائي عند إنشاء طلب متجر — ${item.qty} ${item.unitLabel} × ${unitFactor}`
+          : "خصم تلقائي عند إنشاء طلب متجر",
         performedByAdminId: options?.performedByAdminId ?? null,
       });
     }
