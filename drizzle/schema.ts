@@ -1382,6 +1382,26 @@ export const integrationApiLogs = mysqlTable("integration_api_logs", {
 export type IntegrationApiLog = typeof integrationApiLogs.$inferSelect;
 export type InsertIntegrationApiLog = typeof integrationApiLogs.$inferInsert;
 
+/** مفاتيح منع تكرار عمليات الكتابة الخارجية، مع حفظ نتيجة الطلب لإعادة إرسالها بأمان. */
+export const integrationIdempotencyKeys = mysqlTable("integration_idempotency_keys", {
+  id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+  apiKeyId: int("apiKeyId").notNull(),
+  operation: varchar("operation", { length: 80 }).notNull(),
+  idempotencyKey: varchar("idempotencyKey", { length: 200 }).notNull(),
+  requestHash: varchar("requestHash", { length: 64 }).notNull(),
+  status: mysqlEnum("status", ["processing", "completed", "failed"]).default("processing").notNull(),
+  responseStatus: int("responseStatus"),
+  responseJson: text("responseJson"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  completedAt: timestamp("completedAt"),
+  expiresAt: timestamp("expiresAt").notNull(),
+}, table => ({
+  keyOperationUnique: uniqueIndex("integration_idempotency_key_operation_unique").on(table.apiKeyId, table.operation, table.idempotencyKey),
+  expiryIdx: index("integration_idempotency_expiry_idx").on(table.expiresAt),
+}));
+export type IntegrationIdempotencyKey = typeof integrationIdempotencyKeys.$inferSelect;
+export type InsertIntegrationIdempotencyKey = typeof integrationIdempotencyKeys.$inferInsert;
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;

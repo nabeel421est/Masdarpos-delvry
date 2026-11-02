@@ -2,12 +2,14 @@ import type { Express, NextFunction, Request, Response } from "express";
 import express from "express";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNotNull } from "drizzle-orm";
+import { z } from "zod";
 import * as db from "./db";
 import {
   coupons,
   customers,
   integrationApiKeys,
   integrationApiLogs,
+  integrationIdempotencyKeys,
   orders,
   purchaseOrderItems,
   purchaseOrders,
@@ -15,6 +17,7 @@ import {
   storeProductSuppliers,
   storeProducts,
 } from "../drizzle/schema";
+import { generateOrderNumber } from "./orderNumber";
 
 export const INTEGRATION_SCOPES = [
   "read:customers",
@@ -25,6 +28,8 @@ export const INTEGRATION_SCOPES = [
   "read:suppliers",
   "read:promotions",
   "read:rewards",
+  "write:sales",
+  "write:purchases",
 ] as const;
 export type IntegrationScope = (typeof INTEGRATION_SCOPES)[number];
 
@@ -38,6 +43,14 @@ declare global {
 
 function hashApiKey(value: string) {
   return createHash("sha256").update(value).digest("hex");
+}
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
 }
 function parseScopes(value: string) {
   try {
@@ -93,6 +106,39 @@ export async function revokeIntegrationApiKey(id: number) {
   await database.update(integrationApiKeys).set({ isActive: false, revokedAt: new Date() }).where(eq(integrationApiKeys.id, id));
 }
 
+type IdempotentResult = { status: number; body: unknown };
+async function runIdempotent(req: Request, res: Response, operation: string, handler: () => Promise<IdempotentResult>) {
+  const key = req.header("idempotency-key")?.trim();
+  if (!key || key.length > 200) { failure(res, 428, "IDEMPOTENCY_KEY_REQUIRED", "Write requests require a valid Idempotency-Key", req.integrationApi?.requestId); return; }
+  const database = await db.getDb();
+  if (!database || !req.integrationApi) { failure(res, 503, "DATABASE_UNAVAILABLE", "Database unavailable", req.integrationApi?.requestId); return; }
+  const requestHash = hashApiKey(canonicalJson(req.body));
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  let inserted = false;
+  try {
+    await database.insert(integrationIdempotencyKeys).values({ apiKeyId: req.integrationApi.apiKeyId, operation, idempotencyKey: key, requestHash, expiresAt });
+    inserted = true;
+  } catch {
+    // A concurrent retry may win the unique insert; the existing row is authoritative.
+  }
+  const [record] = await database.select().from(integrationIdempotencyKeys).where(and(eq(integrationIdempotencyKeys.apiKeyId, req.integrationApi.apiKeyId), eq(integrationIdempotencyKeys.operation, operation), eq(integrationIdempotencyKeys.idempotencyKey, key))).limit(1);
+  if (!record) { failure(res, 503, "IDEMPOTENCY_UNAVAILABLE", "Could not reserve idempotency key", req.integrationApi.requestId); return; }
+  if (!inserted) {
+    if (record.requestHash !== requestHash) { failure(res, 409, "IDEMPOTENCY_CONFLICT", "This Idempotency-Key was already used with different request data", req.integrationApi.requestId); return; }
+    if (record.status === "processing") { res.setHeader("Retry-After", "2"); failure(res, 409, "IDEMPOTENCY_IN_PROGRESS", "The original request is still being processed", req.integrationApi.requestId); return; }
+    if (record.responseJson && record.responseStatus) { res.setHeader("Idempotent-Replayed", "true"); res.status(record.responseStatus).json(JSON.parse(record.responseJson)); return; }
+  }
+  try {
+    const result = await handler();
+    await database.update(integrationIdempotencyKeys).set({ status: "completed", responseStatus: result.status, responseJson: JSON.stringify(result.body), completedAt: new Date() }).where(eq(integrationIdempotencyKeys.id, record.id));
+    res.status(result.status).json(result.body);
+  } catch (error) {
+    const body = { ok: false, error: { code: "WRITE_FAILED", message: error instanceof Error ? error.message : "Write operation failed", requestId: req.integrationApi.requestId } };
+    await database.update(integrationIdempotencyKeys).set({ status: "failed", responseStatus: 400, responseJson: JSON.stringify(body), completedAt: new Date() }).where(eq(integrationIdempotencyKeys.id, record.id));
+    res.status(400).json(body);
+  }
+}
+
 async function authenticateApiKey(req: Request, res: Response, next: NextFunction) {
   const requestId = req.header("x-request-id")?.trim() || randomUUID();
   res.setHeader("x-request-id", requestId);
@@ -112,11 +158,36 @@ async function authenticateApiKey(req: Request, res: Response, next: NextFunctio
   next();
 }
 
+const externalSaleSchema = z.object({
+  customerId: z.number().int().positive(),
+  items: z.array(z.object({ productId: z.number().int().positive(), qty: z.number().finite().positive().max(999999), price: z.number().finite().nonnegative(), salePrice: z.number().finite().nonnegative().optional(), unitLabel: z.string().trim().max(40).optional(), unitFactor: z.number().finite().positive().max(100000).optional() })).min(1).max(100),
+  paymentMethod: z.enum(["cash", "card", "benefit", "deferred"]).default("cash"),
+  fulfillmentType: z.enum(["delivery", "pickup"]).default("delivery"),
+  deliveryAddress: z.string().trim().max(2000).optional(),
+  pickupAddress: z.string().trim().max(500).optional(),
+  subtotal: z.number().finite().nonnegative(),
+  deliveryFee: z.number().finite().nonnegative().default(0),
+  discount: z.number().finite().nonnegative().default(0),
+  grandTotal: z.number().finite().nonnegative(),
+  notes: z.string().trim().max(500).optional(),
+});
+const externalPurchaseSchema = z.object({
+  supplierName: z.string().trim().max(200).nullable().optional(),
+  supplierPhone: z.string().trim().max(40).nullable().optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
+  items: z.array(z.object({ productId: z.number().int().positive(), quantity: z.number().int().positive().max(999999), purchaseUnitLabel: z.string().trim().max(40).nullable().optional(), unitCost: z.number().finite().nonnegative().nullable().optional() })).min(1).max(500),
+});
+
+const openApiResources = ["customers", "products", "inventory", "sales", "purchases", "suppliers", "promotions", "rewards"] as const;
 const openApiDocument = {
-  openapi: "3.0.3", info: { title: "Masdar Integration API", version: "1.0.0", description: "API for synchronizing Masdar customers, products, inventory, sales, purchases, suppliers, promotions and rewards." },
+  openapi: "3.0.3", info: { title: "Masdar Integration API", version: "1.1.0", description: "Masdar synchronization API with idempotent sales and purchase writes." },
   servers: [{ url: "/api/v1" }], security: [{ bearerAuth: [] }],
   components: { securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "msk_live_*" } } },
-  paths: Object.fromEntries(["customers", "products", "inventory", "sales", "purchases", "suppliers", "promotions", "rewards"].map(resource => [`/${resource}`, { get: { summary: `List ${resource}`, parameters: [{ name: "updatedSince", in: "query", schema: { type: "string", format: "date-time" } }, { name: "limit", in: "query", schema: { type: "integer", maximum: 500 } }], responses: { "200": { description: "Paginated data" }, "401": { description: "Unauthorized" }, "403": { description: "Insufficient scope" } } } }])),
+  paths: Object.fromEntries(openApiResources.map(resource => {
+    const path: { get: Record<string, unknown>; post?: Record<string, unknown> } = { get: { summary: `List ${resource}`, parameters: [{ name: "updatedSince", in: "query", schema: { type: "string", format: "date-time" } }, { name: "limit", in: "query", schema: { type: "integer", maximum: 500 } }], responses: { "200": { description: "Paginated data" }, "401": { description: "Unauthorized" }, "403": { description: "Insufficient scope" } } } };
+    if (resource === "sales" || resource === "purchases") path.post = { summary: `Create idempotent ${resource}`, requiredHeaders: ["Authorization", "Idempotency-Key"], responses: { "201": { description: "Created" }, "409": { description: "Conflict or request in progress" }, "428": { description: "Idempotency-Key required" } } };
+    return [`/${resource}`, path];
+  })),
 };
 
 export function registerExternalApiRoutes(app: Express) {
@@ -148,12 +219,37 @@ export function registerExternalApiRoutes(app: Express) {
     const items = await database.select({ id: orders.id, orderNumber: orders.orderNumber, customerId: orders.customerId, storeItems: orders.storeItems, status: orders.status, paymentMethod: orders.paymentMethod, subtotal: orders.subtotal, grandTotal: orders.grandTotal, couponDiscount: orders.couponDiscount, createdAt: orders.createdAt, updatedAt: orders.updatedAt }).from(orders).where(and(...conditions)).orderBy(orders.updatedAt, orders.id).limit(queryLimit(req));
     success(res, items, items.length ? items[items.length - 1].updatedAt : null);
   });
+  router.post("/sales", requireScope("write:sales"), async (req, res) => {
+    await runIdempotent(req, res, "sales.create", async () => {
+      const input = externalSaleSchema.parse(req.body);
+      const customer = await db.getCustomerById(input.customerId);
+      if (!customer) throw new Error("Customer not found");
+      if (input.fulfillmentType === "delivery" && !input.deliveryAddress?.trim()) throw new Error("deliveryAddress is required for delivery sales");
+      const database = await db.getDb(); if (!database) throw new Error("Database unavailable");
+      const ids = input.items.map(item => item.productId);
+      const products = await database.select({ id: storeProducts.id, name: storeProducts.name }).from(storeProducts).where(inArray(storeProducts.id, ids));
+      const byId = new Map(products.map(product => [product.id, product]));
+      if (byId.size !== new Set(ids).size) throw new Error("One or more products were not found");
+      const storeItems = input.items.map(item => ({ productId: item.productId, name: byId.get(item.productId)!.name, qty: item.qty, price: item.price, salePrice: item.salePrice ?? null, unitLabel: item.unitLabel ?? null, unitFactor: item.unitFactor ?? 1, lineTotal: Number(((item.salePrice ?? item.price) * item.qty).toFixed(3)) }));
+      const orderNumber = await generateOrderNumber();
+      const orderId = await db.createOrder({ orderNumber, customerId: input.customerId, products: JSON.stringify(storeItems.map(item => `${item.name} × ${item.qty}`)), storeItems: JSON.stringify(storeItems), deliveryAddress: input.fulfillmentType === "pickup" ? "استلام من المتجر" : input.deliveryAddress!.trim(), pickupAddress: input.pickupAddress?.trim() || "المتجر", notes: input.notes, paymentMethod: input.paymentMethod, fulfillmentType: input.fulfillmentType, subtotal: input.subtotal.toFixed(3), deliveryFee: input.deliveryFee.toFixed(3), couponDiscount: input.discount.toFixed(3), grandTotal: input.grandTotal.toFixed(3) });
+      await db.decrementStoreStock(storeItems.map(item => ({ productId: item.productId, qty: item.qty, unitFactor: item.unitFactor, unitLabel: item.unitLabel })), { referenceType: "external_sale", referenceId: Number(orderId) });
+      return { status: 201, body: { ok: true, data: { id: Number(orderId), orderNumber }, meta: { idempotencyKey: req.header("idempotency-key") } } };
+    });
+  });
   router.get("/purchases", requireScope("read:purchases"), async (req, res) => {
     const database = await db.getDb(); if (!database) return failure(res, 503, "DATABASE_UNAVAILABLE", "Database unavailable");
     const since = updatedSince(req); const orderConditions = since ? [gt(purchaseOrders.updatedAt, since)] : [];
     const ordersList = await database.select().from(purchaseOrders).where(orderConditions.length ? and(...orderConditions) : undefined).orderBy(purchaseOrders.updatedAt, purchaseOrders.id).limit(queryLimit(req));
     const items = ordersList.length ? await database.select().from(purchaseOrderItems).where(inArray(purchaseOrderItems.purchaseOrderId, ordersList.map(order => order.id))) : [];
     success(res, { orders: ordersList, items }, ordersList.length ? ordersList[ordersList.length - 1].updatedAt : null);
+  });
+  router.post("/purchases", requireScope("write:purchases"), async (req, res) => {
+    await runIdempotent(req, res, "purchases.create", async () => {
+      const input = externalPurchaseSchema.parse(req.body);
+      const created = await db.createPurchaseOrder({ supplierName: input.supplierName, supplierPhone: input.supplierPhone, notes: input.notes, source: "manual", items: input.items.map(item => ({ productId: item.productId, quantity: item.quantity, purchaseUnitLabel: item.purchaseUnitLabel, unitCost: item.unitCost == null ? null : item.unitCost.toFixed(3) })) });
+      return { status: 201, body: { ok: true, data: created, meta: { idempotencyKey: req.header("idempotency-key") } } };
+    });
   });
   router.get("/suppliers", requireScope("read:suppliers"), async (req, res) => {
     const database = await db.getDb(); if (!database) return failure(res, 503, "DATABASE_UNAVAILABLE", "Database unavailable");

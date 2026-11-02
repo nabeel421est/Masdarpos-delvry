@@ -291,7 +291,7 @@ function IntegrationApiCard() {
   const isArabic = language === "ar";
   const { admin } = useAdminAuth();
   const utils = trpc.useUtils();
-  const integrationScopes = ["read:customers", "read:products", "read:inventory", "read:sales", "read:purchases", "read:suppliers", "read:promotions", "read:rewards"] as const;
+  const integrationScopes = ["read:customers", "read:products", "read:inventory", "read:sales", "read:purchases", "read:suppliers", "read:promotions", "read:rewards", "write:sales", "write:purchases"] as const;
   type IntegrationScope = (typeof integrationScopes)[number];
   const [name, setName] = useState("");
   const [selectedScopes, setSelectedScopes] = useState<IntegrationScope[]>(["read:customers", "read:products", "read:inventory", "read:sales"]);
@@ -316,6 +316,8 @@ function IntegrationApiCard() {
     "read:suppliers": isArabic ? "قراءة الموردين" : "Read suppliers",
     "read:promotions": isArabic ? "قراءة العروض" : "Read promotions",
     "read:rewards": isArabic ? "قراءة المكافآت" : "Read rewards",
+    "write:sales": isArabic ? "إنشاء المبيعات" : "Create sales",
+    "write:purchases": isArabic ? "إنشاء المشتريات" : "Create purchases",
   };
   const createKey = () => {
     if (!name.trim() || selectedScopes.length === 0) { toast.error(isArabic ? "أدخل اسم التكامل وحدد نطاقاً واحداً على الأقل." : "Enter a name and select at least one scope."); return; }

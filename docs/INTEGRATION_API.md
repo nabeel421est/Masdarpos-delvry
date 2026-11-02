@@ -28,6 +28,8 @@ Authorization: Bearer msk_live_...
 - `read:suppliers` الموردون المرتبطون بالأصناف
 - `read:promotions` الكوبونات وعروض الأصناف
 - `read:rewards` دفتر نقاط المكافآت
+- `write:sales` إنشاء مبيعات واردة من نظام خارجي
+- `write:purchases` إنشاء أوامر شراء واردة من نظام خارجي
 
 ## المسارات
 
@@ -41,7 +43,40 @@ Authorization: Bearer msk_live_...
 | `GET /suppliers` | `read:suppliers` | مزامنة الموردين المرتبطين بالأصناف |
 | `GET /promotions` | `read:promotions` | مزامنة الكوبونات وعروض الأصناف |
 | `GET /rewards` | `read:rewards` | مزامنة حركات كسب واستبدال النقاط |
+| `POST /sales` | `write:sales` | تسجيل بيع متجر مع خصم المخزون حسب معامل الوحدة |
+| `POST /purchases` | `write:purchases` | إنشاء أمر شراء وبنوده |
 | `GET /openapi.json` | — | عقد OpenAPI قابل للتحميل |
+
+## منع تكرار عمليات الكتابة
+
+كل طلب `POST /sales` أو `POST /purchases` يجب أن يرسل مفتاحاً فريداً في الرأس:
+
+```http
+Idempotency-Key: accounting-sale-20261102-000123
+```
+
+يُربط المفتاح بمفتاح API والعملية وبصمة جسم الطلب، ويظل صالحاً لمدة 24 ساعة. عند انقطاع الاتصال بعد تنفيذ العملية، أعد إرسال نفس الطلب بنفس المفتاح؛ سيعيد النظام نفس النتيجة دون إنشاء عملية ثانية ويضع الرأس:
+
+```http
+Idempotent-Replayed: true
+```
+
+إذا استُخدم المفتاح نفسه مع جسم مختلف، يعيد النظام `409 IDEMPOTENCY_CONFLICT`. وإذا كان الطلب الأول ما زال قيد المعالجة، يعيد `409 IDEMPOTENCY_IN_PROGRESS` مع `Retry-After: 2`.
+
+مثال بيع مختصر:
+
+```json
+{
+  "customerId": 12,
+  "items": [{ "productId": 44, "qty": 2, "price": 1.250, "unitFactor": 12, "unitLabel": "كرتون" }],
+  "paymentMethod": "cash",
+  "fulfillmentType": "pickup",
+  "subtotal": 2.500,
+  "grandTotal": 2.500
+}
+```
+
+يجب على برنامج التكامل إنشاء المفتاح قبل الإرسال، حفظه حتى استلام استجابة نهائية، وعدم إنشاء مفتاح جديد عند إعادة المحاولة بسبب timeout.
 
 ## المزامنة التفاضلية
 
