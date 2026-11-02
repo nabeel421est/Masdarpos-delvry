@@ -302,7 +302,7 @@ export function registerExternalApiRoutes(app: Express) {
       const conditions = input.productId ? eq(storeProducts.id, input.productId) : or(input.productCode ? eq(storeProducts.productCode, input.productCode) : undefined, input.barcode ? eq(storeProducts.barcode, input.barcode) : undefined);
       const [product] = await database.select({ id: storeProducts.id }).from(storeProducts).where(conditions).limit(1);
       if (!product) throw new Error("Product not found");
-      const result = input.mode === "set" ? await db.setInventoryCount({ productId: product.id, countedQuantity: input.quantity, note: input.note }) : await db.adjustStoreStock({ productId: product.id, quantityChange: input.quantity, note: input.note });
+      const result = input.mode === "set" ? await db.setInventoryCount({ productId: product.id, countedQuantity: input.quantity, note: input.note, referenceType: "external_inventory_sync" }) : await db.adjustStoreStock({ productId: product.id, quantityChange: input.quantity, note: input.note, referenceType: "external_inventory_adjust" });
       return { status: 200, body: { ok: true, data: result, meta: { idempotencyKey: req.header("idempotency-key") } } };
     });
   });

@@ -61,4 +61,13 @@ describe("Masdar external integration API", () => {
     expect(schemaSource).toContain('keyOperationUnique: uniqueIndex("integration_idempotency_key_operation_unique")');
     expect(schemaSource).toContain('status: mysqlEnum("status", ["processing", "completed", "failed"])');
   });
+
+  it("marks external inventory writes for the admin audit log", () => {
+    expect(apiSource).toContain('"external_inventory_sync"');
+    expect(apiSource).toContain('"external_inventory_adjust"');
+    expect(apiSource).toContain('"inventory.sync"');
+    expect(apiSource).toContain('router.post("/inventory", requireScope("write:inventory")');
+    expect(readFileSync(new URL("./db.ts", import.meta.url), "utf8")).toContain("getExternalInventoryAudit");
+    expect(readFileSync(new URL("./routers/store.ts", import.meta.url), "utf8")).toContain("externalAudit");
+  });
 });

@@ -543,6 +543,11 @@ export const storeRouter = router({
         })
       ),
 
+    /** سجل تدقيق مستقل لتغييرات الرصيد القادمة من الأنظمة الخارجية عبر API. */
+    externalAudit: adminSessionProcedure
+      .input(z.object({ search: z.string().max(120).optional(), fromTs: z.number().int().optional(), toTs: z.number().int().optional(), limit: z.number().int().min(1).max(1000).default(300) }).optional())
+      .query(async ({ input }) => db.getExternalInventoryAudit({ search: input?.search, from: input?.fromTs ? new Date(input.fromTs) : undefined, to: input?.toTs ? new Date(input.toTs) : undefined, limit: input?.limit ?? 300 })),
+
     /** تقرير مبيعات POS التي نتج عنها رصيد سالب، مع الموظف والوقت. */
     negativeStockSales: adminSessionProcedure
       .input(

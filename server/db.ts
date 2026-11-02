@@ -5678,6 +5678,21 @@ export async function getInventoryMovements(filters?: {
   return filters?.limit ? query.limit(filters.limit) : query;
 }
 
+/** تغييرات الرصيد التي نفذتها أنظمة خارجية عبر REST API. */
+export async function getExternalInventoryAudit(filters?: { search?: string; from?: Date; to?: Date; limit?: number }) {
+  const db = await getDb();
+  if (!db) return [];
+  const conditions = [or(eq(inventoryMovements.referenceType, "external_inventory_sync"), eq(inventoryMovements.referenceType, "external_inventory_adjust"))];
+  if (filters?.from) conditions.push(gte(inventoryMovements.createdAt, filters.from));
+  if (filters?.to) conditions.push(lte(inventoryMovements.createdAt, filters.to));
+  if (filters?.search?.trim()) {
+    const term = `%${filters.search.trim()}%`;
+    conditions.push(or(like(storeProducts.name, term), like(storeProducts.productCode, term), like(storeProducts.barcode, term), like(inventoryMovements.note, term)));
+  }
+  const query = db.select({ id: inventoryMovements.id, productId: inventoryMovements.productId, productName: storeProducts.name, productCode: storeProducts.productCode, barcode: storeProducts.barcode, movementType: inventoryMovements.movementType, quantity: inventoryMovements.quantity, quantityBefore: inventoryMovements.quantityBefore, quantityAfter: inventoryMovements.quantityAfter, referenceType: inventoryMovements.referenceType, referenceId: inventoryMovements.referenceId, note: inventoryMovements.note, createdAt: inventoryMovements.createdAt }).from(inventoryMovements).leftJoin(storeProducts, eq(inventoryMovements.productId, storeProducts.id)).where(and(...conditions)).orderBy(desc(inventoryMovements.createdAt), desc(inventoryMovements.id));
+  return filters?.limit ? query.limit(filters.limit) : query;
+}
+
 /** مبيعات POS التي دفعت رصيد الصنف إلى قيمة سالبة، مع الموظف المنفذ. */
 export async function getNegativeStockSales(filters?: { limit?: number; from?: Date; to?: Date }) {
   const db = await getDb();
@@ -5720,6 +5735,7 @@ export async function adjustStoreStock(data: {
   quantityChange: number;
   note?: string | null;
   adminId?: number | null;
+  referenceType?: string | null;
 }) {
   if (!Number.isInteger(data.quantityChange) || data.quantityChange === 0) {
     throw new Error("يجب أن تكون كمية التسوية عدداً صحيحاً غير صفري");
@@ -5753,7 +5769,7 @@ export async function adjustStoreStock(data: {
       quantity: actualChange,
       quantityBefore,
       quantityAfter,
-      referenceType: "manual_adjustment",
+      referenceType: data.referenceType ?? "manual_adjustment",
       note: data.note ?? null,
       performedByAdminId: data.adminId ?? null,
     });
@@ -5774,6 +5790,7 @@ export async function setInventoryCount(data: {
   countedQuantity: number;
   note?: string | null;
   adminId?: number | null;
+  referenceType?: string | null;
 }) {
   if (!Number.isInteger(data.countedQuantity) || data.countedQuantity < 0) {
     throw new Error("كمية الجرد يجب أن تكون عدداً صحيحاً صفرياً أو موجباً");
@@ -5803,7 +5820,7 @@ export async function setInventoryCount(data: {
       quantity: quantityChange,
       quantityBefore,
       quantityAfter,
-      referenceType: "stock_count",
+      referenceType: data.referenceType ?? "stock_count",
       note: data.note ?? null,
       performedByAdminId: data.adminId ?? null,
     });
