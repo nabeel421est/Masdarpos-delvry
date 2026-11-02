@@ -1344,6 +1344,44 @@ export const trialRequests = mysqlTable("trial_requests", {
 }));
 export type TrialRequest = typeof trialRequests.$inferSelect;
 export type InsertTrialRequest = typeof trialRequests.$inferInsert;
+
+/** مفاتيح API للتكامل مع برامج خارجية — يُحفظ hash المفتاح فقط ولا يُحفظ المفتاح الخام. */
+export const integrationApiKeys = mysqlTable("integration_api_keys", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  keyPrefix: varchar("keyPrefix", { length: 24 }).notNull().unique(),
+  keyHash: varchar("keyHash", { length: 64 }).notNull().unique(),
+  scopes: text("scopes").notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  lastUsedAt: timestamp("lastUsedAt"),
+  expiresAt: timestamp("expiresAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  revokedAt: timestamp("revokedAt"),
+}, table => ({
+  activeIdx: index("integration_api_keys_active_idx").on(table.isActive, table.createdAt),
+}));
+export type IntegrationApiKey = typeof integrationApiKeys.$inferSelect;
+export type InsertIntegrationApiKey = typeof integrationApiKeys.$inferInsert;
+
+/** سجل طلبات API للمراقبة وإعادة المحاولة وتتبع المزامنة الخارجية. */
+export const integrationApiLogs = mysqlTable("integration_api_logs", {
+  id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+  apiKeyId: int("apiKeyId"),
+  requestId: varchar("requestId", { length: 64 }).notNull().unique(),
+  method: varchar("method", { length: 10 }).notNull(),
+  route: varchar("route", { length: 180 }).notNull(),
+  scope: varchar("scope", { length: 80 }),
+  statusCode: int("statusCode").notNull(),
+  recordsReturned: int("recordsReturned").default(0).notNull(),
+  errorCode: varchar("errorCode", { length: 80 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  keyCreatedIdx: index("integration_api_logs_key_created_idx").on(table.apiKeyId, table.createdAt),
+  routeCreatedIdx: index("integration_api_logs_route_created_idx").on(table.route, table.createdAt),
+}));
+export type IntegrationApiLog = typeof integrationApiLogs.$inferSelect;
+export type InsertIntegrationApiLog = typeof integrationApiLogs.$inferInsert;
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;

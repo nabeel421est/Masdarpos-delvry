@@ -20,6 +20,7 @@ import * as scheduled from "./scheduledBroadcasts";
 import { storagePut } from "./storage";
 import { storeRouter } from "./routers/store";
 import { subscriptionsRouter } from "./routers/subscriptions";
+import { integrationRouter } from "./routers/integration";
 import {
   adminSessionProcedure,
   getAdminTokenFromReq,
@@ -9771,6 +9772,7 @@ export const appRouter = router({
   push: pushRouter,
   store: storeRouter,
   subscriptions: subscriptionsRouter,
+  integration: integrationRouter,
   coupons: couponsRouter,
   delivery: deliveryRouter,
   pos: posRouter,
