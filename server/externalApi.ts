@@ -2,7 +2,7 @@ import type { Express, NextFunction, Request, Response } from "express";
 import express from "express";
 import * as bcrypt from "bcryptjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as db from "./db";
 import {
@@ -110,7 +110,26 @@ export async function revokeIntegrationApiKey(id: number) {
   if (!database) return;
   await database.update(integrationApiKeys).set({ isActive: false, revokedAt: new Date() }).where(eq(integrationApiKeys.id, id));
 }
-
+export async function getIntegrationApiStats(days = 30) {
+  const database = await db.getDb();
+  if (!database) return { totalRequests: 0, successfulRequests: 0, failedRequests: 0, v2Requests: 0, activeKeys: 0, successRate: 0 };
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const [totals, keys] = await Promise.all([
+    database.select({ totalRequests: sql<number>`count(*)`, successfulRequests: sql<number>`sum(case when ${integrationApiLogs.statusCode} < 400 then 1 else 0 end)`, failedRequests: sql<number>`sum(case when ${integrationApiLogs.statusCode} >= 400 then 1 else 0 end)`, v2Requests: sql<number>`sum(case when ${integrationApiLogs.route} like '/api/v2/%' then 1 else 0 end)` }).from(integrationApiLogs).where(gt(integrationApiLogs.createdAt, since)),
+    database.select({ activeKeys: sql<number>`count(*)` }).from(integrationApiKeys).where(eq(integrationApiKeys.isActive, true)),
+  ]);
+  const row = totals[0] ?? { totalRequests: 0, successfulRequests: 0, failedRequests: 0, v2Requests: 0 };
+  const totalRequests = Number(row.totalRequests ?? 0);
+  return { totalRequests, successfulRequests: Number(row.successfulRequests ?? 0), failedRequests: Number(row.failedRequests ?? 0), v2Requests: Number(row.v2Requests ?? 0), activeKeys: Number(keys[0]?.activeKeys ?? 0), successRate: totalRequests ? Math.round((Number(row.successfulRequests ?? 0) / totalRequests) * 1000) / 10 : 0 };
+}
+export async function listIntegrationApiLogs(filters?: { search?: string; statusCode?: number; limit?: number }) {
+  const database = await db.getDb();
+  if (!database) return [];
+  const conditions = [];
+  if (filters?.statusCode) conditions.push(eq(integrationApiLogs.statusCode, filters.statusCode));
+  if (filters?.search?.trim()) { const term = `%${filters.search.trim()}%`; conditions.push(or(like(integrationApiLogs.route, term), like(integrationApiLogs.requestId, term), like(integrationApiKeys.name, term))); }
+  return database.select({ id: integrationApiLogs.id, requestId: integrationApiLogs.requestId, apiKeyId: integrationApiLogs.apiKeyId, apiKeyName: integrationApiKeys.name, method: integrationApiLogs.method, route: integrationApiLogs.route, scope: integrationApiLogs.scope, statusCode: integrationApiLogs.statusCode, recordsReturned: integrationApiLogs.recordsReturned, errorCode: integrationApiLogs.errorCode, createdAt: integrationApiLogs.createdAt }).from(integrationApiLogs).leftJoin(integrationApiKeys, eq(integrationApiLogs.apiKeyId, integrationApiKeys.id)).where(conditions.length ? and(...conditions) : undefined).orderBy(desc(integrationApiLogs.createdAt), desc(integrationApiLogs.id)).limit(Math.min(Math.max(filters?.limit ?? 100, 1), 500));
+}
 type IdempotentResult = { status: number; body: unknown };
 async function runIdempotent(req: Request, res: Response, operation: string, handler: () => Promise<IdempotentResult>) {
   const key = req.header("idempotency-key")?.trim();
@@ -159,7 +178,7 @@ async function authenticateApiKey(req: Request, res: Response, next: NextFunctio
   const scopes = parseScopes(key.scopes);
   req.integrationApi = { apiKeyId: key.id, scopes, requestId };
   void database.update(integrationApiKeys).set({ lastUsedAt: new Date() }).where(eq(integrationApiKeys.id, key.id));
-  res.on("finish", () => { void database.insert(integrationApiLogs).values({ apiKeyId: key.id, requestId, method: req.method, route: req.path, scope: null, statusCode: res.statusCode, recordsReturned: 0, errorCode: res.statusCode >= 400 ? "REQUEST_FAILED" : null }).catch(() => undefined); });
+  res.on("finish", () => { void database.insert(integrationApiLogs).values({ apiKeyId: key.id, requestId, method: req.method, route: `${req.baseUrl}${req.path}`, scope: null, statusCode: res.statusCode, recordsReturned: 0, errorCode: res.statusCode >= 400 ? "REQUEST_FAILED" : null }).catch(() => undefined); });
   next();
 }
 

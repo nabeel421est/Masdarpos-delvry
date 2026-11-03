@@ -27,7 +27,8 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { Archive, Bell, Calculator, Copy, ImagePlus, KeyRound, Loader2, MapPin, Palette, Pencil, Phone, Plus, PlugZap, Share2, ShieldAlert, ShieldCheck, Smartphone, Store, Timer, Trash2, Truck, UserCog } from "lucide-react";
+import { Activity, Archive, BarChart3, Bell, Calculator, CheckCircle2, Copy, ImagePlus, KeyRound, Loader2, MapPin, Palette, Pencil, Phone, Plus, PlugZap, Search, Share2, ShieldAlert, ShieldCheck, Smartphone, Store, Timer, Trash2, Truck, UserCog, XCircle } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import {
   ACTIVE_SIDEBAR_COLOR_STORAGE_KEY,
   ACTIVE_SIDEBAR_WARNING_BADGE_COLOR_STORAGE_KEY,
@@ -296,7 +297,11 @@ function IntegrationApiCard() {
   const [name, setName] = useState("");
   const [selectedScopes, setSelectedScopes] = useState<IntegrationScope[]>(["read:customers", "read:products", "read:inventory", "read:sales"]);
   const [newKey, setNewKey] = useState<string | null>(null);
+  const [logSearch, setLogSearch] = useState("");
+  const [logStatus, setLogStatus] = useState("all");
   const { data: keys = [], isLoading } = trpc.integration.listApiKeys.useQuery(undefined, { enabled: admin?.role === "superadmin" });
+  const { data: apiStats } = trpc.integration.apiStats.useQuery({ days: 30 }, { enabled: admin?.role === "superadmin", refetchInterval: 30000 });
+  const { data: apiLogs = [], isLoading: logsLoading } = trpc.integration.apiLogs.useQuery({ search: logSearch.trim() || undefined, statusCode: logStatus === "all" ? undefined : Number(logStatus), limit: 100 }, { enabled: admin?.role === "superadmin", refetchInterval: 30000 });
   const { data: scopeData } = trpc.integration.scopes.useQuery();
   const createMutation = trpc.integration.createApiKey.useMutation({
     onSuccess: result => { setNewKey(result.key); setName(""); void utils.integration.listApiKeys.invalidate(); toast.success(isArabic ? "تم إنشاء مفتاح API. احفظه الآن." : "API key created. Save it now."); },
@@ -327,6 +332,13 @@ function IntegrationApiCard() {
     if (!name.trim() || selectedScopes.length === 0) { toast.error(isArabic ? "أدخل اسم التكامل وحدد نطاقاً واحداً على الأقل." : "Enter a name and select at least one scope."); return; }
     createMutation.mutate({ name: name.trim(), scopes: selectedScopes });
   };
+  const monitoringCards: Array<{ arLabel: string; enLabel: string; value: string | number; icon: LucideIcon; color: string }> = [
+    { arLabel: "الطلبات", enLabel: "Requests", value: apiStats?.totalRequests ?? 0, icon: Activity, color: "text-indigo-600" },
+    { arLabel: "ناجحة", enLabel: "Successful", value: apiStats?.successfulRequests ?? 0, icon: CheckCircle2, color: "text-emerald-600" },
+    { arLabel: "فاشلة", enLabel: "Failed", value: apiStats?.failedRequests ?? 0, icon: XCircle, color: "text-rose-600" },
+    { arLabel: "طلبات v2", enLabel: "v2 requests", value: apiStats?.v2Requests ?? 0, icon: BarChart3, color: "text-sky-600" },
+    { arLabel: "معدل النجاح", enLabel: "Success rate", value: `${apiStats?.successRate ?? 0}%`, icon: ShieldCheck, color: "text-teal-600" },
+  ];
   return (
     <Card className="overflow-hidden border-indigo-100 shadow-sm">
       <CardHeader className="border-b border-indigo-100 bg-[linear-gradient(135deg,#eef2ff_0%,#ffffff_62%,#e0e7ff_100%)]">
@@ -339,6 +351,17 @@ function IntegrationApiCard() {
         <div className="grid gap-2 sm:grid-cols-2">{(scopeData?.scopes ?? integrationScopes).map(scope => <label key={scope} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:bg-indigo-50"><Checkbox checked={selectedScopes.includes(scope)} onCheckedChange={checked => setSelectedScopes(previous => checked ? Array.from(new Set([...previous, scope])) : previous.filter(item => item !== scope))} /><span>{scopeLabels[scope] ?? scope}</span></label>)}</div>
         <div className="rounded-lg bg-slate-50 p-3 text-xs text-muted-foreground" dir="ltr">GET /api/v2/openapi.json<br />GET /api/v2/customers?updatedSince=2026-01-01T00:00:00.000Z<br /><span className="text-slate-400">Legacy: /api/v1</span></div>
         <div className="overflow-x-auto rounded-xl border"><table className="w-full min-w-[680px] text-sm"><thead className="bg-indigo-50/70"><tr><th className="px-3 py-2 text-start">{isArabic ? "النظام" : "System"}</th><th className="px-3 py-2 text-start">{isArabic ? "البادئة" : "Prefix"}</th><th className="px-3 py-2 text-start">{isArabic ? "الحالة" : "Status"}</th><th className="px-3 py-2 text-start">{isArabic ? "آخر استخدام" : "Last used"}</th><th className="px-3 py-2 text-end">{isArabic ? "إجراء" : "Action"}</th></tr></thead><tbody>{isLoading ? <tr><td colSpan={5} className="p-6 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-indigo-600" /></td></tr> : keys.length === 0 ? <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">{isArabic ? "لا توجد مفاتيح بعد" : "No keys yet"}</td></tr> : keys.map(key => <tr key={key.id} className="border-t"><td className="px-3 py-2 font-semibold">{key.name}</td><td className="px-3 py-2 font-mono text-xs">{key.keyPrefix}…</td><td className="px-3 py-2">{key.isActive ? <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">{isArabic ? "نشط" : "Active"}</Badge> : <Badge variant="secondary">{isArabic ? "مبطل" : "Revoked"}</Badge>}</td><td className="px-3 py-2 text-xs text-muted-foreground">{key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : "—"}</td><td className="px-3 py-2 text-end">{key.isActive && <Button type="button" size="sm" variant="outline" className="text-rose-600" disabled={revokeMutation.isPending} onClick={() => revokeMutation.mutate({ id: key.id })}>{isArabic ? "إبطال" : "Revoke"}</Button>}</td></tr>)}</tbody></table></div>
+        <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50/80 via-white to-sky-50/60 p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h3 className="flex items-center gap-2 font-bold text-indigo-950"><BarChart3 className="h-4 w-4 text-indigo-600" />{isArabic ? "مراقبة API v2" : "API v2 monitoring"}</h3><p className="text-xs text-muted-foreground">{isArabic ? "إحصائيات آخر 30 يوماً وتتبع الطلبات لحظياً." : "Last 30-day statistics and live request tracking."}</p></div><Badge className="border border-indigo-200 bg-white text-indigo-700 hover:bg-white">{isArabic ? "تحديث كل 30 ثانية" : "Refreshes every 30s"}</Badge></div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {monitoringCards.map(({ arLabel, enLabel, value, icon: Icon, color }) => <div key={enLabel} className="rounded-xl border border-white bg-white/90 p-3 shadow-sm"><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">{isArabic ? arLabel : enLabel}</span><Icon className={`h-4 w-4 ${color}`} /></div><p className="mt-1 text-xl font-black text-slate-900">{value}</p></div>)}
+          </div>
+        </div>
+        <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="flex items-center gap-2 font-bold text-slate-900"><Activity className="h-4 w-4 text-indigo-600" />{isArabic ? "سجل طلبات API v2" : "API v2 request log"}</h3><p className="text-xs text-muted-foreground">{isArabic ? "المسار الكامل ورقم الطلب وحالة الاستجابة محفوظة للتدقيق." : "Full route, request ID, and response status are retained for auditing."}</p></div><Badge variant="secondary">{apiLogs.length} {isArabic ? "طلب" : "requests"}</Badge></div>
+          <div className="grid gap-2 md:grid-cols-[1fr_180px]"><div className="relative"><Search className="absolute start-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={logSearch} onChange={event => setLogSearch(event.target.value)} className="ps-9" placeholder={isArabic ? "بحث بالمسار أو اسم النظام أو رقم الطلب..." : "Search route, system or request ID..."} /></div><Select value={logStatus} onValueChange={setLogStatus}><SelectTrigger><SelectValue placeholder={isArabic ? "كل الحالات" : "All statuses"} /></SelectTrigger><SelectContent><SelectItem value="all">{isArabic ? "كل الحالات" : "All statuses"}</SelectItem><SelectItem value="200">200</SelectItem><SelectItem value="201">201</SelectItem><SelectItem value="400">400</SelectItem><SelectItem value="401">401</SelectItem><SelectItem value="403">403</SelectItem><SelectItem value="409">409</SelectItem></SelectContent></Select></div>
+          <div className="max-h-80 overflow-auto rounded-xl border"><table className="w-full min-w-[760px] text-xs"><thead className="sticky top-0 bg-slate-50 text-slate-600"><tr><th className="px-3 py-2 text-start">{isArabic ? "الوقت" : "Time"}</th><th className="px-3 py-2 text-start">{isArabic ? "النظام" : "System"}</th><th className="px-3 py-2 text-start">{isArabic ? "المسار" : "Route"}</th><th className="px-3 py-2 text-center">{isArabic ? "الحالة" : "Status"}</th><th className="px-3 py-2 text-start">{isArabic ? "رقم الطلب" : "Request ID"}</th></tr></thead><tbody>{logsLoading ? <tr><td colSpan={5} className="p-6 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-indigo-600" /></td></tr> : apiLogs.length === 0 ? <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">{isArabic ? "لا توجد طلبات مسجلة" : "No requests logged"}</td></tr> : apiLogs.map(log => <tr key={log.id} className="border-t hover:bg-indigo-50/40"><td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{new Date(log.createdAt).toLocaleString(isArabic ? "ar-BH" : "en-GB")}</td><td className="px-3 py-2 font-semibold">{log.apiKeyName || `#${log.apiKeyId ?? "—"}`}</td><td className="px-3 py-2 font-mono" dir="ltr">{log.method} {log.route}</td><td className="px-3 py-2 text-center"><Badge className={log.statusCode < 400 ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100" : "bg-rose-100 text-rose-700 hover:bg-rose-100"}>{log.statusCode}</Badge></td><td className="px-3 py-2 font-mono text-[10px]">{log.requestId}</td></tr>)}</tbody></table></div>
+        </div>
       </CardContent>
     </Card>
   );

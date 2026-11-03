@@ -78,4 +78,12 @@ describe("Masdar external integration API", () => {
     expect(apiSource).toContain('X-Masdar-API-Version');
     expect(apiSource).toContain('contractVersion');
   });
+  it("exposes superadmin-only API monitoring procedures", () => {
+    expect(routerSource).toContain("apiStats: superadminProcedure");
+    expect(routerSource).toContain("apiLogs: superadminProcedure");
+    expect(apiSource).toContain("getIntegrationApiStats");
+    expect(apiSource).toContain("listIntegrationApiLogs");
+    expect(apiSource).toContain("/api/v2/%");
+    expect(apiSource).toContain("req.baseUrl}${req.path}");
+  });
 });

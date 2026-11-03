@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { adminSessionProcedure, superadminProcedure } from "../adminProcedures";
-import { INTEGRATION_SCOPES, createIntegrationApiKey, listIntegrationApiKeys, revokeIntegrationApiKey } from "../externalApi";
+import { INTEGRATION_SCOPES, createIntegrationApiKey, getIntegrationApiStats, listIntegrationApiKeys, listIntegrationApiLogs, revokeIntegrationApiKey } from "../externalApi";
 import { router } from "../_core/trpc";
 
 const scopeSchema = z.enum(INTEGRATION_SCOPES);
@@ -26,5 +26,11 @@ export const integrationRouter = router({
       await revokeIntegrationApiKey(input.id);
       return { success: true };
     }),
+  apiStats: superadminProcedure
+    .input(z.object({ days: z.number().int().min(1).max(365).default(30) }).optional())
+    .query(({ input }) => getIntegrationApiStats(input?.days ?? 30)),
+  apiLogs: superadminProcedure
+    .input(z.object({ search: z.string().trim().max(120).optional(), statusCode: z.number().int().min(100).max(599).optional(), limit: z.number().int().min(1).max(500).default(100) }).optional())
+    .query(({ input }) => listIntegrationApiLogs({ search: input?.search, statusCode: input?.statusCode, limit: input?.limit ?? 100 })),
   scopes: adminSessionProcedure.query(() => ({ scopes: INTEGRATION_SCOPES })),
 });
