@@ -1,10 +1,30 @@
-# Masdar Integration API v1.2
-
+# Masdar Integration API v2
 يوفر النظام واجهة REST خارجية لربط برامج المحاسبة وERP ونقاط البيع الأخرى مع مصدر. المسارات تحت:
-
 ```text
-/api/v1
+/api/v2
 ```
+تظل `/api/v1` متاحة للتوافق مع التكاملات الحالية، بينما تستخدم التكاملات الجديدة `/api/v2` وتحصل على وثيقة العقد من `/api/v2/openapi.json`.
+
+## أساسيات v2
+- الإصدار التعاقدي الحالي: `2.0.0`.
+- نفس مصادقة Bearer ونطاقات الصلاحيات ومفاتيح Idempotency الموجودة في v1.
+- كل استجابة ناجحة تستخدم الغلاف `{ ok: true, data, meta }`، وكل خطأ يستخدم `{ ok: false, error: { code, message, requestId } }`.
+- يعيد الخادم الترويسة `X-Masdar-API-Version: v2` لتسهيل التحقق من الإصدار أثناء التشغيل.
+- يدعم v2 المزامنة التفاضلية عبر `updatedSince` و`meta.nextCursor`، مع حد أقصى 500 سجل لكل طلب.
+
+للتأكد من العقد برمجياً:
+```http
+GET /api/v2/openapi.json
+```
+
+للفحص التشغيلي بعد المصادقة:
+```http
+GET /api/v2/health
+```
+وتظهر الاستجابة `version: "v2"` و`contractVersion: "2.0.0"`.
+
+## التوافق والترقية
+يمكن تشغيل v1 وv2 بالتوازي بالمفتاح نفسه. لا تغيّر v2 أسماء الموارد الحالية أو نطاقات الصلاحيات، لذلك يمكن نقل التكامل تدريجياً بتغيير عنوان الأساس من `/api/v1` إلى `/api/v2` ثم التحقق من `X-Masdar-API-Version`. لا تُحذف v1 تلقائياً؛ وتتم أي سياسة إيقاف لاحقة عبر إعلان منفصل.
 
 ## المصادقة
 
@@ -111,7 +131,7 @@ Idempotent-Replayed: true
 ## مثال JavaScript
 
 ```js
-const api = "https://your-masdar-domain.example/api/v1";
+const api = "https://your-masdar-domain.example/api/v2";
 const headers = { Authorization: `Bearer ${process.env.MASDAR_API_KEY}` };
 
 const response = await fetch(`${api}/inventory?limit=500`, { headers });

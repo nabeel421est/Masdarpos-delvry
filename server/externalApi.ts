@@ -227,20 +227,23 @@ const externalInventorySchema = z.object({
 }).refine(input => Boolean(input.productId || input.productCode || input.barcode), "productId, productCode or barcode is required").refine(input => input.mode === "adjust" ? input.quantity !== 0 : input.quantity >= 0, "Invalid inventory quantity");
 
 const openApiResources = ["customers", "products", "inventory", "sales", "purchases", "suppliers", "promotions", "rewards"] as const;
-const openApiDocument = {
-  openapi: "3.0.3", info: { title: "Masdar Integration API", version: "1.3.0", description: "Masdar synchronization API with idempotent product, inventory, customer, supplier, sales and purchase writes." },
-  servers: [{ url: "/api/v1" }], security: [{ bearerAuth: [] }],
+function buildOpenApiDocument(apiVersion: "v1" | "v2") {
+  return {
+  openapi: "3.0.3", info: { title: "Masdar Integration API", version: apiVersion === "v2" ? "2.0.0" : "1.3.0", description: apiVersion === "v2" ? "Masdar Integration API v2. Versioned synchronization contract with stable response envelopes, idempotent writes, cursor pagination, and least-privilege API scopes." : "Masdar synchronization API with idempotent product, inventory, customer, supplier, sales and purchase writes." },
+  servers: [{ url: `/api/${apiVersion}` }], security: [{ bearerAuth: [] }],
   components: { securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "msk_live_*" } } },
   paths: Object.fromEntries(openApiResources.map(resource => {
     const path: { get: Record<string, unknown>; post?: Record<string, unknown> } = { get: { summary: `List ${resource}`, parameters: [{ name: "updatedSince", in: "query", schema: { type: "string", format: "date-time" } }, { name: "limit", in: "query", schema: { type: "integer", maximum: 500 } }], responses: { "200": { description: "Paginated data" }, "401": { description: "Unauthorized" }, "403": { description: "Insufficient scope" } } } };
     if (["sales", "purchases", "customers", "suppliers", "products", "inventory"].includes(resource)) path.post = { summary: `Create idempotent ${resource}`, requiredHeaders: ["Authorization", "Idempotency-Key"], responses: { "200": { description: "Updated or synchronized" }, "201": { description: "Created" }, "409": { description: "Conflict or request in progress" }, "428": { description: "Idempotency-Key required" } } };
     return [`/${resource}`, path];
   })),
-};
+  };
+}
 
 export function registerExternalApiRoutes(app: Express) {
   const router = express.Router();
-  router.get("/openapi.json", (_req, res) => res.json(openApiDocument));
+  router.use((req, res, next) => { res.setHeader("X-Masdar-API-Version", req.baseUrl.endsWith("/v2") ? "v2" : "v1"); next(); });
+  router.get("/openapi.json", (req, res) => res.json(buildOpenApiDocument(req.baseUrl.endsWith("/v2") ? "v2" : "v1")));
   router.use(authenticateApiKey);
 
   router.get("/customers", requireScope("read:customers"), async (req, res) => {
@@ -377,6 +380,7 @@ export function registerExternalApiRoutes(app: Express) {
     const items = await database.select({ id: rewardLedger.id, customerId: rewardLedger.customerId, points: rewardLedger.points, entryType: rewardLedger.entryType, referenceKey: rewardLedger.referenceKey, referenceLabel: rewardLedger.referenceLabel, amount: rewardLedger.amount, note: rewardLedger.note, createdAt: rewardLedger.createdAt }).from(rewardLedger).where(conditions.length ? and(...conditions) : undefined).orderBy(rewardLedger.createdAt, rewardLedger.id).limit(queryLimit(req));
     success(res, items, items.length ? items[items.length - 1].createdAt : null);
   });
-  router.get("/health", (_req, res) => res.json({ ok: true, data: { service: "masdar-integration-api", version: "v1", time: new Date().toISOString() } }));
+  router.get("/health", (req, res) => { const version = req.baseUrl.endsWith("/v2") ? "v2" : "v1"; res.json({ ok: true, data: { service: "masdar-integration-api", version, contractVersion: version === "v2" ? "2.0.0" : "1.3.0", time: new Date().toISOString() } }); });
   app.use("/api/v1", router);
+  app.use("/api/v2", router);
 }

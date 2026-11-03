@@ -70,4 +70,12 @@ describe("Masdar external integration API", () => {
     expect(readFileSync(new URL("./db.ts", import.meta.url), "utf8")).toContain("getExternalInventoryAudit");
     expect(readFileSync(new URL("./routers/store.ts", import.meta.url), "utf8")).toContain("externalAudit");
   });
+  it("registers a separate v2 contract without removing v1", () => {
+    expect(apiSource).toContain('app.use("/api/v1", router)');
+    expect(apiSource).toContain('app.use("/api/v2", router)');
+    expect(apiSource).toContain('buildOpenApiDocument(apiVersion');
+    expect(apiSource).toContain('version === "v2" ? "2.0.0" : "1.3.0"');
+    expect(apiSource).toContain('X-Masdar-API-Version');
+    expect(apiSource).toContain('contractVersion');
+  });
 });
