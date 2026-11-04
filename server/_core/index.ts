@@ -20,6 +20,7 @@ import { stripeWebhookHandler } from "../stripeWebhook";
 import * as db from "../db";
 import { registerUpdateManifestRoute } from "../updateManifest";
 import { registerExternalApiRoutes } from "../externalApi";
+import { registerMcpRoutes } from "../mcpServer";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -107,6 +108,7 @@ async function startServer() {
   registerSplashRoutes(app);
   registerUpdateManifestRoute(app);
   registerExternalApiRoutes(app);
+  registerMcpRoutes(app);
   // معالجات المهام المجدولة (Heartbeat) — يجب تسجيلها قبل Vite/static fallthrough
   app.post("/api/scheduled/archiveOldOrders", archiveOldOrdersHandler);
   app.post("/api/scheduled/sendDueBroadcasts", sendDueBroadcastsHandler);
