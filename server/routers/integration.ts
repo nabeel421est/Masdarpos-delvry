@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { adminSessionProcedure, superadminProcedure } from "../adminProcedures";
-import { INTEGRATION_SCOPES, createIntegrationApiKey, getIntegrationApiDailyStats, getIntegrationApiStats, listIntegrationApiKeys, listIntegrationApiLogs, revokeIntegrationApiKey } from "../externalApi";
+import { INTEGRATION_SCOPES, createIntegrationApiKey, decideMcpWriteRequest, getIntegrationApiDailyStats, getIntegrationApiStats, listIntegrationApiKeys, listIntegrationApiLogs, listMcpWriteRequests, revokeIntegrationApiKey } from "../externalApi";
 import { router } from "../_core/trpc";
 
 const scopeSchema = z.enum(INTEGRATION_SCOPES);
@@ -36,5 +36,14 @@ export const integrationRouter = router({
   apiLogs: superadminProcedure
     .input(z.object({ search: z.string().trim().max(120).optional(), statusCode: z.number().int().min(100).max(599).optional(), startAt: z.number().int().positive().optional(), endAt: z.number().int().positive().optional(), limit: z.number().int().min(1).max(500).default(100) }).optional())
     .query(({ input }) => listIntegrationApiLogs({ search: input?.search, statusCode: input?.statusCode, startAt: input?.startAt ? new Date(input.startAt) : undefined, endAt: input?.endAt ? new Date(input.endAt) : undefined, limit: input?.limit ?? 100, v2Only: true })),
+  mcpLogs: superadminProcedure
+    .input(z.object({ startAt: z.number().int().positive().optional(), endAt: z.number().int().positive().optional(), limit: z.number().int().min(1).max(500).default(100) }).optional())
+    .query(({ input }) => listIntegrationApiLogs({ startAt: input?.startAt ? new Date(input.startAt) : undefined, endAt: input?.endAt ? new Date(input.endAt) : undefined, limit: input?.limit ?? 100, mcpOnly: true })),
+  mcpWriteRequests: superadminProcedure
+    .input(z.object({ status: z.enum(["pending", "approved", "rejected", "expired"]).optional(), limit: z.number().int().min(1).max(200).default(100) }).optional())
+    .query(({ input }) => listMcpWriteRequests({ status: input?.status, limit: input?.limit ?? 100 })),
+  decideMcpWriteRequest: superadminProcedure
+    .input(z.object({ id: z.number().int().positive(), decision: z.enum(["approve", "reject"]), note: z.string().trim().max(500).nullable().optional() }))
+    .mutation(({ ctx, input }) => decideMcpWriteRequest({ id: input.id, adminId: ctx.admin.id, decision: input.decision, note: input.note })),
   scopes: adminSessionProcedure.query(() => ({ scopes: INTEGRATION_SCOPES })),
 });

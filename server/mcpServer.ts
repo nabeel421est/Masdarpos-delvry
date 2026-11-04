@@ -3,9 +3,10 @@ import express from "express";
 import { createHash, randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { and, eq, gt, inArray, isNotNull, like, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, like, lt, or } from "drizzle-orm";
 import { z } from "zod";
 import * as db from "./db";
+import { createMcpWriteRequest } from "./externalApi";
 import {
   coupons,
   customers,
@@ -20,7 +21,7 @@ import {
 } from "../drizzle/schema";
 
 const MCP_PATH = "/api/mcp";
-const READ_SCOPES = ["read:customers", "read:products", "read:inventory", "read:sales", "read:purchases", "read:suppliers", "read:promotions", "read:rewards"] as const;
+const READ_SCOPES = ["read:customers", "read:products", "read:inventory", "read:sales", "read:purchases", "read:suppliers", "read:promotions", "read:rewards", "read:analytics"] as const;
 type ReadScope = (typeof READ_SCOPES)[number];
 type McpAuth = { apiKeyId: number; scopes: string[]; requestId: string };
 
@@ -50,7 +51,7 @@ function jsonResult(data: unknown) {
 function errorResult(message: string) {
   return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({ ok: false, error: message }) }] };
 }
-function toolScope(auth: McpAuth, scope: ReadScope) {
+function toolScope(auth: McpAuth, scope: string) {
   if (!auth.scopes.includes(scope)) throw new Error(`API key requires scope ${scope}`);
 }
 function safeError(error: unknown) { return error instanceof Error ? error.message : "MCP tool failed"; }
@@ -122,6 +123,43 @@ function createMasdarMcpServer(auth: McpAuth) {
       return jsonResult(rows);
     } catch (error) { return errorResult(safeError(error)); }
   });
+
+  server.registerTool("masdar_get_analytics_report", { description: "Summarize sales performance and inventory health for a flexible date range. Requires read:analytics.", inputSchema: { startAt: z.string().datetime().optional(), endAt: z.string().datetime().optional(), productSearch: z.string().trim().max(120).optional(), limit: z.number().int().min(1).max(100).default(10) }, annotations: { readOnlyHint: true, openWorldHint: false } }, async input => {
+    try {
+      toolScope(auth, "read:analytics"); const database = await db.getDb(); if (!database) return errorResult("Database unavailable");
+      const startAt = input.startAt ? new Date(input.startAt) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const endAt = input.endAt ? new Date(input.endAt) : new Date();
+      if (startAt >= endAt) return errorResult("startAt must be before endAt");
+      const boundedSales = await database.select({ id: orders.id, orderNumber: orders.orderNumber, storeItems: orders.storeItems, grandTotal: orders.grandTotal, status: orders.status, createdAt: orders.createdAt }).from(orders).where(and(isNotNull(orders.storeItems), gt(orders.createdAt, startAt), lt(orders.createdAt, endAt))).orderBy(orders.createdAt, orders.id);
+      const productRows = await database.select({ id: storeProducts.id, name: storeProducts.name, productCode: storeProducts.productCode, stockQuantity: storeProducts.stockQuantity, reorderPoint: storeProducts.reorderPoint, unitLabel: storeProducts.unitLabel }).from(storeProducts).where(isNotNull(storeProducts.stockQuantity)).limit(5000);
+      const search = input.productSearch?.toLocaleLowerCase();
+      const inventory = productRows.filter(row => !search || row.name.toLocaleLowerCase().includes(search) || row.productCode?.toLocaleLowerCase().includes(search));
+      const byProduct = new Map<number, { productId: number; name: string; soldQuantity: number; revenue: number }>();
+      for (const order of boundedSales) {
+        let items: Array<{ productId?: number; name?: string; qty?: number; lineTotal?: number; price?: number }> = [];
+        try { items = order.storeItems ? JSON.parse(order.storeItems) as typeof items : []; } catch { /* historical malformed snapshots are skipped */ }
+        for (const item of items) {
+          const productId = Number(item.productId ?? 0); if (!productId) continue;
+          const current = byProduct.get(productId) ?? { productId, name: item.name ?? `#${productId}`, soldQuantity: 0, revenue: 0 };
+          current.soldQuantity += Number(item.qty ?? 0); current.revenue += Number(item.lineTotal ?? (Number(item.qty ?? 0) * Number(item.price ?? 0))); byProduct.set(productId, current);
+        }
+      }
+      const topProducts = Array.from(byProduct.values()).sort((a, b) => b.revenue - a.revenue).slice(0, input.limit).map(item => ({ ...item, revenue: Number(item.revenue.toFixed(3)) }));
+      const lowStock = inventory.filter(item => item.reorderPoint != null && (item.stockQuantity ?? 0) <= item.reorderPoint).sort((a, b) => (a.stockQuantity ?? 0) - (b.stockQuantity ?? 0)).slice(0, input.limit);
+      const totalSales = boundedSales.reduce((sum, row) => sum + Number(row.grandTotal ?? 0), 0);
+      return jsonResult({ period: { startAt: startAt.toISOString(), endAt: endAt.toISOString() }, sales: { orderCount: boundedSales.length, totalSales: Number(totalSales.toFixed(3)), averageOrderValue: boundedSales.length ? Number((totalSales / boundedSales.length).toFixed(3)) : 0, cancelledOrders: boundedSales.filter(row => row.status === "cancelled").length }, inventory: { trackedProducts: inventory.length, lowStockCount: lowStock.length, lowStock, totalTrackedUnits: inventory.reduce((sum, row) => sum + (row.stockQuantity ?? 0), 0) }, topProducts });
+    } catch (error) { return errorResult(safeError(error)); }
+  });
+
+  server.registerTool("masdar_request_inventory_adjustment", { description: "Request an inventory adjustment. It never changes stock immediately; a Masdar administrator must approve it in the dashboard. Requires write:inventory.", inputSchema: { productId: z.number().int().positive(), quantityChange: z.number().int().refine(value => value !== 0), note: z.string().trim().max(500).optional() }, annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false } }, async input => {
+    try { toolScope(auth, "write:inventory"); const request = await createMcpWriteRequest({ apiKeyId: auth.apiKeyId, requestId: auth.requestId, operation: "inventory.adjust", scope: "write:inventory", payload: input }); return jsonResult({ status: "pending_approval", requestId: request.requestId, expiresAt: request.expiresAt, message: "A manager must approve this inventory adjustment in Masdar before it is executed." }); }
+    catch (error) { return errorResult(safeError(error)); }
+  });
+
+  server.registerTool("masdar_request_product_update", { description: "Request a product edit. It never changes product data immediately; a Masdar administrator must approve it in the dashboard. Requires write:products.", inputSchema: { productId: z.number().int().positive(), name: z.string().trim().min(1).max(200).optional(), nameEn: z.string().trim().max(200).nullable().optional(), price: z.number().finite().nonnegative().optional(), salePrice: z.number().finite().nonnegative().nullable().optional(), unitLabel: z.string().trim().max(40).nullable().optional(), category: z.string().trim().max(100).nullable().optional(), isActive: z.boolean().optional() }, annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false } }, async input => {
+    try { toolScope(auth, "write:products"); const request = await createMcpWriteRequest({ apiKeyId: auth.apiKeyId, requestId: auth.requestId, operation: "product.update", scope: "write:products", payload: input }); return jsonResult({ status: "pending_approval", requestId: request.requestId, expiresAt: request.expiresAt, message: "A manager must approve this product update in Masdar before it is executed." }); }
+    catch (error) { return errorResult(safeError(error)); }
+  });
   return server;
 }
 
@@ -144,6 +182,6 @@ export function registerMcpRoutes(app: Express) {
     const server = createMasdarMcpServer(req.mcpAuth); const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     try { await server.connect(transport); await transport.handleRequest(req, res, req.body); } catch (error) { if (!res.headersSent) res.status(500).json({ ok: false, error: { code: "MCP_SERVER_ERROR", message: safeError(error), requestId: req.mcpAuth.requestId } }); }
   };
-  app.get(`${MCP_PATH}/health`, (_req, res) => res.json({ ok: true, service: "masdar-mcp", protocol: "MCP", mode: "read-only", tools: READ_SCOPES.length, time: new Date().toISOString() }));
+  app.get(`${MCP_PATH}/health`, (_req, res) => res.json({ ok: true, service: "masdar-mcp", protocol: "MCP", mode: "read-and-approved-write", tools: READ_SCOPES.length + 2, time: new Date().toISOString() }));
   app.use(MCP_PATH, express.json({ limit: "256kb" }), authenticateMcp, handler);
 }

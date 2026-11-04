@@ -11,6 +11,7 @@ import {
   integrationApiKeys,
   integrationApiLogs,
   integrationIdempotencyKeys,
+  mcpWriteRequests,
   orders,
   purchaseOrderItems,
   purchaseOrders,
@@ -29,6 +30,7 @@ export const INTEGRATION_SCOPES = [
   "read:suppliers",
   "read:promotions",
   "read:rewards",
+  "read:analytics",
   "write:sales",
   "write:purchases",
   "write:customers",
@@ -134,7 +136,7 @@ export async function getIntegrationApiDailyStats(range: { startAt: Date; endAt:
   if (!database) return [];
   return database.select({ date: sql<string>`DATE(${integrationApiLogs.createdAt})`, totalRequests: sql<number>`count(*)`, successfulRequests: sql<number>`sum(case when ${integrationApiLogs.statusCode} < 400 then 1 else 0 end)`, failedRequests: sql<number>`sum(case when ${integrationApiLogs.statusCode} >= 400 then 1 else 0 end)`, v2Requests: sql<number>`count(*)` }).from(integrationApiLogs).where(and(apiDateCondition(range), like(integrationApiLogs.route, "/api/v2/%"))).groupBy(sql`DATE(${integrationApiLogs.createdAt})`).orderBy(sql`DATE(${integrationApiLogs.createdAt})`);
 }
-export async function listIntegrationApiLogs(filters?: { search?: string; statusCode?: number; startAt?: Date; endAt?: Date; limit?: number; v2Only?: boolean }) {
+export async function listIntegrationApiLogs(filters?: { search?: string; statusCode?: number; startAt?: Date; endAt?: Date; limit?: number; v2Only?: boolean; mcpOnly?: boolean }) {
   const database = await db.getDb();
   if (!database) return [];
   const conditions = [];
@@ -142,8 +144,55 @@ export async function listIntegrationApiLogs(filters?: { search?: string; status
   const dateCondition = apiDateCondition(filters);
   if (dateCondition) conditions.push(dateCondition);
   if (filters?.v2Only) conditions.push(like(integrationApiLogs.route, "/api/v2/%"));
+  if (filters?.mcpOnly) conditions.push(like(integrationApiLogs.route, "/api/mcp%"));
   if (filters?.search?.trim()) { const term = `%${filters.search.trim()}%`; conditions.push(or(like(integrationApiLogs.route, term), like(integrationApiLogs.requestId, term), like(integrationApiKeys.name, term))); }
   return database.select({ id: integrationApiLogs.id, requestId: integrationApiLogs.requestId, apiKeyId: integrationApiLogs.apiKeyId, apiKeyName: integrationApiKeys.name, method: integrationApiLogs.method, route: integrationApiLogs.route, scope: integrationApiLogs.scope, statusCode: integrationApiLogs.statusCode, recordsReturned: integrationApiLogs.recordsReturned, errorCode: integrationApiLogs.errorCode, createdAt: integrationApiLogs.createdAt }).from(integrationApiLogs).leftJoin(integrationApiKeys, eq(integrationApiLogs.apiKeyId, integrationApiKeys.id)).where(conditions.length ? and(...conditions) : undefined).orderBy(desc(integrationApiLogs.createdAt), desc(integrationApiLogs.id)).limit(Math.min(Math.max(filters?.limit ?? 100, 1), 500));
+}
+export async function createMcpWriteRequest(input: { apiKeyId: number; requestId: string; operation: string; scope: string; payload: unknown }) {
+  const database = await db.getDb();
+  if (!database) throw new Error("Database not available");
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+  const [existing] = await database.select().from(mcpWriteRequests).where(eq(mcpWriteRequests.requestId, input.requestId)).limit(1);
+  if (existing) return existing;
+  const result = await database.insert(mcpWriteRequests).values({ apiKeyId: input.apiKeyId, requestId: input.requestId, operation: input.operation, scope: input.scope, payload: JSON.stringify(input.payload), expiresAt });
+  const [created] = await database.select().from(mcpWriteRequests).where(eq(mcpWriteRequests.id, Number(result[0].insertId))).limit(1);
+  return created;
+}
+export async function listMcpWriteRequests(filters?: { status?: "pending" | "approved" | "rejected" | "expired"; limit?: number }) {
+  const database = await db.getDb();
+  if (!database) return [];
+  const status = filters?.status;
+  const conditions = status ? [eq(mcpWriteRequests.status, status)] : [];
+  return database.select({ id: mcpWriteRequests.id, requestId: mcpWriteRequests.requestId, apiKeyId: mcpWriteRequests.apiKeyId, apiKeyName: integrationApiKeys.name, operation: mcpWriteRequests.operation, scope: mcpWriteRequests.scope, payload: mcpWriteRequests.payload, status: mcpWriteRequests.status, reviewedByAdminId: mcpWriteRequests.reviewedByAdminId, reviewNote: mcpWriteRequests.reviewNote, result: mcpWriteRequests.result, createdAt: mcpWriteRequests.createdAt, reviewedAt: mcpWriteRequests.reviewedAt, expiresAt: mcpWriteRequests.expiresAt }).from(mcpWriteRequests).leftJoin(integrationApiKeys, eq(mcpWriteRequests.apiKeyId, integrationApiKeys.id)).where(conditions.length ? and(...conditions) : undefined).orderBy(desc(mcpWriteRequests.createdAt), desc(mcpWriteRequests.id)).limit(Math.min(Math.max(filters?.limit ?? 100, 1), 500));
+}
+export async function decideMcpWriteRequest(input: { id: number; adminId: number; decision: "approve" | "reject"; note?: string | null }) {
+  const database = await db.getDb();
+  if (!database) throw new Error("Database not available");
+  const [request] = await database.select().from(mcpWriteRequests).where(eq(mcpWriteRequests.id, input.id)).limit(1);
+  if (!request) throw new Error("MCP write request not found");
+  if (request.status !== "pending") throw new Error("MCP request has already been reviewed");
+  if (request.expiresAt <= new Date()) {
+    await database.update(mcpWriteRequests).set({ status: "expired", reviewedAt: new Date(), reviewedByAdminId: input.adminId, reviewNote: "Expired before review" }).where(eq(mcpWriteRequests.id, input.id));
+    throw new Error("MCP request expired");
+  }
+  if (input.decision === "reject") {
+    await database.update(mcpWriteRequests).set({ status: "rejected", reviewedAt: new Date(), reviewedByAdminId: input.adminId, reviewNote: input.note?.trim() || null }).where(eq(mcpWriteRequests.id, input.id));
+    return { ...request, status: "rejected" as const, reviewNote: input.note?.trim() || null };
+  }
+  const payload = JSON.parse(request.payload) as Record<string, unknown>;
+  let result: unknown;
+  if (request.operation === "inventory.adjust") {
+    result = await db.adjustStoreStock({ productId: Number(payload.productId), quantityChange: Number(payload.quantityChange), note: typeof payload.note === "string" ? payload.note : null, adminId: input.adminId, referenceType: "mcp_approved_adjustment" });
+  } else if (request.operation === "product.update") {
+    const productId = Number(payload.productId);
+    const values: Record<string, unknown> = {};
+    for (const field of ["name", "nameEn", "price", "salePrice", "unitLabel", "category", "isActive"]) if (field in payload) values[field] = payload[field] === null ? null : field === "price" || field === "salePrice" ? Number(payload[field]).toFixed(3) : payload[field];
+    if (!Object.keys(values).length) throw new Error("No editable product fields supplied");
+    await database.update(storeProducts).set(values).where(eq(storeProducts.id, productId));
+    result = { productId, updatedFields: Object.keys(values) };
+  } else throw new Error("Unsupported MCP write operation");
+  await database.update(mcpWriteRequests).set({ status: "approved", reviewedAt: new Date(), reviewedByAdminId: input.adminId, reviewNote: input.note?.trim() || null, result: JSON.stringify(result) }).where(eq(mcpWriteRequests.id, input.id));
+  return { ...request, status: "approved" as const, result };
 }
 type IdempotentResult = { status: number; body: unknown };
 async function runIdempotent(req: Request, res: Response, operation: string, handler: () => Promise<IdempotentResult>) {

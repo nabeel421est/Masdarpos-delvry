@@ -1402,6 +1402,28 @@ export const integrationIdempotencyKeys = mysqlTable("integration_idempotency_ke
 export type IntegrationIdempotencyKey = typeof integrationIdempotencyKeys.$inferSelect;
 export type InsertIntegrationIdempotencyKey = typeof integrationIdempotencyKeys.$inferInsert;
 
+/** طلبات عمليات MCP الكتابية — لا تُنفّذ إلا بعد اعتماد مدير. */
+export const mcpWriteRequests = mysqlTable("mcp_write_requests", {
+  id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+  apiKeyId: int("apiKeyId").notNull(),
+  requestId: varchar("requestId", { length: 64 }).notNull().unique(),
+  operation: varchar("operation", { length: 80 }).notNull(),
+  scope: varchar("scope", { length: 80 }).notNull(),
+  payload: text("payload").notNull(),
+  status: mysqlEnum("status", ["pending", "approved", "rejected", "expired"]).default("pending").notNull(),
+  reviewedByAdminId: int("reviewedByAdminId"),
+  reviewNote: varchar("reviewNote", { length: 500 }),
+  result: text("result"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  reviewedAt: timestamp("reviewedAt"),
+  expiresAt: timestamp("expiresAt").notNull(),
+}, table => ({
+  statusCreatedIdx: index("mcp_write_requests_status_created_idx").on(table.status, table.createdAt),
+  keyCreatedIdx: index("mcp_write_requests_key_created_idx").on(table.apiKeyId, table.createdAt),
+}));
+export type McpWriteRequest = typeof mcpWriteRequests.$inferSelect;
+export type InsertMcpWriteRequest = typeof mcpWriteRequests.$inferInsert;
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;

@@ -14,14 +14,15 @@ describe("Masdar MCP server", () => {
   });
 
   it("exposes read-only domain tools with least-privilege scopes", () => {
-    for (const tool of ["masdar_get_customers", "masdar_get_products", "masdar_get_inventory", "masdar_get_sales", "masdar_get_purchases", "masdar_get_suppliers", "masdar_get_promotions", "masdar_get_rewards"]) {
+    for (const tool of ["masdar_get_customers", "masdar_get_products", "masdar_get_inventory", "masdar_get_sales", "masdar_get_purchases", "masdar_get_suppliers", "masdar_get_promotions", "masdar_get_rewards", "masdar_get_analytics_report"]) {
       expect(source).toContain(tool);
     }
     expect(source).toContain('readOnlyHint: true');
     expect(source).toContain('toolScope(auth, "read:customers")');
     expect(source).toContain('toolScope(auth, "read:inventory")');
-    expect(source).not.toContain('write:sales');
-    expect(source).not.toContain('write:inventory');
+    expect(source).toContain('toolScope(auth, "write:inventory")');
+    expect(source).toContain('toolScope(auth, "write:products")');
+    expect(source).toContain("pending_approval");
   });
 
   it("uses API key authentication and does not expose sensitive customer fields", () => {
@@ -30,7 +31,7 @@ describe("Masdar MCP server", () => {
     expect(source).toContain("integrationApiLogs");
     expect(source).not.toContain("customers.passwordHash");
     expect(source).not.toContain("customers.pushToken");
-    expect(docs).toContain("read-only");
+    expect(docs).toContain("pending_approval");
     expect(docs).toContain("Authorization: Bearer");
   });
 
