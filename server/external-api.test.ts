@@ -86,4 +86,13 @@ describe("Masdar external integration API", () => {
     expect(apiSource).toContain("/api/v2/%");
     expect(apiSource).toContain("req.baseUrl}${req.path}");
   });
+  it("supports date-bounded v2 logs and daily usage aggregation", () => {
+    expect(routerSource).toContain("apiDailyStats: superadminProcedure");
+    expect(routerSource).toContain("startAt: z.number().int().positive()");
+    expect(routerSource).toContain("endAt: z.number().int().positive()");
+    expect(apiSource).toContain("getIntegrationApiDailyStats");
+    expect(apiSource).toContain("DATE(${integrationApiLogs.createdAt})");
+    expect(apiSource).toContain('like(integrationApiLogs.route, "/api/v2/%")');
+    expect(apiSource).toContain("gte(integrationApiLogs.createdAt");
+  });
 });

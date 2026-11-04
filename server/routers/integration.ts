@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { adminSessionProcedure, superadminProcedure } from "../adminProcedures";
-import { INTEGRATION_SCOPES, createIntegrationApiKey, getIntegrationApiStats, listIntegrationApiKeys, listIntegrationApiLogs, revokeIntegrationApiKey } from "../externalApi";
+import { INTEGRATION_SCOPES, createIntegrationApiKey, getIntegrationApiDailyStats, getIntegrationApiStats, listIntegrationApiKeys, listIntegrationApiLogs, revokeIntegrationApiKey } from "../externalApi";
 import { router } from "../_core/trpc";
 
 const scopeSchema = z.enum(INTEGRATION_SCOPES);
+const dateRangeSchema = z.object({ startAt: z.number().int().positive(), endAt: z.number().int().positive() }).refine(value => value.endAt > value.startAt, "Invalid date range");
 
 export const integrationRouter = router({
   listApiKeys: superadminProcedure.query(async () => {
@@ -27,10 +28,13 @@ export const integrationRouter = router({
       return { success: true };
     }),
   apiStats: superadminProcedure
-    .input(z.object({ days: z.number().int().min(1).max(365).default(30) }).optional())
-    .query(({ input }) => getIntegrationApiStats(input?.days ?? 30)),
+    .input(z.object({ days: z.number().int().min(1).max(365).default(30), range: dateRangeSchema.optional() }).optional())
+    .query(({ input }) => getIntegrationApiStats(input?.days ?? 30, input?.range ? { startAt: new Date(input.range.startAt), endAt: new Date(input.range.endAt) } : undefined)),
+  apiDailyStats: superadminProcedure
+    .input(dateRangeSchema)
+    .query(({ input }) => getIntegrationApiDailyStats({ startAt: new Date(input.startAt), endAt: new Date(input.endAt) })),
   apiLogs: superadminProcedure
-    .input(z.object({ search: z.string().trim().max(120).optional(), statusCode: z.number().int().min(100).max(599).optional(), limit: z.number().int().min(1).max(500).default(100) }).optional())
-    .query(({ input }) => listIntegrationApiLogs({ search: input?.search, statusCode: input?.statusCode, limit: input?.limit ?? 100 })),
+    .input(z.object({ search: z.string().trim().max(120).optional(), statusCode: z.number().int().min(100).max(599).optional(), startAt: z.number().int().positive().optional(), endAt: z.number().int().positive().optional(), limit: z.number().int().min(1).max(500).default(100) }).optional())
+    .query(({ input }) => listIntegrationApiLogs({ search: input?.search, statusCode: input?.statusCode, startAt: input?.startAt ? new Date(input.startAt) : undefined, endAt: input?.endAt ? new Date(input.endAt) : undefined, limit: input?.limit ?? 100, v2Only: true })),
   scopes: adminSessionProcedure.query(() => ({ scopes: INTEGRATION_SCOPES })),
 });

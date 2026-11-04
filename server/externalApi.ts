@@ -2,7 +2,7 @@ import type { Express, NextFunction, Request, Response } from "express";
 import express from "express";
 import * as bcrypt from "bcryptjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, gt, inArray, isNotNull, isNull, like, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as db from "./db";
 import {
@@ -110,23 +110,38 @@ export async function revokeIntegrationApiKey(id: number) {
   if (!database) return;
   await database.update(integrationApiKeys).set({ isActive: false, revokedAt: new Date() }).where(eq(integrationApiKeys.id, id));
 }
-export async function getIntegrationApiStats(days = 30) {
+type ApiDateRange = { startAt?: Date; endAt?: Date };
+function apiDateCondition(range?: ApiDateRange) {
+  if (range?.startAt && range?.endAt) return and(gte(integrationApiLogs.createdAt, range.startAt), lt(integrationApiLogs.createdAt, range.endAt));
+  if (range?.startAt) return gte(integrationApiLogs.createdAt, range.startAt);
+  if (range?.endAt) return lt(integrationApiLogs.createdAt, range.endAt);
+  return undefined;
+}
+export async function getIntegrationApiStats(days = 30, range?: ApiDateRange) {
   const database = await db.getDb();
   if (!database) return { totalRequests: 0, successfulRequests: 0, failedRequests: 0, v2Requests: 0, activeKeys: 0, successRate: 0 };
-  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const since = range?.startAt ?? new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   const [totals, keys] = await Promise.all([
-    database.select({ totalRequests: sql<number>`count(*)`, successfulRequests: sql<number>`sum(case when ${integrationApiLogs.statusCode} < 400 then 1 else 0 end)`, failedRequests: sql<number>`sum(case when ${integrationApiLogs.statusCode} >= 400 then 1 else 0 end)`, v2Requests: sql<number>`sum(case when ${integrationApiLogs.route} like '/api/v2/%' then 1 else 0 end)` }).from(integrationApiLogs).where(gt(integrationApiLogs.createdAt, since)),
+    database.select({ totalRequests: sql<number>`count(*)`, successfulRequests: sql<number>`sum(case when ${integrationApiLogs.statusCode} < 400 then 1 else 0 end)`, failedRequests: sql<number>`sum(case when ${integrationApiLogs.statusCode} >= 400 then 1 else 0 end)`, v2Requests: sql<number>`sum(case when ${integrationApiLogs.route} like '/api/v2/%' then 1 else 0 end)` }).from(integrationApiLogs).where(range ? apiDateCondition(range) : gt(integrationApiLogs.createdAt, since)),
     database.select({ activeKeys: sql<number>`count(*)` }).from(integrationApiKeys).where(eq(integrationApiKeys.isActive, true)),
   ]);
   const row = totals[0] ?? { totalRequests: 0, successfulRequests: 0, failedRequests: 0, v2Requests: 0 };
   const totalRequests = Number(row.totalRequests ?? 0);
   return { totalRequests, successfulRequests: Number(row.successfulRequests ?? 0), failedRequests: Number(row.failedRequests ?? 0), v2Requests: Number(row.v2Requests ?? 0), activeKeys: Number(keys[0]?.activeKeys ?? 0), successRate: totalRequests ? Math.round((Number(row.successfulRequests ?? 0) / totalRequests) * 1000) / 10 : 0 };
 }
-export async function listIntegrationApiLogs(filters?: { search?: string; statusCode?: number; limit?: number }) {
+export async function getIntegrationApiDailyStats(range: { startAt: Date; endAt: Date }) {
+  const database = await db.getDb();
+  if (!database) return [];
+  return database.select({ date: sql<string>`DATE(${integrationApiLogs.createdAt})`, totalRequests: sql<number>`count(*)`, successfulRequests: sql<number>`sum(case when ${integrationApiLogs.statusCode} < 400 then 1 else 0 end)`, failedRequests: sql<number>`sum(case when ${integrationApiLogs.statusCode} >= 400 then 1 else 0 end)`, v2Requests: sql<number>`count(*)` }).from(integrationApiLogs).where(and(apiDateCondition(range), like(integrationApiLogs.route, "/api/v2/%"))).groupBy(sql`DATE(${integrationApiLogs.createdAt})`).orderBy(sql`DATE(${integrationApiLogs.createdAt})`);
+}
+export async function listIntegrationApiLogs(filters?: { search?: string; statusCode?: number; startAt?: Date; endAt?: Date; limit?: number; v2Only?: boolean }) {
   const database = await db.getDb();
   if (!database) return [];
   const conditions = [];
   if (filters?.statusCode) conditions.push(eq(integrationApiLogs.statusCode, filters.statusCode));
+  const dateCondition = apiDateCondition(filters);
+  if (dateCondition) conditions.push(dateCondition);
+  if (filters?.v2Only) conditions.push(like(integrationApiLogs.route, "/api/v2/%"));
   if (filters?.search?.trim()) { const term = `%${filters.search.trim()}%`; conditions.push(or(like(integrationApiLogs.route, term), like(integrationApiLogs.requestId, term), like(integrationApiKeys.name, term))); }
   return database.select({ id: integrationApiLogs.id, requestId: integrationApiLogs.requestId, apiKeyId: integrationApiLogs.apiKeyId, apiKeyName: integrationApiKeys.name, method: integrationApiLogs.method, route: integrationApiLogs.route, scope: integrationApiLogs.scope, statusCode: integrationApiLogs.statusCode, recordsReturned: integrationApiLogs.recordsReturned, errorCode: integrationApiLogs.errorCode, createdAt: integrationApiLogs.createdAt }).from(integrationApiLogs).leftJoin(integrationApiKeys, eq(integrationApiLogs.apiKeyId, integrationApiKeys.id)).where(conditions.length ? and(...conditions) : undefined).orderBy(desc(integrationApiLogs.createdAt), desc(integrationApiLogs.id)).limit(Math.min(Math.max(filters?.limit ?? 100, 1), 500));
 }

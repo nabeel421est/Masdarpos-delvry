@@ -48,9 +48,10 @@ import {
   SnapchatIcon,
   XIcon,
 } from "@/components/SocialLinksCards";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
+import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 const SOUND_KEY = "notification_sound";
 
@@ -60,6 +61,11 @@ function getSoundPref(): boolean {
   } catch {
     return true;
   }
+}
+
+function dateInputValue(date: Date) {
+  const offset = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
 }
 
 export default function AdminSettings() {
@@ -299,9 +305,13 @@ function IntegrationApiCard() {
   const [newKey, setNewKey] = useState<string | null>(null);
   const [logSearch, setLogSearch] = useState("");
   const [logStatus, setLogStatus] = useState("all");
+  const [rangeStart, setRangeStart] = useState(() => dateInputValue(new Date(Date.now() - 29 * 24 * 60 * 60 * 1000)));
+  const [rangeEnd, setRangeEnd] = useState(() => dateInputValue(new Date()));
+  const apiRange = useMemo(() => ({ startAt: new Date(`${rangeStart}T00:00:00`).getTime(), endAt: new Date(`${rangeEnd}T23:59:59.999`).getTime() }), [rangeStart, rangeEnd]);
   const { data: keys = [], isLoading } = trpc.integration.listApiKeys.useQuery(undefined, { enabled: admin?.role === "superadmin" });
-  const { data: apiStats } = trpc.integration.apiStats.useQuery({ days: 30 }, { enabled: admin?.role === "superadmin", refetchInterval: 30000 });
-  const { data: apiLogs = [], isLoading: logsLoading } = trpc.integration.apiLogs.useQuery({ search: logSearch.trim() || undefined, statusCode: logStatus === "all" ? undefined : Number(logStatus), limit: 100 }, { enabled: admin?.role === "superadmin", refetchInterval: 30000 });
+  const { data: apiStats } = trpc.integration.apiStats.useQuery({ days: 30, range: apiRange }, { enabled: admin?.role === "superadmin" && apiRange.endAt > apiRange.startAt, refetchInterval: 30000 });
+  const { data: dailyStats = [], isLoading: dailyLoading } = trpc.integration.apiDailyStats.useQuery(apiRange, { enabled: admin?.role === "superadmin" && apiRange.endAt > apiRange.startAt, refetchInterval: 30000 });
+  const { data: apiLogs = [], isLoading: logsLoading } = trpc.integration.apiLogs.useQuery({ search: logSearch.trim() || undefined, statusCode: logStatus === "all" ? undefined : Number(logStatus), startAt: apiRange.startAt, endAt: apiRange.endAt, limit: 100 }, { enabled: admin?.role === "superadmin" && apiRange.endAt > apiRange.startAt, refetchInterval: 30000 });
   const { data: scopeData } = trpc.integration.scopes.useQuery();
   const createMutation = trpc.integration.createApiKey.useMutation({
     onSuccess: result => { setNewKey(result.key); setName(""); void utils.integration.listApiKeys.invalidate(); toast.success(isArabic ? "تم إنشاء مفتاح API. احفظه الآن." : "API key created. Save it now."); },
@@ -332,6 +342,7 @@ function IntegrationApiCard() {
     if (!name.trim() || selectedScopes.length === 0) { toast.error(isArabic ? "أدخل اسم التكامل وحدد نطاقاً واحداً على الأقل." : "Enter a name and select at least one scope."); return; }
     createMutation.mutate({ name: name.trim(), scopes: selectedScopes });
   };
+  const applyPreset = (days: number) => { const end = new Date(); const start = new Date(end.getTime() - (days - 1) * 24 * 60 * 60 * 1000); setRangeStart(dateInputValue(start)); setRangeEnd(dateInputValue(end)); };
   const monitoringCards: Array<{ arLabel: string; enLabel: string; value: string | number; icon: LucideIcon; color: string }> = [
     { arLabel: "الطلبات", enLabel: "Requests", value: apiStats?.totalRequests ?? 0, icon: Activity, color: "text-indigo-600" },
     { arLabel: "ناجحة", enLabel: "Successful", value: apiStats?.successfulRequests ?? 0, icon: CheckCircle2, color: "text-emerald-600" },
@@ -353,9 +364,11 @@ function IntegrationApiCard() {
         <div className="overflow-x-auto rounded-xl border"><table className="w-full min-w-[680px] text-sm"><thead className="bg-indigo-50/70"><tr><th className="px-3 py-2 text-start">{isArabic ? "النظام" : "System"}</th><th className="px-3 py-2 text-start">{isArabic ? "البادئة" : "Prefix"}</th><th className="px-3 py-2 text-start">{isArabic ? "الحالة" : "Status"}</th><th className="px-3 py-2 text-start">{isArabic ? "آخر استخدام" : "Last used"}</th><th className="px-3 py-2 text-end">{isArabic ? "إجراء" : "Action"}</th></tr></thead><tbody>{isLoading ? <tr><td colSpan={5} className="p-6 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-indigo-600" /></td></tr> : keys.length === 0 ? <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">{isArabic ? "لا توجد مفاتيح بعد" : "No keys yet"}</td></tr> : keys.map(key => <tr key={key.id} className="border-t"><td className="px-3 py-2 font-semibold">{key.name}</td><td className="px-3 py-2 font-mono text-xs">{key.keyPrefix}…</td><td className="px-3 py-2">{key.isActive ? <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">{isArabic ? "نشط" : "Active"}</Badge> : <Badge variant="secondary">{isArabic ? "مبطل" : "Revoked"}</Badge>}</td><td className="px-3 py-2 text-xs text-muted-foreground">{key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : "—"}</td><td className="px-3 py-2 text-end">{key.isActive && <Button type="button" size="sm" variant="outline" className="text-rose-600" disabled={revokeMutation.isPending} onClick={() => revokeMutation.mutate({ id: key.id })}>{isArabic ? "إبطال" : "Revoke"}</Button>}</td></tr>)}</tbody></table></div>
         <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50/80 via-white to-sky-50/60 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h3 className="flex items-center gap-2 font-bold text-indigo-950"><BarChart3 className="h-4 w-4 text-indigo-600" />{isArabic ? "مراقبة API v2" : "API v2 monitoring"}</h3><p className="text-xs text-muted-foreground">{isArabic ? "إحصائيات آخر 30 يوماً وتتبع الطلبات لحظياً." : "Last 30-day statistics and live request tracking."}</p></div><Badge className="border border-indigo-200 bg-white text-indigo-700 hover:bg-white">{isArabic ? "تحديث كل 30 ثانية" : "Refreshes every 30s"}</Badge></div>
+          <div className="mb-4 rounded-xl border border-indigo-100 bg-white/80 p-3"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><Label className="font-bold text-indigo-950">{isArabic ? "النطاق الزمني" : "Date range"}</Label><div className="flex gap-1"><Button type="button" size="sm" variant="outline" onClick={() => applyPreset(7)}>{isArabic ? "7 أيام" : "7 days"}</Button><Button type="button" size="sm" variant="outline" onClick={() => applyPreset(30)}>{isArabic ? "30 يوماً" : "30 days"}</Button><Button type="button" size="sm" variant="outline" onClick={() => applyPreset(90)}>{isArabic ? "90 يوماً" : "90 days"}</Button></div></div><div className="grid gap-2 sm:grid-cols-2"><div className="space-y-1"><Label className="text-xs text-muted-foreground">{isArabic ? "من" : "From"}</Label><Input type="date" value={rangeStart} max={rangeEnd} onChange={event => setRangeStart(event.target.value)} /></div><div className="space-y-1"><Label className="text-xs text-muted-foreground">{isArabic ? "إلى" : "To"}</Label><Input type="date" value={rangeEnd} min={rangeStart} onChange={event => setRangeEnd(event.target.value)} /></div></div></div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {monitoringCards.map(({ arLabel, enLabel, value, icon: Icon, color }) => <div key={enLabel} className="rounded-xl border border-white bg-white/90 p-3 shadow-sm"><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">{isArabic ? arLabel : enLabel}</span><Icon className={`h-4 w-4 ${color}`} /></div><p className="mt-1 text-xl font-black text-slate-900">{value}</p></div>)}
           </div>
+          <div className="mt-4 rounded-xl border border-white bg-white/90 p-3"><div className="mb-2 flex items-center justify-between"><div><h4 className="font-bold text-slate-900">{isArabic ? "الاستخدام اليومي" : "Daily usage"}</h4><p className="text-xs text-muted-foreground">{isArabic ? "مقارنة الطلبات الناجحة والفاشلة وطلبات v2 عبر الزمن." : "Successful, failed, and v2 requests over time."}</p></div><Activity className="h-4 w-4 text-indigo-500" /></div>{dailyLoading ? <div className="grid h-56 place-items-center"><Loader2 className="h-6 w-6 animate-spin text-indigo-600" /></div> : dailyStats.length === 0 ? <div className="grid h-56 place-items-center text-sm text-muted-foreground">{isArabic ? "لا توجد بيانات ضمن النطاق المحدد" : "No data for the selected range"}</div> : <ResponsiveContainer width="100%" height={240}><AreaChart data={dailyStats} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}><defs><linearGradient id="apiTotalFill" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#4f46e5" stopOpacity={0.28} /><stop offset="95%" stopColor="#4f46e5" stopOpacity={0.02} /></linearGradient></defs><CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" /><XAxis dataKey="date" tick={{ fontSize: 10 }} tickFormatter={value => String(value).slice(5)} /><YAxis allowDecimals={false} tick={{ fontSize: 10 }} /><Tooltip labelFormatter={value => `${isArabic ? "التاريخ" : "Date"}: ${value}`} /><Legend formatter={value => ({ totalRequests: isArabic ? "الإجمالي" : "Total", successfulRequests: isArabic ? "ناجحة" : "Successful", failedRequests: isArabic ? "فاشلة" : "Failed", v2Requests: isArabic ? "v2" : "v2" }[String(value)] ?? value)} /><Area type="monotone" dataKey="totalRequests" name="totalRequests" stroke="#4f46e5" fill="url(#apiTotalFill)" strokeWidth={2} /><Area type="monotone" dataKey="successfulRequests" name="successfulRequests" stroke="#059669" fill="none" strokeWidth={2} /><Area type="monotone" dataKey="failedRequests" name="failedRequests" stroke="#e11d48" fill="none" strokeWidth={2} /><Area type="monotone" dataKey="v2Requests" name="v2Requests" stroke="#0284c7" fill="none" strokeWidth={2} /></AreaChart></ResponsiveContainer>}</div>
         </div>
         <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="flex items-center gap-2 font-bold text-slate-900"><Activity className="h-4 w-4 text-indigo-600" />{isArabic ? "سجل طلبات API v2" : "API v2 request log"}</h3><p className="text-xs text-muted-foreground">{isArabic ? "المسار الكامل ورقم الطلب وحالة الاستجابة محفوظة للتدقيق." : "Full route, request ID, and response status are retained for auditing."}</p></div><Badge variant="secondary">{apiLogs.length} {isArabic ? "طلب" : "requests"}</Badge></div>
