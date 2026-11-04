@@ -56,6 +56,7 @@ function toolScope(auth: McpAuth, scope: string) {
 }
 function safeError(error: unknown) { return error instanceof Error ? error.message : "MCP tool failed"; }
 const OAUTH_ISSUER_PATH = "/oauth";
+const MCP_PUBLIC_BASE_URL = (process.env.MCP_PUBLIC_BASE_URL || process.env.PUBLIC_APP_URL || "https://delivdash-fptcqsw5.manus.space").replace(/\/+$/, "");
 const OAUTH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 const OAUTH_REFRESH_TTL_SECONDS = 90 * 24 * 60 * 60;
 function oauthSecret() { return process.env.JWT_SECRET || "masdar-mcp-development-secret"; }
@@ -69,7 +70,7 @@ function verifyPart<T extends { exp: number; typ?: string }>(token: string, pref
   const payload = decodePart<T>(body); return payload && payload.typ === prefix && payload.exp > Math.floor(Date.now() / 1000) ? payload : null;
 }
 function htmlEscape(value: string) { return value.replace(/[&<>'"]/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[character] ?? character)); }
-function absoluteUrl(req: Request, path: string) { return `${req.protocol}://${req.get("host")}${path}`; }
+function absoluteUrl(_req: Request, path: string) { return `${MCP_PUBLIC_BASE_URL}${path}`; }
 type OAuthCode = { typ: "code"; exp: number; apiKeyId: number; scopes: string[]; redirectUri: string; clientId: string; codeChallenge: string; resource: string };
 const usedOAuthCodes = new Set<string>();
 function issueOAuthTokens(input: { apiKeyId: number; scopes: string[]; resource: string }) {
