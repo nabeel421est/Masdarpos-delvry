@@ -56,7 +56,7 @@ function toolScope(auth: McpAuth, scope: string) {
 }
 function safeError(error: unknown) { return error instanceof Error ? error.message : "MCP tool failed"; }
 const OAUTH_ISSUER_PATH = "/oauth";
-const MCP_PUBLIC_BASE_URL = (process.env.MCP_PUBLIC_BASE_URL || process.env.PUBLIC_APP_URL || "https://delivdash-fptcqsw5.manus.space").replace(/\/+$/, "");
+const MCP_PUBLIC_BASE_URL = (process.env.MCP_PUBLIC_BASE_URL || "https://delivdash-fptcqsw5.manus.space").replace(/\/+$/, "");
 const OAUTH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 const OAUTH_REFRESH_TTL_SECONDS = 90 * 24 * 60 * 60;
 function oauthSecret() { return process.env.JWT_SECRET || "masdar-mcp-development-secret"; }
