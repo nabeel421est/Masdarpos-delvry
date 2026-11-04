@@ -1,6 +1,6 @@
 import type { Express, NextFunction, Request, Response } from "express";
 import express from "express";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { and, eq, gt, inArray, isNotNull, like, lt, or } from "drizzle-orm";
@@ -55,6 +55,29 @@ function toolScope(auth: McpAuth, scope: string) {
   if (!auth.scopes.includes(scope)) throw new Error(`API key requires scope ${scope}`);
 }
 function safeError(error: unknown) { return error instanceof Error ? error.message : "MCP tool failed"; }
+const OAUTH_ISSUER_PATH = "/oauth";
+const OAUTH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+const OAUTH_REFRESH_TTL_SECONDS = 90 * 24 * 60 * 60;
+function oauthSecret() { return process.env.JWT_SECRET || "masdar-mcp-development-secret"; }
+function encodePart(value: unknown) { return Buffer.from(JSON.stringify(value), "utf8").toString("base64url"); }
+function decodePart<T>(value: string): T | null { try { return JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as T; } catch { return null; } }
+function signPart(value: unknown) { const body = encodePart(value); const signature = createHmac("sha256", oauthSecret()).update(body).digest("base64url"); return `${body}.${signature}`; }
+function verifyPart<T extends { exp: number; typ?: string }>(token: string, prefix: string): T | null {
+  const [body, signature] = token.split("."); if (!body || !signature) return null;
+  const expected = createHmac("sha256", oauthSecret()).update(body).digest("base64url");
+  if (signature.length !== expected.length || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+  const payload = decodePart<T>(body); return payload && payload.typ === prefix && payload.exp > Math.floor(Date.now() / 1000) ? payload : null;
+}
+function htmlEscape(value: string) { return value.replace(/[&<>'"]/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[character] ?? character)); }
+function absoluteUrl(req: Request, path: string) { return `${req.protocol}://${req.get("host")}${path}`; }
+type OAuthCode = { typ: "code"; exp: number; apiKeyId: number; scopes: string[]; redirectUri: string; clientId: string; codeChallenge: string; resource: string };
+const usedOAuthCodes = new Set<string>();
+function issueOAuthTokens(input: { apiKeyId: number; scopes: string[]; resource: string }) {
+  const now = Math.floor(Date.now() / 1000);
+  const accessToken = signPart({ typ: "access", apiKeyId: input.apiKeyId, scopes: input.scopes, resource: input.resource, iat: now, exp: now + OAUTH_TOKEN_TTL_SECONDS });
+  const refreshToken = signPart({ typ: "refresh", apiKeyId: input.apiKeyId, scopes: input.scopes, resource: input.resource, iat: now, exp: now + OAUTH_REFRESH_TTL_SECONDS });
+  return { access_token: `mcp_at_${accessToken}`, token_type: "Bearer", expires_in: OAUTH_TOKEN_TTL_SECONDS, refresh_token: `mcp_rt_${refreshToken}`, scope: input.scopes.join(" ") };
+}
 
 function createMasdarMcpServer(auth: McpAuth) {
   const server = new McpServer({ name: "masdar-integration-mcp", version: "1.0.0" }, { capabilities: { logging: {} } });
@@ -166,22 +189,50 @@ function createMasdarMcpServer(auth: McpAuth) {
 async function authenticateMcp(req: Request, res: Response, next: NextFunction) {
   const requestId = req.header("x-request-id")?.trim() || randomUUID(); res.setHeader("x-request-id", requestId);
   const raw = (req.header("authorization") || "").startsWith("Bearer ") ? req.header("authorization")!.slice(7).trim() : "";
-  if (!raw.startsWith("msk_")) { res.status(401).json({ ok: false, error: { code: "AUTH_REQUIRED", message: "Use Authorization: Bearer <api_key>", requestId } }); return; }
+  const resourceMetadataUrl = absoluteUrl(req, "/.well-known/oauth-protected-resource");
+  if (!raw) { res.setHeader("WWW-Authenticate", `Bearer resource_metadata="${resourceMetadataUrl}"`); res.status(401).json({ ok: false, error: { code: "AUTH_REQUIRED", message: "OAuth authorization or an API key is required", requestId } }); return; }
+  const oauthPayload = raw.startsWith("mcp_at_") ? verifyPart<{ typ: "access"; exp: number; apiKeyId: number; scopes: string[] }>(raw.slice(7), "access") : null;
   const database = await db.getDb(); if (!database) { res.status(503).json({ ok: false, error: { code: "DATABASE_UNAVAILABLE", message: "Database unavailable", requestId } }); return; }
-  const [key] = await database.select().from(integrationApiKeys).where(and(eq(integrationApiKeys.keyHash, hashApiKey(raw)), eq(integrationApiKeys.isActive, true))).limit(1);
-  if (!key || (key.expiresAt && key.expiresAt <= new Date())) { res.status(401).json({ ok: false, error: { code: "INVALID_API_KEY", message: "The API key is invalid or expired", requestId } }); return; }
-  req.mcpAuth = { apiKeyId: key.id, scopes: parseScopes(key.scopes), requestId };
-  void database.update(integrationApiKeys).set({ lastUsedAt: new Date() }).where(eq(integrationApiKeys.id, key.id));
-  res.on("finish", () => { void database.insert(integrationApiLogs).values({ apiKeyId: key.id, requestId, method: req.method, route: MCP_PATH, scope: "mcp", statusCode: res.statusCode, recordsReturned: 0, errorCode: res.statusCode >= 400 ? "MCP_REQUEST_FAILED" : null }).catch(() => undefined); });
+  const [key] = await database.select().from(integrationApiKeys).where(and(eq(integrationApiKeys.id, oauthPayload?.apiKeyId ?? -1), eq(integrationApiKeys.isActive, true))).limit(1);
+  const [apiKey] = raw.startsWith("msk_") ? await database.select().from(integrationApiKeys).where(and(eq(integrationApiKeys.keyHash, hashApiKey(raw)), eq(integrationApiKeys.isActive, true))).limit(1) : [];
+  const authenticatedKey = oauthPayload ? key : apiKey;
+  if (!authenticatedKey || (authenticatedKey.expiresAt && authenticatedKey.expiresAt <= new Date()) || (raw.startsWith("mcp_at_") && !oauthPayload)) { res.setHeader("WWW-Authenticate", `Bearer resource_metadata="${resourceMetadataUrl}"`); res.status(401).json({ ok: false, error: { code: "INVALID_TOKEN", message: "The OAuth access token or API key is invalid or expired", requestId } }); return; }
+  req.mcpAuth = { apiKeyId: authenticatedKey.id, scopes: oauthPayload?.scopes ?? parseScopes(authenticatedKey.scopes), requestId };
+  void database.update(integrationApiKeys).set({ lastUsedAt: new Date() }).where(eq(integrationApiKeys.id, authenticatedKey.id));
+  res.on("finish", () => { void database.insert(integrationApiLogs).values({ apiKeyId: authenticatedKey.id, requestId, method: req.method, route: MCP_PATH, scope: "mcp", statusCode: res.statusCode, recordsReturned: 0, errorCode: res.statusCode >= 400 ? "MCP_REQUEST_FAILED" : null }).catch(() => undefined); });
   next();
 }
-
 export function registerMcpRoutes(app: Express) {
   const handler = async (req: Request, res: Response) => {
     if (!req.mcpAuth) { res.status(401).json({ ok: false, error: { code: "AUTH_REQUIRED", message: "MCP authentication required" } }); return; }
     const server = createMasdarMcpServer(req.mcpAuth); const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     try { await server.connect(transport); await transport.handleRequest(req, res, req.body); } catch (error) { if (!res.headersSent) res.status(500).json({ ok: false, error: { code: "MCP_SERVER_ERROR", message: safeError(error), requestId: req.mcpAuth.requestId } }); }
   };
+  const protectedResource = (req: Request, res: Response) => res.json({ resource: absoluteUrl(req, MCP_PATH), authorization_servers: [absoluteUrl(req, OAUTH_ISSUER_PATH)], scopes_supported: [...READ_SCOPES, "write:inventory", "write:products"], resource_documentation: absoluteUrl(req, "/docs/MCP_SERVER.md") });
+  const authorizationMetadata = (req: Request, res: Response) => res.json({ issuer: absoluteUrl(req, OAUTH_ISSUER_PATH), authorization_endpoint: absoluteUrl(req, `${OAUTH_ISSUER_PATH}/authorize`), token_endpoint: absoluteUrl(req, `${OAUTH_ISSUER_PATH}/token`), client_id_metadata_document_supported: true, token_endpoint_auth_methods_supported: ["none"], code_challenge_methods_supported: ["S256"], scopes_supported: [...READ_SCOPES, "write:inventory", "write:products"] });
+  app.get("/.well-known/oauth-protected-resource", protectedResource);
+  app.get("/.well-known/oauth-protected-resource/api/mcp", protectedResource);
+  app.get("/.well-known/oauth-authorization-server", authorizationMetadata);
+  app.get(`${OAUTH_ISSUER_PATH}/.well-known/oauth-authorization-server`, authorizationMetadata);
   app.get(`${MCP_PATH}/health`, (_req, res) => res.json({ ok: true, service: "masdar-mcp", protocol: "MCP", mode: "read-and-approved-write", tools: READ_SCOPES.length + 2, time: new Date().toISOString() }));
+  app.get(`${OAUTH_ISSUER_PATH}/authorize`, async (req, res) => {
+    const clientId = String(req.query.client_id ?? "").trim(); const redirectUri = String(req.query.redirect_uri ?? "").trim(); const responseType = String(req.query.response_type ?? ""); const state = String(req.query.state ?? ""); const codeChallenge = String(req.query.code_challenge ?? ""); const resource = String(req.query.resource ?? absoluteUrl(req, MCP_PATH));
+    if (!clientId || !redirectUri || responseType !== "code" || !codeChallenge || String(req.query.code_challenge_method ?? "") !== "S256") { res.status(400).type("text/plain").send("OAuth authorization requires client_id, redirect_uri, response_type=code, and PKCE S256."); return; }
+    const database = await db.getDb(); if (!database) { res.status(503).send("Database unavailable"); return; }
+    const requestedScopes = String(req.query.scope ?? "").split(/\s+/).filter(Boolean); const scopes = requestedScopes.length ? requestedScopes.filter(scope => [...READ_SCOPES, "write:inventory", "write:products"].includes(scope as never)) : ["read:analytics", "read:inventory", "read:sales"];
+    res.type("html").send(`<!doctype html><meta charset="utf-8"><title>Masdar MCP authorization</title><form method="post" action="${OAUTH_ISSUER_PATH}/authorize/approve" style="font-family:system-ui;max-width:560px;margin:40px auto;padding:24px"><h2>Authorize Masdar MCP</h2><p>أدخل مفتاح API الخاص بالتكامل. لن يتم عرض المفتاح أو حفظه كنص صريح.</p><input type="hidden" name="client_id" value="${htmlEscape(clientId)}"><input type="hidden" name="redirect_uri" value="${htmlEscape(redirectUri)}"><input type="hidden" name="state" value="${htmlEscape(state)}"><input type="hidden" name="code_challenge" value="${htmlEscape(codeChallenge)}"><input type="hidden" name="resource" value="${htmlEscape(resource)}"><input type="hidden" name="scope" value="${htmlEscape(scopes.join(" "))}"><label>API key<input required type="password" name="api_key" autocomplete="off" style="display:block;width:100%;padding:10px;margin:8px 0 18px"></label><p>الصلاحيات المطلوبة: ${htmlEscape(scopes.join(", "))}</p><button style="padding:10px 18px">متابعة</button></form>`);
+  });
+  app.post(`${OAUTH_ISSUER_PATH}/authorize/approve`, express.urlencoded({ extended: false }), async (req, res) => {
+    const database = await db.getDb(); const rawApiKey = String(req.body.api_key ?? "").trim(); const [apiKey] = database && rawApiKey.startsWith("msk_") ? await database.select().from(integrationApiKeys).where(and(eq(integrationApiKeys.keyHash, hashApiKey(rawApiKey)), eq(integrationApiKeys.isActive, true))).limit(1) : [];
+    const requestedScopes = String(req.body.scope ?? "").split(/\s+/).filter(Boolean); const grantedScopes = apiKey ? parseScopes(apiKey.scopes).filter(scope => requestedScopes.includes(scope)) : [];
+    if (!apiKey || grantedScopes.length !== requestedScopes.length) { res.status(400).type("text/plain").send("The API key is invalid or does not grant all requested scopes."); return; }
+    const code = signPart({ typ: "code", apiKeyId: apiKey.id, scopes: grantedScopes, redirectUri: String(req.body.redirect_uri), clientId: String(req.body.client_id), codeChallenge: String(req.body.code_challenge), resource: String(req.body.resource), exp: Math.floor(Date.now() / 1000) + 300 } satisfies OAuthCode); const location = new URL(String(req.body.redirect_uri)); location.searchParams.set("code", code); if (req.body.state) location.searchParams.set("state", String(req.body.state)); res.redirect(location.toString());
+  });
+  app.post(`${OAUTH_ISSUER_PATH}/token`, express.urlencoded({ extended: false }), async (req, res) => {
+    const grantType = String(req.body.grant_type ?? "");
+    if (grantType === "refresh_token") { const refreshToken = String(req.body.refresh_token ?? ""); const refresh = refreshToken.startsWith("mcp_rt_") ? verifyPart<{ typ: "refresh"; exp: number; apiKeyId: number; scopes: string[]; resource: string }>(refreshToken.slice(7), "refresh") : null; if (!refresh) { res.status(400).json({ error: "invalid_grant" }); return; } res.json(issueOAuthTokens(refresh)); return; }
+    if (grantType !== "authorization_code") { res.status(400).json({ error: "unsupported_grant_type" }); return; }
+    const code = verifyPart<OAuthCode>(String(req.body.code ?? ""), "code"); const verifier = String(req.body.code_verifier ?? ""); if (!code || usedOAuthCodes.has(String(req.body.code)) || code.clientId !== String(req.body.client_id ?? "") || code.redirectUri !== String(req.body.redirect_uri ?? "") || createHash("sha256").update(verifier).digest("base64url") !== code.codeChallenge) { res.status(400).json({ error: "invalid_grant" }); return; } usedOAuthCodes.add(String(req.body.code)); res.json(issueOAuthTokens(code));
+  });
   app.use(MCP_PATH, express.json({ limit: "256kb" }), authenticateMcp, handler);
 }

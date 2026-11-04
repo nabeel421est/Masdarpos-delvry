@@ -26,7 +26,9 @@ describe("Masdar MCP server", () => {
   });
 
   it("uses API key authentication and does not expose sensitive customer fields", () => {
-    expect(source).toContain('Authorization: Bearer <api_key>');
+    expect(source).toContain('startsWith("Bearer ")');
+    expect(source).toContain('oauth-protected-resource');
+    expect(source).toContain('code_challenge_methods_supported');
     expect(source).toContain("integrationApiKeys.keyHash");
     expect(source).toContain("integrationApiLogs");
     expect(source).not.toContain("customers.passwordHash");
