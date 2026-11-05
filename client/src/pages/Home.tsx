@@ -51,7 +51,7 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200 p-4 relative" dir={dir}>
+    <div className="login-shell tech-grid min-h-screen flex items-center justify-center bg-gradient-to-br from-[#e6f7ff] via-[#f8fbff] to-[#dbeafe] p-4 relative" dir={dir}>
       {/* مبدل اللغة */}
       <div className="absolute top-4 end-4">
         <LanguageSwitcher variant="outline" />
@@ -69,7 +69,7 @@ export default function Home() {
           <p className="text-sky-600 mt-2">{t("adminPanel")}</p>
         </div>
 
-        <Card className="border-0 shadow-xl shadow-sky-100/50">
+        <Card className="login-card glass-surface premium-hover border-0 shadow-xl shadow-sky-100/50">
           <CardContent className="p-8">
             <h2 className="text-xl font-semibold text-center mb-6 text-foreground">{t("login")}</h2>
             <form onSubmit={handleSubmit} className="space-y-5">

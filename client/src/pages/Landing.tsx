@@ -280,8 +280,8 @@ export default function Landing() {
   const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
-    <main dir={dir} className="min-h-screen overflow-hidden bg-[#f7fbff] text-slate-900">
-      <section className="relative isolate bg-[#071c34] text-white">
+    <main dir={dir} className="landing-page min-h-screen overflow-hidden bg-[#f7fbff] text-slate-900">
+      <section className="relative isolate tech-grid bg-[#071c34] text-white">
         <div className="absolute inset-0 -z-10 overflow-hidden">
           <div className="absolute -left-32 top-0 h-[460px] w-[460px] rounded-full bg-cyan-400/15 blur-3xl" />
           <div className="absolute -right-36 bottom-[-140px] h-[560px] w-[560px] rounded-full bg-emerald-400/15 blur-3xl" />
@@ -334,7 +334,7 @@ export default function Landing() {
 
           <div id="video" className="relative">
             <div className="absolute -inset-4 rounded-[2rem] bg-cyan-400/15 blur-2xl" />
-            <div className="relative overflow-hidden rounded-[1.75rem] border border-white/15 bg-slate-950/70 p-2 shadow-2xl shadow-cyan-950/50 backdrop-blur-xl">
+            <div className="relative overflow-hidden rounded-[1.75rem] border border-cyan-200/20 bg-slate-950/70 p-2 shadow-2xl shadow-cyan-950/50 backdrop-blur-xl premium-hover">
               <div className="flex items-center justify-between px-4 py-3 text-xs text-slate-400" dir="ltr">
                 <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_12px_#34d399]" /> LIVE SYSTEM TOUR</span>
                 <span>{text.duration}</span>
