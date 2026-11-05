@@ -1405,6 +1405,41 @@ function CustomerHome({ token, customer, onLogout }: { token: string; customer: 
           </CardContent>
         </Card>
 
+        <section className="mb-4" aria-labelledby="customer-quick-access-title">
+          <div className="mb-2 flex items-end justify-between gap-3 px-1">
+            <div>
+              <h2 id="customer-quick-access-title" className="text-sm font-black text-slate-900">{t("customerQuickAccess")}</h2>
+              <p className="mt-0.5 text-[11px] text-slate-500">{t("customerQuickAccessDesc")}</p>
+            </div>
+            <Sparkles className="h-4 w-4 text-violet-500" aria-hidden="true" />
+          </div>
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            {[
+              { value: "track", label: t("trackMyOrder"), hint: activeOrder ? t("customerQuickActiveHint") : t("customerQuickOrdersHint"), icon: Receipt, tone: "fuchsia" },
+              { value: "store", label: t("storeTab"), hint: t("customerQuickStoreHint"), icon: Store, tone: "violet" },
+              { value: "rewards", label: t("customerQuickRewards"), hint: `${rewards?.points ?? customer.rewardPoints ?? 0} ${t("customerPointsUnit")}`, icon: Star, tone: "amber" },
+            ].map(({ value, label, hint, icon: ShortcutIcon, tone }) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setTab(value)}
+                className={`group flex min-h-[104px] flex-col items-start justify-between rounded-2xl border bg-white/80 p-3 text-start shadow-sm backdrop-blur transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                  tone === "fuchsia" ? "border-fuchsia-100 hover:border-fuchsia-300" : tone === "violet" ? "border-violet-100 hover:border-violet-300" : "border-amber-100 hover:border-amber-300"
+                }`}
+                aria-label={label}
+              >
+                <span className={`flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-md transition-transform duration-200 group-hover:scale-105 ${tone === "fuchsia" ? "bg-gradient-to-br from-fuchsia-500 to-purple-600 shadow-fuchsia-200" : tone === "violet" ? "bg-gradient-to-br from-violet-500 to-indigo-600 shadow-violet-200" : "bg-gradient-to-br from-amber-400 to-orange-500 shadow-amber-200"}`}>
+                  <ShortcutIcon className="h-4 w-4" />
+                </span>
+                <span className="mt-2 min-w-0">
+                  <span className="block truncate text-xs font-black text-slate-800">{label}</span>
+                  <span className="mt-0.5 block truncate text-[10px] font-medium text-slate-500">{hint}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+
         <Tabs value={tab} onValueChange={setTab} className="w-full">
           {/* تطوير بصري مميز للتبويبات: أيقونات دائرية متدرجة اللون مع نص أسفلها */}
           <TabsList className="w-full grid grid-cols-5 h-auto gap-2 bg-transparent p-0">
