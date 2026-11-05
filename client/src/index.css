@@ -637,6 +637,15 @@
       radial-gradient(60rem 24rem at 100% -6rem, var(--portal-glow, rgb(139 92 246 / 0.16)), transparent 70%),
       radial-gradient(46rem 22rem at -10% 100%, var(--portal-glow-2, rgb(99 102 241 / 0.12)), transparent 70%);
   }
+  .portal-surface-modern {
+    isolation: isolate;
+    background-image:
+      linear-gradient(rgb(56 189 248 / 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(56 189 248 / 0.035) 1px, transparent 1px),
+      radial-gradient(60rem 24rem at 100% -6rem, var(--portal-glow, rgb(139 92 246 / 0.16)), transparent 70%),
+      radial-gradient(46rem 22rem at -10% 100%, var(--portal-glow-2, rgb(99 102 241 / 0.12)), transparent 70%);
+    background-size: 34px 34px, 34px 34px, auto, auto;
+  }
   .dark .portal-surface {
     background-color: oklch(0.16 0.01 280);
   }
@@ -650,6 +659,13 @@
     box-shadow: var(--shadow-soft-lg);
     border-end-start-radius: 1.25rem;
     border-end-end-radius: 1.25rem;
+    border: 1px solid rgb(255 255 255 / 0.18);
+    background-size: 180% 180%;
+    animation: portal-gradient-drift 12s ease-in-out infinite alternate;
+  }
+  @keyframes portal-gradient-drift {
+    from { background-position: 0% 50%; }
+    to { background-position: 100% 50%; }
   }
   .portal-hero::before {
     content: "";
@@ -690,6 +706,19 @@
   }
   .portal-btn:active:not(:disabled) {
     transform: scale(0.97);
+  }
+  .portal-glass-card {
+    border: 1px solid rgb(255 255 255 / 0.72);
+    background: linear-gradient(145deg, rgb(255 255 255 / 0.92), rgb(248 250 252 / 0.76));
+    box-shadow: 0 22px 55px -28px color-mix(in srgb, var(--portal-glow, #7c3aed) 55%, #0f172a);
+    backdrop-filter: blur(18px);
+  }
+  .portal-footer {
+    border-top-color: color-mix(in srgb, var(--portal-glow, #6366f1) 24%, #e2e8f0);
+    background: linear-gradient(90deg, rgb(255 255 255 / 0.88), rgb(248 250 252 / 0.76), rgb(255 255 255 / 0.88));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .portal-hero { animation: none; }
   }
 
   /* تبويب نشط بتدرّج البوابة */

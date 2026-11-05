@@ -656,7 +656,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
   const selectedCountry = COUNTRIES.find((c) => c.code === country);
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4">
+    <div className="portal-auth-shell flex min-h-screen flex-col items-center justify-center p-4">
       <div className="absolute top-4 start-4">
         <LanguageSwitcher />
       </div>
@@ -673,7 +673,7 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
         <p className="text-violet-600 mt-1 text-center">{t("customerPortalDescription")}</p>
       </div>
 
-      <Card className="w-full max-w-md border-0 shadow-xl bg-white/90 backdrop-blur">
+      <Card className="portal-glass-card premium-hover w-full max-w-md border-0">
         <CardHeader>
           <CardTitle className="text-center text-xl">
             {mode === "login" ? t("login") : t("register")}

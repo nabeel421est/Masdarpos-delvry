@@ -163,7 +163,7 @@ export default function PortalSplashScreen() {
   return (
     <div
       aria-hidden="true"
-      className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center transition-opacity ${customColor ? "" : `bg-gradient-to-br ${meta.gradient}`}`}
+      className={`portal-splash tech-grid fixed inset-0 z-[9999] flex flex-col items-center justify-center transition-opacity ${customColor ? "" : `bg-gradient-to-br ${meta.gradient}`}`}
       style={{
         ...(customColor
           ? {
@@ -176,7 +176,7 @@ export default function PortalSplashScreen() {
       }}
     >
       <div className="flex flex-col items-center gap-5 animate-in fade-in zoom-in-95 duration-500">
-        <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-3xl bg-white/95 shadow-2xl">
+        <div className="portal-splash-mark flex h-24 w-24 items-center justify-center overflow-hidden rounded-3xl bg-white/95 shadow-2xl">
           {logoUrl ? (
             <img
               src={logoUrl}

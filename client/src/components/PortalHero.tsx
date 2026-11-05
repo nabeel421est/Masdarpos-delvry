@@ -45,7 +45,7 @@ export function PortalSurface({
   return (
     <div
       dir={dir}
-      className={`portal-surface min-h-screen ${className}`}
+      className={`portal-surface portal-surface-modern min-h-screen ${className}`}
       style={{
         ["--portal-grad" as string]: gradientForPortal(portal),
         ["--portal-glow" as string]: glow,
