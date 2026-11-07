@@ -38,6 +38,7 @@ const tierSchema = z.object({
 const unitConversionSchema = z.object({
   barcode: z.string().trim().max(64).optional().default(""),
   label: z.string().trim().min(1).max(40),
+  labelEn: z.string().trim().max(40).optional().nullable(),
   factor: z.number().int().min(1).max(9999999),
   price: z.number().min(0).max(9999999).optional().nullable(),
   cost: z.number().min(0).max(9999999).optional().nullable(),
@@ -67,6 +68,7 @@ const productInput = z.object({
   taxType: z.enum(["inclusive", "exclusive", "exempt"]).default("inclusive"),
   rawMaterialWarehouse: z.string().trim().max(100).optional().nullable(),
   description: z.string().max(500).optional().nullable(),
+  descriptionEn: z.string().max(500).optional().nullable(),
   price: z.number().min(0).max(9999999),
   salePrice: z.number().min(0).max(9999999).optional().nullable(),
   saleUnitLabel: z.string().trim().max(40).optional().nullable(),
@@ -279,12 +281,13 @@ function tiersToJson(
 
 /** تحويل معاملات الوحدات إلى JSON ثابت للحفظ. */
 function unitConversionsToJson(
-  conversions: { barcode?: string; label: string; factor: number; price?: number | null; cost?: number | null }[] | null | undefined,
+  conversions: { barcode?: string; label: string; labelEn?: string | null; factor: number; price?: number | null; cost?: number | null }[] | null | undefined,
 ): string | null {
   if (!conversions || conversions.length === 0) return null;
   return JSON.stringify(conversions.map((conversion) => ({
     barcode: conversion.barcode?.trim() || "",
     label: conversion.label.trim(),
+    labelEn: conversion.labelEn?.trim() || null,
     factor: conversion.factor,
     price: conversion.price == null ? null : conversion.price,
     cost: conversion.cost == null ? null : conversion.cost,
@@ -384,6 +387,7 @@ export const storeRouter = router({
       taxType: input.taxType,
       rawMaterialWarehouse: input.productType === "bundle" || input.productType === "manufactured" ? input.rawMaterialWarehouse?.trim() || null : null,
       description: input.description ?? null,
+      descriptionEn: input.descriptionEn ?? null,
       price: String(input.price),
       salePrice: input.salePrice != null ? String(input.salePrice) : null,
       saleUnitLabel: input.salePrice != null ? input.saleUnitLabel?.trim() || null : null,
@@ -452,6 +456,7 @@ export const storeRouter = router({
         taxType: input.taxType,
         rawMaterialWarehouse: input.productType === "bundle" || input.productType === "manufactured" ? input.rawMaterialWarehouse?.trim() || null : null,
         description: input.description ?? null,
+        descriptionEn: input.descriptionEn ?? null,
         price: String(input.price),
         salePrice: input.salePrice != null ? String(input.salePrice) : null,
         saleUnitLabel: input.salePrice != null ? input.saleUnitLabel?.trim() || null : null,

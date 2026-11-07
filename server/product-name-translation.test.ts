@@ -16,5 +16,12 @@ describe("product name bilingual translation", () => {
     expect(page).toContain("nameEnEditedRef.current");
     expect(page).toContain("nameEditedRef.current");
     expect(page).toContain("storeNameTranslationHint");
+    expect(page).toContain("descriptionEnEditedRef.current");
+    expect(page).toContain("scheduleAuxiliaryTranslation(\"description\"");
+    expect(page).toContain("labelEn");
+    expect(page).toContain("unitTranslationEnEditedRef.current");
+    expect(router).toContain("descriptionEn: z.string().max(500)");
+    expect(router).toContain("labelEn: z.string().trim().max(40)");
+    expect(router).toContain("labelEn: conversion.labelEn?.trim() || null");
   });
 });

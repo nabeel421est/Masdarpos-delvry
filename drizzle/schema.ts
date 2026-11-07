@@ -874,6 +874,8 @@ export const storeProducts = mysqlTable("store_products", {
   rawMaterialWarehouse: varchar("rawMaterialWarehouse", { length: 100 }),
   /** وصف مختصر اختياري */
   description: varchar("description", { length: 500 }),
+  /** الوصف الإنجليزي للصنف للاستخدام متعدد اللغات */
+  descriptionEn: varchar("descriptionEn", { length: 500 }),
   /** السعر */
   price: decimal("price", { precision: 10, scale: 3 }).notNull(),
   /** سعر العرض بعد الخصم (اختياري — عند وجوده يظهر السعر الأصلي مشطوباً) */

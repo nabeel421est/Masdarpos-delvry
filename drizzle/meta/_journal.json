@@ -603,6 +603,13 @@
       "when": 1793805512115,
       "tag": "0085_small_bug",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "5",
+      "when": 1794047417140,
+      "tag": "0086_flowery_scorpion",
+      "breakpoints": true
     }
   ]
 }

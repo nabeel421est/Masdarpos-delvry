@@ -90,6 +90,7 @@ type ProductRow = {
   taxType: "inclusive" | "exclusive" | "exempt";
   rawMaterialWarehouse: string | null;
   description: string | null;
+  descriptionEn: string | null;
   price: string;
   salePrice: string | null;
   saleUnitLabel: string | null;
@@ -126,7 +127,7 @@ type CategoryRow = {
 };
 
 type TierForm = { minQty: string; maxQty: string; price: string };
-type UnitConversionForm = { barcode: string; label: string; factor: string; price: string; cost: string };
+type UnitConversionForm = { barcode: string; label: string; labelEn: string; factor: string; price: string; cost: string };
 type SupplierForm = { supplierName: string; phone: string; supplierCode: string; notes: string; isPrimary: boolean };
 type CompositeItemForm = { componentProductId: string; unitLabel: string; quantity: string; unitCost: string };
 
@@ -141,6 +142,7 @@ const emptyForm = {
   taxType: "inclusive" as "inclusive" | "exclusive" | "exempt",
   rawMaterialWarehouse: "main",
   description: "",
+  descriptionEn: "",
   price: "",
   salePrice: "",
   saleUnitLabel: "",
@@ -214,7 +216,12 @@ export default function AdminStore() {
   const createShortcutHandled = useRef(false);
   const nameEditedRef = useRef(false);
   const nameEnEditedRef = useRef(false);
+  const descriptionEditedRef = useRef(false);
+  const descriptionEnEditedRef = useRef(false);
+  const unitTranslationEditedRef = useRef<Record<number, boolean>>({});
+  const unitTranslationEnEditedRef = useRef<Record<number, boolean>>({});
   const translationTimerRef = useRef<number | null>(null);
+  const auxiliaryTranslationTimersRef = useRef<Record<string, number>>({});
   const translationRequestRef = useRef(0);
   const { data: supplierRows } = trpc.store.listProductSuppliers.useQuery(
     { productId: editing?.id ?? 1 },
@@ -329,6 +336,10 @@ export default function AdminStore() {
     setForm(emptyForm);
     nameEditedRef.current = false;
     nameEnEditedRef.current = false;
+    descriptionEditedRef.current = false;
+    descriptionEnEditedRef.current = false;
+    unitTranslationEditedRef.current = {};
+    unitTranslationEnEditedRef.current = {};
     translationRequestRef.current += 1;
     setCompositeSearch("");
     setCompositeScannerOpen(false);
@@ -350,6 +361,10 @@ export default function AdminStore() {
     setEditing(p);
     nameEditedRef.current = false;
     nameEnEditedRef.current = false;
+    descriptionEditedRef.current = false;
+    descriptionEnEditedRef.current = false;
+    unitTranslationEditedRef.current = {};
+    unitTranslationEnEditedRef.current = {};
     translationRequestRef.current += 1;
     setCompositeSearch("");
     setCompositeScannerOpen(false);
@@ -375,11 +390,11 @@ export default function AdminStore() {
     }
     if (p.unitConversions) {
       try {
-        const parsed = JSON.parse(p.unitConversions) as { barcode?: string; label: string; factor: number; price?: number | null; cost?: number | null }[];
+        const parsed = JSON.parse(p.unitConversions) as { barcode?: string; label: string; labelEn?: string | null; factor: number; price?: number | null; cost?: number | null }[];
         unitConversions = Array.isArray(parsed)
           ? parsed
             .filter((conversion) => typeof conversion?.label === "string" && Number.isInteger(conversion?.factor) && conversion.factor > 0)
-            .map((conversion) => ({ barcode: conversion.barcode ?? "", label: conversion.label, factor: String(conversion.factor), price: conversion.price == null ? "" : String(conversion.price), cost: conversion.cost == null ? "" : String(conversion.cost) }))
+            .map((conversion) => ({ barcode: conversion.barcode ?? "", label: conversion.label, labelEn: conversion.labelEn ?? "", factor: String(conversion.factor), price: conversion.price == null ? "" : String(conversion.price), cost: conversion.cost == null ? "" : String(conversion.cost) }))
           : [];
       } catch {
         unitConversions = [];
@@ -394,6 +409,7 @@ export default function AdminStore() {
       taxType: p.taxType ?? "inclusive",
       rawMaterialWarehouse: p.rawMaterialWarehouse ?? "main",
       description: p.description ?? "",
+      descriptionEn: p.descriptionEn ?? "",
       price: String(Number(p.price)),
       salePrice: p.salePrice != null ? String(Number(p.salePrice)) : "",
       saleUnitLabel: p.saleUnitLabel ?? p.unitLabel ?? "",
@@ -446,6 +462,29 @@ export default function AdminStore() {
             });
           },
         },
+      );
+    }, 700);
+  };
+
+  const scheduleAuxiliaryTranslation = (
+    key: string,
+    sourceLanguage: "ar" | "en",
+    text: string,
+    applyTranslation: (translation: string, sourceText: string) => void,
+  ) => {
+    const previousTimer = auxiliaryTranslationTimersRef.current[key];
+    if (previousTimer !== undefined) window.clearTimeout(previousTimer);
+    const trimmed = text.trim();
+    const looksArabic = /[\u0600-\u06ff]/.test(trimmed);
+    const looksEnglish = /[A-Za-z]/.test(trimmed);
+    if (!trimmed || (sourceLanguage === "ar" ? !looksArabic : !looksEnglish)) return;
+    const requestId = ++translationRequestRef.current;
+    auxiliaryTranslationTimersRef.current[key] = window.setTimeout(() => {
+      translateProductNameMutation.mutate(
+        { text: trimmed, sourceLanguage, targetLanguage: sourceLanguage === "ar" ? "en" : "ar" },
+        { onSuccess: ({ translation }) => {
+          if (requestId === translationRequestRef.current) applyTranslation(translation, trimmed);
+        } },
       );
     }, 700);
   };
@@ -778,7 +817,7 @@ export default function AdminStore() {
     }
     const cleanUnitConversions = form.unitConversions
       .filter((conversion) => conversion.barcode.trim() || conversion.label.trim() || conversion.factor.trim())
-      .map((conversion) => ({ barcode: conversion.barcode.trim(), label: conversion.label.trim(), factor: Number(conversion.factor), price: Number(conversion.price), cost: Number(conversion.cost) }));
+      .map((conversion) => ({ barcode: conversion.barcode.trim(), label: conversion.label.trim(), labelEn: conversion.labelEn.trim() || null, factor: Number(conversion.factor), price: Number(conversion.price), cost: Number(conversion.cost) }));
     if (
       cleanUnitConversions.some((conversion) => !conversion.barcode || !conversion.label || !Number.isInteger(conversion.factor) || conversion.factor < 1 || !Number.isFinite(conversion.price) || conversion.price < 0 || !Number.isFinite(conversion.cost) || conversion.cost < 0) ||
       (cleanUnitConversions.length > 0 && !form.unitLabel.trim())
@@ -815,6 +854,7 @@ export default function AdminStore() {
       taxType: form.taxType,
       rawMaterialWarehouse: usesRawMaterials(form.productType) ? form.rawMaterialWarehouse : null,
       description: form.description.trim() || null,
+      descriptionEn: form.descriptionEn.trim() || null,
       price,
       salePrice,
       saleUnitLabel: salePrice != null ? saleUnit : null,
@@ -1173,8 +1213,33 @@ export default function AdminStore() {
                         <Textarea
                           rows={2}
                           value={form.description}
-                          onChange={(event) => setForm((value) => ({ ...value, description: event.target.value }))}
+                          onChange={(event) => {
+                            descriptionEditedRef.current = true;
+                            const value = event.target.value;
+                            setForm((current) => ({ ...current, description: value }));
+                            scheduleAuxiliaryTranslation("description", "ar", value, (translation, sourceText) => {
+                              setForm((current) => current.description.trim() === sourceText && !descriptionEnEditedRef.current ? { ...current, descriptionEn: translation } : current);
+                            });
+                          }}
                           placeholder={t("storeDescriptionPh")}
+                          className="min-h-11 resize-none"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>{t("storeDescriptionEn")}</Label>
+                        <Textarea
+                          dir="ltr"
+                          rows={2}
+                          value={form.descriptionEn}
+                          onChange={(event) => {
+                            descriptionEnEditedRef.current = true;
+                            const value = event.target.value;
+                            setForm((current) => ({ ...current, descriptionEn: value }));
+                            scheduleAuxiliaryTranslation("description-en", "en", value, (translation, sourceText) => {
+                              setForm((current) => current.descriptionEn.trim() === sourceText && !descriptionEditedRef.current ? { ...current, description: translation } : current);
+                            });
+                          }}
+                          placeholder={t("storeDescriptionEnPh")}
                           className="min-h-11 resize-none"
                         />
                       </div>
@@ -1358,15 +1423,30 @@ export default function AdminStore() {
                           <Label className="text-cyan-950">{language === "ar" ? "معاملات تحويل الوحدات" : "Unit conversion factors"}</Label>
                           <p className="mt-1 text-[11px] leading-relaxed text-cyan-800/75">{language === "ar" ? "لكل وحدة بديلة أدخل باركودها واسمها وعدد وحدات البيع الأساسية التي تمثلها، مثل كرتون = 12 حبة." : "For each alternate unit, enter its barcode, name, and the number of base sale units it represents, e.g. carton = 12 pieces."}</p>
                         </div>
-                        {form.unitConversions.length < 6 && <Button type="button" size="sm" variant="outline" className="border-cyan-300 bg-white text-cyan-800 hover:bg-cyan-100" onClick={() => setForm((value) => ({ ...value, unitConversions: [...value.unitConversions, { barcode: "", label: "", factor: "", price: "", cost: "" }] }))}><Plus className="h-4 w-4" />{language === "ar" ? "إضافة وحدة" : "Add unit"}</Button>}
+                        {form.unitConversions.length < 6 && <Button type="button" size="sm" variant="outline" className="border-cyan-300 bg-white text-cyan-800 hover:bg-cyan-100" onClick={() => setForm((value) => ({ ...value, unitConversions: [...value.unitConversions, { barcode: "", label: "", labelEn: "", factor: "", price: "", cost: "" }] }))}><Plus className="h-4 w-4" />{language === "ar" ? "إضافة وحدة" : "Add unit"}</Button>}
                       </div>
                       {form.unitConversions.length > 0 ? (
                         <div className="mt-4 space-y-2">
-                          <div className="grid grid-cols-[1fr_1fr_1fr_1fr_1fr_34px] gap-2 px-0.5 text-[11px] font-medium text-cyan-900/70"><span>{language === "ar" ? "باركود الوحدة" : "Unit barcode"}</span><span>{language === "ar" ? "اسم الوحدة" : "Unit name"}</span><span>{language === "ar" ? "تعادل من الوحدة الأساسية" : "Base units per unit"}</span><span>{language === "ar" ? "سعر البيع" : "Sale price"}</span><span>{language === "ar" ? "سعر الشراء" : "Purchase cost"}</span><span /></div>
+                          <div className="grid grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_34px] gap-2 px-0.5 text-[11px] font-medium text-cyan-900/70"><span>{language === "ar" ? "باركود الوحدة" : "Unit barcode"}</span><span>{language === "ar" ? "اسم الوحدة" : "Unit name"}</span><span>{language === "ar" ? "اسم الوحدة بالإنجليزية" : "Unit name in English"}</span><span>{language === "ar" ? "تعادل من الوحدة الأساسية" : "Base units per unit"}</span><span>{language === "ar" ? "سعر البيع" : "Sale price"}</span><span>{language === "ar" ? "سعر الشراء" : "Purchase cost"}</span><span /></div>
                           {form.unitConversions.map((conversion, index) => (
-                            <div key={index} className="grid grid-cols-[1fr_1fr_1fr_1fr_1fr_34px] items-center gap-2">
+                            <div key={index} className="grid grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_34px] items-center gap-2">
                               <Input value={conversion.barcode} maxLength={64} inputMode="numeric" dir="ltr" onChange={(event) => setForm((value) => ({ ...value, unitConversions: value.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, barcode: event.target.value } : item) }))} placeholder={language === "ar" ? "مثال: 6290000000000" : "e.g. 6290000000000"} />
-                              <Input value={conversion.label} maxLength={40} onChange={(event) => setForm((value) => ({ ...value, unitConversions: value.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, label: event.target.value } : item) }))} placeholder={language === "ar" ? "مثال: كرتون" : "e.g. Carton"} />
+                              <Input value={conversion.label} maxLength={40} onChange={(event) => {
+                                unitTranslationEditedRef.current[index] = true;
+                                const value = event.target.value;
+                                setForm((current) => ({ ...current, unitConversions: current.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, label: value } : item) }));
+                                scheduleAuxiliaryTranslation(`unit-${index}`, "ar", value, (translation, sourceText) => {
+                                  setForm((current) => current.unitConversions[index]?.label.trim() === sourceText && !unitTranslationEnEditedRef.current[index] ? { ...current, unitConversions: current.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, labelEn: translation } : item) } : current);
+                                });
+                              }} placeholder={language === "ar" ? "مثال: كرتون" : "e.g. Carton"} />
+                              <Input dir="ltr" value={conversion.labelEn} maxLength={40} onChange={(event) => {
+                                unitTranslationEnEditedRef.current[index] = true;
+                                const value = event.target.value;
+                                setForm((current) => ({ ...current, unitConversions: current.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, labelEn: value } : item) }));
+                                scheduleAuxiliaryTranslation(`unit-en-${index}`, "en", value, (translation, sourceText) => {
+                                  setForm((current) => current.unitConversions[index]?.labelEn.trim() === sourceText && !unitTranslationEditedRef.current[index] ? { ...current, unitConversions: current.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, label: translation } : item) } : current);
+                                });
+                              }} placeholder={language === "ar" ? "مثال: Carton" : "e.g. Carton"} />
                               <Input type="number" min="1" step="1" dir="ltr" value={conversion.factor} onChange={(event) => setForm((value) => ({ ...value, unitConversions: value.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, factor: event.target.value } : item) }))} placeholder="12" />
                               <Input type="number" min="0" step="0.001" dir="ltr" value={conversion.price} onChange={(event) => setForm((value) => ({ ...value, unitConversions: value.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, price: event.target.value } : item) }))} placeholder="0.000" />
                               <Input type="number" min="0" step="0.001" dir="ltr" value={conversion.cost} onChange={(event) => setForm((value) => ({ ...value, unitConversions: value.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, cost: event.target.value } : item) }))} placeholder="0.000" />
