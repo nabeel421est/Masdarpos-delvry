@@ -16,6 +16,8 @@ describe("product name bilingual translation", () => {
     expect(page).toContain("scheduleNameTranslation(\"en\", value)");
     expect(page).toContain("nameEnEditedRef.current");
     expect(page).toContain("nameEditedRef.current");
+    expect(page).toContain("nameEditedRef.current = false;");
+    expect(page).toContain("nameEnEditedRef.current = false;");
     expect(page).toContain("storeNameTranslationHint");
     expect(page).toContain("descriptionEnEditedRef.current");
     expect(page).toContain("scheduleAuxiliaryTranslation(\"description\"");

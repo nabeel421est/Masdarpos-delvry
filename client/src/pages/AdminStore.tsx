@@ -1111,6 +1111,8 @@ export default function AdminStore() {
                           value={form.name}
                           onChange={(event) => {
                             nameEditedRef.current = true;
+                            // عند البدء بالكتابة في هذا الاتجاه يصبح الحقل المقابل هدف الترجمة.
+                            nameEnEditedRef.current = false;
                             const value = event.target.value;
                             setForm((current) => ({ ...current, name: value }));
                             scheduleNameTranslation("ar", value);
@@ -1133,6 +1135,7 @@ export default function AdminStore() {
                           value={form.nameEn}
                           onChange={(event) => {
                             nameEnEditedRef.current = true;
+                            nameEditedRef.current = false;
                             const value = event.target.value;
                             setForm((current) => ({ ...current, nameEn: value }));
                             scheduleNameTranslation("en", value);
@@ -1219,6 +1222,7 @@ export default function AdminStore() {
                           value={form.description}
                           onChange={(event) => {
                             descriptionEditedRef.current = true;
+                            descriptionEnEditedRef.current = false;
                             const value = event.target.value;
                             setForm((current) => ({ ...current, description: value }));
                             scheduleAuxiliaryTranslation("description", "ar", value, (translation, sourceText) => {
@@ -1237,6 +1241,7 @@ export default function AdminStore() {
                           value={form.descriptionEn}
                           onChange={(event) => {
                             descriptionEnEditedRef.current = true;
+                            descriptionEditedRef.current = false;
                             const value = event.target.value;
                             setForm((current) => ({ ...current, descriptionEn: value }));
                             scheduleAuxiliaryTranslation("description-en", "en", value, (translation, sourceText) => {
@@ -1437,6 +1442,7 @@ export default function AdminStore() {
                               <Input value={conversion.barcode} maxLength={64} inputMode="numeric" dir="ltr" onChange={(event) => setForm((value) => ({ ...value, unitConversions: value.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, barcode: event.target.value } : item) }))} placeholder={language === "ar" ? "مثال: 6290000000000" : "e.g. 6290000000000"} />
                               <Input value={conversion.label} maxLength={40} onChange={(event) => {
                                 unitTranslationEditedRef.current[index] = true;
+                                unitTranslationEnEditedRef.current[index] = false;
                                 const value = event.target.value;
                                 setForm((current) => ({ ...current, unitConversions: current.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, label: value } : item) }));
                                 scheduleAuxiliaryTranslation(`unit-${index}`, "ar", value, (translation, sourceText) => {
@@ -1445,6 +1451,7 @@ export default function AdminStore() {
                               }} placeholder={language === "ar" ? "مثال: كرتون" : "e.g. Carton"} />
                               <Input dir="ltr" value={conversion.labelEn} maxLength={40} onChange={(event) => {
                                 unitTranslationEnEditedRef.current[index] = true;
+                                unitTranslationEditedRef.current[index] = false;
                                 const value = event.target.value;
                                 setForm((current) => ({ ...current, unitConversions: current.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, labelEn: value } : item) }));
                                 scheduleAuxiliaryTranslation(`unit-en-${index}`, "en", value, (translation, sourceText) => {
