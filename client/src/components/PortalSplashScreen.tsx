@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Truck, ShoppingBag, Bike, ShieldCheck, Calculator } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -95,23 +95,6 @@ const PORTAL_META: Record<
 const SPLASH_TOTAL_MS = 1600;
 const SPLASH_FADE_MS = 450;
 
-/** يفتّح/يعتّم لون hex — مطابق لمنطق shiftColor في الخادم لتوحيد التدرّج */
-function shiftHex(hex: string, amount: number): string {
-  const clean = hex.replace("#", "");
-  const full =
-    clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
-  if (full.length !== 6) return hex;
-  return `#${[0, 2, 4]
-    .map((i) => {
-      const v = parseInt(full.slice(i, i + 2), 16);
-      const mixed = amount >= 0 ? v + (255 - v) * amount : v * (1 + amount);
-      return Math.max(0, Math.min(255, Math.round(mixed)))
-        .toString(16)
-        .padStart(2, "0");
-    })
-    .join("")}`;
-}
-
 export default function PortalSplashScreen() {
   const { t } = useLanguage();
   // تُعرض فقط عند الفتح كتطبيق مثبّت من الشاشة الرئيسية
@@ -157,25 +140,23 @@ export default function PortalSplashScreen() {
   // أولوية العرض: شعار شاشة البداية المخصص ← شعار الإعدادات العام ← أيقونة البوابة ← أيقونة lucide
   const settingsLogo = typeof logo === "string" && logo ? logo : null;
   const logoUrl = (splash?.logoUrl || null) ?? settingsLogo ?? meta.iconUrl;
-  // تدرّج مبني على اللون المخصص إن وُجد، وإلا يبقى تدرّج Tailwind الافتراضي
+  // اللون المخصص يستخدم كلون وهج داخل الخلفية الجديدة بدلاً من تحويلها إلى لون مسطح
   const customColor = splash?.custom ? splash.color : null;
+  const splashStyle: CSSProperties = {
+    ...(customColor ? ({ "--splash-accent": customColor } as CSSProperties) : {}),
+    opacity: fading ? 0 : 1,
+    transitionDuration: `${SPLASH_FADE_MS}ms`,
+    transitionTimingFunction: "cubic-bezier(0.23, 1, 0.32, 1)",
+  };
 
   return (
     <div
       aria-hidden="true"
-      className={`portal-splash tech-grid fixed inset-0 z-[9999] flex flex-col items-center justify-center transition-opacity ${customColor ? "" : `bg-gradient-to-br ${meta.gradient}`}`}
-      style={{
-        ...(customColor
-          ? {
-              backgroundImage: `linear-gradient(135deg, ${shiftHex(customColor, -0.3)} 0%, ${customColor} 55%, ${shiftHex(customColor, 0.25)} 100%)`,
-            }
-          : {}),
-        opacity: fading ? 0 : 1,
-        transitionDuration: `${SPLASH_FADE_MS}ms`,
-        transitionTimingFunction: "cubic-bezier(0.23, 1, 0.32, 1)",
-      }}
+      data-portal={portal}
+      className="portal-splash fixed inset-0 z-[9999] flex flex-col items-center justify-center transition-opacity"
+      style={splashStyle}
     >
-      <div className="flex flex-col items-center gap-5 animate-in fade-in zoom-in-95 duration-500">
+      <div className="relative z-10 flex flex-col items-center gap-5 animate-in fade-in zoom-in-95 duration-500">
         <div className="portal-splash-mark flex h-24 w-24 items-center justify-center overflow-hidden rounded-3xl bg-white/95 shadow-2xl">
           {logoUrl ? (
             <img
