@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+describe("product name bilingual translation", () => {
+  it("exposes a protected translation procedure and safe two-way field wiring", () => {
+    const router = readFileSync(resolve(process.cwd(), "server/routers/store.ts"), "utf8");
+    const page = readFileSync(resolve(process.cwd(), "client/src/pages/AdminStore.tsx"), "utf8");
+
+    expect(router).toContain("translateProductName: adminSessionProcedure");
+    expect(router).toContain('sourceLanguage: z.enum(["ar", "en"])');
+    expect(router).toContain('targetLanguage: z.enum(["ar", "en"])');
+    expect(router).toContain("translated_product_name");
+    expect(page).toContain("scheduleNameTranslation(\"ar\", value)");
+    expect(page).toContain("scheduleNameTranslation(\"en\", value)");
+    expect(page).toContain("nameEnEditedRef.current");
+    expect(page).toContain("nameEditedRef.current");
+    expect(page).toContain("storeNameTranslationHint");
+  });
+});

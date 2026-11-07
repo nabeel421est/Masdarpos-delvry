@@ -54,12 +54,14 @@ import {
   Hash,
   ImagePlus,
   Layers,
+  Languages,
   Loader2,
   Package,
   Pencil,
   Plus,
   Search,
   ShoppingBag,
+  Sparkles,
   Tag,
   Trash2,
   Warehouse,
@@ -210,6 +212,10 @@ export default function AdminStore() {
   const [productPage, setProductPage] = useState(1);
   const fileRef = useRef<HTMLInputElement>(null);
   const createShortcutHandled = useRef(false);
+  const nameEditedRef = useRef(false);
+  const nameEnEditedRef = useRef(false);
+  const translationTimerRef = useRef<number | null>(null);
+  const translationRequestRef = useRef(0);
   const { data: supplierRows } = trpc.store.listProductSuppliers.useQuery(
     { productId: editing?.id ?? 1 },
     { enabled: Boolean(editing) }
@@ -257,6 +263,7 @@ export default function AdminStore() {
   const catFileRef = useRef<HTMLInputElement>(null);
 
   const uploadMutation = trpc.store.uploadImage.useMutation();
+  const translateProductNameMutation = trpc.store.translateProductName.useMutation();
   const createMutation = trpc.store.create.useMutation({
     onSuccess: () => {
       utils.store.listAll.invalidate();
@@ -320,6 +327,9 @@ export default function AdminStore() {
   const openCreate = () => {
     setEditing(null);
     setForm(emptyForm);
+    nameEditedRef.current = false;
+    nameEnEditedRef.current = false;
+    translationRequestRef.current += 1;
     setCompositeSearch("");
     setCompositeScannerOpen(false);
     setCompositeCostManuallyEdited(false);
@@ -338,6 +348,9 @@ export default function AdminStore() {
 
   const openEdit = (p: ProductRow) => {
     setEditing(p);
+    nameEditedRef.current = false;
+    nameEnEditedRef.current = false;
+    translationRequestRef.current += 1;
     setCompositeSearch("");
     setCompositeScannerOpen(false);
     setCompositeCostManuallyEdited(false);
@@ -408,6 +421,33 @@ export default function AdminStore() {
       isActive: p.isActive,
     });
     setDialogOpen(true);
+  };
+
+  const scheduleNameTranslation = (sourceLanguage: "ar" | "en", text: string) => {
+    if (translationTimerRef.current !== null) window.clearTimeout(translationTimerRef.current);
+    const trimmed = text.trim();
+    const looksArabic = /[\u0600-\u06ff]/.test(trimmed);
+    const looksEnglish = /[A-Za-z]/.test(trimmed);
+    if (!trimmed || (sourceLanguage === "ar" ? !looksArabic : !looksEnglish)) return;
+    const requestId = ++translationRequestRef.current;
+    translationTimerRef.current = window.setTimeout(() => {
+      translateProductNameMutation.mutate(
+        { text: trimmed, sourceLanguage, targetLanguage: sourceLanguage === "ar" ? "en" : "ar" },
+        {
+          onSuccess: ({ translation }) => {
+            if (requestId !== translationRequestRef.current) return;
+            setForm((current) => {
+              if (sourceLanguage === "ar") {
+                if (nameEnEditedRef.current || current.name.trim() !== trimmed) return current;
+                return { ...current, nameEn: translation };
+              }
+              if (nameEditedRef.current || current.nameEn.trim() !== trimmed) return current;
+              return { ...current, name: translation };
+            });
+          },
+        },
+      );
+    }, 700);
   };
 
   const openCatCreate = () => {
@@ -1019,20 +1059,40 @@ export default function AdminStore() {
                   <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_230px]">
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="space-y-1.5 sm:col-span-2">
-                        <Label>{t("storeProductName")} *</Label>
+                        <Label className="flex items-center gap-2">
+                          {t("storeProductName")} *
+                          {translateProductNameMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600" aria-label={t("storeNameTranslationLoading")} />}
+                        </Label>
                         <Input
                           value={form.name}
-                          onChange={(event) => setForm((value) => ({ ...value, name: event.target.value }))}
+                          onChange={(event) => {
+                            nameEditedRef.current = true;
+                            const value = event.target.value;
+                            setForm((current) => ({ ...current, name: value }));
+                            scheduleNameTranslation("ar", value);
+                          }}
                           placeholder={t("storeProductNamePh")}
                           className="h-11"
                         />
+                        <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                          <Sparkles className="h-3 w-3 text-sky-500" />
+                          {t("storeNameTranslationHint")}
+                        </p>
                       </div>
                       <div className="space-y-1.5 sm:col-span-2">
-                        <Label>{t("storeProductNameEn")}</Label>
+                        <Label className="flex items-center gap-2">
+                          <Languages className="h-4 w-4 text-indigo-500" />
+                          {t("storeProductNameEn")}
+                        </Label>
                         <Input
                           dir="ltr"
                           value={form.nameEn}
-                          onChange={(event) => setForm((value) => ({ ...value, nameEn: event.target.value }))}
+                          onChange={(event) => {
+                            nameEnEditedRef.current = true;
+                            const value = event.target.value;
+                            setForm((current) => ({ ...current, nameEn: value }));
+                            scheduleNameTranslation("en", value);
+                          }}
                           placeholder={t("storeProductNameEnPh")}
                           className="h-11"
                         />

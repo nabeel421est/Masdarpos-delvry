@@ -6,6 +6,7 @@ import * as db from "../db";
 import * as wa from "../whatsappService";
 import { storagePut } from "../storage";
 import { fetchLogoBase64, generatePurchaseInvoicePdf, uploadPurchaseInvoicePdf } from "../invoicePdf";
+import { invokeLLM } from "../_core/llm";
 
 async function purchaseInvoiceStoreMeta() {
   let storeName = "المتجر";
@@ -291,6 +292,52 @@ function unitConversionsToJson(
 }
 
 export const storeRouter = router({
+  translateProductName: adminSessionProcedure
+    .input(z.object({
+      text: z.string().trim().min(1).max(200),
+      sourceLanguage: z.enum(["ar", "en"]),
+      targetLanguage: z.enum(["ar", "en"]),
+    }).refine((value) => value.sourceLanguage !== value.targetLanguage, {
+      message: "لا يمكن ترجمة الاسم إلى اللغة نفسها",
+    }))
+    .mutation(async ({ input }) => {
+      const sourceLabel = input.sourceLanguage === "ar" ? "Arabic" : "English";
+      const targetLabel = input.targetLanguage === "ar" ? "Arabic" : "English";
+      const result = await invokeLLM({
+        model: "gemini-3.8-flash",
+        maxTokens: 120,
+        messages: [
+          {
+            role: "system",
+            content: `You translate product names from ${sourceLabel} to ${targetLabel}. Return only a natural, concise retail product name. Preserve quantities, sizes, brands, and model numbers. Do not add explanations.`,
+          },
+          { role: "user", content: input.text },
+        ],
+        outputSchema: {
+          name: "translated_product_name",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: { translation: { type: "string" } },
+            required: ["translation"],
+            additionalProperties: false,
+          },
+        },
+      });
+      const content = result.choices[0]?.message?.content;
+      const raw = typeof content === "string"
+        ? content
+        : Array.isArray(content)
+          ? content.filter((part) => part.type === "text").map((part) => part.text).join("\n")
+          : "";
+      let translated = "";
+      try {
+        translated = z.object({ translation: z.string().trim().min(1).max(200) }).parse(JSON.parse(raw)).translation;
+      } catch {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "تعذر ترجمة اسم الصنف حالياً" });
+      }
+      return { translation: translated };
+    }),
   // ==================== للعملاء ====================
   /** قائمة الأصناف المفعلة — عامة لعرضها في بوابة العملاء */
   listActive: publicProcedure.query(async () => {
