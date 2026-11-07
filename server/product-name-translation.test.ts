@@ -11,6 +11,7 @@ describe("product name bilingual translation", () => {
     expect(router).toContain('sourceLanguage: z.enum(["ar", "en"])');
     expect(router).toContain('targetLanguage: z.enum(["ar", "en"])');
     expect(router).toContain("translated_product_name");
+    expect(router).toContain("maxTokens: 1024");
     expect(page).toContain("scheduleNameTranslation(\"ar\", value)");
     expect(page).toContain("scheduleNameTranslation(\"en\", value)");
     expect(page).toContain("nameEnEditedRef.current");

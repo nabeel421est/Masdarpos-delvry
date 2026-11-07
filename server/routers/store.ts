@@ -308,7 +308,8 @@ export const storeRouter = router({
       const targetLabel = input.targetLanguage === "ar" ? "Arabic" : "English";
       const result = await invokeLLM({
         model: "gemini-3.8-flash",
-        maxTokens: 120,
+        // Gemini يستهلك جزءاً من الميزانية في التفكير؛ 120 كانت تنتهي قبل إخراج JSON.
+        maxTokens: 1024,
         messages: [
           {
             role: "system",

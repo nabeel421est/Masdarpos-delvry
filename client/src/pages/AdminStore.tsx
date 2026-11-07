@@ -461,9 +461,10 @@ export default function AdminStore() {
               return { ...current, name: translation };
             });
           },
+          onError: () => toast.error(language === "ar" ? "تعذر ترجمة اسم الصنف، تحقق من الاتصال ثم حاول مرة أخرى." : "Product name translation failed. Check the connection and try again."),
         },
       );
-    }, 700);
+    }, 350);
   };
 
   const scheduleAuxiliaryTranslation = (
@@ -482,11 +483,14 @@ export default function AdminStore() {
     auxiliaryTranslationTimersRef.current[key] = window.setTimeout(() => {
       translateProductNameMutation.mutate(
         { text: trimmed, sourceLanguage, targetLanguage: sourceLanguage === "ar" ? "en" : "ar" },
-        { onSuccess: ({ translation }) => {
-          if (requestId === translationRequestRef.current) applyTranslation(translation, trimmed);
-        } },
+        {
+          onSuccess: ({ translation }) => {
+            if (requestId === translationRequestRef.current) applyTranslation(translation, trimmed);
+          },
+          onError: () => toast.error(language === "ar" ? "تعذرت الترجمة، تحقق من الاتصال ثم حاول مرة أخرى." : "Translation failed. Check the connection and try again."),
+        },
       );
-    }, 700);
+    }, 350);
   };
 
   const openCatCreate = () => {
