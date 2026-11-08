@@ -342,6 +342,52 @@ export const storeRouter = router({
       }
       return { translation: translated };
     }),
+  /** ترجمة الأسماء العربية التي لا تملك اسماً إنجليزياً على دفعات صغيرة. */
+  translateMissingProductNames: adminSessionProcedure
+    .input(z.object({ productIds: z.array(z.number().int().positive()).min(1).max(30) }))
+    .mutation(async ({ input }) => {
+      const products = await db.getStoreProductsByIds(input.productIds);
+      const missing = products.filter((product) => !product.nameEn?.trim());
+      const arabicProducts = missing.filter((product) => /[\u0600-\u06FF]/.test(product.name));
+      const directUpdates = missing
+        .filter((product) => !/[\u0600-\u06FF]/.test(product.name))
+        .map((product) => ({ id: product.id, nameEn: product.name.trim() }));
+      const translatedUpdates: Array<{ id: number; nameEn: string }> = [];
+
+      for (const product of arabicProducts) {
+        const result = await invokeLLM({
+          model: "gemini-3.8-flash",
+          maxTokens: 1024,
+          messages: [
+            { role: "system", content: "Translate this Arabic retail product name to natural concise English. Preserve brands, quantities, sizes, and model numbers. Return only the translated name." },
+            { role: "user", content: product.name },
+          ],
+          outputSchema: {
+            name: "translated_product_name",
+            strict: true,
+            schema: {
+              type: "object",
+              properties: { translation: { type: "string" } },
+              required: ["translation"],
+              additionalProperties: false,
+            },
+          },
+        });
+        const content = result.choices[0]?.message?.content;
+        const raw = typeof content === "string" ? content : Array.isArray(content) ? content.filter((part) => part.type === "text").map((part) => part.text).join("\n") : "";
+        let translation = "";
+        try {
+          translation = z.object({ translation: z.string().trim().min(1).max(200) }).parse(JSON.parse(raw)).translation;
+        } catch {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: `تعذر ترجمة الصنف: ${product.name}` });
+        }
+        translatedUpdates.push({ id: product.id, nameEn: translation });
+      }
+
+      const updates = [...directUpdates, ...translatedUpdates];
+      const updated = await db.updateStoreProductEnglishNames(updates);
+      return { requested: input.productIds.length, missing: missing.length, updated, skipped: products.length - missing.length };
+    }),
   // ==================== للعملاء ====================
   /** قائمة الأصناف المفعلة — عامة لعرضها في بوابة العملاء */
   listActive: publicProcedure.query(async () => {

@@ -212,6 +212,7 @@ export default function AdminStore() {
   const [productTypeFilter, setProductTypeFilter] = useState<"all" | ProductType>("all");
   const [productStatusFilter, setProductStatusFilter] = useState<"all" | "active" | "hidden">("all");
   const [productPage, setProductPage] = useState(1);
+  const [bulkTranslationProgress, setBulkTranslationProgress] = useState<{ done: number; total: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const createShortcutHandled = useRef(false);
   const nameEditedRef = useRef(false);
@@ -291,6 +292,7 @@ export default function AdminStore() {
     onSuccess: () => utils.store.listAll.invalidate(),
     onError: (e) => toast.error(e.message),
   });
+  const bulkTranslateMutation = trpc.store.translateMissingProductNames.useMutation();
   const deleteMutation = trpc.store.delete.useMutation({
     onSuccess: () => {
       utils.store.listAll.invalidate();
@@ -739,6 +741,30 @@ export default function AdminStore() {
   const goToNextWizardStep = () => {
     if (validateWizardStep(wizardStep)) {
       setWizardStep((step) => Math.min(step + 1, 4));
+    }
+  };
+
+  const translateMissingProductNames = async () => {
+    const missingProducts = (products ?? []).filter((product) => !product.nameEn?.trim());
+    if (missingProducts.length === 0) {
+      toast.success(t("storeNoMissingTranslations"));
+      return;
+    }
+    setBulkTranslationProgress({ done: 0, total: missingProducts.length });
+    let updated = 0;
+    try {
+      for (let index = 0; index < missingProducts.length; index += 30) {
+        const batch = missingProducts.slice(index, index + 30);
+        const result = await bulkTranslateMutation.mutateAsync({ productIds: batch.map((product) => product.id) });
+        updated += result.updated;
+        setBulkTranslationProgress({ done: Math.min(index + batch.length, missingProducts.length), total: missingProducts.length });
+      }
+      await utils.store.listAll.invalidate();
+      toast.success(t("storeTranslateMissingDone").replace("{count}", String(updated)));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (language === "ar" ? "تعذر إكمال الترجمة الجماعية" : "Bulk translation could not be completed"));
+    } finally {
+      setBulkTranslationProgress(null);
     }
   };
 
@@ -1673,7 +1699,29 @@ export default function AdminStore() {
             <Button onClick={openCreate} className="h-10 shrink-0 bg-gradient-to-l from-sky-600 to-cyan-500 shadow-sm hover:from-sky-700 hover:to-cyan-600">
               <Plus className="h-4 w-4" />{t("storeAddProduct")}
             </Button>
+            <Button
+              variant="outline"
+              onClick={translateMissingProductNames}
+              disabled={Boolean(bulkTranslationProgress) || isLoading || !products?.length}
+              className="h-10 shrink-0 gap-1.5 border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100"
+            >
+              {bulkTranslationProgress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Languages className="h-4 w-4" />}
+              {bulkTranslationProgress
+                ? t("storeTranslateMissingProgress").replace("{done}", String(bulkTranslationProgress.done)).replace("{total}", String(bulkTranslationProgress.total))
+                : t("storeTranslateMissing")}
+            </Button>
         </DataTableToolbar>
+        {bulkTranslationProgress && (
+          <Card className="border-violet-100 bg-violet-50/60 shadow-sm">
+            <CardContent className="space-y-2 p-4" dir={language === "ar" ? "rtl" : "ltr"}>
+              <div className="flex items-center justify-between gap-3 text-sm font-semibold text-violet-900">
+                <span>{t("storeTranslateMissingProgress").replace("{done}", String(bulkTranslationProgress.done)).replace("{total}", String(bulkTranslationProgress.total))}</span>
+                <span dir="ltr">{Math.round((bulkTranslationProgress.done / bulkTranslationProgress.total) * 100)}%</span>
+              </div>
+              <Progress value={(bulkTranslationProgress.done / bulkTranslationProgress.total) * 100} className="h-2" />
+            </CardContent>
+          </Card>
+        )}
 
         {isLoading ? (
           <div className="flex justify-center py-16">

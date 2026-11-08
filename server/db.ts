@@ -5466,15 +5466,23 @@ export async function getStoreProductsByIds(ids: number[]) {
   const db = await getDb();
   const uniqueIds = Array.from(new Set(ids));
   if (!db || uniqueIds.length === 0) return [];
-  return db
-    .select({
-      id: storeProducts.id,
-      name: storeProducts.name,
-      unitLabel: storeProducts.unitLabel,
-      costPrice: storeProducts.costPrice,
-    })
+  return db.select()
     .from(storeProducts)
     .where(inArray(storeProducts.id, uniqueIds));
+}
+
+/** تحديث الأسماء الإنجليزية بعد اجتياز الترجمة والتحقق من النتيجة. */
+export async function updateStoreProductEnglishNames(updates: Array<{ id: number; nameEn: string }>) {
+  const db = await getDb();
+  if (!db || updates.length === 0) return 0;
+  await db.transaction(async (tx) => {
+    for (const update of updates) {
+      await tx.update(storeProducts)
+        .set({ nameEn: update.nameEn.trim() })
+        .where(eq(storeProducts.id, update.id));
+    }
+  });
+  return updates.length;
 }
 
 export async function deleteStoreProduct(id: number) {
