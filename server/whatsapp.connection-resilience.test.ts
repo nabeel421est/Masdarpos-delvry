@@ -18,7 +18,17 @@ describe("WhatsApp connection resilience", () => {
   it("preserves credentials except for a real logout or bad session", () => {
     expect(source).toContain("code === DisconnectReason.loggedOut");
     expect(source).toContain("code === DisconnectReason.badSession");
-    expect(source).toContain("code !== DisconnectReason.connectionReplaced");
+    expect(source).toContain("code === DisconnectReason.connectionReplaced");
+  });
+
+  it("keeps a server-side supervisor running outside the admin page", () => {
+    expect(source).toContain("code === DisconnectReason.connectionReplaced");
+    expect(source).toContain("this.scheduleReconnect(");
+    const serviceSource = readFileSync(resolve(process.cwd(), "server/whatsappService.ts"), "utf8");
+    expect(serviceSource).toContain("startWhatsAppConnectionSupervisor");
+    expect(serviceSource).toContain("SUPERVISOR_INTERVAL_MS = 30_000");
+    expect(serviceSource).toContain("health.status === \"disconnected\"");
+    expect(serviceSource).toContain("await connectWhatsApp()");
   });
 
   it("renders a live connection-quality indicator in the admin page", () => {

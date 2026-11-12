@@ -4,6 +4,11 @@ import { localWhatsApp } from "./localWhatsAppService";
 const BASE_URL = (process.env.WHATSAPP_SERVICE_URL || "").replace(/\/+$/, "");
 const API_KEY = process.env.WHATSAPP_SERVICE_API_KEY || "";
 const USE_LOCAL_SERVICE = process.env.WHATSAPP_LOCAL_ENABLED === "true";
+const SUPERVISOR_INTERVAL_MS = 30_000;
+let supervisorTimer: NodeJS.Timeout | null = null;
+let supervisorInFlight: Promise<void> | null = null;
+let supervisorStarted = false;
+let manualDisconnectUntil = 0;
 
 export type WhatsAppServiceErrorKind =
   | "not_configured"
@@ -102,6 +107,7 @@ export async function getWhatsAppQR(): Promise<{ status: string; qr: string | nu
 }
 
 export async function connectWhatsApp(): Promise<void> {
+  manualDisconnectUntil = 0;
   if (USE_LOCAL_SERVICE) {
     await localWhatsApp.reconnect();
     return;
@@ -112,6 +118,7 @@ export async function connectWhatsApp(): Promise<void> {
 }
 
 export async function disconnectWhatsApp(): Promise<void> {
+  manualDisconnectUntil = Number.POSITIVE_INFINITY;
   if (USE_LOCAL_SERVICE) {
     await localWhatsApp.disconnect();
     return;
@@ -260,4 +267,45 @@ export async function cleanupWhatsAppSession(maxAgeDays = 14): Promise<{ removed
 
 export function isWhatsAppConfigured(): boolean {
   return USE_LOCAL_SERVICE || Boolean(BASE_URL && API_KEY);
+}
+
+/**
+ * Keeps the WhatsApp session self-healing on Reserved Hosting. The external
+ * service owns the Baileys socket; this supervisor only probes health and asks
+ * it to reconnect after a transient disconnect. It never deletes credentials
+ * and never interferes with QR or an explicit manual disconnect.
+ */
+export function startWhatsAppConnectionSupervisor(): void {
+  if (supervisorStarted || !isWhatsAppConfigured()) return;
+  supervisorStarted = true;
+
+  const tick = async () => {
+    if (supervisorInFlight || Date.now() < manualDisconnectUntil) return;
+    supervisorInFlight = (async () => {
+      try {
+        const health = await getWhatsAppHealth();
+        if (health.status === "disconnected") {
+          await connectWhatsApp();
+        }
+      } catch (error) {
+        console.warn(
+          "[WhatsApp supervisor] health/reconnect attempt failed",
+          error instanceof Error ? error.message : error,
+        );
+      } finally {
+        supervisorInFlight = null;
+      }
+    })();
+    await supervisorInFlight;
+  };
+
+  supervisorTimer = setInterval(() => void tick(), SUPERVISOR_INTERVAL_MS);
+  supervisorTimer.unref?.();
+  void tick();
+}
+
+export function stopWhatsAppConnectionSupervisor(): void {
+  if (supervisorTimer) clearInterval(supervisorTimer);
+  supervisorTimer = null;
+  supervisorStarted = false;
 }

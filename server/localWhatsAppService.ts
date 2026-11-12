@@ -42,6 +42,7 @@ class LocalWhatsAppService {
   private reconnectCount = 0;
   private logs: LogEntry[] = [];
   private queue: Promise<unknown> = Promise.resolve();
+  private connectPromise: Promise<void> | null = null;
 
   async start() {
     if (this.started) return;
@@ -53,6 +54,17 @@ class LocalWhatsAppService {
   }
 
   private async connect() {
+    if (this.manualDisconnect) return;
+    if (this.connectPromise) return this.connectPromise;
+    this.connectPromise = this.openSocket();
+    try {
+      await this.connectPromise;
+    } finally {
+      this.connectPromise = null;
+    }
+  }
+
+  private async openSocket() {
     if (this.reconnecting || this.manualDisconnect) return;
     this.reconnecting = true;
     this.status = "connecting";
@@ -113,8 +125,16 @@ class LocalWhatsAppService {
             this.lastError = `WhatsApp connection closed (${reason}${disconnectError?.message ? `: ${disconnectError.message}` : ""}); reconnecting automatically.`;
           }
           logger.warn({ code, reason, error: disconnectError?.message }, "WhatsApp connection closed");
-          if (!this.manualDisconnect && code !== DisconnectReason.connectionReplaced) {
-            this.scheduleReconnect(code === DisconnectReason.restartRequired ? 500 : undefined);
+          if (!this.manualDisconnect) {
+            // لا نترك الخدمة متوقفة بعد connectionReplaced؛ نحاول استعادة الجلسة
+            // مع إبقاء ملفات الاعتماد كما هي حتى لا نطلب QR بلا داعٍ.
+            this.scheduleReconnect(
+              code === DisconnectReason.restartRequired
+                ? 500
+                : code === DisconnectReason.connectionReplaced
+                  ? 60000
+                  : undefined,
+            );
           }
         }
       });

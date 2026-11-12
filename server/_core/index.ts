@@ -21,6 +21,7 @@ import * as db from "../db";
 import { registerUpdateManifestRoute } from "../updateManifest";
 import { registerExternalApiRoutes } from "../externalApi";
 import { registerMcpRoutes } from "../mcpServer";
+import { startWhatsAppConnectionSupervisor } from "../whatsappService";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -137,6 +138,9 @@ async function startServer() {
 
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
+    // Reserved Hosting process is persistent; keep the WhatsApp session
+    // self-healing even when no administrator page is open.
+    startWhatsAppConnectionSupervisor();
   });
 }
 
