@@ -935,9 +935,9 @@ export default function MasdarPosPaymentSplit() {
     return <div className="min-h-screen bg-white" />;
 
   return (
-    <div className={`${isDesktopApp ? "pt-9" : ""} min-h-[100svh] bg-[linear-gradient(135deg,#eaf5fb_0%,#f7fbfd_52%,#e8f7f1_100%)] font-sans text-[#17212a]`} dir={dir}>
+    <div className={`${isDesktopApp ? "pt-9" : ""} mpos-premium-shell min-h-[100svh] font-sans text-[#17212a]`} dir={dir}>
       <main
-        className="mpos-payment-main mx-auto flex min-h-[calc(100svh-2.25rem)] w-full max-w-[720px] flex-col overflow-hidden bg-white shadow-[0_18px_55px_rgba(22,67,101,0.18)] sm:my-3 sm:min-h-[calc(100svh-3.75rem)] sm:rounded-2xl md:max-w-[1080px] lg:max-w-[1280px] xl:max-w-[1500px]"
+        className="mpos-payment-main relative mx-auto flex min-h-[calc(100svh-2.25rem)] w-full max-w-[720px] flex-col overflow-hidden bg-white/95 shadow-[0_24px_70px_rgba(22,67,101,0.28)] sm:my-3 sm:min-h-[calc(100svh-3.75rem)] sm:rounded-2xl md:max-w-[1080px] lg:max-w-[1280px] xl:max-w-[1500px]"
         aria-label={isArabic ? "دفع فاتورة البيع" : "Sale invoice payment"}
       >
         <header className="grid h-[68px] shrink-0 grid-cols-[1fr_2fr] border-b-2 border-[#174f7b] bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc] text-white">
@@ -960,7 +960,7 @@ export default function MasdarPosPaymentSplit() {
               : `Offline mode — cash sales are saved on this device and synced when online${offlineSalesCount ? ` · ${offlineSalesCount} queued` : ""}`}
           </div>
         ) : null}
-        <section className="mx-3 mt-3 space-y-3 rounded-2xl border border-[#c9deed] bg-[#f7fbfd] p-3 shadow-sm sm:mx-4">
+        <section className="mpos-gradient-card mx-3 mt-3 space-y-3 rounded-2xl border border-[#c9deed] p-3 shadow-sm sm:mx-4">
           <div className="grid grid-cols-[auto_1fr] items-center gap-4 text-[15px] font-semibold">
             <span>{isArabic ? "اختيار محطة" : "Select terminal"}</span>
               <span className="flex h-[38px] items-center justify-between rounded-lg border border-[#8ab8d8] bg-sky-50 px-3 text-[14px] font-medium text-[#15496e]">
@@ -1341,7 +1341,7 @@ export default function MasdarPosPaymentSplit() {
           ) : null}
         </section>
         <section className="mx-3 px-0 pt-3 sm:mx-4">
-          <div className="rounded-2xl border border-[#c9deed] bg-white p-3 shadow-sm">
+          <div className="mpos-gradient-card rounded-2xl border border-[#c9deed] p-3 shadow-sm">
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -1524,7 +1524,7 @@ export default function MasdarPosPaymentSplit() {
           </label>
           </div>
         </section>
-        <footer className="border-t border-sky-100 bg-[#f7fbfd] p-3 pt-4 sm:p-4">
+        <footer className="mpos-payment-footer border-t border-sky-100 p-3 pt-4 sm:p-4">
           <button
             type="button"
             onClick={() => completeTransaction()}

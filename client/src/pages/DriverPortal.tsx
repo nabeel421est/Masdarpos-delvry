@@ -1377,7 +1377,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
 
       {/* نافذة طريقة الدفع عند تأكيد التسليم */}
       <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="driver-payment-dialog max-w-sm border-white/70 bg-white/95 shadow-[0_24px_70px_rgba(22,67,101,0.3)]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Wallet className="w-5 h-5 text-green-600" />
@@ -1404,7 +1404,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
               {t("close")}
             </Button>
             <Button
-              className="bg-green-500 hover:bg-green-600 text-white"
+              className="bg-gradient-to-r from-[#216596] via-[#2f8fbd] to-[#57b878] text-white shadow-[0_8px_20px_rgba(33,101,150,0.24)] hover:brightness-105"
               disabled={updateStatusMutation.isPending}
               onClick={handleConfirmDelivered}
             >
