@@ -778,6 +778,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
   return (
     <div
+      data-admin-shell="true"
       className="flex h-screen bg-background overflow-hidden"
       dir={dir}
       style={{
@@ -796,6 +797,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       )}
       {/* Sidebar */}
       <aside
+        data-admin-sidebar="true"
         className={
           isMobile
             ? `fixed inset-y-0 z-50 bg-sidebar text-sidebar-foreground flex flex-col shadow-xl overflow-hidden transition-transform duration-300 ease-in-out w-64 ${
@@ -1150,7 +1152,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar: زر القائمة + الإشعارات + مبدل اللغة */}
-        <header className="internal-topbar safe-area-top sticky top-0 z-40 relative flex min-h-14 items-center justify-between gap-2 border-b bg-background/85 px-3 py-2.5 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70 sm:px-4">
+        <header data-admin-topbar="true" className="internal-topbar safe-area-top sticky top-0 z-40 relative flex min-h-14 items-center justify-between gap-2 border-b bg-background/85 px-3 py-2.5 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70 sm:px-4">
           {/* خط رقيق بتدرّج القسم أسفل شريط الرأس */}
           <span
             aria-hidden="true"
