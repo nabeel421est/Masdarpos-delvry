@@ -44,8 +44,21 @@ describe("هوية واجهات فواتير المبيعات", () => {
     expect(settingsSource).toContain('barcodeScanDelay: "45"');
     expect(settingsSource).toContain("مدة انتظار قراءة الباركود");
     expect(settingsSource).toContain("min={25}");
+    expect(settingsSource).toContain('barcodeCameraRepeatDelay: "650"');
+    expect(settingsSource).toContain("حساسية تكرار قراءة الكاميرا");
     expect(saleSource).toContain("const settleDelay = barcodeInputRef.current.rapid ? Math.min(barcodeScanDelay, 28) : barcodeScanDelay;");
     expect(saleSource).toContain("barcodeProcessingRef.current");
+  });
+
+  it("يربط حساسية تكرار الكاميرا بقراءة MPos المستمرة فقط", () => {
+    const saleSource = readSource("client/src/pages/MasdarPosSale.tsx");
+    const cameraSource = readSource("client/src/components/BarcodeCameraScanner.tsx");
+
+    expect(saleSource).toContain("barcodeCameraRepeatDelay");
+    expect(saleSource).toContain("repeatDelayMs={barcodeCameraRepeatDelay}");
+    expect(saleSource).toContain("continuous");
+    expect(cameraSource).toContain("repeatDelayMs?: number");
+    expect(cameraSource).toContain("Math.min(2000, Math.max(250, Number(repeatDelayMs) || 650))");
   });
 
   it("يحافظ على باركود الميزان والوحدات البديلة أثناء المسار السريع", () => {

@@ -23,6 +23,7 @@ type BarcodeCameraScannerProps = {
   useLabel?: string;
   continuous?: boolean;
   errorFeedbackEnabled?: boolean;
+  repeatDelayMs?: number;
 };
 
 type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
@@ -36,7 +37,7 @@ const CAMERA_PERMISSION_VERSION = "2";
  * قارئ باركود متجاوب يعتمد كاميرا الجهاز الخلفية عند توفرها.
  * يطلب الإذن من حدث نقر مباشر، وهو الشرط الذي تفرضه متصفحات الهاتف لإظهار نافذة السماح.
  */
-export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, title, description, manualLabel, placeholder, useLabel, continuous = false, errorFeedbackEnabled = true }: BarcodeCameraScannerProps) {
+export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, title, description, manualLabel, placeholder, useLabel, continuous = false, errorFeedbackEnabled = true, repeatDelayMs = 650 }: BarcodeCameraScannerProps) {
   const { t, dir } = useLanguage();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
@@ -211,7 +212,8 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
             const previous = lastDetectedRef.current;
             // لا نضيف نفس الباركود عدة مرات بسبب بقائه أمام العدسة، مع السماح
             // بإعادة مسحه بعد فترة قصيرة لزيادة الكمية عمداً.
-            if (previous?.barcode === barcode && now - previous.at < 650) return;
+            const repeatDelay = Math.min(2000, Math.max(250, Number(repeatDelayMs) || 650));
+            if (previous?.barcode === barcode && now - previous.at < repeatDelay) return;
             lastDetectedRef.current = { barcode, at: now };
             processingDetectionRef.current = true;
             const detectionResult = detectedHandlerRef.current(barcode);

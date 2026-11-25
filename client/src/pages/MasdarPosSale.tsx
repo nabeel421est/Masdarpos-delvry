@@ -422,6 +422,7 @@ export default function MasdarPosSale() {
   // الحد الأدنى الآمن قصير بما يكفي لقارئات USB، مع إبقاء الإعداد قابلاً للرفع
   // عند استخدام لوحة مفاتيح أو قارئ بطيء.
   const barcodeScanDelay = Math.min(500, Math.max(25, Number(terminalSettingsQuery.data?.values?.barcodeScanDelay ?? 45)));
+  const barcodeCameraRepeatDelay = Math.min(1500, Math.max(300, Number(terminalSettingsQuery.data?.values?.barcodeCameraRepeatDelay ?? 650)));
   const barcodeUnknownSound = terminalSettingsQuery.data?.values?.presentationOutOfStockSound !== "off";
   const requireCustomerAtSale = Boolean(terminalSettingsQuery.data?.toggles?.requireCustomerAtSale);
   const createCustomerMutation = trpc.customers.adminCreate.useMutation({
@@ -1715,6 +1716,8 @@ export default function MasdarPosSale() {
         }}
         onDetected={handleBarcodeDetected}
         errorFeedbackEnabled={barcodeUnknownSound}
+        continuous
+        repeatDelayMs={barcodeCameraRepeatDelay}
       />
       <BarcodeCameraScanner
         open={customerScannerOpen}
