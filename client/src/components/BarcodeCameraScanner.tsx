@@ -44,6 +44,7 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
   const detectedHandlerRef = useRef(onDetected);
   const isOpenRef = useRef(open);
   const lastDetectedRef = useRef<{ barcode: string; at: number } | null>(null);
+  const processingDetectionRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const [manualValue, setManualValue] = useState("");
   const [cameraState, setCameraState] = useState<CameraState>("ready");
@@ -195,7 +196,7 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
         ]],
       ]);
       const reader = new BrowserMultiFormatReader(hints, {
-        delayBetweenScanAttempts: 80,
+        delayBetweenScanAttempts: 45,
         delayBetweenScanSuccess: 0,
       });
       const controls = await reader.decodeFromStream(
@@ -204,21 +205,26 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
         (result) => {
           const barcode = result?.getText().trim();
           if (!isOpenRef.current || !barcode) return;
+          if (processingDetectionRef.current) return;
           if (continuous) {
             const now = Date.now();
             const previous = lastDetectedRef.current;
             // لا نضيف نفس الباركود عدة مرات بسبب بقائه أمام العدسة، مع السماح
             // بإعادة مسحه بعد فترة قصيرة لزيادة الكمية عمداً.
-            if (previous?.barcode === barcode && now - previous.at < 900) return;
+            if (previous?.barcode === barcode && now - previous.at < 650) return;
             lastDetectedRef.current = { barcode, at: now };
+            processingDetectionRef.current = true;
             const detectionResult = detectedHandlerRef.current(barcode);
+            processingDetectionRef.current = false;
             triggerScanFeedback(detectionResult === "error");
             setLastScanFeedback(barcode);
             window.setTimeout(() => setLastScanFeedback((current) => current === barcode ? "" : current), 700);
             return;
           }
           stopCamera();
+          processingDetectionRef.current = true;
           const detectionResult = detectedHandlerRef.current(barcode);
+          processingDetectionRef.current = false;
           const isError = detectionResult === "error";
           triggerScanFeedback(isError);
           if (!isError) {

@@ -41,8 +41,21 @@ describe("هوية واجهات فواتير المبيعات", () => {
     expect(saleSource).toContain("Number((item.quantity + quantity).toFixed(3))");
     expect(saleSource).toContain("barcodeScanDelay");
     expect(saleSource).toContain("playBarcodeErrorTone");
-    expect(settingsSource).toContain('barcodeScanDelay: "90"');
+    expect(settingsSource).toContain('barcodeScanDelay: "45"');
     expect(settingsSource).toContain("مدة انتظار قراءة الباركود");
+    expect(settingsSource).toContain("min={25}");
+    expect(saleSource).toContain("const settleDelay = barcodeInputRef.current.rapid ? Math.min(barcodeScanDelay, 28) : barcodeScanDelay;");
+    expect(saleSource).toContain("barcodeProcessingRef.current");
+  });
+
+  it("يحافظ على باركود الميزان والوحدات البديلة أثناء المسار السريع", () => {
+    const source = readSource("client/src/pages/MasdarPosSale.tsx");
+
+    expect(source).toContain("const parseScaleBarcode = (barcode: string): ScaleBarcodeParts | null");
+    expect(source).toContain("findScaleBarcodeProduct(normalized)");
+    expect(source).toContain("parseUnitConversions(product.unitConversions)");
+    expect(source).toContain("selectedUnit: conversion.label");
+    expect(source).toContain("quantity: parts.quantity");
   });
 
   it("يسجل الباركودات غير المسجلة ويعرض وميض نجاح على منطقة الفاتورة", () => {

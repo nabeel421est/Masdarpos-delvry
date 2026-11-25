@@ -316,6 +316,7 @@ export default function MasdarPosSale() {
   });
   const searchInputRef = useRef<HTMLInputElement>(null);
   const barcodeInputRef = useRef({ lastAt: 0, rapid: false, value: "" });
+  const barcodeProcessingRef = useRef<string | null>(null);
   const customerPickerRef = useRef<HTMLDivElement>(null);
   const mobileSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   usePageMeta("masdarPosPortal", "metaDescMasdarPos");
@@ -418,7 +419,9 @@ export default function MasdarPosSale() {
     { terminalId: activeTerminalId },
     { enabled: isAuthenticated && isOnline && activeTerminalId > 0, staleTime: 30_000 },
   );
-  const barcodeScanDelay = Math.min(500, Math.max(40, Number(terminalSettingsQuery.data?.values?.barcodeScanDelay ?? 90)));
+  // الحد الأدنى الآمن قصير بما يكفي لقارئات USB، مع إبقاء الإعداد قابلاً للرفع
+  // عند استخدام لوحة مفاتيح أو قارئ بطيء.
+  const barcodeScanDelay = Math.min(500, Math.max(25, Number(terminalSettingsQuery.data?.values?.barcodeScanDelay ?? 45)));
   const barcodeUnknownSound = terminalSettingsQuery.data?.values?.presentationOutOfStockSound !== "off";
   const requireCustomerAtSale = Boolean(terminalSettingsQuery.data?.toggles?.requireCustomerAtSale);
   const createCustomerMutation = trpc.customers.adminCreate.useMutation({
@@ -855,7 +858,7 @@ export default function MasdarPosSale() {
     const exactBarcode = barcodeMatch?.product ?? null;
     const now = Date.now();
     const previousInput = barcodeInputRef.current;
-    const rapidInput = previousInput.lastAt > 0 && now - previousInput.lastAt < 55;
+    const rapidInput = previousInput.lastAt > 0 && now - previousInput.lastAt < 45;
     barcodeInputRef.current = { lastAt: now, rapid: previousInput.rapid || rapidInput, value: entered };
     if (!exactBarcode) {
       // لا نقطع كتابة البحث العادي؛ نطلق التحذير فقط عندما تبدو القراءة آلية وسريعة
@@ -875,7 +878,13 @@ export default function MasdarPosSale() {
 
     // قارئ الباركود اليدوي يرسل الأحرف تباعاً؛ ننتظر لحظة قصيرة حتى تكتمل القراءة
     // ثم نضيف الصنف مباشرة دون مطالبة الكاشير بالضغط على Enter.
+    if (barcodeProcessingRef.current === entered) return;
+    // بعد اكتشاف نمط قارئ سريع، لا ننتظر مهلة الكتابة اليدوية كاملة.
+    // هذا يختصر زمناً ملحوظاً من دون قطع باركود الميزان أو الباركود البديل.
+    const settleDelay = barcodeInputRef.current.rapid ? Math.min(barcodeScanDelay, 28) : barcodeScanDelay;
     const addTimer = window.setTimeout(() => {
+      if (barcodeProcessingRef.current === entered) return;
+      barcodeProcessingRef.current = entered;
       barcodeInputRef.current = { lastAt: 0, rapid: false, value: "" };
       const selectedUnit = barcodeMatch?.selectedUnit ?? exactBarcode.unitLabel ?? "";
       addProduct(exactBarcode, selectedUnit, barcodeMatch?.quantity ?? 1, barcodeMatch?.scaleBarcode ?? false);
@@ -887,7 +896,11 @@ export default function MasdarPosSale() {
         : barcodeMatch?.scaleBarcode
           ? (isArabic ? `تمت إضافة ${exactBarcode.name} بكمية ${barcodeMatch.quantity?.toFixed(3)} كجم` : `${exactBarcode.nameEn || exactBarcode.name} added: ${barcodeMatch.quantity?.toFixed(3)} kg`)
           : (isArabic ? `تمت إضافة ${exactBarcode.name}` : `${exactBarcode.nameEn || exactBarcode.name} added`));
-    }, barcodeScanDelay);
+      // يسمح بإعادة قراءة نفس الكود بعد انتهاء دورة الإدخال الحالية.
+      window.setTimeout(() => {
+        if (barcodeProcessingRef.current === entered) barcodeProcessingRef.current = null;
+      }, 220);
+    }, settleDelay);
     return () => window.clearTimeout(addTimer);
   }, [barcodeScanDelay, barcodeUnknownSound, isArabic, products, search]);
 
