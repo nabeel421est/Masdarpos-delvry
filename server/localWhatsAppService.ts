@@ -1,6 +1,7 @@
 import makeWASocket, {
   Browsers,
   DisconnectReason,
+  fetchLatestWaWebVersion,
   useMultiFileAuthState,
   type WASocket,
 } from "@whiskeysockets/baileys";
@@ -23,6 +24,7 @@ type LogEntry = {
 const logger = pino({ level: process.env.WHATSAPP_LOG_LEVEL || "warn" });
 const authDir = path.resolve(process.env.WHATSAPP_AUTH_DIR || ".data/whatsapp-auth");
 const MAX_LOG_ENTRIES = 500;
+const WEB_VERSION_CACHE_MS = 6 * 60 * 60 * 1000;
 
 class LocalWhatsAppService {
   private socket: WASocket | null = null;
@@ -43,6 +45,9 @@ class LocalWhatsAppService {
   private logs: LogEntry[] = [];
   private queue: Promise<unknown> = Promise.resolve();
   private connectPromise: Promise<void> | null = null;
+  private webVersion: [number, number, number] | null = null;
+  private webVersionFetchedAt = 0;
+  private webVersionPromise: Promise<[number, number, number] | undefined> | null = null;
 
   async start() {
     if (this.started) return;
@@ -64,6 +69,42 @@ class LocalWhatsAppService {
     }
   }
 
+  /** Resolve the current Web client once per cache window, with a safe fallback. */
+  private async resolveWebVersion() {
+    const configured = process.env.WHATSAPP_WEB_VERSION?.match(/^\d+,\d+,\d+$/);
+    if (configured) {
+      return configured[0].split(",").map(Number) as [number, number, number];
+    }
+
+    const now = Date.now();
+    if (this.webVersion && now - this.webVersionFetchedAt < WEB_VERSION_CACHE_MS) {
+      return this.webVersion;
+    }
+    if (this.webVersionPromise) return this.webVersionPromise;
+
+    this.webVersionPromise = fetchLatestWaWebVersion()
+      .then((result) => {
+        if (!result.isLatest || !Array.isArray(result.version) || result.version.length !== 3) {
+          logger.warn({ isLatest: result.isLatest }, "WhatsApp Web version is not confirmed latest; using Baileys fallback");
+          return undefined;
+        }
+        const version = result.version as [number, number, number];
+        this.webVersion = version;
+        this.webVersionFetchedAt = Date.now();
+        logger.info({ version: version.join(".") }, "Using current WhatsApp Web version");
+        return version;
+      })
+      .catch((error) => {
+        logger.warn({ error: error instanceof Error ? error.message : "version fetch failed" }, "Could not fetch WhatsApp Web version; using Baileys fallback");
+        return undefined;
+      })
+      .finally(() => {
+        this.webVersionPromise = null;
+      });
+
+    return this.webVersionPromise;
+  }
+
   private async openSocket() {
     if (this.reconnecting || this.manualDisconnect) return;
     this.reconnecting = true;
@@ -72,6 +113,7 @@ class LocalWhatsAppService {
     const generation = ++this.generation;
     try {
       const { state, saveCreds } = await useMultiFileAuthState(authDir);
+      const webVersion = await this.resolveWebVersion();
       const socket = makeWASocket({
         auth: state,
         browser: Browsers.ubuntu("Chrome"),
@@ -82,6 +124,7 @@ class LocalWhatsAppService {
         defaultQueryTimeoutMs: 60000,
         keepAliveIntervalMs: 20000,
         qrTimeout: 120000,
+        ...(webVersion ? { version: webVersion } : {}),
       });
       this.socket = socket;
       socket.ev.on("creds.update", saveCreds);
@@ -125,6 +168,13 @@ class LocalWhatsAppService {
             this.lastError = `WhatsApp connection closed (${reason}${disconnectError?.message ? `: ${disconnectError.message}` : ""}); reconnecting automatically.`;
           }
           logger.warn({ code, reason, error: disconnectError?.message }, "WhatsApp connection closed");
+          if (code === 405 || code === 428) {
+            // A version rejection is not a logout. Keep auth files and refresh
+            // the cached Web version for the next reconnect attempt.
+            this.webVersion = null;
+            this.webVersionFetchedAt = 0;
+            logger.warn({ code }, "WhatsApp rejected the Web client version; refreshing it for the next reconnect");
+          }
           if (!this.manualDisconnect) {
             // لا نترك الخدمة متوقفة بعد connectionReplaced؛ نحاول استعادة الجلسة
             // مع إبقاء ملفات الاعتماد كما هي حتى لا نطلب QR بلا داعٍ.

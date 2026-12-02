@@ -10,6 +10,13 @@ describe("WhatsApp connection resilience", () => {
     expect(source).toContain("qrTimeout: 120000");
   });
 
+  it("passes a current Web version with a cached safe fallback", () => {
+    expect(source).toContain("fetchLatestWaWebVersion");
+    expect(source).toContain("result.isLatest");
+    expect(source).toContain("version: webVersion");
+    expect(source).toContain("WEB_VERSION_CACHE_MS");
+  });
+
   it("ignores stale socket events after a reconnect", () => {
     expect(source).toContain("private generation = 0");
     expect(source).toContain("if (generation !== this.generation || this.socket !== socket) return;");
@@ -19,6 +26,8 @@ describe("WhatsApp connection resilience", () => {
     expect(source).toContain("code === DisconnectReason.loggedOut");
     expect(source).toContain("code === DisconnectReason.badSession");
     expect(source).toContain("code === DisconnectReason.connectionReplaced");
+    expect(source).toContain("code === 405 || code === 428");
+    expect(source).toContain("this.webVersion = null");
   });
 
   it("keeps a server-side supervisor running outside the admin page", () => {
