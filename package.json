@@ -1,6 +1,6 @@
 {
   "name": "delivery-admin",
-  "version": "1.0.64",
+  "version": "1.0.65",
   "description": "Masdar MPos connected Windows desktop client",
   "author": "Masdar",
   "type": "module",

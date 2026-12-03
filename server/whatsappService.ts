@@ -222,6 +222,7 @@ export type WhatsAppHealth = {
   status: "disconnected" | "connecting" | "qr" | "connected";
   number: string | null;
   name: string | null;
+  error?: string | null;
   queueLength: number;
   consecutiveTimeouts: number;
   authFileCount: number;
@@ -230,6 +231,7 @@ export type WhatsAppHealth = {
   serviceStartedAt: number;
   lastConnectedAt: number | null;
   lastDisconnectAt: number | null;
+  lastConnectionUpdateAt?: number | null;
   lastSentAt: number | null;
   lastFailedAt: number | null;
   sentCount: number;
@@ -284,7 +286,9 @@ export function startWhatsAppConnectionSupervisor(): void {
     supervisorInFlight = (async () => {
       try {
         const health = await getWhatsAppHealth();
-        if (health.status === "disconnected") {
+        // لا نقاطع QR أو handshake جارياً؛ خدمة Baileys نفسها تدير backoff
+        // وتعيد الاتصال، والمشرف يتدخل فقط عندما تكون الخدمة متوقفة فعلاً.
+        if (health.status === "disconnected" && !health.error?.includes("logged out") && !health.error?.includes("invalid")) {
           await connectWhatsApp();
         }
       } catch (error) {

@@ -25,6 +25,7 @@ const logger = pino({ level: process.env.WHATSAPP_LOG_LEVEL || "warn" });
 const authDir = path.resolve(process.env.WHATSAPP_AUTH_DIR || ".data/whatsapp-auth");
 const MAX_LOG_ENTRIES = 500;
 const WEB_VERSION_CACHE_MS = 6 * 60 * 60 * 1000;
+const MAX_RECONNECT_DELAY_MS = 120000;
 
 class LocalWhatsAppService {
   private socket: WASocket | null = null;
@@ -41,6 +42,7 @@ class LocalWhatsAppService {
   private startedAt = Date.now();
   private lastConnectedAt: number | null = null;
   private lastDisconnectAt: number | null = null;
+  private lastConnectionUpdateAt: number | null = null;
   private reconnectCount = 0;
   private logs: LogEntry[] = [];
   private queue: Promise<unknown> = Promise.resolve();
@@ -131,6 +133,7 @@ class LocalWhatsAppService {
       socket.ev.on("connection.update", async (update) => {
         // تجاهل أحداث socket قديم وصلت بعد إنشاء socket جديد.
         if (generation !== this.generation || this.socket !== socket) return;
+        this.lastConnectionUpdateAt = Date.now();
         const { connection, lastDisconnect, qr } = update;
         if (qr) {
           this.qr = await QRCode.toDataURL(qr, { width: 320, margin: 2 });
@@ -138,6 +141,10 @@ class LocalWhatsAppService {
           this.lastError = null;
         }
         if (connection === "open") {
+          if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+          }
           this.status = "connected";
           this.qr = null;
           this.lastError = null;
@@ -198,12 +205,15 @@ class LocalWhatsAppService {
   }
 
   private scheduleReconnect(delayMs?: number) {
-    if (this.reconnectTimer) return;
+    if (this.reconnectTimer || this.manualDisconnect || this.status === "qr" || this.status === "connecting") return;
     this.reconnectCount += 1;
+    const backoff = Math.min(MAX_RECONNECT_DELAY_MS, 2000 * 2 ** Math.min(this.reconnectCount - 1, 6));
+    const delay = delayMs ?? backoff;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       void this.connect();
-    }, delayMs ?? Math.min(30000, 2000 + this.reconnectCount * 1000));
+    }, delay);
+    this.reconnectTimer.unref?.();
   }
 
   private jid(phone: string) {
@@ -245,6 +255,7 @@ class LocalWhatsAppService {
       serviceStartedAt: this.startedAt,
       lastConnectedAt: this.lastConnectedAt,
       lastDisconnectAt: this.lastDisconnectAt,
+      lastConnectionUpdateAt: this.lastConnectionUpdateAt,
       lastSentAt: sent[0]?.at ?? null,
       lastFailedAt: failed[0]?.at ?? null,
       sentCount: sent.length,

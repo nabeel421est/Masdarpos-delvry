@@ -8,6 +8,8 @@ describe("WhatsApp connection resilience", () => {
   it("uses an explicit Baileys keep-alive and QR timeout", () => {
     expect(source).toContain("keepAliveIntervalMs: 20000");
     expect(source).toContain("qrTimeout: 120000");
+    expect(source).toContain("MAX_RECONNECT_DELAY_MS = 120000");
+    expect(source).toContain("this.reconnectTimer = null");
   });
 
   it("passes a current Web version with a cached safe fallback", () => {
@@ -36,7 +38,8 @@ describe("WhatsApp connection resilience", () => {
     const serviceSource = readFileSync(resolve(process.cwd(), "server/whatsappService.ts"), "utf8");
     expect(serviceSource).toContain("startWhatsAppConnectionSupervisor");
     expect(serviceSource).toContain("SUPERVISOR_INTERVAL_MS = 30_000");
-    expect(serviceSource).toContain("health.status === \"disconnected\"");
+    expect(serviceSource).toContain("health.status === \"disconnected\" &&");
+    expect(serviceSource).toContain("!health.error?.includes(\"logged out\")");
     expect(serviceSource).toContain("await connectWhatsApp()");
   });
 
