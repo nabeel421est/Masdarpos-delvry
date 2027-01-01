@@ -2905,6 +2905,12 @@ export async function getFulfillmentReport() {
 }
 
 // ==================== APP SETTINGS ====================
+export async function getStockLevels(productIds: number[]) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity }).from(storeProducts).where(inArray(storeProducts.id, productIds));
+}
+
 export async function getAppSetting(key: string) {
   const db = await getDb();
   if (!db) return null;

@@ -326,6 +326,10 @@ const posRouter = router({
     const [data, policy] = await Promise.all([db.getMposReferenceData(), getSalePolicy()]);
     return { ...data, searchLimit: policy.searchLimit };
   }),
+  /** الرصيد الحالي لأصناف الفاتورة المفتوحة فقط، دون تنزيل القائمة كاملة. */
+  stockLevels: adminSessionProcedure
+    .input(z.object({ productIds: z.array(z.number().int().positive()).min(1).max(300) }))
+    .query(({ input }) => db.getStockLevels(input.productIds)),
   /** تحقق كلمة مرور المدير قبل تنفيذ إجراء حساس داخل شاشة البيع. */
   verifyAdminPin: adminSessionProcedure
     .input(z.object({ pin: z.string().trim().min(1).max(128) }))

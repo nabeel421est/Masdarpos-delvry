@@ -372,6 +372,14 @@ export default function MasdarPosSale() {
     enabled: isAuthenticated && isOnline,
     staleTime: 30_000,
   });
+  const cartProductIds = useMemo(() => Array.from(new Set(cart.map((item) => item.id))).sort((a, b) => a - b), [cart]);
+  const stockLevelsQuery = trpc.pos.stockLevels.useQuery({ productIds: cartProductIds }, {
+    enabled: isAuthenticated && isOnline && cartProductIds.length > 0 && cartProductIds.length <= 300,
+    refetchInterval: 20_000,
+    staleTime: 0,
+    placeholderData: (previous) => previous,
+  });
+  const stockLevels = useMemo(() => new Map((stockLevelsQuery.data ?? []).map((level) => [level.id, level.stockQuantity])), [stockLevelsQuery.data]);
   const cashiersQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated && isOnline });
   const taxSettingsQuery = trpc.taxes.settings.useQuery(undefined, { enabled: isAuthenticated && isOnline });
   const offlineSyncMutation = trpc.pos.completeSale.useMutation();
@@ -1480,6 +1488,10 @@ export default function MasdarPosSale() {
             </button>
           ) : cart.slice().reverse().map((item) => {
             const linePricing = getLinePricing(item);
+            const stock = stockLevels.has(item.id) ? stockLevels.get(item.id)! : item.stockQuantity;
+            // كل سطور الصنف نفسه (حبة وكرتون) تسحب من الرصيد ذاته.
+            const requested = cart.reduce((sum, line) => (line.id === item.id ? sum + getLinePricing(line).baseQuantity : sum), 0);
+            const stockShort = stock != null && stock < requested;
             const appliedTierLabel = linePricing.tier
               ? (linePricing.tier.maxQty == null
                 ? `${linePricing.tier.minQty}+`
@@ -1533,6 +1545,7 @@ export default function MasdarPosSale() {
                     </select>
                   ) : null}
                 </div>
+                <div className="flex min-w-0 flex-col items-center justify-center gap-0.5 py-0.5">
                 <div className="flex items-center justify-center gap-1 font-mono" dir="ltr" aria-label={isArabic ? `كمية ${item.name}` : `Quantity of ${item.nameEn || item.name}`}>
                   <button
                     type="button"
@@ -1561,6 +1574,12 @@ export default function MasdarPosSale() {
                   >
                     +
                   </button>
+                </div>
+                {stock != null ? (
+                  <span className={`max-w-full truncate text-[11px] font-semibold leading-[18px] md:text-[13px] ${stockShort ? "text-rose-700" : "text-slate-600"}`}>
+                    {isArabic ? "الرصيد: " : "Stock: "}<bdi dir="ltr">{Number(stock)}</bdi>{linePricing.conversionFactor > 1 && item.unitLabel ? ` ${item.unitLabel}` : ""}
+                  </span>
+                ) : null}
                 </div>
                 <div
                   className="flex items-center justify-center gap-1 font-mono"
