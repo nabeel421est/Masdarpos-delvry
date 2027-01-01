@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import "dotenv/config";
 
 const root = process.cwd();
 // كل دورة إصدار عادية ترفع patch تلقائياً حتى لا يُعاد نشر نفس إصدار EXE.
@@ -9,7 +10,34 @@ const root = process.cwd();
 const bump = process.argv.includes("--bump")
   ? process.argv[process.argv.indexOf("--bump") + 1]
   : "patch";
-const publicBase = (process.env.UPDATE_PUBLIC_BASE_URL || "https://delivdash-fptcqsw5.manus.space").replace(/\/$/, "");
+const requireEnv = name => {
+  const value = process.env[name];
+  if (!value) throw new Error(`Set ${name}`);
+  return value.replace(/\/+$/, "");
+};
+// عنوان الموقع الذي يخدم /manus-storage و/updates.
+const publicBase = requireEnv("PUBLIC_APP_URL");
+const supabaseUrl = requireEnv("SUPABASE_URL");
+const secretKey = requireEnv("SUPABASE_SECRET_KEY");
+const bucket = process.env.SUPABASE_STORAGE_BUCKET || "masdar-files";
+
+async function uploadInstaller(filePath, sha512) {
+  const suffix = Buffer.from(sha512, "base64").toString("hex").slice(0, 8);
+  const key = path.basename(filePath).replace(/\.exe$/, `_${suffix}.exe`);
+  const response = await fetch(`${supabaseUrl}/storage/v1/object/${bucket}/${key}`, {
+    method: "POST",
+    headers: {
+      apikey: secretKey,
+      Authorization: `Bearer ${secretKey}`,
+      "Content-Type": "application/octet-stream",
+      "x-upsert": "true",
+    },
+    body: new Blob([readFileSync(filePath)]),
+  });
+  if (!response.ok) throw new Error(`Upload failed (${response.status}): ${await response.text()}`);
+  return `/manus-storage/${key}`;
+}
+
 const buildEnv = {
   ...process.env,
   WINEPREFIX: process.env.WINEPREFIX || path.join(process.env.HOME || "/tmp", ".wine-mpos"),
@@ -27,15 +55,14 @@ const packageJson = JSON.parse(readFileSync(path.join(root, "package.json"), "ut
 const version = packageJson.version;
 execFileSync("pnpm", ["run", "desktop:dist"], { cwd: root, stdio: "inherit", env: buildEnv });
 
-const installers = ["x64", "ia32"].map(arch => {
+const installers = [];
+for (const arch of ["x64", "ia32"]) {
   const filePath = path.join(root, "release", `Masdar-MPos-Setup-${version}-${arch}.exe`);
   const stats = statSync(filePath);
   const sha512 = createHash("sha512").update(readFileSync(filePath)).digest("base64");
-  const uploadOutput = execFileSync("manus-upload-file", ["--webdev", filePath], { cwd: root, encoding: "utf8" });
-  const storagePath = uploadOutput.match(/Storage Path:\s*(\/manus-storage\/\S+)/)?.[1];
-  if (!storagePath) throw new Error(`Could not parse storage path for ${arch}:\n${uploadOutput}`);
-  return { arch, filePath, url: `${publicBase}${storagePath}`, size: stats.size, sha512 };
-});
+  const storagePath = await uploadInstaller(filePath, sha512);
+  installers.push({ arch, filePath, url: `${publicBase}${storagePath}`, size: stats.size, sha512 });
+}
 
 const releaseDate = new Date().toISOString();
 const manifestPaths = installers.map(installer => {
@@ -69,7 +96,4 @@ if (!productionManifest.startsWith(`version: ${version}\n`)) {
 console.log(`Published desktop update ${version}`);
 for (const installer of installers) console.log(`${installer.arch} installer: ${installer.url}`);
 console.log(`Manifest route: ${publicBase}/updates/latest.yml`);
-for (const manifestPath of [legacyManifestPath, ...manifestPaths]) {
-  const manifestUploadOutput = execFileSync("manus-upload-file", ["--webdev", manifestPath], { cwd: root, encoding: "utf8" });
-  console.log(`${manifestPath}: ${manifestUploadOutput.trim()}`);
-}
+console.log("أعد نشر الخادم حتى تظهر ملفات latest.yml الجديدة للأجهزة.");
