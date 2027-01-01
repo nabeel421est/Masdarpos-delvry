@@ -25,6 +25,7 @@ import * as db from "../db";
 import { registerUpdateManifestRoute } from "../updateManifest";
 import { registerExternalApiRoutes } from "../externalApi";
 import { registerMcpRoutes } from "../mcpServer";
+import { registerUpdateCheckRoute } from "../updateCheck";
 import { startWhatsAppConnectionSupervisor } from "../whatsappService";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -80,6 +81,8 @@ async function startServer() {
     res.setHeader("Cache-Control", "no-store");
     res.status(200).json({ ok: true, version });
   });
+
+  registerUpdateCheckRoute(app);
 
   // Tap must receive a limited raw JSON body before the broader application parser.
   app.post(

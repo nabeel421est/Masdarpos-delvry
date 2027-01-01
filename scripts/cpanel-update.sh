@@ -1,5 +1,7 @@
 #!/bin/bash
-# Runs from cron on the cPanel host. Pulls the newest package that GitHub
+# Runs on the cPanel host: at once when GitHub says that a package is ready
+# (server/updateCheck.ts, with --wait), and from cron in case that call is lost.
+# Pulls the newest package that GitHub
 # Actions built (branch cpanel-build), installs it and restarts the app. If the
 # new version does not answer, it puts the previous one back.
 # Settings are environment variables only so that the script can be tested.
@@ -56,8 +58,15 @@ roll_back() {
 main() {
   umask 022
   mkdir -p "$WORK" && cd "$WORK" || exit 1
-  exec 9>"$WORK/lock"
-  flock -n 9 || exit 0
+  exec 8>"$WORK/waiting" 9>"$WORK/lock"
+  if [ "$1" = --wait ]; then
+    # One run may wait for the one in progress, so that a newer package is not missed.
+    flock -n 8 || exit 0
+    flock -w 300 9 || exit 0
+    flock -u 8
+  else
+    flock -n 9 || exit 0
+  fi
   [ -f update.log ] && [ "$(wc -c <update.log)" -gt 1000000 ] && mv update.log update.old.log
 
   local new done_ part version packages="" healthy=""
@@ -106,5 +115,5 @@ main() {
   fi
 }
 
-main "$@"
-exit
+# On one line: an update replaces this file while it runs.
+main "$@"; exit

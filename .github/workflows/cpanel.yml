@@ -1,6 +1,6 @@
 # Builds and checks the cPanel package, then puts it on the branch cpanel-build.
-# The host looks at that branch every few minutes (scripts/cpanel-update.sh), so
-# no password or key of the host is stored on GitHub.
+# The last step tells the host to fetch it at once (scripts/cpanel-update.sh). The
+# host also looks by itself every 5 minutes in case that call is lost. No password or key of the host is stored on GitHub.
 name: Update masdarpos.online
 
 on:
@@ -14,33 +14,30 @@ permissions:
 
 concurrency:
   group: cpanel
+  cancel-in-progress: true
 
 jobs:
   package:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    services:
-      db:
-        image: mariadb:11.4
-        env:
-          MARIADB_ROOT_PASSWORD: test
-          MARIADB_DATABASE: masdar
-        ports: ["3306:3306"]
-        options: >-
-          --health-cmd "healthcheck.sh --connect --innodb_initialized"
-          --health-interval 5s --health-retries 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
           package-manager-cache: false
+      - name: Start a database in the background
+        run: |
+          nohup docker run -d -p 3306:3306 -e MARIADB_ROOT_PASSWORD=test -e MARIADB_DATABASE=masdar \
+            --name db mariadb:11.4 > "$RUNNER_TEMP/db.log" 2>&1 &
       - run: corepack enable && pnpm install --frozen-lockfile
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-      - run: pnpm exec tsc --noEmit
-      - run: pnpm build
-      - run: node scripts/build-cpanel.mjs "$RUNNER_TEMP/masdar.zip"
+      - name: Check types and build
+        run: |
+          pnpm exec tsc --noEmit & types=$!
+          pnpm build && node scripts/build-cpanel.mjs "$RUNNER_TEMP/masdar.zip"
+          wait $types
         env:
           BUILD_VERSION: ${{ github.sha }}
       - name: Start the package the way the host does
@@ -48,9 +45,13 @@ jobs:
           mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
           unzip -q "$RUNNER_TEMP/masdar.zip"
           npm install --omit=dev --no-audit --no-fund
+          for i in $(seq 60); do
+            docker exec db healthcheck.sh --connect --innodb_initialized > /dev/null 2>&1 && break
+            sleep 1
+          done
           node app.cjs > "$RUNNER_TEMP/app.log" 2>&1 &
-          for i in $(seq 30); do
-            sleep 2
+          for i in $(seq 60); do
+            sleep 1
             if curl -fsS localhost:3000/healthz | grep -q "$GITHUB_SHA"; then
               for page in / /admin /masdar-pos /customer /driver; do curl -fsS -o /dev/null "localhost:3000$page"; done
               exit 0
@@ -73,3 +74,14 @@ jobs:
           git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" cpanel-build
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      - name: Tell the host and wait until the site runs this version
+        run: |
+          curl -fsS -m 20 -X POST https://masdarpos.online/api/update-check || true
+          for i in $(seq 45); do
+            sleep 2
+            if curl -fsS -m 10 https://masdarpos.online/healthz | grep -q "$GITHUB_SHA"; then
+              echo "::notice::masdarpos.online now runs $GITHUB_SHA"
+              exit 0
+            fi
+          done
+          echo "::warning::Not seen on the site yet. The host looks again within 5 minutes."
