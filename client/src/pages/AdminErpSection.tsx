@@ -342,7 +342,8 @@ function SettingsTabs({ current }: { current: ErpSection }) {
   const { language } = useLanguage();
   const ar = language === "ar";
   const active = useRef<HTMLAnchorElement>(null);
-  useEffect(() => active.current?.scrollIntoView({ block: "nearest", inline: "center" }), [current.key]);
+  // الأقواس ضرورية: كروم الحديث يعيد Promise من scrollIntoView، وReact يعدّه دالة تنظيف فتتعطل الصفحة.
+  useEffect(() => { void active.current?.scrollIntoView({ block: "nearest", inline: "center" }); }, [current.key]);
   return (
     <>
       <nav aria-label={ar ? "تبويبات إعدادات النظام" : "System settings tabs"} className="flex gap-1 overflow-x-auto lg:flex-wrap rounded-xl border bg-card p-1.5 shadow-sm">
