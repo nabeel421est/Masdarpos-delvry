@@ -893,7 +893,7 @@ export const storeProducts = mysqlTable("store_products", {
   /** الحد الأقصى للكمية المسموح بطلبها في الطلب الواحد (NULL = بلا حد) — لمنع استنزاف العرض */
   maxPerOrder: int("maxPerOrder"),
 	/** كمية المخزون المتاحة (NULL = غير محدود) */
-	stockQuantity: int("stockQuantity"),
+	stockQuantity: decimal("stockQuantity", { precision: 14, scale: 3, mode: "number" }),
 	/** السماح باستخدام الصنف في البيع الآجل */
 	allowDeferredSale: boolean("allowDeferredSale").default(true).notNull(),
   /** حد إعادة الطلب والتنبيه عند بلوغه (اختياري) */
@@ -978,9 +978,10 @@ export const inventoryMovements = mysqlTable("inventory_movements", {
     "stock_count",
     "return",
   ]).notNull(),
-  quantity: int("quantity").notNull(),
-  quantityBefore: int("quantityBefore").notNull(),
-  quantityAfter: int("quantityAfter").notNull(),
+  // ثلاث خانات عشرية لأن أصناف الوزن تباع بأجزاء الكيلو.
+  quantity: decimal("quantity", { precision: 14, scale: 3, mode: "number" }).notNull(),
+  quantityBefore: decimal("quantityBefore", { precision: 14, scale: 3, mode: "number" }).notNull(),
+  quantityAfter: decimal("quantityAfter", { precision: 14, scale: 3, mode: "number" }).notNull(),
   referenceType: varchar("referenceType", { length: 40 }),
   referenceId: int("referenceId"),
   note: varchar("note", { length: 500 }),

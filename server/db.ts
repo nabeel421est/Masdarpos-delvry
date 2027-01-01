@@ -1427,7 +1427,7 @@ export async function returnPosSale(input: {
       const product = productRows[0];
       if (!product || product.stockQuantity == null) continue;
       const quantityBefore = product.stockQuantity;
-      const quantityAfter = quantityBefore + quantity;
+      const quantityAfter = Number((quantityBefore + quantity).toFixed(3));
       await tx.update(storeProducts).set({ stockQuantity: quantityAfter }).where(eq(storeProducts.id, productId));
       await tx.insert(inventoryMovements).values({ productId, movementType: "return", quantity, quantityBefore, quantityAfter, referenceType: "pos_sale_return", referenceId: sale.id, note: `إرجاع أصناف فاتورة نقطة البيع ${sale.invoiceNumber}`, performedByAdminId: input.adminId });
     }
@@ -5190,15 +5190,29 @@ export async function getAllStoreProducts() {
     .orderBy(storeProducts.sortOrder, desc(storeProducts.createdAt));
 }
 
-/** الأصناف المفعلة فقط (لبوابة العملاء) */
+/** الأصناف المفعلة فقط (لبوابة العملاء) — قائمة عامة، لذلك تُحذف منها تكلفة الشراء. */
 export async function getActiveStoreProducts() {
   const db = await getDb();
   if (!db) return [];
-  return db
+  const rows = await db
     .select()
     .from(storeProducts)
     .where(eq(storeProducts.isActive, true))
     .orderBy(storeProducts.sortOrder, desc(storeProducts.createdAt));
+  return rows.map(({ costPrice: _costPrice, unitConversions, ...product }) => ({
+    ...product,
+    unitConversions: withoutUnitCosts(unitConversions),
+  }));
+}
+
+function withoutUnitCosts(unitConversions: string | null) {
+  if (!unitConversions) return null;
+  try {
+    const parsed = JSON.parse(unitConversions) as Array<Record<string, unknown>>;
+    return JSON.stringify(parsed.map(({ cost: _cost, ...conversion }) => conversion));
+  } catch {
+    return null;
+  }
 }
 
 export async function getStoreProductById(id: number) {
@@ -5280,13 +5294,17 @@ export async function createStoreProduct(data: InsertStoreProduct) {
 export type BulkStoreProductImportRow = Pick<InsertStoreProduct,
   "name" | "nameEn" | "productCode" | "barcode" | "category" | "taxCategory" |
   "taxType" | "costPrice" | "price" | "stockQuantity" | "unitLabel" | "isActive"
->;
+> & Partial<Pick<InsertStoreProduct, "unitConversions">>;
 
 /** استيراد أصناف Excel دفعة واحدة. الباركود هو مفتاح التحديث، مع تجنب تكرار الباركود/الرمز داخل الملف. */
 export async function bulkImportStoreProducts(rows: BulkStoreProductImportRow[]) {
   const database = await getDb();
   if (!database) throw new Error("Database not available");
   const existing = await database.select().from(storeProducts);
+  const categoryIds = new Map(
+    (await database.select({ id: storeCategories.id, name: storeCategories.name }).from(storeCategories))
+      .map(category => [category.name.trim(), category.id] as const)
+  );
   const byBarcode = new Map(existing.filter(p => p.barcode).map(p => [p.barcode!.trim(), p]));
   const byProductCode = new Map(existing.filter(p => p.productCode).map(p => [p.productCode!.trim(), p]));
   const seenBarcodes = new Set<string>();
@@ -5313,6 +5331,7 @@ export async function bulkImportStoreProducts(rows: BulkStoreProductImportRow[])
         productCode,
         barcode,
         category: row.category ?? null,
+        categoryId: categoryIds.get(row.category?.trim() ?? "") ?? null,
         taxCategory: row.taxCategory ?? "vat",
         taxType: row.taxType ?? "inclusive",
         costPrice: row.costPrice ?? null,
@@ -5321,7 +5340,8 @@ export async function bulkImportStoreProducts(rows: BulkStoreProductImportRow[])
         unitLabel: row.unitLabel ?? null,
         // الاستيراد يضيف الصنف إلى الإدارة فقط؛ النشر للمتجر قرار إداري صريح.
         isActive: row.isActive ?? false,
-      } as const;
+        ...(row.unitConversions === undefined ? {} : { unitConversions: row.unitConversions }),
+      };
       if (current) {
         await tx.update(storeProducts).set(values).where(eq(storeProducts.id, current.id));
         updated += 1;
@@ -5544,7 +5564,7 @@ export async function decrementStoreStock(
       if (!product || product.stockQuantity == null) continue;
 
       const unitFactor = Number.isFinite(item.unitFactor) && (item.unitFactor ?? 1) > 0
-        ? Math.round(item.unitFactor ?? 1)
+        ? item.unitFactor ?? 1
         : 1;
       const requestedBaseQuantity = item.qty * unitFactor;
       const quantityBefore = product.stockQuantity;
@@ -5552,7 +5572,7 @@ export async function decrementStoreStock(
         ? requestedBaseQuantity
         : Math.min(requestedBaseQuantity, quantityBefore);
       if (soldQuantity <= 0) continue;
-      const quantityAfter = quantityBefore - soldQuantity;
+      const quantityAfter = Number((quantityBefore - soldQuantity).toFixed(3));
       await tx
         .update(storeProducts)
         .set({ stockQuantity: quantityAfter })
@@ -6164,7 +6184,7 @@ export async function receivePurchaseOrder(
           `الصنف المرتبط بالتوريد غير موجود: ${item.productName}`
         );
       const quantityBefore = product.stockQuantity ?? 0;
-      const quantityAfter = quantityBefore + quantity;
+      const quantityAfter = Number((quantityBefore + quantity).toFixed(3));
       await tx
         .update(storeProducts)
         .set({ stockQuantity: quantityAfter })

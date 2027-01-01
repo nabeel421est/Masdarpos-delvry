@@ -34,12 +34,15 @@ const tierSchema = z.object({
   price: z.number().min(0).max(9999999),
 });
 
+/** الرصيد قد يكون سالباً (بيع قبل التوريد) أو كسرياً (أصناف الوزن). */
+const stockQuantitySchema = z.number().min(-9999999).max(9999999);
+
 /** وحدة بديلة مع عدد الوحدات الأساسية التي تمثلها، مثل كرتون = 12 حبة. */
 const unitConversionSchema = z.object({
   barcode: z.string().trim().max(64).optional().default(""),
   label: z.string().trim().min(1).max(40),
   labelEn: z.string().trim().max(40).optional().nullable(),
-  factor: z.number().int().min(1).max(9999999),
+  factor: z.number().min(0.001).max(9999999),
   price: z.number().min(0).max(9999999).optional().nullable(),
   cost: z.number().min(0).max(9999999).optional().nullable(),
 });
@@ -76,7 +79,7 @@ const productInput = z.object({
   saleQuantity: z.number().int().min(0).max(9999999).optional().nullable(),
   saleOncePerDay: z.boolean().default(false),
   maxPerOrder: z.number().int().min(1).max(9999999).optional().nullable(),
-  stockQuantity: z.number().int().min(0).max(9999999).optional().nullable(),
+  stockQuantity: stockQuantitySchema.optional().nullable(),
   allowDeferredSale: z.boolean().default(true),
   reorderPoint: z.number().int().min(0).max(9999999).optional().nullable(),
   stockAlertEnabled: z.boolean().default(false),
@@ -85,7 +88,7 @@ const productInput = z.object({
   unitLabel: z.string().trim().max(40).optional().nullable(),
   purchaseUnitLabel: z.string().trim().max(40).optional().nullable(),
   reorderQuantity: z.number().int().min(1).max(9999999).optional().nullable(),
-  unitConversions: z.array(unitConversionSchema).max(6).optional().nullable(),
+  unitConversions: z.array(unitConversionSchema).max(20).optional().nullable(),
   barcode: z.string().max(64).optional().nullable(),
   tierPrices: z.array(tierSchema).max(3).optional().nullable(),
   imageUrl: z.string().max(500).optional().nullable(),
@@ -109,9 +112,10 @@ const bulkProductImportInput = z.object({
     taxType: z.enum(["inclusive", "exclusive", "exempt"]),
     costPrice: z.string().regex(/^\d+(\.\d{1,3})?$/).nullable(),
     price: z.string().regex(/^\d+(\.\d{1,3})?$/),
-    stockQuantity: z.number().int().min(0).max(9999999).nullable(),
+    stockQuantity: stockQuantitySchema.nullable(),
     unitLabel: z.string().trim().max(40).nullable(),
     isActive: z.boolean().default(false),
+    unitConversions: z.array(unitConversionSchema).max(20).optional().nullable(),
   })).min(1).max(6000),
 });
 
@@ -735,7 +739,11 @@ export const storeRouter = router({
       .input(bulkProductImportInput)
       .mutation(async ({ input }) => {
         try {
-          return await db.bulkImportStoreProducts(input.rows);
+          return await db.bulkImportStoreProducts(input.rows.map(({ unitConversions, ...row }) => ({
+            ...row,
+            // الملف الذي لا يحوي وحدات بديلة لا يمسح الوحدات المحفوظة للصنف.
+            ...(unitConversions === undefined ? {} : { unitConversions: unitConversionsToJson(unitConversions) }),
+          })));
         } catch (error) {
           throw new TRPCError({
             code: "BAD_REQUEST",

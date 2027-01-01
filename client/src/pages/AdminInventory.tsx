@@ -317,7 +317,7 @@ export default function AdminInventory() {
 
   const tracked = summary.filter((product) => product.isTracked);
   const lowStock = tracked.filter((product) => product.reorderPoint != null && (product.stockQuantity ?? 0) <= product.reorderPoint);
-  const outOfStock = tracked.filter((product) => product.stockQuantity === 0);
+  const outOfStock = tracked.filter((product) => product.stockQuantity != null && product.stockQuantity <= 0);
   const unlimited = summary.filter((product) => !product.isTracked);
 
   const openNewPurchase = () => {
@@ -579,7 +579,7 @@ export default function AdminInventory() {
         const costPrice = numberText(cell(record, ["التكلفة", "cost", "cost price"]));
         const price = numberText(cell(record, ["سعر البيع", "sale price", "price", "selling price"]));
         const taxText = text(cell(record, ["طريقة الضريبة", "tax type", "tax method"]));
-        const taxType = /معف|exempt/i.test(taxText) ? "exempt" : /خارج|مستثنى|exclusive/i.test(taxText) ? "exclusive" : "inclusive";
+        const taxType = /معف|exempt/i.test(taxText) ? "exempt" : /خارج|مستثنى|استثناء|exclusive/i.test(taxText) ? "exclusive" : "inclusive";
         const taxCategory = taxType === "exempt" ? "exempt" : "vat";
         const rawStock = text(cell(record, ["الكمية", "quantity", "stock", "qty"]));
         const parsedStock = rawStock === "" ? null : Number(rawStock.replace(",", "."));
@@ -588,7 +588,7 @@ export default function AdminInventory() {
         if (!name) error = language === "ar" ? "اسم الصنف مطلوب" : "Name is required";
         else if (!price || Number(price) < 0) error = language === "ar" ? "سعر البيع غير صالح" : "Invalid sale price";
         else if (costPrice === "" || Number(costPrice) < 0) error = language === "ar" ? "التكلفة غير صالحة" : "Invalid cost";
-        else if (parsedStock != null && (!Number.isInteger(parsedStock) || parsedStock < 0)) error = language === "ar" ? "الكمية غير صالحة" : "Invalid quantity";
+        else if (parsedStock != null && !Number.isFinite(parsedStock)) error = language === "ar" ? "الكمية غير صالحة" : "Invalid quantity";
         else if (seen.has(identity)) error = language === "ar" ? "باركود أو رمز مكرر في الملف" : "Duplicate barcode or code";
         seen.add(identity);
         return { rowNumber: index + 2, name, nameEn: text(cell(record, ["الاسم بالإنجليزية", "nameen", "name en", "english name"])) || null, productCode, barcode, category: text(cell(record, ["الفئات الأساسية", "category", "categories"])) || null, taxCategory, taxType, costPrice: costPrice || null, price, stockQuantity: parsedStock == null ? null : parsedStock, unitLabel: text(cell(record, ["الوحدة", "unit", "unit label"])) || null, isActive: false, error };

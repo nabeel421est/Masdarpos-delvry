@@ -130,7 +130,7 @@ function parseUnitConversions(raw: string | null | undefined): UnitConversion[] 
   try {
     const parsed = JSON.parse(raw) as UnitConversion[];
     return Array.isArray(parsed)
-      ? parsed.filter((conversion) => typeof conversion?.label === "string" && Number.isInteger(conversion?.factor) && conversion.factor > 0)
+      ? parsed.filter((conversion) => typeof conversion?.label === "string" && Number.isFinite(conversion?.factor) && conversion.factor > 0)
       : [];
   } catch {
     return [];

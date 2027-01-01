@@ -935,7 +935,8 @@ const posRouter = router({
       const verifiedItems = await Promise.all(
         input.items.map(async item => {
           const product = await db.getStoreProductById(item.productId);
-          if (!product || !product.isActive) {
+          // isActive يتحكم بظهور الصنف للعملاء في المتجر فقط، ولا يمنع الكاشير من بيعه.
+          if (!product) {
             throw new TRPCError({
               code: "BAD_REQUEST",
               message: "أحد أصناف الفاتورة غير متاح حالياً",

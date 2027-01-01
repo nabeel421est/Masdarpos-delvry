@@ -1879,7 +1879,7 @@ function StoreTab({
     () =>
       (products ?? []).filter(
         (p: { stockQuantity: number | null; outOfStockBehavior: "badge" | "hide" }) =>
-          !(p.stockQuantity === 0 && p.outOfStockBehavior === "hide")
+          !(p.stockQuantity != null && p.stockQuantity <= 0 && p.outOfStockBehavior === "hide")
       ),
     [products]
   );
@@ -1992,7 +1992,7 @@ function StoreTab({
         }
         return c.map((i) => (i.id === p.id ? { ...i, qty: i.qty + 1 } : i));
       }
-      if (p.stockQuantity === 0) return c;
+      if (p.stockQuantity != null && p.stockQuantity <= 0) return c;
       return [
         ...c,
         {
@@ -2547,7 +2547,7 @@ function StoreTab({
             {offerProducts.map((p) => {
               const off = Math.round((1 - Number(p.salePrice) / Number(p.price)) * 100);
               const inCart = cart.find((i) => i.id === p.id);
-              const outOfStock = p.stockQuantity === 0;
+              const outOfStock = p.stockQuantity != null && p.stockQuantity <= 0;
               return (
                 <div
                   key={p.id}
@@ -2656,7 +2656,7 @@ function StoreTab({
           const inCart = cart.find((i) => i.id === p.id);
           const promoBlocked = !!p.saleOncePerDay && usedPromoIds.has(p.id);
           const saleOn = !promoBlocked && isSaleActive(p, nowTs);
-          const outOfStock = p.stockQuantity === 0;
+          const outOfStock = p.stockQuantity != null && p.stockQuantity <= 0;
           return (
             <Card
               key={p.id}
