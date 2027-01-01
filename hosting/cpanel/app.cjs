@@ -40,8 +40,8 @@ import("./scripts/start.mjs").catch(error => {
   let reason = "راجع ملف stderr.log في مجلد التطبيق.";
   if (missing.length) reason = `أضف هذه المتغيرات في Setup Node.js App: ${missing.join("، ")}`;
   else if (/password authentication|SASL/i.test(text)) reason = "كلمة مرور قاعدة البيانات غير صحيحة.";
-  else if (/timeout|ETIMEDOUT|ECONNREFUSED|EHOSTUNREACH/i.test(text))
-    reason = "الاستضافة تمنع الاتصال بقاعدة البيانات. اطلب من دعم Namecheap فتح المنفذ الصادر 5432.";
+  else if (/timeout|ETIMEDOUT|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH/i.test(text))
+    reason = "الاستضافة تمنع الاتصال بقاعدة البيانات. اطلب من دعم Namecheap فتح المنفذ الصادر 5432 أو 6543.";
   else if (/INITIAL_ADMIN_PASSWORD/.test(text)) reason = "كلمة مرور الإدارة يجب أن تكون 10 أحرف على الأقل.";
   else if (/Cannot find (package|module)/.test(text)) reason = "اضغط Run NPM Install ثم Restart.";
   http

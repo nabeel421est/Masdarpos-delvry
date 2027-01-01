@@ -4,6 +4,7 @@
 // 3) تنسخ الصور من OLD_SITE_URL في الخلفية إن ضُبط.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -12,6 +13,20 @@ import pg from "pg";
 
 const root = path.resolve(import.meta.dirname, "..");
 const env = process.env;
+
+// يمنح Node كل عنوان 250 جزءاً من الألف من الثانية فقط، وهذا لا يكفي لقاعدة بيانات في قارة أخرى.
+const CONNECT_ATTEMPT_MS = 5_000;
+net.setDefaultAutoSelectFamilyAttemptTimeout(CONNECT_ATTEMPT_MS);
+
+/** أخطاء الاتصال المجمّعة (AggregateError) رسالتها فارغة، فنعرض رموزها. */
+function describeError(error) {
+  const parts = error.errors?.length ? error.errors : [error];
+  return [
+    ...new Set(
+      parts.map(e => [e.code, e.message].filter(Boolean).join(" ") || String(e))
+    ),
+  ].join("; ");
+}
 
 function clientFor(connectionString) {
   const url = new URL(connectionString);
@@ -30,22 +45,26 @@ async function resolveDatabaseUrl() {
   if (env.DATABASE_URL) return env.DATABASE_URL;
   const { SUPABASE_DB_PASSWORD: password, SUPABASE_URL, SUPABASE_REGION } = env;
   if (!password || !SUPABASE_URL || !SUPABASE_REGION) {
-    throw new Error("Set DATABASE_URL, or SUPABASE_DB_PASSWORD with SUPABASE_URL and SUPABASE_REGION");
+    throw new Error(
+      "Set DATABASE_URL, or SUPABASE_DB_PASSWORD with SUPABASE_URL and SUPABASE_REGION"
+    );
   }
   const ref = new URL(SUPABASE_URL).hostname.split(".")[0];
   const errors = [];
   for (const prefix of ["aws-1", "aws-0"]) {
     const host = `${prefix}-${SUPABASE_REGION}.pooler.supabase.com`;
-    const candidate = `postgresql://postgres.${ref}:${encodeURIComponent(password.trim())}@${host}:5432/postgres`;
-    const client = clientFor(candidate);
-    client.on("error", () => {});
-    try {
-      await client.connect();
-      await client.end();
-      return candidate;
-    } catch (error) {
-      errors.push(`${host}: ${error.message}`);
-      await client.end().catch(() => {});
+    for (const port of [5432, 6543]) {
+      const candidate = `postgresql://postgres.${ref}:${encodeURIComponent(password.trim())}@${host}:${port}/postgres`;
+      const client = clientFor(candidate);
+      client.on("error", () => {});
+      try {
+        await client.connect();
+        await client.end();
+        return candidate;
+      } catch (error) {
+        errors.push(`${host}:${port}: ${describeError(error)}`);
+        await client.end().catch(() => {});
+      }
     }
   }
   throw new Error(`Could not connect to the database.\n${errors.join("\n")}`);
@@ -55,12 +74,18 @@ async function prepareDatabase(url) {
   const client = clientFor(url);
   await client.connect();
   try {
-    await migrate(drizzle(client), { migrationsFolder: path.join(root, "drizzle") });
+    await migrate(drizzle(client), {
+      migrationsFolder: path.join(root, "drizzle"),
+    });
     const password = env.INITIAL_ADMIN_PASSWORD;
-    const { rows } = await client.query("SELECT count(*)::int AS n FROM admins");
+    const { rows } = await client.query(
+      "SELECT count(*)::int AS n FROM admins"
+    );
     if (rows[0].n > 0) return;
     if (!password || password.length < 10) {
-      throw new Error("No admin exists yet: set INITIAL_ADMIN_PASSWORD (at least 10 characters)");
+      throw new Error(
+        "No admin exists yet: set INITIAL_ADMIN_PASSWORD (at least 10 characters)"
+      );
     }
     await client.query(
       `INSERT INTO admins (name, username, "passwordHash", role)
@@ -76,7 +101,8 @@ async function prepareDatabase(url) {
 try {
   env.DATABASE_URL = await resolveDatabaseUrl();
   // Render يعطي رابط الخدمة تلقائياً؛ النطاق الخاص يُضبط لاحقاً في PUBLIC_APP_URL.
-  if (!env.PUBLIC_APP_URL && env.RENDER_EXTERNAL_URL) env.PUBLIC_APP_URL = env.RENDER_EXTERNAL_URL;
+  if (!env.PUBLIC_APP_URL && env.RENDER_EXTERNAL_URL)
+    env.PUBLIC_APP_URL = env.RENDER_EXTERNAL_URL;
   await prepareDatabase(env.DATABASE_URL);
 } catch (error) {
   console.error("[Start]", error.message);
@@ -89,13 +115,24 @@ await import("../dist/index.js");
 
 // يشغّل cPanel التطبيق ويوقفه مراراً، فنتذكر أن النسخ اكتمل.
 const copiedMarker = path.join(root, ".files-copied");
-if (env.OLD_SITE_URL && env.SUPABASE_SECRET_KEY && !fs.existsSync(copiedMarker)) {
+if (
+  env.OLD_SITE_URL &&
+  env.SUPABASE_SECRET_KEY &&
+  !fs.existsSync(copiedMarker)
+) {
   spawn(
     process.execPath,
-    [path.join(root, "scripts/copy-manus-files.mjs"), "--commit", "--skip-installers"],
+    [
+      `--network-family-autoselection-attempt-timeout=${CONNECT_ATTEMPT_MS}`,
+      path.join(root, "scripts/copy-manus-files.mjs"),
+      "--commit",
+      "--skip-installers",
+    ],
     { stdio: "inherit", env }
   )
-    .on("error", error => console.error("[Start] file copy failed:", error.message))
+    .on("error", error =>
+      console.error("[Start] file copy failed:", error.message)
+    )
     .on("exit", code => {
       if (code === 0) fs.writeFile(copiedMarker, "", () => {});
     });
