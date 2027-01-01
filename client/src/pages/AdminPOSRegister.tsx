@@ -16,6 +16,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
+import { useIsMobile } from "@/hooks/useMobile";
+import MposPhoneShift from "@/components/MposPhoneShift";
 import { trpc } from "@/lib/trpc";
 import { parseTiers, resolveQuantityTierPricing, round3 } from "@shared/storePricing";
 import {
@@ -203,6 +205,8 @@ export default function AdminPOSRegister() {
   const { language, dir } = useLanguage();
   const [, navigate] = useLocation();
   const isMasdarPosRoute = window.location.pathname.startsWith("/masdar-pos");
+  const isPhone = useIsMobile();
+  const [fullRegister, setFullRegister] = useState(false);
   const isArabic = language === "ar";
   const tr = (ar: string, en: string) => (isArabic ? ar : en);
   const routeSearchParams = new URLSearchParams(window.location.search);
@@ -1025,7 +1029,7 @@ export default function AdminPOSRegister() {
           <p className="mt-2 text-sm text-slate-500">
             {tr("افتح سجل المحطة أولاً للانتقال إلى واجهة البيع.", "Open the terminal register before entering the sales screen.")}
           </p>
-          <Button onClick={() => navigate("/point-of-sale/terminals")} className="mt-6 rounded-sm bg-[#3a91c7] hover:bg-[#287eae]">
+          <Button onClick={() => navigate(isMasdarPosRoute ? "/masdar-pos" : "/point-of-sale/terminals")} className="mt-6 rounded-sm bg-[#3a91c7] hover:bg-[#287eae]">
             {tr("العودة إلى المحطات", "Back to terminals")}
           </Button>
         </section>
@@ -1035,7 +1039,40 @@ export default function AdminPOSRegister() {
 
   return (
     <main dir={dir} className={`min-h-screen overflow-x-auto font-sans ${isMasdarPosRoute ? "bg-[#e7edf3] text-[#19314d]" : "bg-[#e6e7e7] text-[#4c5960]"}`}>
-      <div className={isMasdarPosRoute ? "min-w-[960px]" : "min-w-[1280px]"}>
+      {isMasdarPosRoute && isPhone && !fullRegister ? (
+        <MposPhoneShift
+          dir={dir}
+          tr={tr}
+          total={money(Number(shiftSummaryQuery.data?.summary.total ?? 0))}
+          invoices={shiftSummaryQuery.data?.summary.salesCount ?? 0}
+          refreshing={shiftSummaryQuery.isFetching}
+          error={shiftSummaryQuery.isError}
+          payments={shiftPaymentSummary.rows.map((row) => ({ ...row, value: money(row.value) }))}
+          cash={[
+            [tr("النقد الافتتاحي", "Opening cash"), money(Number(openShift.openingBalance ?? 0))],
+            [tr("المبيعات النقدية", "Cash sales"), money(Number(shiftSummaryQuery.data?.summary.cashTotal ?? 0))],
+            [tr("النقد المتوقع", "Expected cash"), money(Number(openShift.openingBalance ?? 0) + Number(shiftSummaryQuery.data?.summary.cashTotal ?? 0)), "strong"],
+          ]}
+          details={[
+            [tr("الخصومات", "Discounts"), money(Number(shiftSummaryQuery.data?.summary.discountTotal ?? 0))],
+            [tr("المحطة", "Terminal"), `${currentTerminalName} · ${terminal.code}`],
+            [tr("الفرع", "Branch"), currentBranchName],
+            [tr("الكاشير", "Cashier"), admin?.name || admin?.username || "—"],
+            [tr("وقت الافتتاح", "Opened"), openShift.openedAt ? new Date(openShift.openedAt).toLocaleString(isArabic ? "ar-BH-u-nu-latn" : "en-GB", { dateStyle: "short", timeStyle: "short" }) : "—"],
+            [tr("المدة", "Duration"), shiftDuration],
+          ]}
+          deliveries={activeDeliveryCount}
+          lateDeliveries={lateDeliveryCount}
+          bell={<NotificationBell />}
+          onBack={() => navigate(`/masdar-pos/sale?terminalId=${terminalId}`)}
+          onRefresh={() => { void shiftSummaryQuery.refetch(); void registerQuery.refetch(); }}
+          onSales={() => navigate(`/masdar-pos/sales?terminalId=${terminalId}`)}
+          onDeliveries={() => setDeliveryTrackerOpen(true)}
+          onFullScreen={() => setFullRegister(true)}
+          onEndShift={requestShiftClose}
+        />
+      ) : <div className={isMasdarPosRoute ? "min-w-[960px]" : "min-w-[1280px]"}>
+        {isMasdarPosRoute && isPhone ? <button type="button" onClick={() => setFullRegister(false)} className="fixed bottom-3 start-3 z-40 h-11 rounded bg-[#1c5d90] px-4 text-sm font-bold text-white shadow-lg">{tr("العودة إلى بيانات الوردية", "Back to shift data")}</button> : null}
         <header dir="ltr" className={`flex items-center text-[10px] font-semibold ${isMasdarPosRoute ? "h-14 border-b border-[#08233e] bg-gradient-to-r from-[#081d35] via-[#10436e] to-[#176797] text-white shadow-[0_3px_12px_rgba(8,29,53,0.24)]" : "h-9 border-y border-[#6b8592] bg-[#cfd3d3] text-[#34434a]"}`}>
           <button
             type="button"
@@ -1328,7 +1365,7 @@ export default function AdminPOSRegister() {
             </div>
           </aside>
         </div>
-      </div>
+      </div>}
 
       <Dialog open={addProductDialogOpen} onOpenChange={(open) => { if (!createProductMutation.isPending) setAddProductDialogOpen(open); }}>
         <DialogContent dir={dir} className="max-h-[88vh] max-w-2xl overflow-y-auto border-[#9cb7c5] bg-[#fbfdfe] p-0">
@@ -1385,7 +1422,7 @@ export default function AdminPOSRegister() {
       <Dialog open={deliveryTrackerOpen} onOpenChange={setDeliveryTrackerOpen}>
         <DialogContent dir={dir} className="max-w-2xl border-[#b9cdda] bg-[#f8fbfc] p-0">
           <DialogHeader className="border-b border-[#cfe0e7] bg-[#e3f1f7] px-5 py-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 pe-8">
               <DialogTitle className="flex items-center gap-2 text-[#2c6787]"><Truck className="h-5 w-5" />{tr("متابعة طلبات التوصيل", "Delivery order tracking")}</DialogTitle>
               <button type="button" onClick={() => setShowLateOnly((value) => !value)} className={`inline-flex items-center gap-1.5 border px-2.5 py-1 text-[11px] font-bold transition ${showLateOnly ? "border-[#c5486b] bg-[#fff0f4] text-[#ad3659]" : "border-[#a9c5d3] bg-white text-[#36718f] hover:bg-[#f0f8fb]"}`}>
                 <Clock3 className="h-3.5 w-3.5" />

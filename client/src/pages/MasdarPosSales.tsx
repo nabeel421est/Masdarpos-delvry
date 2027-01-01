@@ -175,7 +175,7 @@ export default function MasdarPosSales() {
 
   return (
     <>
-      <div className="min-h-[100dvh] bg-[#f4f8fb] text-slate-800" dir={dir}>
+      <div className="mpos-sales-page min-h-[100dvh] bg-[#f4f8fb] text-slate-800" dir={dir}>
         <div className="mx-auto flex min-h-[100dvh] w-full max-w-[520px] flex-col bg-white shadow-[0_0_42px_rgba(15,23,42,0.14)]">
           <header className="flex h-[76px] shrink-0 items-center justify-between bg-gradient-to-l from-[#164d75] via-[#216596] to-[#348dcc] px-4 text-white shadow-[0_4px_14px_rgba(11,77,120,0.18)]">
             <button type="button" onClick={() => navigate(`/masdar-pos${terminalId ? `?terminalId=${terminalId}` : ""}`)} className="inline-flex h-10 items-center gap-1 rounded-lg px-2 text-sm font-bold transition hover:bg-white/10 active:scale-95"><ArrowRight className="h-5 w-5" />{isArabic ? "العودة" : "Back"}</button>
@@ -183,7 +183,7 @@ export default function MasdarPosSales() {
             <button type="button" onClick={() => void salesQuery.refetch()} disabled={salesQuery.isFetching} className="grid h-10 w-10 place-items-center rounded-lg transition hover:bg-white/10 active:scale-95" aria-label={isArabic ? "تحديث" : "Refresh"}>{salesQuery.isFetching ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <RefreshCw className="h-5 w-5" />}</button>
           </header>
 
-          <section className="border-b border-sky-100 bg-gradient-to-r from-slate-50 to-sky-50 px-4 py-3">
+          <section className="mpos-sales-summary border-b border-sky-100 bg-gradient-to-r from-slate-50 to-sky-50 px-4 py-3">
             <div className="flex items-center justify-between gap-3"><div><p className="text-[11px] font-bold text-[#216596]">{isArabic ? "سجل فواتير الوردية" : "Shift invoice register"}</p><p className="mt-1 text-xs text-slate-500">{salesQuery.data?.shift ? (isArabic ? `وردية مفتوحة منذ ${new Date(salesQuery.data.shift.openedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : `Open since ${new Date(salesQuery.data.shift.openedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`) : (isArabic ? "لا توجد وردية مفتوحة حالياً" : "No open shift")}</p></div><span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500" />{isArabic ? "متصل" : "Live"}</span></div>
             <div className="mt-3 grid grid-cols-3 gap-2"><div className="rounded-xl border border-sky-100 bg-white p-2.5 text-center"><p className="text-lg font-black text-[#216596]">{totals.count}</p><p className="text-[10px] font-semibold text-slate-500">{isArabic ? "فاتورة" : "Invoices"}</p></div><div className="rounded-xl border border-sky-100 bg-white p-2.5 text-center"><p className="text-sm font-black text-[#216596]">{money(totals.total)}</p><p className="text-[10px] font-semibold text-slate-500">{isArabic ? "الإجمالي" : "Total"}</p></div><div className="rounded-xl border border-emerald-100 bg-white p-2.5 text-center"><p className="text-sm font-black text-emerald-700">{money(totals.discount)}</p><p className="text-[10px] font-semibold text-slate-500">{isArabic ? "الخصم" : "Discount"}</p></div></div>
           </section>
