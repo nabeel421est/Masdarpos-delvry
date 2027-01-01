@@ -1351,7 +1351,7 @@ export default function MasdarPosSale() {
               </button>
             )}
             {customerMenuOpen && (
-              <div className="absolute inset-x-0 top-full z-30 border border-[#b7d4e9] bg-white text-end shadow-[0_4px_10px_rgba(22,67,101,0.18)]" role="listbox" aria-label={labels.customerSearch}>
+              <div className="absolute inset-x-0 top-full z-40 max-h-[60dvh] overflow-y-auto rounded-b-lg border border-[#b7d4e9] bg-white shadow-[0_8px_20px_rgba(22,67,101,0.22)]" role="listbox" aria-label={labels.customerSearch}>
                 {customerSearchResults.length ? customerSearchResults.map((customer, index) => (
                   <button
                     key={customer.id}
@@ -1360,13 +1360,13 @@ export default function MasdarPosSale() {
                     aria-selected={customer.id === selectedCustomer?.id}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => selectCustomer(customer)}
-                    className="grid w-full grid-cols-[1fr_auto] items-center gap-2 border-b border-slate-100 px-2 py-1 text-[8px] last:border-b-0 hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none"
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-slate-200 px-3 py-2 text-start last:border-b-0 hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none md:gap-5 md:px-5 md:py-3"
                   >
-                    <span className="min-w-0 text-end"><span className="flex items-center justify-end gap-1 truncate font-semibold text-slate-900">{index === 0 && customerSearch.trim() ? <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[6px] font-bold text-emerald-700">{isArabic ? "الأقرب" : "Best match"}</span> : null}<span className="truncate">{customer.name}</span></span><span className="block truncate font-mono text-[7px] text-slate-500" dir="ltr">{customer.phone || labels.customerPhone}</span></span>
-                    <span className="flex flex-col items-end gap-0.5 whitespace-nowrap text-[7px]"><span className="font-mono text-[#216596]">{isArabic ? `الرصيد: ${toMoney(Number(customer.deferredBalance ?? 0))}` : `Balance: ${toMoney(Number(customer.deferredBalance ?? 0))}`}</span><span className="font-mono text-[#8a5b06]">{isArabic ? `النقاط: ${customer.rewardPoints ?? 0}` : `Points: ${customer.rewardPoints ?? 0}`}</span></span>
+                    <span className="min-w-0"><span className="flex items-center gap-2 text-[15px] font-bold text-slate-900 md:text-[19px] xl:text-[22px]">{index === 0 && customerSearch.trim() ? <span className="rounded-full bg-emerald-100 shrink-0 px-2 py-0.5 text-[11px] font-bold text-emerald-700 md:text-[13px]">{isArabic ? "الأقرب" : "Best match"}</span> : null}<span className="line-clamp-2">{customer.name}</span></span><span className="mt-0.5 block truncate font-mono text-[13px] text-slate-600 md:text-[16px] xl:text-[18px]"><bdi dir="ltr">{customer.phone || labels.customerPhone}</bdi></span></span>
+                    <span className="flex flex-col items-end gap-0.5 whitespace-nowrap text-[13px] font-semibold md:text-[16px] xl:text-[18px]"><span className="text-[#216596]">{isArabic ? `الرصيد: ${toMoney(Number(customer.deferredBalance ?? 0))}` : `Balance: ${toMoney(Number(customer.deferredBalance ?? 0))}`}</span><span className="text-[#8a5b06]">{isArabic ? `النقاط: ${customer.rewardPoints ?? 0}` : `Points: ${customer.rewardPoints ?? 0}`}</span></span>
                   </button>
                 )) : (
-                  <div className="px-2 py-1 text-[8px] text-slate-500">{labels.noCustomers}</div>
+                  <div className="px-3 py-3 text-start text-[15px] text-slate-600 md:px-5 md:text-[19px]">{labels.noCustomers}</div>
                 )}
               </div>
             )}
@@ -1410,22 +1410,31 @@ export default function MasdarPosSale() {
               autoFocus
             />
             {search.trim() && (
-              <div className="absolute inset-x-0 top-full z-20 border border-[#b7d4e9] bg-white shadow-[0_4px_10px_rgba(22,67,101,0.18)]" role="listbox" aria-label={isArabic ? "نتائج بحث المنتجات" : "Product search results"}>
-                {searchResults.length ? searchResults.map((product) => (
-                  <button
-                    key={product.id}
-                    type="button"
-                    role="option"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => addProduct(product)}
-                    className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-slate-100 px-2 py-1 text-end text-[8px] last:border-b-0 hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none"
-                  >
-                    <span className="font-mono text-slate-500" dir="ltr">{product.barcode || product.productCode || "—"}</span>
-                    <span className="min-w-0 truncate font-medium text-slate-900">{isArabic ? product.name : product.nameEn || product.name}</span>
-                    <span className="whitespace-nowrap text-[7px] text-slate-500">{isArabic ? `المخزون: ${product.stockQuantity ?? "—"}` : `Stock: ${product.stockQuantity ?? "—"}`}</span>
-                  </button>
-                )) : (
-                  <div className="px-2 py-1 text-end text-[8px] text-slate-500">{isArabic ? "لا توجد أصناف مطابقة" : "No matching items"}</div>
+              <div className="absolute inset-x-0 top-full z-40 max-h-[55dvh] overflow-y-auto rounded-b-lg border border-[#b7d4e9] bg-white shadow-[0_8px_20px_rgba(22,67,101,0.22)]" dir={dir} role="listbox" aria-label={isArabic ? "نتائج بحث المنتجات" : "Product search results"}>
+                {searchResults.length ? searchResults.map((product) => {
+                  const defaultUnit = product.unitLabel ?? getProductUnits(product)[0] ?? "";
+                  const unitPrice = getLinePricing({ ...product, quantity: 1, selectedUnit: defaultUnit }).unitPrice;
+                  return (
+                    <button
+                      key={product.id}
+                      type="button"
+                      role="option"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => addProduct(product)}
+                      className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-slate-200 px-3 py-2 text-start last:border-b-0 hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none md:gap-5 md:px-5 md:py-3"
+                    >
+                      <span className="min-w-0">
+                        <span className="line-clamp-2 text-[16px] font-bold leading-snug text-slate-900 md:text-[21px] xl:text-[24px]">{isArabic ? product.name : product.nameEn || product.name}</span>
+                        <span className="mt-0.5 block truncate font-mono text-[13px] text-slate-600 md:text-[16px] xl:text-[18px]"><bdi dir="ltr">{product.barcode || product.productCode || "—"}</bdi></span>
+                      </span>
+                      <span className="flex flex-col items-end whitespace-nowrap">
+                        <span className="text-[16px] font-bold text-[#216596] md:text-[21px] xl:text-[24px]"><bdi className="font-mono" dir="ltr">{toMoney(unitPrice)}</bdi>{defaultUnit ? <span className="ms-1.5 text-[12px] font-medium text-slate-600 md:text-[15px] xl:text-[17px]">{defaultUnit}</span> : null}</span>
+                        <span className={`mt-0.5 text-[13px] font-semibold md:text-[16px] xl:text-[18px] ${product.stockQuantity != null && product.stockQuantity <= 0 ? "text-rose-700" : "text-slate-600"}`}>{isArabic ? "المخزون: " : "Stock: "}<bdi dir="ltr">{product.stockQuantity ?? "—"}</bdi></span>
+                      </span>
+                    </button>
+                  );
+                }) : (
+                  <div className="px-3 py-3 text-start text-[15px] text-slate-600 md:px-5 md:text-[19px]">{isArabic ? "لا توجد أصناف مطابقة" : "No matching items"}</div>
                 )}
               </div>
             )}
