@@ -8,7 +8,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { trpc } from "@/lib/trpc";
 import { cacheMposReferenceData, listOfflineSales, markOfflineSaleAttempt, readMposReferenceData, removeOfflineSale } from "@/lib/mposOfflineStore";
-import BarcodeCameraScanner from "@/components/BarcodeCameraScanner";
+import BarcodeCameraScanner, { type ScanOutcome } from "@/components/BarcodeCameraScanner";
 import { LocationPicker } from "@/components/LocationPicker";
 import PhoneInput, { composePhone } from "@/components/PhoneInput";
 import { COUNTRIES } from "@/lib/countries";
@@ -279,6 +279,8 @@ export default function MasdarPosSale() {
   const [customerScannerOpen, setCustomerScannerOpen] = useState(false);
   const [newCustomerDialCountry, setNewCustomerDialCountry] = useState("BH");
   const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
+  const saleItemsRef = useRef<HTMLElement>(null);
+  const [scannerOverlap, setScannerOverlap] = useState(0);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
@@ -700,6 +702,9 @@ export default function MasdarPosSale() {
     },
   });
 
+  // كوبون مقروء بالكاميرا: نتيجته تظهر داخل القارئ بدل التنبيهات.
+  const scanCouponMutation = trpc.pos.validateCoupon.useMutation();
+
   const clearInvoice = () => {
     setCart([]);
     setDiscountInput("0");
@@ -849,7 +854,8 @@ export default function MasdarPosSale() {
     setAnimatedProductId(product.id);
     window.setTimeout(() => setAnimatedProductId((current) => current === product.id ? null : current), 260);
     setSearch("");
-    window.setTimeout(() => searchInputRef.current?.focus(), 0);
+    // أثناء المسح بالكاميرا لا نفتح لوحة مفاتيح الهاتف فوق الفاتورة.
+    if (!barcodeScannerOpen) window.setTimeout(() => searchInputRef.current?.focus(), 0);
   };
 
   useEffect(() => {
@@ -1062,11 +1068,10 @@ export default function MasdarPosSale() {
     }
   };
 
-  const handleCustomerCardDetected = (value: string) => {
+  const handleCustomerCardDetected = (value: string): ScanOutcome => {
     if (customerRequirementOpen) {
       setCustomerRequirementValue(value.trim());
-      toast.success(isArabic ? "تمت قراءة رمز العميل، اختر الاقتراح المطابق." : "Customer code scanned. Choose the matching suggestion.");
-      return;
+      return { status: "success", title: isArabic ? "تمت قراءة رمز العميل" : "Customer code scanned", detail: isArabic ? "اختر الاقتراح المطابق" : "Choose the matching suggestion" };
     }
     const entered = value.trim().toLocaleLowerCase();
     const phone = normalizePhone(entered);
@@ -1076,43 +1081,52 @@ export default function MasdarPosSale() {
     );
     if (customer) {
       selectCustomer(customer);
-      toast.success(isArabic ? `تم اختيار العميل ${customer.name}` : `${customer.name} selected`);
-      return;
+      return { status: "success", title: customer.name, detail: `${isArabic ? "تم اختيار العميل" : "Customer selected"}${customer.phone ? ` · \u2068${customer.phone}\u2069` : ""}` };
     }
-    setCustomerSearch(value.trim());
-    setCustomerMenuOpen(true);
-    toast.error(isArabic ? "لم يتم العثور على بطاقة عميل بهذا الرقم." : "No customer card was found with this number.");
+    return { status: "error", title: isArabic ? "العميل غير مسجل" : "Customer not found", detail: `${isArabic ? "لا توجد بطاقة بالرقم" : "No card with number"} \u2068${value.trim()}\u2069` };
   };
 
-  const handleBarcodeDetected = (barcode: string) => {
+  const handleBarcodeDetected = (barcode: string): ScanOutcome | Promise<ScanOutcome> => {
     const barcodeMatch = findBarcodeProduct(barcode);
     const product = barcodeMatch?.product;
     if (product) {
       const selectedUnit = barcodeMatch.selectedUnit;
-      addProduct(product, selectedUnit, barcodeMatch.quantity ?? 1, barcodeMatch.scaleBarcode ?? false);
+      const addedQuantity = barcodeMatch.quantity ?? 1;
+      const inCart = cart.find((item) => item.id === product.id && item.selectedUnit === selectedUnit)?.quantity ?? 0;
+      addProduct(product, selectedUnit, addedQuantity, barcodeMatch.scaleBarcode ?? false);
       flashBarcodeSuccess();
+      // آخر صنف مُضاف هو أول سطر في الفاتورة.
+      saleItemsRef.current?.scrollTo({ top: 0 });
       const offerApplied = product.salePrice != null && (product.saleUnitLabel ?? product.unitLabel) === selectedUnit;
-      toast.success(offerApplied
-        ? (isArabic ? `تمت إضافة ${product.name} بوحدة ${selectedUnit} وتطبيق العرض` : `${product.nameEn || product.name} added with the ${selectedUnit} offer`)
-        : barcodeMatch.scaleBarcode
-          ? (isArabic ? `تمت إضافة ${product.name} بكمية ${barcodeMatch.quantity?.toFixed(3)} كجم` : `${product.nameEn || product.name} added: ${barcodeMatch.quantity?.toFixed(3)} kg`)
-          : (isArabic ? `تمت إضافة ${product.name}` : `${product.nameEn || product.name} added`));
-      return "success" as const;
+      const total = Number((inCart + addedQuantity).toFixed(3));
+      return {
+        status: "success",
+        title: isArabic ? product.name : product.nameEn || product.name,
+        detail: `${isArabic ? "تمت الإضافة · الكمية في الفاتورة" : "Added · quantity in invoice"}: ${total}${selectedUnit ? ` ${selectedUnit}` : ""}${offerApplied ? (isArabic ? " · عرض" : " · offer") : ""}`,
+      };
     }
+
+    const notFound = (): ScanOutcome => {
+      recordUnknownBarcode(barcode);
+      const scaleParts = parseScaleBarcode(barcode);
+      return scaleParts
+        ? { status: "error", title: isArabic ? "لم تتم الإضافة: صنف الميزان غير مسجل" : "Not added: scale item not registered", detail: isArabic ? `كود الصنف ${scaleParts.itemCode} · ${scaleParts.quantity.toFixed(3)} كجم` : `Item code ${scaleParts.itemCode} · ${scaleParts.quantity.toFixed(3)} kg` }
+        : { status: "error", title: isArabic ? "لم تتم الإضافة: الصنف غير مسجل" : "Not added: item not registered", detail: `${isArabic ? "الباركود" : "Barcode"} \u2068${barcode.trim()}\u2069` };
+    };
+
+    // قد يكون الرمز كوبون خصم؛ لا نعرض نجاحاً قبل أن يؤكده الخادم.
     const couponCode = barcode.trim().toUpperCase();
     if (couponCode && activeTerminalId && subtotal > 0 && isOnline) {
-      setCouponInput(couponCode);
-      validateCouponMutation.mutate({ terminalId: activeTerminalId, couponCode, subtotal });
-      return "success" as const;
+      return scanCouponMutation.mutateAsync({ terminalId: activeTerminalId, couponCode, subtotal }).then((result): ScanOutcome => {
+        setCouponInput(result.code);
+        setAppliedCouponCode(result.code);
+        setCouponDiscount(result.discount);
+        return { status: "success", title: isArabic ? `تم تطبيق كوبون ${result.code}` : `Coupon ${result.code} applied`, detail: `${isArabic ? "الخصم" : "Discount"}: ${result.discount.toFixed(3)}` };
+      }, (error): ScanOutcome => /^\d+$/.test(couponCode)
+        ? notFound()
+        : { status: "error", title: isArabic ? "لم يُقبل الرمز" : "Code not accepted", detail: error instanceof Error ? error.message : couponCode });
     }
-    setSearch(barcode.trim());
-    window.setTimeout(() => searchInputRef.current?.focus(), 0);
-    recordUnknownBarcode(barcode);
-        const scaleParts = parseScaleBarcode(barcode);
-        toast.error(scaleParts
-          ? (isArabic ? `تم التعرف على باركود ميزان بكمية ${scaleParts.quantity.toFixed(3)} كجم، لكن كود الصنف ${scaleParts.itemCode} غير مسجل.` : `Scale barcode recognized (${scaleParts.quantity.toFixed(3)} kg), but item code ${scaleParts.itemCode} is not registered.`)
-          : (isArabic ? "لم يتم العثور على منتج بهذا الباركود" : "No product was found for this barcode"));
-    return "error" as const;
+    return notFound();
   };
 
   const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -1447,7 +1461,7 @@ export default function MasdarPosSale() {
           <div className="flex items-center justify-center">{labels.total}</div>
         </section>
 
-        <section className={`mpos-sale-items mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain border-x border-b border-[#c9deed] bg-white md:mx-4 xl:mx-6 ${barcodeSuccessFlash ? "mpos-barcode-success-flash" : ""}`} aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"}>
+        <section ref={saleItemsRef} style={scannerOverlap ? { paddingTop: scannerOverlap } : undefined} className={`mpos-sale-items mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain border-x border-b border-[#c9deed] bg-white md:mx-4 xl:mx-6 ${barcodeSuccessFlash ? "mpos-barcode-success-flash" : ""}`} aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"}>
           {!cart.length ? (
             <button type="button" onClick={() => searchInputRef.current?.focus()} className="flex h-full min-h-[180px] w-full flex-col items-center justify-center gap-2 bg-[radial-gradient(circle_at_top,#eff9ff,transparent_60%)] px-8 text-center transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]">
               <span className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-[#dff3ff] to-[#effcf4] text-[#2774a9] shadow-[0_10px_24px_rgba(39,116,169,0.16)]"><ShoppingCart className="h-7 w-7" /></span>
@@ -1718,18 +1732,21 @@ export default function MasdarPosSale() {
         </DialogContent>
       </Dialog>
       <BarcodeCameraScanner
+        docked
         keepCameraReady
         open={barcodeScannerOpen}
         onOpenChange={(open) => {
           setBarcodeScannerOpen(open);
           if (!open) window.setTimeout(() => searchInputRef.current?.focus(), 80);
         }}
+        onDockedBottomChange={(bottom) => setScannerOverlap(bottom ? Math.max(0, Math.ceil(bottom - (saleItemsRef.current?.getBoundingClientRect().top ?? bottom))) : 0)}
         onDetected={handleBarcodeDetected}
         errorFeedbackEnabled={barcodeUnknownSound}
         continuous
         repeatDelayMs={barcodeCameraRepeatDelay}
       />
       <BarcodeCameraScanner
+        docked
         keepCameraReady
         open={customerScannerOpen}
         onOpenChange={setCustomerScannerOpen}
