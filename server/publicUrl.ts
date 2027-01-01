@@ -2,5 +2,5 @@
 export const PUBLIC_APP_URL = (
   process.env.PUBLIC_APP_URL ||
   process.env.RENDER_EXTERNAL_URL ||
-  "https://nabeel421est.github.io/Masdarpos-delvry"
+  "https://app.masdarpos.online"
 ).replace(/\/+$/, "");

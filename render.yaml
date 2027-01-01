@@ -7,6 +7,8 @@ services:
     plan: 0.5c-512mb
     region: singapore
     healthCheckPath: /healthz
+    domains:
+      - app.masdarpos.online
     disk:
       name: masdar-data
       mountPath: /data
@@ -18,6 +20,8 @@ services:
         sync: false
       - key: INITIAL_ADMIN_PASSWORD
         sync: false
+      - key: PUBLIC_APP_URL
+        value: https://app.masdarpos.online
       - key: SUPABASE_URL
         value: https://pgvahvwusysgwhkqkfzx.supabase.co
       - key: SUPABASE_REGION

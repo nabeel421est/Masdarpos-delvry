@@ -165,7 +165,7 @@
     },
     "publish": {
       "provider": "generic",
-      "url": "https://delivdash-fptcqsw5.manus.space/updates/",
+      "url": "https://app.masdarpos.online/updates/",
       "channel": "latest"
     },
     "nsis": {

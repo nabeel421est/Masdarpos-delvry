@@ -15,7 +15,7 @@ if (process.platform === "win32") {
   if (process.env.MPOS_DISABLE_SANDBOX === "1") app.commandLine.appendSwitch("no-sandbox");
 }
 
-const DEFAULT_SERVER_URL = "https://delivdash-fptcqsw5.manus.space";
+const DEFAULT_SERVER_URL = "https://app.masdarpos.online";
 const SERVER_URL = (process.env.MPOS_SERVER_URL || DEFAULT_SERVER_URL).replace(/\/$/, "");
 const SERVER_ORIGIN = new URL(SERVER_URL).origin;
 const START_URL = `${SERVER_URL}/masdar-pos`;
