@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { escapeHtml } from "@/lib/escapeHtml";
 import { MapView } from "@/components/Map";
 import ChatDialog from "@/components/ChatDialog";
 import { trpc } from "@/lib/trpc";
@@ -214,7 +215,8 @@ export default function AdminSupervision() {
   const mapRef = useRef<google.maps.Map | null>(null);
   const markersRef = useRef<google.maps.Marker[]>([]);
   const infoRef = useRef<google.maps.InfoWindow | null>(null);
-  const [mapReady, setMapReady] = useState(false);
+  // رقم الخريطة الحالية؛ يتغير عند كل فتح للتبويب فتُرسم العلامات عليها
+  const [mapReady, setMapReady] = useState(0);
 
   useEffect(() => {
     if (!mapReady || !mapRef.current) return;
@@ -246,11 +248,11 @@ export default function AdminSupervision() {
       marker.addListener("click", () => {
         infoRef.current?.setContent(
           `<div dir="${dir}" style="font-family:inherit;min-width:150px">
-            <strong>${d.name}</strong><br/>
+            <strong>${escapeHtml(d.name)}</strong><br/>
             ${d.isOnline ? t("supOnline") : t("supOffline")} · ${
               language === "ar" ? "طلبات نشطة" : "Active orders"
             }: ${d.activeOrdersCount}
-            ${d.supervisorArea ? `<br/>${t("supervisorAreaLabel")}: ${d.supervisorArea}` : ""}
+            ${d.supervisorArea ? `<br/>${t("supervisorAreaLabel")}: ${escapeHtml(d.supervisorArea)}` : ""}
           </div>`
         );
         infoRef.current?.open({ map: mapRef.current!, anchor: marker });
@@ -281,9 +283,9 @@ export default function AdminSupervision() {
       marker.addListener("click", () => {
         infoRef.current?.setContent(
           `<div dir="${dir}" style="font-family:inherit;min-width:160px">
-            <strong>${o.orderNumber}</strong> · ${statusLabel(o.status)}<br/>
-            ${t("customer")}: ${o.customerName}<br/>
-            ${t("driver")}: ${o.driverName ?? t("supNoDriver")}
+            <strong>${escapeHtml(o.orderNumber)}</strong> · ${statusLabel(o.status)}<br/>
+            ${t("customer")}: ${escapeHtml(o.customerName)}<br/>
+            ${t("driver")}: ${escapeHtml(o.driverName ?? t("supNoDriver"))}
           </div>`
         );
         infoRef.current?.open({ map: mapRef.current!, anchor: marker });
@@ -615,7 +617,7 @@ export default function AdminSupervision() {
                 initialZoom={12}
                 onMapReady={(map) => {
                   mapRef.current = map;
-                  setMapReady(true);
+                  setMapReady((version) => version + 1);
                 }}
               />
             </Card>

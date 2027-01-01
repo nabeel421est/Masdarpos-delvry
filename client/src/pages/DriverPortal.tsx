@@ -287,6 +287,8 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
   const driverMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
   const customerMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
+  // يتغير مع كل خريطة جديدة، فتُرسم العلامات عليها
+  const [mapVersion, setMapVersion] = useState(0);
 
   const logoutMutation = trpc.auth.driverLogout.useMutation();
 
@@ -705,7 +707,7 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customerPos?.lat, customerPos?.lng, myPos?.lat, myPos?.lng]);
+  }, [customerPos?.lat, customerPos?.lng, myPos?.lat, myPos?.lng, mapVersion]);
 
   const handleLogout = () => {
     logoutMutation.mutate({ token, driverId });
@@ -1256,6 +1258,9 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
                         initialZoom={14}
                         onMapReady={(map) => {
                           mapRef.current = map;
+                          customerMarkerRef.current = null;
+                          driverMarkerRef.current = null;
+                          setMapVersion((version) => version + 1);
                         }}
                       />
                       {order.customerAddress && (

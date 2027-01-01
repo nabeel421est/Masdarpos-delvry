@@ -4467,6 +4467,7 @@ function DriverLiveMap({
   const homeMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
   const directionsRendererRef = useRef<google.maps.DirectionsRenderer | null>(null);
   const lastRouteOriginRef = useRef<{ lat: number; lng: number } | null>(null);
+  const [mapReady, setMapReady] = useState(false);
   const [routeInfo, setRouteInfo] = useState<{ etaText: string; distText: string } | null>(null);
 
   // رسم مسار الطريق الفعلي عبر DirectionsService وتحديثه عند تغيّر موقع المندوب
@@ -4534,10 +4535,11 @@ function DriverLiveMap({
       homeMarkerRef.current = new google.maps.marker.AdvancedMarkerElement({
         map,
         position: customerPos,
+        content: pin,
       });
     }
     updateRoute(map);
-  }, [driverPos.lat, driverPos.lng, customerPos?.lat, customerPos?.lng, driverName]);
+  }, [driverPos.lat, driverPos.lng, customerPos?.lat, customerPos?.lng, driverName, mapReady]);
 
   const distKm = customerPos
     ? haversineKm(driverPos.lat, driverPos.lng, customerPos.lat, customerPos.lng)
@@ -4555,6 +4557,7 @@ function DriverLiveMap({
         initialZoom={13}
         onMapReady={(map: google.maps.Map) => {
           mapRef.current = map;
+          setMapReady(true);
           setTimeout(() => {
             google.maps.event.trigger(map, "resize");
             if (customerPos) {

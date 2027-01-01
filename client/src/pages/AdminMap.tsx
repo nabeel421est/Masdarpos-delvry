@@ -1,5 +1,6 @@
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import AdminLayout from "@/components/AdminLayout";
+import { escapeHtml } from "@/lib/escapeHtml";
 import { MapView } from "@/components/Map";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,6 +33,8 @@ export default function AdminMap() {
   const markersRef = useRef<Map<number, google.maps.marker.AdvancedMarkerElement>>(new Map());
   const customerMarkersRef = useRef<Map<number, google.maps.marker.AdvancedMarkerElement>>(new Map());
   const didFitRef = useRef(false);
+  // البيانات قد تصل قبل الخريطة، فتُرسم العلامات حين تجهز
+  const [mapReady, setMapReady] = useState(false);
   const [, forceTick] = useState(0);
   const [selectedDriverId, setSelectedDriverId] = useState<number | null>(null);
   const pathLineRef = useRef<google.maps.Polyline | null>(null);
@@ -238,7 +241,7 @@ export default function AdminMap() {
     const bounds = new google.maps.LatLngBounds();
     coords.forEach((c) => bounds.extend(c));
     map.fitBounds(bounds, 60);
-  }, [driverPath, selectedDriverId]);
+  }, [driverPath, selectedDriverId, mapReady]);
 
   // رسم أيقونات أحداث الاستلام/التسليم التفاعلية على مسار المندوب المحدد
   useEffect(() => {
@@ -281,8 +284,8 @@ export default function AdminMap() {
               <span>${icon}</span><span>${label}</span>
             </div>
             <div style="font-size:12px;color:#334155;display:flex;flex-direction:column;gap:3px">
-              <div><b>${t("eventOrderNumber")}:</b> ${ev.orderNumber}</div>
-              ${ev.customerName ? `<div><b>${t("eventCustomer")}:</b> ${ev.customerName}</div>` : ""}
+              <div><b>${t("eventOrderNumber")}:</b> ${escapeHtml(ev.orderNumber)}</div>
+              ${ev.customerName ? `<div><b>${t("eventCustomer")}:</b> ${escapeHtml(ev.customerName)}</div>` : ""}
               <div><b>${t("eventTime")}:</b> ${timeStr}</div>
             </div>
           </div>`);
@@ -295,7 +298,7 @@ export default function AdminMap() {
       orderEventMarkersRef.current.forEach((m) => (m.map = null));
       orderEventMarkersRef.current = [];
     };
-  }, [orderEvents, selectedDriverId, t]);
+  }, [orderEvents, selectedDriverId, t, mapReady]);
 
   // تحديث markers المندوبين على الخريطة
   useEffect(() => {
@@ -320,7 +323,7 @@ export default function AdminMap() {
       el.innerHTML = `
         <div style="display:flex;align-items:center;gap:5px;background:${live ? "linear-gradient(135deg,#1d4ed8,#0ea5e9)" : "#64748b"};color:white;padding:6px 12px;border-radius:20px;font-size:12px;font-weight:700;box-shadow:0 4px 14px rgba(29,78,216,0.35);white-space:nowrap;font-family:Cairo,sans-serif;border:2px solid rgba(255,255,255,0.85)">
           <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${live ? "#4ade80" : "#cbd5e1"};box-shadow:${live ? "0 0 6px #4ade80" : "none"}"></span>
-          🚗 ${driver.name}
+          🚗 ${escapeHtml(driver.name)}
         </div>`;
 
       const marker = new google.maps.marker.AdvancedMarkerElement({
@@ -350,7 +353,7 @@ export default function AdminMap() {
         didFitRef.current = true;
       }
     }
-  }, [drivers]);
+  }, [drivers, mapReady]);
 
   // markers مواقع العملاء أصحاب الطلبات النشطة (accepted / in_delivery / new)
   useEffect(() => {
@@ -375,7 +378,7 @@ export default function AdminMap() {
       const el = document.createElement("div");
       el.innerHTML = `
         <div style="background:#ea580c;color:white;padding:6px 10px;border-radius:20px;font-size:12px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,0.3);white-space:nowrap;font-family:Cairo,sans-serif">
-          🏠 ${order.customerName ?? ""} (${order.orderNumber})
+          🏠 ${escapeHtml(order.customerName)} (${escapeHtml(order.orderNumber)})
         </div>`;
 
       const marker = new google.maps.marker.AdvancedMarkerElement({
@@ -386,7 +389,7 @@ export default function AdminMap() {
       });
       customerMarkersRef.current.set(order.id, marker);
     });
-  }, [orders]);
+  }, [orders, mapReady]);
 
   const activeOrders = orders?.filter((o) => o.status === "in_delivery") ?? [];
 
@@ -523,6 +526,7 @@ export default function AdminMap() {
                 initialZoom={12}
                 onMapReady={(map) => {
                   mapRef.current = map;
+                  setMapReady(true);
                 }}
               />
             </Card>
