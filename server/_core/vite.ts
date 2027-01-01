@@ -74,10 +74,10 @@ export function injectPortalManifest(
       /<style id="portal-boot-bg">[\s\S]*?<\/style>/,
       `<style id="portal-boot-bg">html,body,#root{background:${splashBg};}</style>`,
     );
-    // شريط الحالة: فاتح على الألوان الداكنة والعكس
+    // شريط الحالة: فاتح على الألوان الداكنة والعكس، وأسود فوق شاشة الكاشير كما في تصميمها
     out = out.replace(
       /<meta name="apple-mobile-web-app-status-bar-style" content="[^"]*" \/>/,
-      `<meta name="apple-mobile-web-app-status-bar-style" content="${statusBarStyleForColor(splashColor)}" />`,
+      `<meta name="apple-mobile-web-app-status-bar-style" content="${portal === "masdarpos" ? "black" : statusBarStyleForColor(splashColor)}" />`,
     );
     // صور شاشة البداية لأجهزة iOS
     if ((PORTAL_SPLASH_KEYS as readonly string[]).includes(portal)) {

@@ -1144,3 +1144,105 @@
     .mpos-payment-main footer button { height: 94px; font-size: 25px; }
   }
 }
+
+/* ---------- شاشة البيع في الهاتف ----------
+   تصميم اختاره المستخدم (2027-01-01): أشرطة ملتصقة بالحواف، أزرق #1c5d90 و #3688c7،
+   وأربعة أزرار سفلية. خارج أي @layer ليغلب مقاسات الشاشات الأخرى. */
+@font-face { font-family: "Mpos Cairo"; src: url("./assets/fonts/cairo-arabic-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: "Mpos Cairo"; src: url("./assets/fonts/cairo-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: "Mpos Cairo"; src: url("./assets/fonts/cairo-arabic-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: "Mpos Cairo"; src: url("./assets/fonts/cairo-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: "Mpos Naskh"; src: url("./assets/fonts/noto-naskh-arabic-arabic-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Mpos Digits"; src: url("./assets/fonts/roboto-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0000-00FF; }
+@font-face { font-family: "Mpos Total"; src: url("./assets/fonts/montserrat-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+0000-00FF; }
+
+@media (max-width: 767.98px) {
+  html:has(.mpos-sale-main), html:has(.mpos-sale-main) body, html:has(.mpos-sale-main) #root { background: #000 !important; }
+  .mpos-sale-main {
+    --mpos-bar: 50px; --mpos-row: 40px; --mpos-head: 30px; --mpos-button: 30px;
+    margin: 0; height: 100dvh; max-width: none; border-radius: 0; background: #fff; box-shadow: none;
+    font-family: "Mpos Cairo", sans-serif; font-weight: 400;
+  }
+  .mpos-phone-bar { display: grid; grid-template-columns: 26.1% 27.2% 1fr auto; height: var(--mpos-bar); flex-shrink: 0; background: #1c5d90; }
+  .mpos-phone-bar > button { height: var(--mpos-bar); justify-self: start; }
+  .mpos-phone-bar > button:active { opacity: .75; }
+  .mpos-phone-bar > button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  .mpos-phone-bar svg { display: block; height: 100%; width: auto; }
+  .mpos-phone-bar .mpos-phone-menu { display: flex; width: 50px; flex-direction: column; justify-content: center; align-items: center; gap: 5px; }
+  .mpos-phone-menu > span { width: 36px; height: 5px; border-radius: 3px; background: #fff; }
+  .mpos-phone-badge { position: absolute; right: -8px; bottom: 2px; min-width: 20px; height: 20px; padding-inline: 4px; border-radius: 10px; background: #e11d48; color: #fff; font: 600 12px/20px "Mpos Digits", sans-serif; text-align: center; }
+
+  .mpos-sale-main .mpos-sale-status { height: 26px; padding-inline: 8px; border: 0; background: #fef3c7; color: #78350f; font-size: 12px; }
+  .mpos-sale-main .mpos-sale-status[data-online="true"] { display: none; }
+
+  .mpos-sale-main .mpos-sale-customer, .mpos-sale-main .mpos-sale-search { margin: 0; height: var(--mpos-row); border: 0; border-radius: 0; background: #f4f4f4; box-shadow: none; }
+  .mpos-sale-main .mpos-sale-customer { grid-template-columns: 50px minmax(0, 1fr); }
+  .mpos-sale-main .mpos-sale-customer > [data-phone="menu"] { display: none; }
+  .mpos-sale-main .mpos-sale-customer > button:first-child { border: 0; background: #eee; color: #3688c7; }
+  .mpos-sale-main .mpos-sale-customer > button:first-child svg { width: 22px; height: 22px; stroke-width: 4.5; stroke-linecap: butt; }
+  .mpos-sale-main .mpos-sale-customer input { padding-inline: 4px 8px; background: #f4f4f4; color: #000; font: 600 16px "Mpos Cairo", sans-serif; letter-spacing: 0; text-align: start; }
+  .mpos-sale-main .mpos-sale-customer input::placeholder { color: #000; font-size: 14px; font-weight: 700; font-family: -apple-system, "Helvetica Neue", Arial, "Mpos Cairo", sans-serif; }
+  .mpos-sale-main .mpos-sale-customer input:focus::placeholder { color: #8b8b8b; font-weight: 400; }
+  .mpos-sale-main .mpos-sale-search { grid-template-columns: auto minmax(0, 1fr); }
+  .mpos-sale-main .mpos-scan-buttons { display: flex; border: 0; background: transparent; }
+  .mpos-sale-main .mpos-scan-buttons > button { width: 42px; border: 0; }
+  .mpos-sale-main .mpos-scan-buttons > button:first-child svg { width: 38px; height: 27px; }
+  .mpos-sale-main .mpos-scan-buttons[data-unknown="false"] > button:last-child { display: none; }
+  .mpos-sale-main .mpos-sale-search input { padding-inline: 8px 35px; background: #f4f4f4; color: #000; font: 400 16px "Mpos Cairo", sans-serif; }
+  .mpos-sale-main .mpos-sale-search input:focus, .mpos-sale-main .mpos-sale-customer input:focus { box-shadow: inset 0 -2px #3688c7; }
+  .mpos-sale-main .mpos-sale-search input::placeholder { color: #8b8b8b; font-size: 14px; }
+
+  .mpos-sale-main .mpos-sale-item-header, .mpos-sale-main .mpos-cart-line { grid-template-columns: 1.84fr 1.06fr 1.1fr; }
+  .mpos-sale-main .mpos-sale-item-header { margin: 0; height: var(--mpos-head); border-radius: 0; background: #3688c7; box-shadow: none; font-size: calc(14px * var(--mpos-table-font-scale, 1)); font-weight: 400; }
+  .mpos-sale-main .mpos-sale-item-header > :last-child { padding-left: 34px; }
+  .mpos-sale-main .mpos-sale-items { margin: 0; border: 0; background: #fff; }
+  .mpos-sale-main .mpos-empty-cart { background: #fff; }
+  .mpos-sale-main .mpos-empty-cart > * { display: none; }
+  .mpos-sale-main .mpos-cart-line { min-height: 58px; border-color: #e4e9ec; color: #000; font-size: calc(14px * var(--mpos-table-font-scale, 1)); }
+  .mpos-sale-main[data-density="compact"] .mpos-cart-line { min-height: 50px; }
+  .mpos-sale-main[data-density="comfortable"] .mpos-cart-line { min-height: 68px; }
+  .mpos-sale-main .mpos-line-product { flex-wrap: wrap; align-content: center; gap: 3px 5px; padding: 5px 6px; }
+  .mpos-sale-main .mpos-line-product > div { display: contents; }
+  .mpos-sale-main .mpos-line-product > div > button { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.35; }
+  .mpos-sale-main .mpos-line-product span { margin: 0; font-size: 11px; line-height: 1.4; }
+  .mpos-sale-main .mpos-line-product select { height: 24px; max-width: 110px; padding-inline: 4px; border-color: #d5dde2; font-size: 12px; }
+  .mpos-sale-main .mpos-cart-line input { width: 44px; height: 30px; border-color: #cfd8dd; background: #fff; font-family: "Mpos Digits", sans-serif; font-size: 16px; }
+  .mpos-sale-main .mpos-cart-line input + button, .mpos-sale-main .mpos-cart-line button:has(+ input) { width: 30px; height: 30px; }
+  .mpos-sale-main .mpos-line-total { gap: 4px; font-family: "Mpos Digits", sans-serif; font-size: calc(16px * var(--mpos-table-font-scale, 1)); }
+  .mpos-sale-main .mpos-line-total span { font-family: inherit; }
+  .mpos-sale-main .mpos-line-total span + span { font-family: "Mpos Cairo", sans-serif; font-size: 11px; white-space: normal; text-align: center; }
+  .mpos-sale-main .mpos-line-total > button { width: 30px; height: 36px; flex-shrink: 0; }
+  .mpos-sale-main .mpos-line-total > button svg { width: 17px; height: 17px; }
+
+  .mpos-sale-main .mpos-sale-footer { padding: 0; border: 0; background: #fafafa; box-shadow: none; backdrop-filter: none; }
+  .mpos-sale-main .mpos-sale-footer > div:first-child { border: 0; border-radius: 0; background: #fafafa; box-shadow: none; }
+  .mpos-sale-main .mpos-sum { grid-template-columns: 18.5fr 22fr 31fr 28.5fr; }
+  .mpos-sale-main .mpos-sum > * { height: 52px; justify-content: flex-start; gap: 0; border: 0; background: #fafafa; }
+  .mpos-sale-main .mpos-sum > * > span:first-child { display: block; width: 100%; height: 28px; overflow: hidden; background: #f6fafa; color: #000; font: 400 13px/28px "Mpos Naskh", serif; text-align: center; white-space: nowrap; }
+  .mpos-sale-main .mpos-sum > div:nth-child(3) > span:first-child { background: #eef0f0; color: #6a6e70; }
+  .mpos-sale-main .mpos-sum > * > :last-child { height: 24px; color: #212121; font: 400 16px/24px "Mpos Digits", "Mpos Cairo", sans-serif; letter-spacing: .01em; }
+  .mpos-sale-main .mpos-grand { height: 56px; padding: 0; border: 0; background: #fafafa; }
+  .mpos-sale-main .mpos-grand > span:first-child { width: 34%; padding-inline-start: 6px; color: #000; font: 400 17px "Mpos Cairo", sans-serif; text-align: center; }
+  .mpos-sale-main .mpos-grand > span:last-child { flex: 1; color: #1c5d90; font: 700 clamp(28px, 8.4vw, 38px)/1 "Mpos Total", sans-serif; letter-spacing: 0; text-align: center; }
+  .mpos-sale-main .mpos-sale-actions { gap: 0; padding: 0; border: 0; background: #eaeaea; }
+  .mpos-sale-main .mpos-sale-actions > div { gap: 0; padding: 0; }
+  .mpos-sale-main .mpos-sale-actions button { margin: 4px; border-radius: 4px; box-shadow: none; color: #fff; font-family: "Mpos Naskh", serif; font-weight: 400; }
+  .mpos-sale-main .mpos-sale-actions > div > button { height: var(--mpos-button); font-size: 16px; }
+  .mpos-sale-main .mpos-sale-actions > div > button:first-child { background: #d58512; }
+  .mpos-sale-main .mpos-sale-actions > div > button:last-child { background: #e66c96; }
+  .mpos-sale-main .mpos-sale-actions > button { height: auto; min-height: 0; background: #88c38a; font-size: 17px; }
+  .mpos-sale-main .mpos-sale-actions > button:disabled { color: rgb(255 255 255 / .75); }
+  .mpos-sale-main .mpos-tagline { display: none; }
+}
+@media (max-width: 400px) {
+  .mpos-sale-main .mpos-sale-item-header, .mpos-sale-main .mpos-cart-line { grid-template-columns: 1.55fr 1.05fr 1fr; }
+  .mpos-sale-main .mpos-sale-item-header > :last-child { padding-left: 22px; }
+  .mpos-sale-main .mpos-cart-line input { width: 36px; padding-inline: 2px; }
+  .mpos-sale-main .mpos-cart-line input + button, .mpos-sale-main .mpos-cart-line button:has(+ input) { width: 28px; }
+  .mpos-sale-main .mpos-line-total { gap: 0; font-size: calc(15px * var(--mpos-table-font-scale, 1)); }
+  .mpos-sale-main .mpos-line-total > button { width: 24px; }
+}
+@media (max-width: 767.98px) and (max-height: 560px) {
+  .mpos-sale-main { --mpos-bar: 38px; --mpos-row: 34px; --mpos-head: 24px; --mpos-button: 26px; }
+  .mpos-sale-main .mpos-grand { height: 40px; }
+}

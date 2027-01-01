@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePageMeta } from "@/hooks/usePageMeta";
+import { useIsMobile } from "@/hooks/useMobile";
+import { HeldInvoicesIcon, SalesReceiptIcon, ScanBarcodeIcon, ShiftGaugeIcon } from "@/components/MposPhoneIcons";
 import { trpc } from "@/lib/trpc";
 import { cacheMposReferenceData, listOfflineSales, markOfflineSaleAttempt, readMposReferenceData, removeOfflineSale } from "@/lib/mposOfflineStore";
 import BarcodeCameraScanner, { type ScanOutcome } from "@/components/BarcodeCameraScanner";
@@ -257,6 +259,7 @@ export default function MasdarPosSale() {
   const { admin, isAuthenticated, loading } = useAdminAuth();
   const [location, navigate] = useLocation();
   const isArabic = dir === "rtl";
+  const isPhone = useIsMobile();
   const isDesktopApp = Boolean((window as Window & { masdarDesktop?: { isDesktop?: boolean } }).masdarDesktop?.isDesktop);
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<SaleLine[]>([]);
@@ -1317,14 +1320,23 @@ export default function MasdarPosSale() {
   return (
     <div className={`${isDesktopApp ? "pt-9" : ""} mpos-premium-shell min-h-[100dvh] text-slate-950`} dir={dir}>
       <main data-density={uiDensity} onTouchStart={handleMposTouchStart} onTouchEnd={handleMposTouchEnd} style={{ zoom: uiScale, ["--mpos-table-font-scale" as string]: uiFontScale, touchAction: "pan-y" } as CSSProperties} className="mpos-sale-main relative mx-auto flex h-[100dvh] min-h-0 w-full max-w-[540px] flex-col overflow-hidden bg-white/95 shadow-[0_24px_70px_rgba(22,67,101,0.28)] sm:my-3 sm:h-[calc(100dvh-1.5rem)] sm:rounded-2xl md:max-w-[920px] lg:max-w-[1080px] xl:max-w-[1320px] 2xl:max-w-[1680px]">
-        <section className="mpos-sale-status flex h-[24px] shrink-0 items-center justify-between gap-2 border-b border-sky-100 bg-[#f7fbfe] px-3 text-[8px] font-semibold text-[#245b7f]" dir={dir} aria-label={isArabic ? "حالة شاشة البيع" : "Sale screen status"}>
+        <section className="mpos-phone-bar md:hidden" dir="ltr" aria-label={isArabic ? "شريط نقطة البيع" : "Point of sale bar"}>
+          <button type="button" onClick={() => navigate(`/masdar-pos/register?terminalId=${activeTerminalId || ""}`)} aria-label={isArabic ? "بيانات الوردية" : "Shift data"}><ShiftGaugeIcon /></button>
+          <button type="button" onClick={() => navigate(`/masdar-pos/sales?terminalId=${activeTerminalId || ""}`)} aria-label={isArabic ? "استعراض المبيعات" : "Review sales"}><SalesReceiptIcon /></button>
+          <button type="button" className="relative" onClick={() => setDraftsOpen(true)} aria-label={isArabic ? `الفواتير المعلقة: ${savedDraftCount} محفوظة` : `Suspended invoices: ${savedDraftCount} saved`}>
+            <HeldInvoicesIcon />
+            {savedDraftCount > 0 ? <span className="mpos-phone-badge">{savedDraftCount > 99 ? "99+" : savedDraftCount}</span> : null}
+          </button>
+          <button type="button" className="mpos-phone-menu" onClick={() => setMobileActionsOpen(true)} aria-label={isArabic ? "فتح القائمة" : "Open menu"}><span /><span /><span /></button>
+        </section>
+        <section data-online={isOnline} className="mpos-sale-status flex h-[24px] shrink-0 items-center justify-between gap-2 border-b border-sky-100 bg-[#f7fbfe] px-3 text-[8px] font-semibold text-[#245b7f]" dir={dir} aria-label={isArabic ? "حالة شاشة البيع" : "Sale screen status"}>
           <span className="flex min-w-0 items-center gap-1.5 truncate"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" /><span className="truncate">{activeTerminal ? `${activeTerminal.name}${activeTerminal.code ? ` · ${activeTerminal.code}` : ""}` : (isArabic ? "جارِ التحقق من الكاشير" : "Verifying cashier")}</span></span>
           <button type="button" onClick={() => setSyncStatusOpen(true)} className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 shadow-sm transition hover:ring-2 hover:ring-sky-200 ${isOnline ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`} aria-label={isArabic ? "عرض حالة الاتصال والمزامنة" : "Show connection and sync status"}><Wifi className="h-3 w-3" />{isOnline ? (isArabic ? "متصل" : "Online") : (isArabic ? `بدون اتصال · ${offlineSalesCount} بانتظار المزامنة` : `Offline · ${offlineSalesCount} queued`)}</button>
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 shadow-sm"><ShoppingCart className="h-3 w-3 text-[#216596]" />{cart.reduce((sum, item) => sum + item.quantity, 0)}</span>
         </section>
         {mobileActionsOpen ? (
           <div className="absolute inset-0 z-50 flex justify-end bg-slate-950/25 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label={isArabic ? "إجراءات نقطة البيع" : "Point of sale actions"}>
-            <aside className="flex h-full w-[min(88%,360px)] flex-col border-s border-sky-100 bg-white p-4 shadow-[-18px_0_45px_rgba(19,64,96,0.24)]" dir={dir}>
+            <aside className="flex h-full w-[min(88%,360px)] flex-col overflow-y-auto overscroll-contain border-s border-sky-100 bg-white p-4 shadow-[-18px_0_45px_rgba(19,64,96,0.24)]" dir={dir}>
               <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
                 <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#2f89c2]">MASDAR POS</p><h2 className="mt-1 text-lg font-black text-[#173c5c]">{isArabic ? "اختصارات التشغيل" : "Operations shortcuts"}</h2><p className="mt-1 text-xs text-slate-500">{isArabic ? "اسحب الشاشة إلى اليمين أو اضغط الإغلاق للعودة إلى السلة." : "Swipe right or close to return to the cart."}</p></div>
                 <button type="button" onClick={() => setMobileActionsOpen(false)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100" aria-label={isArabic ? "إغلاق اختصارات التشغيل" : "Close operations shortcuts"}><X className="h-5 w-5" /></button>
@@ -1343,6 +1355,19 @@ export default function MasdarPosSale() {
                   <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-rose-600 text-white shadow-[0_8px_18px_rgba(225,29,72,0.2)]"><LogOut className="h-6 w-6" /></span><span className="min-w-0"><strong className="block text-sm font-black text-[#173c5c]">{isArabic ? "إنهاء جلسة الوردية" : "End shift session"}</strong><span className="mt-1 block text-[11px] leading-5 text-slate-500">{isArabic ? "الانتقال إلى شاشة المراجعة والتأكيد قبل الإنهاء." : "Open the review and confirmation screen before closing."}</span></span><ArrowLeft className="ms-auto h-4 w-4 shrink-0 text-rose-500 transition group-hover:-translate-x-1" />
                 </button>
               </div>
+              <div className="mt-3 grid grid-cols-2 gap-2 md:hidden">
+                {([
+                  [Camera, isArabic ? "مسح بطاقة العميل" : "Scan customer card", () => setCustomerScannerOpen(true), false],
+                  [RefreshCw, isArabic ? "تحديث رصيد العميل" : "Refresh customer", () => void refreshCustomerBalance(), !isOnline || referenceDataQuery.isFetching],
+                  [ClipboardList, isArabic ? `باركودات غير مسجلة (${unknownBarcodes.length})` : `Unknown barcodes (${unknownBarcodes.length})`, () => setUnknownBarcodeDialogOpen(true), false],
+                  [Wifi, isOnline ? (isArabic ? "متصل · حالة المزامنة" : "Online · sync status") : (isArabic ? "بدون اتصال · المزامنة" : "Offline · sync"), () => setSyncStatusOpen(true), false],
+                ] as const).map(([Icon, label, open, disabled]) => (
+                  <button key={label} type="button" disabled={disabled} onClick={() => { setMobileActionsOpen(false); open(); }} className="flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-start text-xs font-bold text-[#173c5c] disabled:opacity-50">
+                    <Icon className="h-5 w-5 shrink-0 text-[#216596]" /><span className="min-w-0">{label}</span>
+                  </button>
+                ))}
+              </div>
+              {activeTerminal ? <p className="mt-3 text-center text-xs text-slate-500 md:hidden">{activeTerminal.name}{activeTerminal.code ? <> · <bdi dir="ltr">{activeTerminal.code}</bdi></> : null}</p> : null}
               <div className="mt-auto rounded-2xl border border-emerald-100 bg-emerald-50 p-3 text-xs leading-5 text-emerald-800"><span className="font-bold">{isArabic ? "نصيحة:" : "Tip:"}</span> {isArabic ? "يمكنك فتح هذه اللوحة في أي وقت بسحب الشاشة من اليمين إلى اليسار." : "Open this panel anytime by swiping from right to left."}</div>
             </aside>
           </div>
@@ -1370,7 +1395,7 @@ export default function MasdarPosSale() {
               }}
               onKeyDown={handleCustomerSearchKeyDown}
               onFocus={() => setCustomerMenuOpen(true)}
-              placeholder={labels.customerSearch}
+              placeholder={isPhone && !customerMenuOpen ? "CASH" : labels.customerSearch}
               className="h-full w-full border-0 bg-white px-3 text-end text-[13px] font-semibold tracking-wide text-slate-900 outline-none placeholder:text-[12px] placeholder:font-normal placeholder:text-slate-400 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-[#2774a9]/35 md:px-5 md:text-[20px] md:placeholder:text-[17px] xl:px-6 xl:text-[24px] xl:placeholder:text-[20px]"
               aria-label={labels.customerSearch}
               autoComplete="off"
@@ -1402,18 +1427,19 @@ export default function MasdarPosSale() {
               </div>
             )}
           </div>
-          <button type="button" onClick={() => void refreshCustomerBalance()} disabled={referenceDataQuery.isFetching || customerRewardsQuery.isFetching || !isOnline} className="grid place-items-center border-s border-slate-100 bg-[#f7fbfd] text-[#2774a9] transition-colors hover:bg-sky-50 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "تحديث رصيد العميل" : "Refresh customer balance"} title={isArabic ? "تحديث بيانات العميل ورصيد النقاط" : "Refresh customer data and points balance"}>
+          <button type="button" onClick={() => void refreshCustomerBalance()} disabled={referenceDataQuery.isFetching || customerRewardsQuery.isFetching || !isOnline} className="grid place-items-center border-s border-slate-100 bg-[#f7fbfd] text-[#2774a9] transition-colors hover:bg-sky-50 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" data-phone="menu" aria-label={isArabic ? "تحديث رصيد العميل" : "Refresh customer balance"} title={isArabic ? "تحديث بيانات العميل ورصيد النقاط" : "Refresh customer data and points balance"}>
             <RefreshCw className={`h-4 w-4 md:h-6 md:w-6 xl:h-7 xl:w-7 ${referenceDataQuery.isFetching || customerRewardsQuery.isFetching ? "animate-spin" : ""}`} strokeWidth={2.1} />
           </button>
-          <button type="button" onClick={() => setCustomerScannerOpen(true)} className="grid place-items-center border-s border-slate-100 bg-[#f7fbfd] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "مسح بطاقة العميل" : "Scan customer card"} title={isArabic ? "مسح بطاقة العميل بالكاميرا" : "Scan customer card with camera"}>
+          <button type="button" onClick={() => setCustomerScannerOpen(true)} className="grid place-items-center border-s border-slate-100 bg-[#f7fbfd] text-[#2774a9] transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" data-phone="menu" aria-label={isArabic ? "مسح بطاقة العميل" : "Scan customer card"} title={isArabic ? "مسح بطاقة العميل بالكاميرا" : "Scan customer card with camera"}>
             <Camera className="h-5 w-5 md:h-7 md:w-7 xl:h-8 xl:w-8" strokeWidth={2.1} />
           </button>
         </section>
 
         <section className="mpos-sale-search mx-2 mt-2 grid h-[43px] shrink-0 grid-cols-[40px_1fr] overflow-visible rounded-lg border border-[#c9deed] bg-white shadow-sm md:mx-4 md:mt-3 md:h-[64px] md:grid-cols-[64px_1fr] md:rounded-xl xl:mx-6 xl:h-[74px] xl:grid-cols-[76px_1fr]" dir="ltr" aria-label={isArabic ? "بحث المنتجات" : "Product search"}>
-          <div className="grid grid-cols-2 border-e border-slate-200 bg-white">
+          <div data-unknown={unknownBarcodes.length > 0} className="mpos-scan-buttons grid grid-cols-2 border-e border-slate-200 bg-white">
             <button type="button" onClick={() => setBarcodeScannerOpen(true)} className="grid place-items-center border-e border-slate-200 text-slate-950 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]" aria-label={isArabic ? "قارئ الباركود بالكاميرا" : "Camera barcode reader"} title={isArabic ? "قراءة باركود المنتج" : "Scan product barcode"}>
-              <Barcode className="h-6 w-6 md:h-9 md:w-9 xl:h-10 xl:w-10" strokeWidth={1.35} />
+              <Barcode className="hidden md:block md:h-9 md:w-9 xl:h-10 xl:w-10" strokeWidth={1.35} />
+              <ScanBarcodeIcon className="md:hidden" />
             </button>
             <button type="button" onClick={() => setUnknownBarcodeDialogOpen(true)} className="relative grid place-items-center text-amber-700 transition-colors hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500" aria-label={isArabic ? "سجل الباركودات غير المسجلة" : "Unknown barcode history"} title={isArabic ? "سجل الباركودات غير المسجلة" : "Unknown barcode history"}>
               <ClipboardList className="h-5 w-5 md:h-7 md:w-7 xl:h-8 xl:w-8" strokeWidth={1.8} />
@@ -1480,7 +1506,7 @@ export default function MasdarPosSale() {
 
         <section ref={saleItemsRef} style={scannerOverlap ? { paddingTop: scannerOverlap } : undefined} className={`mpos-sale-items mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain border-x border-b border-[#c9deed] bg-white md:mx-4 xl:mx-6 ${barcodeSuccessFlash ? "mpos-barcode-success-flash" : ""}`} aria-label={isArabic ? "أصناف الفاتورة" : "Invoice items"}>
           {!cart.length ? (
-            <button type="button" onClick={() => searchInputRef.current?.focus()} className="flex h-full min-h-[180px] w-full flex-col items-center justify-center gap-2 bg-[radial-gradient(circle_at_top,#eff9ff,transparent_60%)] px-8 text-center transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]">
+            <button type="button" onClick={() => searchInputRef.current?.focus()} aria-label={isArabic ? "ابدأ بإضافة صنف" : "Add your first item"} className="mpos-empty-cart flex h-full min-h-[180px] w-full flex-col items-center justify-center gap-2 bg-[radial-gradient(circle_at_top,#eff9ff,transparent_60%)] px-8 text-center transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2774a9]">
               <span className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-[#dff3ff] to-[#effcf4] text-[#2774a9] shadow-[0_10px_24px_rgba(39,116,169,0.16)]"><ShoppingCart className="h-7 w-7" /></span>
               <span className="text-[13px] font-bold text-[#235f8b]">{isArabic ? "الفاتورة جاهزة للبدء" : "Invoice ready to start"}</span>
               <span className="text-[10px] leading-5 text-slate-400">{isArabic ? "ابحث باسم الصنف أو امسح الباركود لإضافة المنتجات بسرعة" : "Search by product name or scan a barcode to add items quickly"}</span>
@@ -1502,7 +1528,7 @@ export default function MasdarPosSale() {
                 key={item.id}
                 className={`mpos-cart-line grid min-h-[52px] w-full grid-cols-[1.65fr_1fr_1fr] border-b border-slate-100 text-[13px] text-slate-800 hover:bg-sky-50 xl:grid-cols-[2.25fr_1fr_1fr] 2xl:grid-cols-[2.6fr_1fr_1fr] ${exitingProductIds.has(item.id) ? "mpos-cart-line-exit" : animatedProductId === item.id ? "mpos-cart-line-bump" : "mpos-cart-line-enter"}`}
               >
-                <div className="flex min-w-0 items-center justify-center gap-1 px-1">
+                <div className="mpos-line-product flex min-w-0 items-center justify-center gap-1 px-1">
                   <div className="min-w-0 flex-1 text-center">
                     <button
                       type="button"
@@ -1582,7 +1608,7 @@ export default function MasdarPosSale() {
                 ) : null}
                 </div>
                 <div
-                  className="flex items-center justify-center gap-1 font-mono"
+                  className="mpos-line-total flex items-center justify-center gap-1 font-mono"
                   title={appliedTierLabel
                     ? (isArabic
                       ? `تم تطبيق شريحة الكمية ${appliedTierLabel} بسعر ${toMoney(linePricing.selectedUnitPrice)} لكل ${item.selectedUnit}`
@@ -1610,7 +1636,7 @@ export default function MasdarPosSale() {
         <footer className="mpos-sale-footer sticky bottom-0 z-30 shrink-0 border-t border-sky-100 bg-[#f8fbfd]/95 px-2 pt-2 shadow-[0_-8px_24px_rgba(39,116,169,0.08)] backdrop-blur supports-[backdrop-filter]:backdrop-blur" aria-label={isArabic ? "ملخص الفاتورة" : "Invoice summary"}>
           <div className="overflow-hidden rounded-xl border border-[#c9deed] bg-white shadow-sm xl:grid xl:grid-cols-[1.45fr_1fr]">
           <div className="min-w-0 xl:col-span-1">
-          <div className="grid grid-cols-4 divide-x divide-x-reverse divide-slate-100" dir={dir}>
+          <div className="mpos-sum grid grid-cols-4 divide-x divide-x-reverse divide-slate-100" dir={dir}>
             <button
               type="button"
               onClick={() => setCouponDialogOpen(true)}
@@ -1619,12 +1645,13 @@ export default function MasdarPosSale() {
               aria-label={isArabic ? "إدخال كوبون الخصم" : "Enter discount coupon"}
             >
               <span className="text-[14px] font-medium text-slate-900">{labels.coupon}</span>
-              <span className="h-5 w-full min-w-0 truncate px-1 font-mono text-[13px] tracking-wide text-slate-900">{appliedCouponCode || couponInput || "0.000"}</span>
+              <span className="h-5 w-full min-w-0 truncate px-1 font-mono text-[13px] tracking-wide text-slate-900">{appliedCouponCode || couponInput || <span className="max-md:hidden">0.000</span>}</span>
             </button>
             <label className="flex h-[68px] min-w-0 flex-col items-center justify-center gap-0.5 bg-white">
               <span className="text-[14px] font-medium text-slate-900">{labels.discount}</span>
               <input
-                value={discountInput}
+                value={isPhone && discountInput === "0" ? "0.000" : discountInput}
+                onFocus={(event) => event.currentTarget.select()}
                 onChange={(event) => setDiscountInput(event.target.value)}
                 onBlur={() => setDiscountInput(toMoney(manualDiscount))}
                 inputMode="decimal"
@@ -1641,7 +1668,7 @@ export default function MasdarPosSale() {
               <span className="font-mono text-[17px] tracking-wide text-slate-900">0.000</span>
             </div>
           </div>
-          <div className="flex h-[82px] items-center justify-between border-t border-sky-100 bg-gradient-to-l from-sky-50 to-emerald-50 px-5" dir={dir}>
+          <div className="mpos-grand flex h-[82px] items-center justify-between border-t border-sky-100 bg-gradient-to-l from-sky-50 to-emerald-50 px-5" dir={dir}>
             <span className="text-[22px] font-medium text-slate-950">{labels.grandTotal}</span>
             <span className="font-mono text-[48px] font-light leading-none tracking-wide text-[#216596]">{toMoney(cartTotal)}</span>
           </div>
@@ -1663,7 +1690,7 @@ export default function MasdarPosSale() {
             </button>
           </div>
           </div>
-          <div className="mt-2 rounded-b-xl border border-sky-100 bg-white px-3 py-1.5 text-center text-[10px] font-semibold tracking-wide text-[#235f8b]" dir={dir}>{isArabic ? "MASDAR POS · بيع واضح وآمن وسريع" : "MASDAR POS · Clear, secure, fast selling"}</div>
+          <div className="mpos-tagline mt-2 rounded-b-xl border border-sky-100 bg-white px-3 py-1.5 text-center text-[10px] font-semibold tracking-wide text-[#235f8b]" dir={dir}>{isArabic ? "MASDAR POS · بيع واضح وآمن وسريع" : "MASDAR POS · Clear, secure, fast selling"}</div>
         </footer>
       </main>
       <Dialog open={Boolean(productDetailsItem)} onOpenChange={(open) => { if (!open) setProductDetailsId(null); }}>

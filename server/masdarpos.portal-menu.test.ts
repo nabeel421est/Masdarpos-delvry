@@ -296,7 +296,7 @@ describe("قائمة بوابة MPos للجوال", () => {
     expect(saleSource).toContain("const [selectedCustomerId, setSelectedCustomerId]");
     expect(saleSource).toContain("const customerSearchResults");
     expect(saleSource).toContain("const selectCustomer");
-    expect(saleSource).toContain("placeholder={labels.customerSearch}");
+    expect(saleSource).toContain('placeholder={isPhone && !customerMenuOpen ? "CASH" : labels.customerSearch}');
     expect(saleSource).toContain("import BarcodeCameraScanner");
     expect(saleSource).toContain("setBarcodeScannerOpen(true)");
     expect(saleSource).toContain("const handleBarcodeDetected");
