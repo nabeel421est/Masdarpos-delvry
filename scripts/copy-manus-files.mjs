@@ -9,6 +9,8 @@ import pg from "pg";
 import "dotenv/config";
 
 const commit = process.argv.includes("--commit");
+// مثبتات ويندوز القديمة كبيرة وتتصل بالموقع القديم، فلا حاجة لها على الخادم الجديد.
+const skipInstallers = process.argv.includes("--skip-installers");
 const env = name => {
   const value = process.env[name];
   if (!value) {
@@ -71,7 +73,7 @@ try {
   await client.end();
 }
 
-const list = [...keys].sort();
+const list = [...keys].filter(key => !(skipInstallers && /\.exe$/i.test(key))).sort();
 console.log(`عدد الملفات: ${list.length}`);
 if (!commit) {
   for (const key of list) console.log(key);
@@ -83,7 +85,13 @@ const encodeKey = key => key.split("/").map(encodeURIComponent).join("/");
 const counts = { copied: 0, existing: 0 };
 const failed = [];
 
+const authHeaders = { apikey: secretKey, Authorization: `Bearer ${secretKey}` };
+
 async function copy(key) {
+  const objectUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${encodeKey(key)}`;
+  // لا ننزّل الملف إن كان منسوخاً من قبل.
+  const existing = await fetch(objectUrl, { method: "HEAD", headers: authHeaders });
+  if (existing.ok) return "existing";
   const source = await fetch(`${oldSite}/manus-storage/${encodeKey(key)}`, {
     signal: AbortSignal.timeout(300_000),
   });
@@ -92,19 +100,11 @@ async function copy(key) {
   // الموقع القديم يعيد صفحة HTML بدل 404 لبعض المسارات؛ لا ننسخها على أنها ملف.
   if (type.includes("text/html") && !/\.html?$/i.test(key)) throw new Error("got an HTML page");
   const body = await source.blob();
-  const response = await fetch(
-    `${supabaseUrl}/storage/v1/object/${bucket}/${encodeKey(key)}`,
-    {
-      method: "POST",
-      headers: {
-        apikey: secretKey,
-        Authorization: `Bearer ${secretKey}`,
-        "Content-Type": type,
-        "x-upsert": "false",
-      },
-      body,
-    }
-  );
+  const response = await fetch(objectUrl, {
+    method: "POST",
+    headers: { ...authHeaders, "Content-Type": type, "x-upsert": "false" },
+    body,
+  });
   if (response.ok) return "copied";
   const message = await response.text();
   if (response.status === 409 || /"statusCode"\s*:\s*"409"/.test(message)) return "existing";
@@ -113,7 +113,7 @@ async function copy(key) {
 
 const queue = [...list];
 await Promise.all(
-  Array.from({ length: 4 }, async () => {
+  Array.from({ length: 2 }, async () => {
     for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
       try {
         counts[await copy(key)] += 1;

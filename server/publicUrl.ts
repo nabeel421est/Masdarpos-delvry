@@ -1,4 +1,6 @@
-/** رابط الموقع المنشور. اضبط PUBLIC_APP_URL عند الانتقال إلى النطاق الجديد. */
+/** رابط الموقع المنشور. على Render يُؤخذ تلقائياً؛ اضبط PUBLIC_APP_URL عند استخدام نطاق خاص. */
 export const PUBLIC_APP_URL = (
-  process.env.PUBLIC_APP_URL || "https://delivdash-fptcqsw5.manus.space"
+  process.env.PUBLIC_APP_URL ||
+  process.env.RENDER_EXTERNAL_URL ||
+  "http://localhost:3000"
 ).replace(/\/+$/, "");
