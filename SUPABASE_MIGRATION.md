@@ -6,7 +6,8 @@
 4. جرّب نقل البيانات: `MYSQL_SOURCE_URL=... node scripts/migrate-mysql-to-supabase.mjs` ثم أضف `--commit`.
 5. انسخ ملفات التخزين من Manus إلى الحاوية **بالمسارات نفسها**؛ الروابط `/manus-storage/...` تبقى صالحة. الأمر: `OLD_SITE_URL=... node scripts/copy-manus-files.mjs` يعرض القائمة، و`--commit` ينسخ. يكرَّر بأمان، ولا يستبدل الموجود.
 6. غيّر كلمة مرور المدير: `NEW_ADMIN_PASSWORD=... node scripts/set-admin-password.mjs`.
-7. اختبر: طلب، بيع نقدي، بيع آجل، إغلاق وردية، إرجاع، ودفع Tap في الوضع التجريبي.
+7. لتفعيل دخول الإدارة بحساب GitHub، اضبط متغيرات `GITHUB_*` و`ADMIN_GITHUB_USERS` كما في `.env.example`. الحسابات غير المذكورة تُرفض.
+8. اختبر: طلب، بيع نقدي، بيع آجل، إغلاق وردية، إرجاع، ودفع Tap في الوضع التجريبي.
 
 ## يوم الانتقال النهائي
 

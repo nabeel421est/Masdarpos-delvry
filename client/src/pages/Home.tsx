@@ -3,7 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
-import { Loader2, Lock, ShoppingBag, Truck, User } from "lucide-react";
+import { Github, Loader2, Lock, ShoppingBag, Truck, User } from "lucide-react";
 import AppLogo from "@/components/AppLogo";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -35,6 +35,18 @@ export default function Home() {
       toast.error(err.message || t("loginFailed"));
     },
   });
+
+  const githubLogin = trpc.auth.githubLoginEnabled.useQuery(undefined, {
+    staleTime: Infinity,
+  });
+
+  // رسالة الخطأ بعد العودة من GitHub
+  useEffect(() => {
+    const error = new URLSearchParams(window.location.search).get("githubError");
+    if (!error) return;
+    toast.error(t(error === "denied" ? "githubLoginDenied" : "githubLoginFailed"));
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [t]);
 
   // إذا كان مسجل دخول بالفعل، انتقل للوحة التحكم
   useEffect(() => {
@@ -118,6 +130,14 @@ export default function Home() {
                 )}
               </Button>
             </form>
+            {githubLogin.data && (
+              <Button asChild variant="outline" className="w-full h-11 text-base mt-3">
+                <a href="/api/auth/github">
+                  <Github className="h-4 w-4 me-2" />
+                  {t("loginWithGithub")}
+                </a>
+              </Button>
+            )}
           </CardContent>
         </Card>
 

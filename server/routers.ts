@@ -12,6 +12,7 @@ import {
   round3,
 } from "../shared/storePricing";
 import { getSessionCookieOptions } from "./_core/cookies";
+import { isGithubLoginEnabled } from "./githubLogin";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, t } from "./_core/trpc";
 import * as db from "./db";
@@ -2211,6 +2212,8 @@ const authRouter = router({
     ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
     return { success: true } as const;
   }),
+
+  githubLoginEnabled: publicProcedure.query(() => isGithubLoginEnabled()),
 
   // تسجيل دخول الإدارة (username/password) - بديل عن Manus OAuth
   adminLogin: publicProcedure
