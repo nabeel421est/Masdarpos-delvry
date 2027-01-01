@@ -1,0 +1,75 @@
+# Builds and checks the cPanel package, then puts it on the branch cpanel-build.
+# The host looks at that branch every few minutes (scripts/cpanel-update.sh), so
+# no password or key of the host is stored on GitHub.
+name: Update masdarpos.online
+
+on:
+  push:
+    branches: [main, claude/project-thread-vrotbz]
+    paths-ignore: ["docs/**", "**/*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cpanel
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: test
+          MARIADB_DATABASE: masdar
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: corepack enable && pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm build
+      - run: node scripts/build-cpanel.mjs "$RUNNER_TEMP/masdar.zip"
+        env:
+          BUILD_VERSION: ${{ github.sha }}
+      - name: Start the package the way the host does
+        run: |
+          mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
+          unzip -q "$RUNNER_TEMP/masdar.zip"
+          npm install --omit=dev --no-audit --no-fund
+          node app.cjs > "$RUNNER_TEMP/app.log" 2>&1 &
+          for i in $(seq 30); do
+            sleep 2
+            if curl -fsS localhost:3000/healthz | grep -q "$GITHUB_SHA"; then
+              for page in / /admin /masdar-pos /customer /driver; do curl -fsS -o /dev/null "localhost:3000$page"; done
+              exit 0
+            fi
+          done
+          cat "$RUNNER_TEMP/app.log"
+          exit 1
+        env:
+          DATABASE_URL: mysql://root:test@127.0.0.1:3306/masdar
+          INITIAL_ADMIN_PASSWORD: only-for-this-check
+          PORT: 3000
+      - name: Hand the package to the host
+        run: |
+          mkdir "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/out"
+          unzip -q "$RUNNER_TEMP/masdar.zip"
+          git init -q -b cpanel-build
+          git add -A -f
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+            commit -q -m "Package of $GITHUB_SHA"
+          git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" cpanel-build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

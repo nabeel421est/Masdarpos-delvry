@@ -2,7 +2,9 @@ import "dotenv/config";
 import { startInternalScheduler } from "../internalScheduler";
 import express from "express";
 import { createServer } from "http";
+import fs from "node:fs";
 import net from "net";
+import path from "node:path";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerGithubLoginRoutes } from "../githubLogin";
 import { registerOAuthRoutes } from "./oauth";
@@ -67,9 +69,16 @@ async function startServer() {
     next();
   });
 
-  // Unauthenticated readiness endpoint used by the published container.
+  // Unauthenticated readiness endpoint. The version is the commit that the
+  // package was built from, read at startup, so an updater can tell whether
+  // the new code is the one that is running.
+  const versionFile = path.resolve(import.meta.dirname, "..", "version.txt");
+  const version = fs.existsSync(versionFile)
+    ? fs.readFileSync(versionFile, "utf8").trim()
+    : undefined;
   app.get("/healthz", (_req, res) => {
-    res.status(200).json({ ok: true });
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json({ ok: true, version });
   });
 
   // Tap must receive a limited raw JSON body before the broader application parser.

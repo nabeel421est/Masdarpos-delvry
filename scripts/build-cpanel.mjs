@@ -35,8 +35,10 @@ fs.writeFileSync(
 fs.copyFileSync(path.join(root, "hosting/cpanel/app.cjs"), path.join(stage, "app.cjs"));
 for (const dir of ["dist", "drizzle"]) fs.cpSync(path.join(root, dir), path.join(stage, dir), { recursive: true });
 fs.mkdirSync(path.join(stage, "scripts"));
-for (const file of ["start.mjs", "copy-manus-files.mjs", "set-admin-password.mjs"])
+for (const file of ["start.mjs", "copy-manus-files.mjs", "set-admin-password.mjs", "cpanel-update.sh"])
   fs.copyFileSync(path.join(root, "scripts", file), path.join(stage, "scripts", file));
+// رقم النسخة يظهر في /healthz ليعرف السيرفر أن التحديث يعمل فعلاً.
+if (process.env.BUILD_VERSION) fs.writeFileSync(path.join(stage, "version.txt"), process.env.BUILD_VERSION);
 // مسارات الصور التي يشير إليها الكود، بدل إرسال الكود كله.
 const keys = new Set();
 for (const dir of ["client", "server"])
