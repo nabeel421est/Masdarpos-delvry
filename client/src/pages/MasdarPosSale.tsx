@@ -1718,6 +1718,7 @@ export default function MasdarPosSale() {
         </DialogContent>
       </Dialog>
       <BarcodeCameraScanner
+        keepCameraReady
         open={barcodeScannerOpen}
         onOpenChange={(open) => {
           setBarcodeScannerOpen(open);
@@ -1729,6 +1730,7 @@ export default function MasdarPosSale() {
         repeatDelayMs={barcodeCameraRepeatDelay}
       />
       <BarcodeCameraScanner
+        keepCameraReady
         open={customerScannerOpen}
         onOpenChange={setCustomerScannerOpen}
         onDetected={handleCustomerCardDetected}

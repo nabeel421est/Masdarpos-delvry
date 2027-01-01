@@ -9,7 +9,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { Camera, Keyboard, Loader2, ScanLine, ShieldCheck } from "lucide-react";
+import { isIos, openCamera, releaseCamera, turnOffCamera } from "@/lib/scannerCamera";
+import { Camera, Keyboard, Loader2, ScanLine } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 
 type BarcodeCameraScannerProps = {
@@ -24,31 +25,27 @@ type BarcodeCameraScannerProps = {
   continuous?: boolean;
   errorFeedbackEnabled?: boolean;
   repeatDelayMs?: number;
+  /** يبقي الكاميرا جاهزة على الآيفون بعد إغلاق القارئ حتى لا يعود طلب الإذن. */
+  keepCameraReady?: boolean;
 };
 
-type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable";
-const CAMERA_PERMISSION_KEY = "masdar-camera-permission-granted";
-const CAMERA_PERMISSION_VERSION = "2";
-
-// تبقى مفاتيح حالات الإذن التالية جزءاً من عقد القارئ: inventoryCameraPermissionTitle,
-// inventoryCameraPermissionHint, inventoryCameraEnable, inventoryCameraRetry.
-
+type CameraState = "starting" | "active" | "denied" | "unavailable";
 /**
  * قارئ باركود متجاوب يعتمد كاميرا الجهاز الخلفية عند توفرها.
- * يطلب الإذن من حدث نقر مباشر، وهو الشرط الذي تفرضه متصفحات الهاتف لإظهار نافذة السماح.
+ * تبدأ الكاميرا فور فتح القارئ. نافذة الإذن يعرضها النظام نفسه عند الحاجة، بلا خطوة إضافية من التطبيق.
  */
-export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, title, description, manualLabel, placeholder, useLabel, continuous = false, errorFeedbackEnabled = true, repeatDelayMs = 650 }: BarcodeCameraScannerProps) {
+export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, title, description, manualLabel, placeholder, useLabel, continuous = false, errorFeedbackEnabled = true, repeatDelayMs = 650, keepCameraReady = false }: BarcodeCameraScannerProps) {
   const { t, dir } = useLanguage();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const detectedHandlerRef = useRef(onDetected);
   const isOpenRef = useRef(open);
+  const wasOpenRef = useRef(false);
   const lastDetectedRef = useRef<{ barcode: string; at: number } | null>(null);
   const processingDetectionRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const [manualValue, setManualValue] = useState("");
-  const [cameraState, setCameraState] = useState<CameraState>("ready");
+  const [cameraState, setCameraState] = useState<CameraState>("starting");
   const [lastScanFeedback, setLastScanFeedback] = useState("");
   const [showPermissionHelp, setShowPermissionHelp] = useState(false);
 
@@ -57,8 +54,8 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
   const stopCamera = () => {
     controlsRef.current?.stop();
     controlsRef.current = null;
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    releaseCamera(keepCameraReady);
   };
 
   const triggerScanFeedback = (error = false) => {
@@ -99,28 +96,14 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
   useEffect(() => {
     isOpenRef.current = open;
     if (open) {
-      // لا نطلب الإذن لأول مرة من useEffect. نبدأ تلقائياً فقط إذا أكد
-      // المتصفح أن الإذن ما زال granted؛ وإلا يبقى زر السماح مرتبطاً بإيماءة المستخدم.
-      const permissionGranted = window.localStorage.getItem(CAMERA_PERMISSION_KEY) === CAMERA_PERMISSION_VERSION;
-      if (!permissionGranted) {
-        setCameraState("ready");
-      } else if (navigator.permissions?.query) {
-        void navigator.permissions.query({ name: "camera" as PermissionName }).then((permission) => {
-          if (!isOpenRef.current) return;
-          if (permission.state === "granted") void startCamera();
-          else if (permission.state === "denied") {
-            window.localStorage.removeItem(CAMERA_PERMISSION_KEY);
-            setCameraState("denied");
-          } else setCameraState("ready");
-        }).catch(() => void startCamera());
-      } else {
-        void startCamera();
-      }
-    }
-    if (!open) {
+      wasOpenRef.current = true;
+      void startCamera();
+    } else if (wasOpenRef.current) {
+      // قارئ لم يُفتح بعد لا يطفئ كاميرا أبقاها قارئ آخر جاهزة.
+      wasOpenRef.current = false;
       stopCamera();
       setManualValue("");
-      setCameraState("ready");
+      setCameraState("starting");
       setLastScanFeedback("");
       setShowPermissionHelp(false);
       lastDetectedRef.current = null;
@@ -128,9 +111,23 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
 
     return () => {
       if (!open) return;
+      isOpenRef.current = false;
       stopCamera();
     };
   }, [open]);
+
+  // عند قفل الهاتف أو الانتقال لتطبيق آخر تُطفأ الكاميرا، وتعود عند الرجوع والقارئ مفتوح.
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        controlsRef.current?.stop();
+        controlsRef.current = null;
+        turnOffCamera();
+      } else if (isOpenRef.current) void startCamera();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
 
   const startCamera = async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -143,47 +140,24 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
     }
     if (!videoRef.current || !isOpenRef.current) return;
 
-    stopCamera();
+    controlsRef.current?.stop();
+    controlsRef.current = null;
     setCameraState("starting");
 
     try {
-      // إذا كان الإذن محفوظاً، لا يظهر أي طلب جديد. عند أول استخدام فقط
-      // سيعرض المتصفح نافذة الإذن لأسباب أمنية لا يمكن للتطبيق تجاوزها.
-      if (navigator.permissions?.query) {
-        try {
-          const permission = await navigator.permissions.query({ name: "camera" as PermissionName });
-          if (permission.state === "granted") {
-            window.localStorage.setItem(CAMERA_PERMISSION_KEY, CAMERA_PERMISSION_VERSION);
-          } else if (permission.state === "denied") {
-            window.localStorage.removeItem(CAMERA_PERMISSION_KEY);
-            setCameraState("denied");
-            return;
-          }
-        } catch {
-          // Safari وبعض WebViews لا تدعم Permission API للكاميرا؛ نتابع
-          // بطلب getUserMedia المباشر من زر المستخدم.
-        }
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: "environment" },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-          frameRate: { ideal: 30, min: 15 },
-        },
-      });
-      streamRef.current = stream;
-      // لا نطلب إذناً جديداً عند فتح القارئ مرة أخرى؛ الاحتفاظ بالعلامة
-      // ينسجم مع إذن الموقع الذي يحفظه المتصفح أو ملف تعريف Electron.
-      window.localStorage.setItem(CAMERA_PERMISSION_KEY, CAMERA_PERMISSION_VERSION);
+      const stream = await openCamera();
       setShowPermissionHelp(false);
 
       const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
         import("@zxing/browser"),
         import("@zxing/library"),
       ]);
-      if (!isOpenRef.current || !videoRef.current) return;
+      const video = videoRef.current;
+      if (!isOpenRef.current || !video) {
+        releaseCamera(keepCameraReady);
+        return;
+      }
+      video.srcObject = stream;
 
       const hints = new Map([
         [DecodeHintType.POSSIBLE_FORMATS, [
@@ -200,9 +174,8 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
         delayBetweenScanAttempts: 45,
         delayBetweenScanSuccess: 0,
       });
-      const controls = await reader.decodeFromStream(
-        stream,
-        videoRef.current,
+      const controls = await reader.decodeFromVideoElement(
+        video,
         (result) => {
           const barcode = result?.getText().trim();
           if (!isOpenRef.current || !barcode) return;
@@ -223,7 +196,8 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
             window.setTimeout(() => setLastScanFeedback((current) => current === barcode ? "" : current), 700);
             return;
           }
-          stopCamera();
+          controlsRef.current?.stop();
+          controlsRef.current = null;
           processingDetectionRef.current = true;
           const detectionResult = detectedHandlerRef.current(barcode);
           processingDetectionRef.current = false;
@@ -250,7 +224,6 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
       setCameraState("active");
     } catch (error) {
       const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
-      if (denied) window.localStorage.removeItem(CAMERA_PERMISSION_KEY);
       setCameraState(denied ? "denied" : "unavailable");
     }
   };
@@ -282,9 +255,8 @@ export default function BarcodeCameraScanner({ open, onOpenChange, onDetected, t
             <video ref={videoRef} className="h-full w-full object-cover" muted playsInline autoPlay />
             {cameraState === "active" && <><div className={`pointer-events-none absolute inset-x-8 top-1/2 h-20 -translate-y-1/2 rounded-xl border-2 ${lastScanFeedback ? "border-emerald-200 shadow-[0_0_0_999px_rgba(16,185,129,.18),0_0_24px_6px_rgba(110,231,183,.9)]" : "border-emerald-300/90 shadow-[0_0_0_999px_rgba(15,23,42,.3)]"}`} /><div className="pointer-events-none absolute inset-x-12 top-1/2 h-px -translate-y-1/2 bg-emerald-300 shadow-[0_0_12px_3px_rgba(110,231,183,.8)]" />{continuous && lastScanFeedback ? <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-emerald-500/95 px-3 py-1 text-[11px] font-bold text-white shadow-lg" dir="ltr" aria-live="polite">✓ {lastScanFeedback}</span> : null}</>}
             {lastScanFeedback && !continuous ? <div className="absolute inset-0 grid place-items-center bg-emerald-500/25" role="status" aria-live="polite"><div className="rounded-2xl bg-emerald-500 px-5 py-3 text-center text-white shadow-[0_8px_30px_rgba(16,185,129,.45)]"><div className="text-2xl font-black">✓</div><p className="mt-1 text-sm font-bold">{dir === "rtl" ? "تمت قراءة الباركود" : "Barcode scanned"}</p><p className="mt-0.5 max-w-52 truncate font-mono text-[11px]" dir="ltr">{lastScanFeedback}</p></div></div> : null}
-            {cameraState === "ready" && <div className="absolute inset-0 grid place-items-center bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 px-6 text-center text-slate-100"><div><span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-400/15 text-emerald-200"><ShieldCheck className="h-6 w-6" /></span><p className="font-semibold">{t("inventoryCameraStarting")}</p><p className="mt-1 text-xs text-slate-300">{dir === "rtl" ? "اسمح بالكاميرا مرة واحدة لتعمل تلقائياً لاحقاً." : "Allow the camera once so it starts automatically next time."}</p><Button type="button" className="mt-3 bg-emerald-600 hover:bg-emerald-700" onClick={() => void startCamera()}><Camera className="me-2 h-4 w-4" />{dir === "rtl" ? "السماح بالكاميرا" : "Allow camera"}</Button></div></div>}
             {cameraState === "starting" && <div className="absolute inset-0 grid place-items-center bg-slate-950/75 text-white"><div className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />{t("inventoryCameraStarting")}</div></div>}
-            {(cameraState === "denied" || cameraState === "unavailable") && <div className="absolute inset-0 grid place-items-center bg-slate-950/90 px-6 text-center text-sm text-slate-100"><div><Camera className="mx-auto mb-2 h-7 w-7 text-amber-300" /><p className="font-medium">{cameraState === "denied" ? t("inventoryCameraDenied") : t("inventoryCameraUnavailable")}</p><p className="mt-1 text-xs leading-relaxed text-slate-300">{cameraState === "denied" ? t("inventoryCameraDeniedHint") : t("inventoryCameraUnavailableHint")}</p><div className="mt-3 flex flex-wrap justify-center gap-2"><Button type="button" variant="outline" className="border-slate-500 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={() => void startCamera()}>{t("inventoryCameraRetry")}</Button><Button type="button" variant="ghost" className="text-emerald-200 hover:bg-white/10 hover:text-emerald-100" onClick={() => setShowPermissionHelp((value) => !value)}>{dir === "rtl" ? "طريقة السماح" : "How to allow"}</Button></div>{showPermissionHelp ? <p className="mt-3 rounded-lg bg-white/10 p-2 text-[11px] leading-relaxed text-slate-200">{dir === "rtl" ? "افتح إعدادات الموقع أو إعدادات المتصفح، فعّل الكاميرا لهذا الموقع، ثم ارجع واضغط إعادة المحاولة. لا يستطيع الموقع تغيير صلاحية سبق حظرها تلقائياً." : "Open this site or browser settings, allow camera access, return here, and retry. A site cannot change a permission that was previously blocked."}</p> : null}</div></div>}
+            {(cameraState === "denied" || cameraState === "unavailable") && <div className="absolute inset-0 grid place-items-center bg-slate-950/90 px-6 text-center text-sm text-slate-100"><div><Camera className="mx-auto mb-2 h-7 w-7 text-amber-300" /><p className="font-medium">{cameraState === "denied" ? t("inventoryCameraDenied") : t("inventoryCameraUnavailable")}</p><p className="mt-1 text-xs leading-relaxed text-slate-300">{cameraState === "denied" ? t("inventoryCameraDeniedHint") : t("inventoryCameraUnavailableHint")}</p><div className="mt-3 flex flex-wrap justify-center gap-2"><Button type="button" variant="outline" className="border-slate-500 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={() => void startCamera()}>{t("inventoryCameraRetry")}</Button><Button type="button" variant="ghost" className="text-emerald-200 hover:bg-white/10 hover:text-emerald-100" onClick={() => setShowPermissionHelp((value) => !value)}>{dir === "rtl" ? "طريقة السماح" : "How to allow"}</Button></div>{showPermissionHelp ? <p className="mt-3 rounded-lg bg-white/10 p-2 text-[11px] leading-relaxed text-slate-200">{isIos() ? (dir === "rtl" ? "من إعدادات الآيفون: التطبيقات، ثم Safari، ثم الكاميرا، واختر «سماح». ثم ارجع واضغط إعادة المحاولة." : "In iPhone Settings: Apps, Safari, Camera, choose Allow. Then return here and retry.") : dir === "rtl" ? "افتح إعدادات الموقع أو إعدادات المتصفح، فعّل الكاميرا لهذا الموقع، ثم ارجع واضغط إعادة المحاولة. لا يستطيع الموقع تغيير صلاحية سبق حظرها تلقائياً." : "Open this site or browser settings, allow camera access, return here, and retry. A site cannot change a permission that was previously blocked."}</p> : null}</div></div>}
           </div>
 
           <form onSubmit={submitManual} className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">
