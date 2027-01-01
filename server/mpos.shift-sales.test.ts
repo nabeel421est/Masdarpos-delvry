@@ -21,8 +21,8 @@ describe("سجل مبيعات وردية MPos وترحيل الفواتير", ()
   });
 
   it("يُرحّل الفواتير مرة واحدة ضمن معاملة إغلاق الوردية", () => {
-    expect(schemaSource).toContain('postedAt: timestamp("postedAt", { withTimezone: true })');
-    expect(schemaSource).toContain('postedByAdminId: integer("postedByAdminId")');
+    expect(schemaSource).toContain('postedAt: timestamp("postedAt")');
+    expect(schemaSource).toContain('postedByAdminId: int("postedByAdminId")');
     expect(dbSource).toContain("db.transaction(async (tx)");
     expect(dbSource).toContain("set({ postedAt: closedAt, postedByAdminId: input.closedByAdminId })");
     expect(dbSource).toContain("isNull(posSales.postedAt)");
@@ -40,7 +40,7 @@ describe("سجل مبيعات وردية MPos وترحيل الفواتير", ()
     expect(dbSource).toContain("returnItems?: PosSaleReturnItemInput[]");
     expect(dbSource).toContain("returnStatus: isFull ? \"full\" : \"partial\"");
     expect(dbSource).toContain("deferredPaidAmount");
-    expect(schemaSource).toContain('["none", "partial", "full"]');
+    expect(schemaSource).toContain('returnStatus: mysqlEnum("returnStatus", ["none", "partial", "full"])');
     expect(schemaSource).toContain("returnedItemsJson: text(\"returnedItemsJson\")");
     expect(pageSource).toContain("<PdfPreviewDialog");
     expect(pageSource).toContain("عرض الفاتورة كاملة");

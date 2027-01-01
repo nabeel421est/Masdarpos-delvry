@@ -4,7 +4,6 @@ import {
   eq,
   gt,
   gte,
-  ilike,
   inArray,
   isNotNull,
   isNull,
@@ -124,7 +123,7 @@ export async function getDb() {
 export async function createTrialRequest(data: InsertTrialRequest) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(trialRequests).values(data).returning({ insertId: trialRequests.id });
+  const result = await db.insert(trialRequests).values(data);
   return { id: Number(result[0].insertId) };
 }
 
@@ -159,7 +158,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   await db
     .insert(users)
     .values(values)
-    .onConflictDoUpdate({ target: users.openId, set: updateSet });
+    .onDuplicateKeyUpdate({ set: updateSet });
 }
 
 export async function getUserByOpenId(openId: string) {
@@ -199,7 +198,7 @@ export async function getAdminById(id: number) {
 export async function createAdmin(data: InsertAdmin) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(admins).values(data).returning({ insertId: admins.id });
+  const result = await db.insert(admins).values(data);
   return result[0].insertId;
 }
 
@@ -297,11 +296,7 @@ export async function getAllDrivers() {
 export async function getActiveDrivers() {
   const db = await getDb();
   if (!db) return [];
-  return db
-    .select()
-    .from(drivers)
-    .where(eq(drivers.isActive, true))
-    .orderBy(drivers.id);
+  return db.select().from(drivers).where(eq(drivers.isActive, true));
 }
 
 export async function getDriverById(id: number) {
@@ -329,7 +324,7 @@ export async function getDriverByUsername(username: string) {
 export async function createDriver(data: InsertDriver) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(drivers).values(data).returning({ insertId: drivers.id });
+  const result = await db.insert(drivers).values(data);
   return result[0].insertId;
 }
 
@@ -370,7 +365,7 @@ export async function recordDriverLocationPoint(
     .select()
     .from(driverLocationHistory)
     .where(eq(driverLocationHistory.driverId, driverId))
-    .orderBy(desc(driverLocationHistory.recordedAt))
+    .orderBy(desc(driverLocationHistory.recordedAt), desc(driverLocationHistory.id))
     .limit(1);
   const now = Date.now();
   if (last.length > 0) {
@@ -413,7 +408,7 @@ export async function getDriverPath(driverId: number, sinceHours = 8) {
         gte(driverLocationHistory.recordedAt, since)
       )
     )
-    .orderBy(driverLocationHistory.recordedAt)
+    .orderBy(driverLocationHistory.recordedAt, driverLocationHistory.id)
     .limit(500);
   return rows;
 }
@@ -532,7 +527,7 @@ export async function getDriverDistanceReport(days = 7) {
     .from(driverLocationHistory)
     .innerJoin(drivers, eq(driverLocationHistory.driverId, drivers.id))
     .where(gte(driverLocationHistory.recordedAt, since))
-    .orderBy(driverLocationHistory.driverId, driverLocationHistory.recordedAt)
+    .orderBy(driverLocationHistory.driverId, driverLocationHistory.recordedAt, driverLocationHistory.id)
     .limit(20000);
 
   // تجميع: مندوب + يوم → مسافة مقطوعة
@@ -648,7 +643,7 @@ export async function getCustomerById(id: number) {
 export async function createCustomer(data: InsertCustomer) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(customers).values(data).returning({ insertId: customers.id });
+  const result = await db.insert(customers).values(data);
   return result[0].insertId;
 }
 
@@ -684,7 +679,7 @@ export async function upsertPhoneVerification(
   await db
     .insert(phoneVerifications)
     .values({ phone, code, expiresAt, attempts: 0, verified: false })
-    .onConflictDoUpdate({ target: phoneVerifications.phone,
+    .onDuplicateKeyUpdate({
       set: {
         code,
         expiresAt,
@@ -744,7 +739,7 @@ export async function upsertLoginOtp(
   await db
     .insert(loginOtps)
     .values({ phone, code, expiresAt, attempts: 0 })
-    .onConflictDoUpdate({ target: loginOtps.phone,
+    .onDuplicateKeyUpdate({
       set: { code, expiresAt, attempts: 0, createdAt: new Date() },
     });
 }
@@ -807,7 +802,7 @@ export async function listPendingPasswordResets() {
         gt(customers.resetCodeExpiresAt, new Date())
       )
     )
-    .orderBy(sql`${customers.resetCodeExpiresAt} desc nulls last`);
+    .orderBy(desc(customers.resetCodeExpiresAt));
 }
 
 // إلغاء رمز استرجاع معلق (من لوحة الإدارة)
@@ -914,7 +909,7 @@ export async function createCustomerAdminProfileAudit(
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(customerAdminProfileAudits).values(data).returning({ insertId: customerAdminProfileAudits.id });
+  const result = await db.insert(customerAdminProfileAudits).values(data);
   return Number(result[0].insertId);
 }
 
@@ -975,7 +970,7 @@ export async function getPosSaleByOfflineId(offlineId: string) {
 export async function createPosSale(data: InsertPosSale) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(posSales).values(data).returning({ insertId: posSales.id });
+  const result = await db.insert(posSales).values(data);
   return Number(result[0].insertId);
 }
 
@@ -983,7 +978,7 @@ export async function createPosSale(data: InsertPosSale) {
 export async function createPosSaleDraft(data: InsertPosSaleDraft) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(posSaleDrafts).values(data).returning({ insertId: posSaleDrafts.id });
+  const result = await db.insert(posSaleDrafts).values(data);
   return Number(result[0].insertId);
 }
 
@@ -1029,7 +1024,7 @@ export async function createPosSaleCancellationAudit(
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(posSaleCancellationAudits).values(data).returning({ insertId: posSaleCancellationAudits.id });
+  const result = await db.insert(posSaleCancellationAudits).values(data);
   return Number(result[0].insertId);
 }
 
@@ -1550,7 +1545,7 @@ export async function createDeferredPosSale(
     if (!customer || !customer.hasDeferredAccount) {
       throw new Error("لا يملك العميل المحدد حساب آجل مفعّل");
     }
-    const result = await tx.insert(posSales).values(data).returning({ insertId: posSales.id });
+    const result = await tx.insert(posSales).values(data);
     const balanceAfter =
       Number(customer.deferredBalance ?? 0) + Number(data.deferredAmount);
     await tx
@@ -1732,7 +1727,7 @@ export async function createOrGetTapPaymentAttempt(input: {
       expectedAmount: input.expectedAmount,
       currency: "BHD",
       status: "pending",
-    }).returning({ insertId: paymentTransactions.id });
+    });
     const [created] = await db
       .select()
       .from(paymentTransactions)
@@ -1841,7 +1836,7 @@ export async function finalizeVerifiedTapPaymentWebhook(input: {
         eq(paymentTransactions.providerChargeId, input.providerChargeId),
         isNull(paymentTransactions.webhookEventId)
       )
-    ).returning({ insertId: paymentTransactions.id });
+    );
   const after = await getTapPaymentAttempt(input.id);
   if (
     !after ||
@@ -1850,7 +1845,10 @@ export async function finalizeVerifiedTapPaymentWebhook(input: {
   ) {
     throw new Error("Payment webhook state could not be persisted");
   }
-  const affectedRows = updateResult.length;
+  const affectedRows = Number(
+    (updateResult as unknown as Array<{ affectedRows?: number }>)[0]
+      ?.affectedRows ?? 0
+  );
   if (affectedRows === 0) return { transaction: after, duplicate: true };
   return { transaction: after, duplicate: false };
 }
@@ -2188,7 +2186,7 @@ export async function getOrdersByDriver(driverId: number) {
 export async function createOrder(data: InsertOrder) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(orders).values(data).returning({ insertId: orders.id });
+  const result = await db.insert(orders).values(data);
   return result[0].insertId;
 }
 
@@ -2281,7 +2279,7 @@ export async function getOrderReassignments(orderId: number) {
     .select()
     .from(orderReassignments)
     .where(eq(orderReassignments.orderId, orderId))
-    .orderBy(desc(orderReassignments.createdAt));
+    .orderBy(desc(orderReassignments.createdAt), desc(orderReassignments.id));
   if (rows.length === 0) return [];
   const driverIds = Array.from(
     new Set(
@@ -2328,7 +2326,7 @@ export async function getDelayedAcceptedOrders(delayMinutes = 15) {
     .where(
       and(eq(orders.status, "accepted"), lte(orders.acceptedAt, threshold))
     )
-    .orderBy(sql`${orders.acceptedAt} asc nulls first`);
+    .orderBy(orders.acceptedAt);
   if (rows.length === 0) return [];
   const driverIds = Array.from(
     new Set(rows.map(r => r.driverId).filter((v): v is number => v !== null))
@@ -2546,8 +2544,8 @@ export async function createConversationMessage(data: {
     senderId: data.senderId ?? null,
     senderName: data.senderName ?? null,
     body: data.body,
-  }).returning({ insertId: conversationMessages.id });
-  return result[0].insertId;
+  });
+  return (result as unknown as [{ insertId: number }])[0].insertId;
 }
 
 // جلب محادثة مندوب محدد (الأقدم أولاً لعرضها كفقاعات)
@@ -2824,7 +2822,7 @@ export async function getPaymentReport() {
     .select()
     .from(orders)
     .where(eq(orders.status, "delivered"))
-    .orderBy(sql`${orders.deliveredAt} desc nulls last`);
+    .orderBy(desc(orders.deliveredAt));
   const map = new Map<
     string,
     {
@@ -2916,7 +2914,7 @@ export async function setAppSetting(key: string, value: string) {
   await db
     .insert(appSettings)
     .values({ settingKey: key, settingValue: value })
-    .onConflictDoUpdate({ target: appSettings.settingKey, set: { settingValue: value } });
+    .onDuplicateKeyUpdate({ set: { settingValue: value } });
 }
 
 const AUTO_PURCHASE_ORDERS_SETTING_KEY = "auto_purchase_orders_enabled";
@@ -3000,7 +2998,7 @@ export async function saveTaxSettings(input: {
       .where(eq(taxSettings.id, existing.id));
     return existing.id;
   }
-  const result = await db.insert(taxSettings).values(values).returning({ insertId: taxSettings.id });
+  const result = await db.insert(taxSettings).values(values);
   return Number(result[0].insertId);
 }
 
@@ -3434,7 +3432,7 @@ export async function createTaxPayment(input: {
     ...input,
     paymentReference: input.paymentReference?.trim() || null,
     notes: input.notes?.trim() || null,
-  }).returning({ insertId: taxPayments.id });
+  });
   return Number(result[0].insertId);
 }
 
@@ -3452,7 +3450,7 @@ export async function createTaxDeclaration(input: {
   if (!db) throw new Error("Database not available");
   const result = await db
     .insert(taxDeclarations)
-    .values({ ...input, reference: input.reference?.trim() || null }).returning({ insertId: taxDeclarations.id });
+    .values({ ...input, reference: input.reference?.trim() || null });
   return Number(result[0].insertId);
 }
 
@@ -3612,7 +3610,7 @@ export async function savePosTerminalSettings(input: {
         settingsJson: input.settingsJson,
         updatedByAdminId: input.updatedByAdminId,
       })
-      .onConflictDoUpdate({ target: posTerminalSettings.terminalId,
+      .onDuplicateKeyUpdate({
         set: {
           settingsJson: input.settingsJson,
           updatedByAdminId: input.updatedByAdminId,
@@ -3720,8 +3718,8 @@ export async function closePosCashRegisterShift(input: {
           eq(posCashRegisterShifts.terminalId, input.terminalId),
           eq(posCashRegisterShifts.status, "open")
         )
-      ).returning({ insertId: posCashRegisterShifts.id });
-    if (shiftResult.length !== 1)
+      );
+    if (Number(shiftResult[0].affectedRows ?? 0) !== 1)
       throw new Error("وردية نقاط البيع غير مفتوحة أو تم إغلاقها مسبقاً");
     const salesResult = await tx
       .update(posSales)
@@ -3732,8 +3730,8 @@ export async function closePosCashRegisterShift(input: {
           eq(posSales.shiftId, input.shiftId),
           isNull(posSales.postedAt)
         )
-      ).returning({ insertId: posSales.id });
-    return salesResult.length;
+      );
+    return Number(salesResult[0].affectedRows ?? 0);
   });
   return {
     openShift: await getOpenPosCashRegisterShift(input.terminalId),
@@ -3821,7 +3819,7 @@ export async function listPosCashRegisterShiftArchive(
     .from(posCashRegisterShifts)
     .where(and(...conditions))
     .orderBy(
-      sql`${posCashRegisterShifts.closedAt} desc nulls last`,
+      desc(posCashRegisterShifts.closedAt),
       desc(posCashRegisterShifts.id)
     )
     .limit(Math.min(Math.max(filters.limit ?? 100, 1), 250));
@@ -4125,9 +4123,9 @@ export async function replaceBannerSlides(
     } else {
       const result = await db
         .insert(bannerSlides)
-        .values({ ...values, audience }).returning({ insertId: bannerSlides.id });
+        .values({ ...values, audience });
       const newId = Number(
-        result[0]?.insertId ?? 0
+        (result as unknown as [{ insertId: number }])[0]?.insertId ?? 0
       );
       if (newId) keptIds.add(newId);
     }
@@ -4195,9 +4193,9 @@ export async function archiveOldDeliveredOrders(days = 90) {
         eq(orders.status, "delivered"),
         lte(orders.deliveredAt, cutoff)
       )
-    ).returning({ insertId: orders.id });
+    );
   const affected =
-    result.length;
+    (result as unknown as [{ affectedRows?: number }])[0]?.affectedRows ?? 0;
   return { archived: affected };
 }
 
@@ -4606,7 +4604,7 @@ export async function deleteDriverById(driverId: number) {
 export async function createRating(data: InsertRating) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(ratings).values(data).returning({ insertId: ratings.id });
+  const result = await db.insert(ratings).values(data);
   return result[0].insertId;
 }
 
@@ -4631,7 +4629,7 @@ export async function getUnratedDeliveredOrder(customerId: number) {
     .where(
       and(eq(orders.customerId, customerId), eq(orders.status, "delivered"))
     )
-    .orderBy(sql`${orders.deliveredAt} desc nulls last`)
+    .orderBy(desc(orders.deliveredAt))
     .limit(1);
   const order = delivered[0];
   if (!order || !order.driverId) return undefined;
@@ -4784,7 +4782,7 @@ export async function getMainBranch() {
 export async function createBranch(data: InsertBranch) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(branches).values(data).returning({ insertId: branches.id });
+  const result = await db.insert(branches).values(data);
   return result[0].insertId;
 }
 
@@ -4840,7 +4838,7 @@ export async function getActiveOrdersReport(driverId?: number) {
     .leftJoin(drivers, eq(orders.driverId, drivers.id))
     .leftJoin(customers, eq(orders.customerId, customers.id))
     .where(and(...conditions))
-    .orderBy(sql`${orders.acceptedAt} asc nulls first`);
+    .orderBy(orders.acceptedAt);
   return rows;
 }
 
@@ -4906,7 +4904,7 @@ export async function getDeliveryResponseMonitoringReport(
     .where(
       and(inArray(orders.status, ["accepted", "in_delivery"]), ...reportFilters)
     )
-    .orderBy(sql`${orders.acceptedAt} asc nulls first`);
+    .orderBy(orders.acceptedAt);
   const driverRows = await db
     .select({
       id: drivers.id,
@@ -5008,7 +5006,7 @@ export async function createWhatsappInvoiceSendLog(data: {
     customerPhone: data.customerPhone ?? null,
     status: data.status ?? "initiated",
     adminId: data.adminId ?? null,
-  }).returning({ insertId: whatsappInvoiceSendLogs.id });
+  });
   return Number(result[0].insertId);
 }
 
@@ -5046,7 +5044,7 @@ export async function createWhatsappMessageTemplate(data: {
   const result = await db.insert(whatsappMessageTemplates).values({
     ...data,
     isActive: data.isActive ?? true,
-  }).returning({ insertId: whatsappMessageTemplates.id });
+  });
   return Number(result[0].insertId);
 }
 
@@ -5132,7 +5130,7 @@ export async function getDailyDriverResponseStats(days = 14) {
       day: dayExpression.as("day"),
       responseCount: sql<number>`COUNT(*)`.as("responseCount"),
       averageResponseMinutes:
-        sql<number>`AVG(EXTRACT(EPOCH FROM (${orders.acceptedAt} - ${orders.createdAt})) / 60)`.as(
+        sql<number>`AVG(TIMESTAMPDIFF(SECOND, ${orders.createdAt}, ${orders.acceptedAt}) / 60)`.as(
           "averageResponseMinutes"
         ),
     })
@@ -5275,8 +5273,8 @@ export async function findStoreProductIdentityConflict(input: {
 export async function createStoreProduct(data: InsertStoreProduct) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(storeProducts).values(data).returning({ insertId: storeProducts.id });
-  return result[0].insertId;
+  const result = await db.insert(storeProducts).values(data);
+  return (result as unknown as [{ insertId: number }])[0].insertId;
 }
 
 export type BulkStoreProductImportRow = Pick<InsertStoreProduct,
@@ -5631,8 +5629,8 @@ export async function addInventoryMovement(data: InventoryMovementRecord) {
     referenceId: data.referenceId ?? null,
     note: data.note ?? null,
     performedByAdminId: data.performedByAdminId ?? null,
-  }).returning({ insertId: inventoryMovements.id });
-  return result[0].insertId;
+  });
+  return (result as unknown as [{ insertId: number }])[0].insertId;
 }
 
 /** ملخص الأصناف مع آخر حركة مسجلة، ويُبقي NULL دالاً على مخزون غير محدود. */
@@ -5717,7 +5715,7 @@ export async function getExternalInventoryAudit(filters?: { search?: string; fro
   if (filters?.to) conditions.push(lte(inventoryMovements.createdAt, filters.to));
   if (filters?.search?.trim()) {
     const term = `%${filters.search.trim()}%`;
-    conditions.push(or(ilike(storeProducts.name, term), ilike(storeProducts.productCode, term), ilike(storeProducts.barcode, term), ilike(inventoryMovements.note, term)));
+    conditions.push(or(like(storeProducts.name, term), like(storeProducts.productCode, term), like(storeProducts.barcode, term), like(inventoryMovements.note, term)));
   }
   const query = db.select({ id: inventoryMovements.id, productId: inventoryMovements.productId, productName: storeProducts.name, productCode: storeProducts.productCode, barcode: storeProducts.barcode, movementType: inventoryMovements.movementType, quantity: inventoryMovements.quantity, quantityBefore: inventoryMovements.quantityBefore, quantityAfter: inventoryMovements.quantityAfter, referenceType: inventoryMovements.referenceType, referenceId: inventoryMovements.referenceId, note: inventoryMovements.note, createdAt: inventoryMovements.createdAt }).from(inventoryMovements).leftJoin(storeProducts, eq(inventoryMovements.productId, storeProducts.id)).where(and(...conditions)).orderBy(desc(inventoryMovements.createdAt), desc(inventoryMovements.id));
   return filters?.limit ? query.limit(filters.limit) : query;
@@ -5802,9 +5800,9 @@ export async function adjustStoreStock(data: {
       referenceType: data.referenceType ?? "manual_adjustment",
       note: data.note ?? null,
       performedByAdminId: data.adminId ?? null,
-    }).returning({ insertId: inventoryMovements.id });
+    });
     return {
-      movementId: result[0].insertId,
+      movementId: (result as unknown as [{ insertId: number }])[0].insertId,
       quantityBefore,
       quantityAfter,
       quantityChange: actualChange,
@@ -5853,9 +5851,9 @@ export async function setInventoryCount(data: {
       referenceType: data.referenceType ?? "stock_count",
       note: data.note ?? null,
       performedByAdminId: data.adminId ?? null,
-    }).returning({ insertId: inventoryMovements.id });
+    });
     return {
-      movementId: result[0].insertId,
+      movementId: (result as unknown as [{ insertId: number }])[0].insertId,
       quantityBefore,
       quantityAfter,
       quantityChange,
@@ -5990,8 +5988,8 @@ export async function createPurchaseOrder(data: PurchaseOrderInput) {
       notes: data.notes?.trim() || null,
       totalQuantity,
       createdByAdminId: data.createdByAdminId ?? null,
-    }).returning({ insertId: purchaseOrders.id });
-    const id = result[0].insertId;
+    });
+    const id = (result as unknown as [{ insertId: number }])[0].insertId;
     await tx.insert(purchaseOrderItems).values(
       data.items.map(item => ({
         purchaseOrderId: id,
@@ -6144,8 +6142,7 @@ export async function receivePurchaseOrder(
     const items = await tx
       .select()
       .from(purchaseOrderItems)
-      .where(eq(purchaseOrderItems.purchaseOrderId, id))
-      .orderBy(purchaseOrderItems.id);
+      .where(eq(purchaseOrderItems.purchaseOrderId, id));
     if (items.length === 0) throw new Error("لا يحتوي أمر التوريد على بنود");
     const requested = new Map((requestedItems ?? items.map(item => ({ itemId: item.id, quantity: item.quantity - item.receivedQuantity }))).map(item => [item.itemId, item.quantity]));
     if (requested.size !== (requestedItems ?? items).length) throw new Error("لا يمكن تكرار بند الاستلام");
@@ -6258,7 +6255,7 @@ export async function getPurchaseOrderReport(from?: Date | null, to?: Date | nul
   if (to) conditions.push(lte(purchaseOrders.createdAt, to));
   const ordersRows = await db.select().from(purchaseOrders).where(conditions.length ? and(...conditions) : undefined);
   const ids = ordersRows.map(order => order.id);
-  const itemRows = ids.length ? await db.select().from(purchaseOrderItems).where(inArray(purchaseOrderItems.purchaseOrderId, ids)).orderBy(purchaseOrderItems.id) : [];
+  const itemRows = ids.length ? await db.select().from(purchaseOrderItems).where(inArray(purchaseOrderItems.purchaseOrderId, ids)) : [];
   const valueByOrder = new Map<number, number>();
   for (const item of itemRows) valueByOrder.set(item.purchaseOrderId, (valueByOrder.get(item.purchaseOrderId) ?? 0) + Number(item.unitCost ?? 0) * item.quantity);
   const totals = { all: ordersRows.length, draft: 0, sent: 0, confirmed: 0, partiallyReceived: 0, received: 0, cancelled: 0, quantity: ordersRows.reduce((sum, order) => sum + order.totalQuantity, 0), value: 0 };
@@ -6478,8 +6475,8 @@ export async function getActiveStoreCategories() {
 export async function createStoreCategory(data: InsertStoreCategory) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(storeCategories).values(data).returning({ insertId: storeCategories.id });
-  return result[0].insertId;
+  const result = await db.insert(storeCategories).values(data);
+  return (result as unknown as [{ insertId: number }])[0].insertId;
 }
 
 export async function updateStoreCategory(
@@ -6532,8 +6529,8 @@ export async function getCouponByCode(code: string) {
 export async function createCoupon(data: typeof coupons.$inferInsert) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(coupons).values(data).returning({ insertId: coupons.id });
-  return result[0].insertId;
+  const result = await db.insert(coupons).values(data);
+  return (result as unknown as [{ insertId: number }])[0].insertId;
 }
 
 export async function updateCoupon(
@@ -6671,7 +6668,7 @@ export async function createDeliveryZone(data: {
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(deliveryZones).values(data).returning({ insertId: deliveryZones.id });
+  const result = await db.insert(deliveryZones).values(data);
   return result[0].insertId;
 }
 
@@ -6834,7 +6831,7 @@ export async function getApprovalAuditLog(opts?: {
     .leftJoin(customers, eq(orders.customerId, customers.id))
     .leftJoin(admins, eq(orders.approvedBy, admins.id))
     .where(conditions)
-    .orderBy(sql`${orders.approvedAt} desc nulls last`)
+    .orderBy(desc(orders.approvedAt))
     .limit(limit);
 }
 
@@ -6918,10 +6915,10 @@ export async function listRecentTapPaymentTransactions(
     const term = `%${search.slice(0, 100)}%`;
     conditions.push(
       or(
-        ilike(paymentTransactions.orderNumber, term),
-        ilike(paymentTransactions.providerChargeId, term),
-        ilike(paymentTransactions.failureCode, term),
-        ilike(paymentTransactions.failureMessage, term)
+        like(paymentTransactions.orderNumber, term),
+        like(paymentTransactions.providerChargeId, term),
+        like(paymentTransactions.failureCode, term),
+        like(paymentTransactions.failureMessage, term)
       )!
     );
   }

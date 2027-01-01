@@ -2,7 +2,7 @@ import type { Express, NextFunction, Request, Response } from "express";
 import express from "express";
 import * as bcrypt from "bcryptjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gte, gt, ilike, inArray, isNotNull, isNull, like, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, gt, inArray, isNotNull, isNull, like, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as db from "./db";
 import {
@@ -99,7 +99,7 @@ export async function createIntegrationApiKey(input: { name: string; scopes: str
   const result = await database.insert(integrationApiKeys).values({
     name: input.name.trim(), keyPrefix, keyHash: hashApiKey(raw),
     scopes: JSON.stringify(input.scopes), expiresAt: input.expiresAt ?? null,
-  }).returning({ insertId: integrationApiKeys.id });
+  });
   return { id: Number(result[0].insertId), name: input.name.trim(), key: raw, keyPrefix, scopes: input.scopes, expiresAt: input.expiresAt ?? null };
 }
 export async function listIntegrationApiKeys() {
@@ -145,7 +145,7 @@ export async function listIntegrationApiLogs(filters?: { search?: string; status
   if (dateCondition) conditions.push(dateCondition);
   if (filters?.v2Only) conditions.push(like(integrationApiLogs.route, "/api/v2/%"));
   if (filters?.mcpOnly) conditions.push(like(integrationApiLogs.route, "/api/mcp%"));
-  if (filters?.search?.trim()) { const term = `%${filters.search.trim()}%`; conditions.push(or(ilike(integrationApiLogs.route, term), ilike(integrationApiLogs.requestId, term), ilike(integrationApiKeys.name, term))); }
+  if (filters?.search?.trim()) { const term = `%${filters.search.trim()}%`; conditions.push(or(like(integrationApiLogs.route, term), like(integrationApiLogs.requestId, term), like(integrationApiKeys.name, term))); }
   return database.select({ id: integrationApiLogs.id, requestId: integrationApiLogs.requestId, apiKeyId: integrationApiLogs.apiKeyId, apiKeyName: integrationApiKeys.name, method: integrationApiLogs.method, route: integrationApiLogs.route, scope: integrationApiLogs.scope, statusCode: integrationApiLogs.statusCode, recordsReturned: integrationApiLogs.recordsReturned, errorCode: integrationApiLogs.errorCode, createdAt: integrationApiLogs.createdAt }).from(integrationApiLogs).leftJoin(integrationApiKeys, eq(integrationApiLogs.apiKeyId, integrationApiKeys.id)).where(conditions.length ? and(...conditions) : undefined).orderBy(desc(integrationApiLogs.createdAt), desc(integrationApiLogs.id)).limit(Math.min(Math.max(filters?.limit ?? 100, 1), 500));
 }
 export async function createMcpWriteRequest(input: { apiKeyId: number; requestId: string; operation: string; scope: string; payload: unknown }) {
@@ -154,7 +154,7 @@ export async function createMcpWriteRequest(input: { apiKeyId: number; requestId
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
   const [existing] = await database.select().from(mcpWriteRequests).where(eq(mcpWriteRequests.requestId, input.requestId)).limit(1);
   if (existing) return existing;
-  const result = await database.insert(mcpWriteRequests).values({ apiKeyId: input.apiKeyId, requestId: input.requestId, operation: input.operation, scope: input.scope, payload: JSON.stringify(input.payload), expiresAt }).returning({ insertId: mcpWriteRequests.id });
+  const result = await database.insert(mcpWriteRequests).values({ apiKeyId: input.apiKeyId, requestId: input.requestId, operation: input.operation, scope: input.scope, payload: JSON.stringify(input.payload), expiresAt });
   const [created] = await database.select().from(mcpWriteRequests).where(eq(mcpWriteRequests.id, Number(result[0].insertId))).limit(1);
   return created;
 }
@@ -346,7 +346,7 @@ export function registerExternalApiRoutes(app: Express) {
         return { status: 200, body: { ok: true, data: { id: existing.id, created: false, updated: true }, meta: { idempotencyKey: req.header("idempotency-key") } } };
       }
       const passwordHash = await bcrypt.hash(randomUUID(), 10);
-      const result = await database.insert(customers).values({ ...values, passwordHash }).returning({ insertId: customers.id });
+      const result = await database.insert(customers).values({ ...values, passwordHash });
       return { status: 201, body: { ok: true, data: { id: Number(result[0].insertId), created: true, updated: false }, meta: { idempotencyKey: req.header("idempotency-key") } } };
     });
   });
@@ -371,7 +371,7 @@ export function registerExternalApiRoutes(app: Express) {
         await database.update(storeProducts).set(values).where(eq(storeProducts.id, existing.id));
         return { status: 200, body: { ok: true, data: { id: existing.id, created: false, updated: true }, meta: { idempotencyKey: req.header("idempotency-key") } } };
       }
-      const result = await database.insert(storeProducts).values(values).returning({ insertId: storeProducts.id });
+      const result = await database.insert(storeProducts).values(values);
       return { status: 201, body: { ok: true, data: { id: Number(result[0].insertId), created: true, updated: false }, meta: { idempotencyKey: req.header("idempotency-key") } } };
     });
   });
@@ -420,7 +420,7 @@ export function registerExternalApiRoutes(app: Express) {
     const database = await db.getDb(); if (!database) return failure(res, 503, "DATABASE_UNAVAILABLE", "Database unavailable");
     const since = updatedSince(req); const orderConditions = since ? [gt(purchaseOrders.updatedAt, since)] : [];
     const ordersList = await database.select().from(purchaseOrders).where(orderConditions.length ? and(...orderConditions) : undefined).orderBy(purchaseOrders.updatedAt, purchaseOrders.id).limit(queryLimit(req));
-    const items = ordersList.length ? await database.select().from(purchaseOrderItems).where(inArray(purchaseOrderItems.purchaseOrderId, ordersList.map(order => order.id))).orderBy(purchaseOrderItems.id) : [];
+    const items = ordersList.length ? await database.select().from(purchaseOrderItems).where(inArray(purchaseOrderItems.purchaseOrderId, ordersList.map(order => order.id))) : [];
     success(res, { orders: ordersList, items }, ordersList.length ? ordersList[ordersList.length - 1].updatedAt : null);
   });
   router.post("/purchases", requireScope("write:purchases"), async (req, res) => {
@@ -445,7 +445,7 @@ export function registerExternalApiRoutes(app: Express) {
       const duplicateConditions = [eq(storeProductSuppliers.productId, input.productId), eq(storeProductSuppliers.supplierName, input.supplierName), input.phone ? eq(storeProductSuppliers.phone, input.phone) : isNull(storeProductSuppliers.phone), input.supplierCode ? eq(storeProductSuppliers.supplierCode, input.supplierCode) : isNull(storeProductSuppliers.supplierCode)];
       const [existing] = await database.select({ id: storeProductSuppliers.id }).from(storeProductSuppliers).where(and(...duplicateConditions)).limit(1);
       if (existing) return { status: 200, body: { ok: true, data: { id: existing.id, created: false, duplicate: true }, meta: { idempotencyKey: req.header("idempotency-key") } } };
-      const result = await database.insert(storeProductSuppliers).values({ productId: input.productId, supplierName: input.supplierName, phone: input.phone ?? null, supplierCode: input.supplierCode ?? null, notes: input.notes ?? null, isPrimary: input.isPrimary ?? false }).returning({ insertId: storeProductSuppliers.id });
+      const result = await database.insert(storeProductSuppliers).values({ productId: input.productId, supplierName: input.supplierName, phone: input.phone ?? null, supplierCode: input.supplierCode ?? null, notes: input.notes ?? null, isPrimary: input.isPrimary ?? false });
       return { status: 201, body: { ok: true, data: { id: Number(result[0].insertId), created: true, duplicate: false }, meta: { idempotencyKey: req.header("idempotency-key") } } };
     });
   });

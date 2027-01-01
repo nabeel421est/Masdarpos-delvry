@@ -40,7 +40,7 @@ beforeAll(async () => {
 afterAll(async () => {
   server.close();
   const dbi = await (db as any).getDb();
-  await dbi.execute(`DELETE FROM sessions WHERE "userId" = ${adminId} AND "userType" = 'admin'`);
+  await dbi.execute(`DELETE FROM sessions WHERE userId = ${adminId} AND userType = 'admin'`);
   await dbi.execute(`DELETE FROM admins WHERE id = ${adminId}`);
 });
 

@@ -16,7 +16,7 @@ const { metafile } = await build({
   entryPoints: [path.join(root, "server/_core/index.ts")],
   bundle: true, platform: "node", format: "esm", packages: "external", write: false, metafile: true,
 });
-const names = new Set(["pg", "bcryptjs", "drizzle-orm", "dotenv"]);
+const names = new Set(["mysql2", "bcryptjs", "drizzle-orm", "dotenv"]);
 for (const file of Object.values(metafile.outputs))
   for (const { path: id, external } of file.imports) {
     const name = id.split("/").slice(0, id.startsWith("@") ? 2 : 1).join("/");

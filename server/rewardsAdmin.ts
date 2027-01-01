@@ -11,7 +11,7 @@ export async function createRewardProgram(data: typeof rewardPrograms.$inferInse
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db.update(rewardPrograms).set({ isActive: false });
-  const result = await db.insert(rewardPrograms).values(data).returning({ insertId: rewardPrograms.id });
+  const result = await db.insert(rewardPrograms).values(data);
   return Number(result[0].insertId);
 }
 export async function updateRewardProgram(id: number, data: Partial<typeof rewardPrograms.$inferInsert>) {

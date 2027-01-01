@@ -1,12 +1,12 @@
 {
   "version": "7",
-  "dialect": "postgresql",
+  "dialect": "mysql",
   "entries": [
     {
       "idx": 0,
-      "version": "7",
-      "when": 1798791353528,
-      "tag": "0000_supabase_baseline",
+      "version": "5",
+      "when": 1798808524215,
+      "tag": "0000_mysql_baseline",
       "breakpoints": true
     }
   ]

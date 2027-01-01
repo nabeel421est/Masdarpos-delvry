@@ -179,6 +179,9 @@ importers:
       lucide-react:
         specifier: ^0.453.0
         version: 0.453.0(react@19.2.1)
+      mysql2:
+        specifier: ^3.15.1
+        version: 3.15.1
       nanoid:
         specifier: ^5.1.16
         version: 5.1.16
@@ -188,9 +191,6 @@ importers:
       pdfmake:
         specifier: ^0.3.11
         version: 0.3.11
-      pg:
-        specifier: ^8.23.1
-        version: 8.23.1
       pino:
         specifier: ^10.4.0
         version: 10.4.0
@@ -276,9 +276,6 @@ importers:
       '@types/pdfmake':
         specifier: ^0.3.3
         version: 0.3.3
-      '@types/pg':
-        specifier: ^8.23.1
-        version: 8.23.1
       '@types/qrcode':
         specifier: ^1.5.6
         version: 1.5.6
@@ -312,9 +309,6 @@ importers:
       esbuild:
         specifier: ^0.25.0
         version: 0.25.10
-      mysql2:
-        specifier: 3.15.1
-        version: 3.15.1
       pnpm:
         specifier: ^10.34.4
         version: 10.34.4
@@ -8673,6 +8667,7 @@ snapshots:
       '@types/node': 24.19.2
       pg-protocol: 1.16.1
       pg-types: 2.2.0
+    optional: true
 
   '@types/qrcode@1.5.6':
     dependencies:
@@ -11331,15 +11326,19 @@ snapshots:
   pg-cloudflare@1.4.1:
     optional: true
 
-  pg-connection-string@2.14.1: {}
+  pg-connection-string@2.14.1:
+    optional: true
 
-  pg-int8@1.0.1: {}
+  pg-int8@1.0.1:
+    optional: true
 
   pg-pool@3.14.0(pg@8.23.1):
     dependencies:
       pg: 8.23.1
+    optional: true
 
-  pg-protocol@1.16.1: {}
+  pg-protocol@1.16.1:
+    optional: true
 
   pg-types@2.2.0:
     dependencies:
@@ -11348,6 +11347,7 @@ snapshots:
       postgres-bytea: 1.0.1
       postgres-date: 1.0.7
       postgres-interval: 1.2.0
+    optional: true
 
   pg@8.23.1:
     dependencies:
@@ -11358,10 +11358,12 @@ snapshots:
       pgpass: 1.0.5
     optionalDependencies:
       pg-cloudflare: 1.4.1
+    optional: true
 
   pgpass@1.0.5:
     dependencies:
       split2: 4.2.0
+    optional: true
 
   picocolors@1.1.1: {}
 
@@ -11464,15 +11466,19 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.1
 
-  postgres-array@2.0.0: {}
+  postgres-array@2.0.0:
+    optional: true
 
-  postgres-bytea@1.0.1: {}
+  postgres-bytea@1.0.1:
+    optional: true
 
-  postgres-date@1.0.7: {}
+  postgres-date@1.0.7:
+    optional: true
 
   postgres-interval@1.2.0:
     dependencies:
       xtend: 4.0.2
+    optional: true
 
   postject@1.0.0-alpha.6:
     dependencies:
@@ -12634,7 +12640,8 @@ snapshots:
     dependencies:
       sax: 1.6.1
 
-  xtend@4.0.2: {}
+  xtend@4.0.2:
+    optional: true
 
   y18n@4.0.3: {}
 

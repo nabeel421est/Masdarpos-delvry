@@ -10,8 +10,10 @@ const defaults = {
   CPANEL_APP: "1",
   PUBLIC_APP_URL: "https://masdarpos.online",
   SUPABASE_URL: "https://pgvahvwusysgwhkqkfzx.supabase.co",
-  SUPABASE_REGION: "ap-south-1",
   SUPABASE_STORAGE_BUCKET: "masdar-files",
+  // قاعدة MySQL داخل الاستضافة نفسها، لأن الاستضافة تمنع الاتصال بقواعد خارجية.
+  DB_NAME: "masdpmep_masdar",
+  DB_USER: "masdpmep_masdar",
   DATABASE_POOL_MAX: "4",
   OLD_SITE_URL: "https://delivdash-fptcqsw5.manus.space",
   INTERNAL_SCHEDULER_ENABLED: "false",
@@ -33,15 +35,16 @@ if (!process.env.JWT_SECRET) {
 
 import("./scripts/start.mjs").catch(error => {
   console.error("[cPanel]", error);
-  const missing = ["SUPABASE_DB_PASSWORD", "SUPABASE_SECRET_KEY", "INITIAL_ADMIN_PASSWORD"].filter(
-    key => !process.env[key]
+  const missing = ["DB_PASSWORD", "SUPABASE_SECRET_KEY", "INITIAL_ADMIN_PASSWORD"].filter(
+    key => !process.env[key] && !(key === "DB_PASSWORD" && process.env.SUPABASE_DB_PASSWORD)
   );
   const text = String(error && error.message);
+  const code = `${(error && error.code) || ""} `;
   let reason = "راجع ملف stderr.log في مجلد التطبيق.";
   if (missing.length) reason = `أضف هذه المتغيرات في Setup Node.js App: ${missing.join("، ")}`;
-  else if (/password authentication|SASL/i.test(text)) reason = "كلمة مرور قاعدة البيانات غير صحيحة.";
-  else if (/timeout|ETIMEDOUT|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH/i.test(text))
-    reason = "الاستضافة تمنع الاتصال بقاعدة البيانات. اطلب من دعم Namecheap فتح المنفذ الصادر 5432 أو 6543.";
+  else if (/ER_ACCESS_DENIED|Access denied|ER_BAD_DB/i.test(code + text)) reason = "لم تُنشأ قاعدة البيانات أو مستخدمها بعد، أو أن كلمة مرورها غير صحيحة.";
+  else if (/timeout|ETIMEDOUT|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH/i.test(code + text))
+    reason = "تعذر الوصول إلى خادم قاعدة البيانات في الاستضافة.";
   else if (/INITIAL_ADMIN_PASSWORD/.test(text)) reason = "كلمة مرور الإدارة يجب أن تكون 10 أحرف على الأقل.";
   else if (/Cannot find (package|module)/.test(text)) reason = "اضغط Run NPM Install ثم Restart.";
   http

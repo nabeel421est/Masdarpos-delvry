@@ -5,7 +5,7 @@
 // بدون --commit يعرض القائمة فقط. الملف الموجود في الحاوية لا يُستبدل، فإعادة التشغيل آمنة.
 import fs from "node:fs";
 import path from "node:path";
-import pg from "pg";
+import mysql from "mysql2/promise";
 import "dotenv/config";
 
 const commit = process.argv.includes("--commit");
@@ -19,7 +19,7 @@ const env = name => {
   }
   return value.replace(/\/+$/, "");
 };
-const databaseUrl = new URL(env("DATABASE_URL"));
+const databaseUrl = env("DATABASE_URL");
 const oldSite = commit ? env("OLD_SITE_URL") : "";
 const supabaseUrl = commit ? env("SUPABASE_URL") : "";
 const secretKey = commit ? env("SUPABASE_SECRET_KEY") : "";
@@ -47,28 +47,19 @@ for (const dir of ["client", "server"]) {
   }
 }
 
-databaseUrl.searchParams.delete("sslmode");
-const local = ["localhost", "127.0.0.1"].includes(databaseUrl.hostname);
-const ca = process.env.DATABASE_CA_CERT?.replace(/\\n/g, "\n");
-const client = new pg.Client({
-  connectionString: databaseUrl.toString(),
-  ssl: local ? false : ca ? { ca } : { rejectUnauthorized: false },
-});
-await client.connect();
+const client = await mysql.createConnection(databaseUrl);
 try {
-  const { rows: columns } = await client.query(
-    `SELECT c.table_name, c.column_name FROM information_schema.columns c
-       JOIN information_schema.tables t USING (table_schema, table_name)
-      WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
-        AND c.data_type IN ('text', 'character varying', 'json', 'jsonb')`
+  const [columns] = await client.query(
+    `SELECT TABLE_NAME AS tableName, COLUMN_NAME AS columnName FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE()
+        AND DATA_TYPE IN ('text', 'mediumtext', 'longtext', 'varchar', 'json')`
   );
-  for (const { table_name, column_name } of columns) {
-    const column = client.escapeIdentifier(column_name);
-    const { rows } = await client.query(
-      `SELECT ${column}::text AS value FROM ${client.escapeIdentifier(table_name)}
-        WHERE ${column}::text LIKE '%/manus-storage/%'`
+  for (const { tableName, columnName } of columns) {
+    const [rows] = await client.query(
+      "SELECT CAST(?? AS CHAR) AS value FROM ?? WHERE ?? LIKE '%/manus-storage/%'",
+      [columnName, tableName, columnName]
     );
-    for (const row of rows) collect(row.value);
+    for (const row of rows) collect(String(row.value));
   }
 } finally {
   await client.end();

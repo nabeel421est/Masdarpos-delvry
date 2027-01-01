@@ -24,7 +24,7 @@ export async function createScheduledBroadcast(params: {
     scheduledAt: params.scheduledAt,
     createdByName: params.createdByName ?? null,
     status: "pending",
-  }).returning({ insertId: scheduledBroadcasts.id });
+  });
   return { id: Number(result[0].insertId) };
 }
 
@@ -52,8 +52,8 @@ export async function cancelScheduledBroadcast(id: number): Promise<boolean> {
   const result = await db
     .update(scheduledBroadcasts)
     .set({ status: "canceled" })
-    .where(and(eq(scheduledBroadcasts.id, id), eq(scheduledBroadcasts.status, "pending"))).returning({ insertId: scheduledBroadcasts.id });
-  return result.length > 0;
+    .where(and(eq(scheduledBroadcasts.id, id), eq(scheduledBroadcasts.status, "pending")));
+  return (result[0]?.affectedRows ?? 0) > 0;
 }
 
 /** للاختبارات: حذف إشعار مجدول نهائياً */
@@ -97,8 +97,8 @@ export async function sendDueBroadcasts(now = Date.now()): Promise<{
     const lock = await db
       .update(scheduledBroadcasts)
       .set({ status: "sending" })
-      .where(and(eq(scheduledBroadcasts.id, row.id), eq(scheduledBroadcasts.status, "pending"))).returning({ insertId: scheduledBroadcasts.id });
-    if (lock.length === 0) continue;
+      .where(and(eq(scheduledBroadcasts.id, row.id), eq(scheduledBroadcasts.status, "pending")));
+    if ((lock[0]?.affectedRows ?? 0) === 0) continue;
     try {
       const stats = await broadcastPush({
         audience: row.audience,
