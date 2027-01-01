@@ -1126,8 +1126,12 @@ export async function getShiftSalesSummary(shiftId: number) {
       lines = [];
     }
     if (lines.length) {
+      const nonCash = lines.reduce((sum, line) => line.method === "cash" ? sum : sum + asNumber(line.amount), 0);
       for (const line of lines)
-        addPayment(String(line.method ?? ""), asNumber(line.amount));
+        if (line.method !== "cash") addPayment(String(line.method ?? ""), asNumber(line.amount));
+      // سطر النقد يحفظ المبلغ المستلم؛ ما يبقى في الصندوق هو المستلم بعد إعادة الباقي.
+      if (lines.some(line => line.method === "cash"))
+        addPayment("cash", Math.max(0, asNumber(sale.total) - nonCash));
     } else if (sale.paymentMethod === "deferred") {
       addPayment("deferred", asNumber(sale.deferredAmount));
     } else {

@@ -7,6 +7,7 @@ import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { useIsMobile } from "@/hooks/useMobile";
+import MposRegisterReport from "@/components/MposRegisterReport";
 import { HeldInvoicesIcon, SalesReceiptIcon, ScanBarcodeIcon, ShiftGaugeIcon } from "@/components/MposPhoneIcons";
 import { trpc } from "@/lib/trpc";
 import { cacheMposReferenceData, listOfflineSales, markOfflineSaleAttempt, readMposReferenceData, removeOfflineSale } from "@/lib/mposOfflineStore";
@@ -305,6 +306,7 @@ export default function MasdarPosSale() {
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [offlineReferenceData, setOfflineReferenceData] = useState<Awaited<ReturnType<typeof readMposReferenceData>>>(null);
   const [offlineSalesCount, setOfflineSalesCount] = useState(0);
+  const [registerReportOpen, setRegisterReportOpen] = useState(false);
   const [syncStatusOpen, setSyncStatusOpen] = useState(false);
   const [uiScale, setUiScale] = useState(() => {
     const stored = Number(window.localStorage.getItem("mpos-ui-scale"));
@@ -1323,12 +1325,10 @@ export default function MasdarPosSale() {
         <section className="mpos-phone-bar md:hidden" dir="ltr" aria-label={isArabic ? "شريط نقطة البيع" : "Point of sale bar"}>
           <button type="button" onClick={() => navigate(`/masdar-pos/register?terminalId=${activeTerminalId || ""}`)} aria-label={isArabic ? "بيانات الوردية" : "Shift data"}><ShiftGaugeIcon /></button>
           <button type="button" onClick={() => navigate(`/masdar-pos/sales?terminalId=${activeTerminalId || ""}`)} aria-label={isArabic ? "استعراض المبيعات" : "Review sales"}><SalesReceiptIcon /></button>
-          <button type="button" className="relative" onClick={() => setDraftsOpen(true)} aria-label={isArabic ? `الفواتير المعلقة: ${savedDraftCount} محفوظة` : `Suspended invoices: ${savedDraftCount} saved`}>
-            <HeldInvoicesIcon />
-            {savedDraftCount > 0 ? <span className="mpos-phone-badge">{savedDraftCount > 99 ? "99+" : savedDraftCount}</span> : null}
-          </button>
-          <button type="button" className="mpos-phone-menu" onClick={() => setMobileActionsOpen(true)} aria-label={isArabic ? "فتح القائمة" : "Open menu"}><span /><span /><span /></button>
+          <button type="button" onClick={() => setRegisterReportOpen(true)} aria-label={isArabic ? "تقرير السجل الحالي" : "Current register report"}><HeldInvoicesIcon /></button>
+          <button type="button" className="mpos-phone-menu" onClick={() => setMobileActionsOpen(true)} aria-label={isArabic ? `فتح القائمة، ${savedDraftCount} فاتورة معلقة` : `Open menu, ${savedDraftCount} suspended invoices`}><span /><span /><span />{savedDraftCount > 0 ? <b className="mpos-phone-badge">{savedDraftCount > 99 ? "99+" : savedDraftCount}</b> : null}</button>
         </section>
+        {registerReportOpen ? <MposRegisterReport terminalId={activeTerminalId} isArabic={isArabic} pendingOffline={offlineSalesCount} onClose={() => setRegisterReportOpen(false)} onEnded={() => navigate("/masdar-pos")} /> : null}
         <section data-online={isOnline} className="mpos-sale-status flex h-[24px] shrink-0 items-center justify-between gap-2 border-b border-sky-100 bg-[#f7fbfe] px-3 text-[8px] font-semibold text-[#245b7f]" dir={dir} aria-label={isArabic ? "حالة شاشة البيع" : "Sale screen status"}>
           <span className="flex min-w-0 items-center gap-1.5 truncate"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" /><span className="truncate">{activeTerminal ? `${activeTerminal.name}${activeTerminal.code ? ` · ${activeTerminal.code}` : ""}` : (isArabic ? "جارِ التحقق من الكاشير" : "Verifying cashier")}</span></span>
           <button type="button" onClick={() => setSyncStatusOpen(true)} className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 shadow-sm transition hover:ring-2 hover:ring-sky-200 ${isOnline ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`} aria-label={isArabic ? "عرض حالة الاتصال والمزامنة" : "Show connection and sync status"}><Wifi className="h-3 w-3" />{isOnline ? (isArabic ? "متصل" : "Online") : (isArabic ? `بدون اتصال · ${offlineSalesCount} بانتظار المزامنة` : `Offline · ${offlineSalesCount} queued`)}</button>

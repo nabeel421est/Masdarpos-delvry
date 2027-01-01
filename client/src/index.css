@@ -1170,7 +1170,8 @@
   .mpos-phone-bar svg { display: block; height: 100%; width: auto; }
   .mpos-phone-bar .mpos-phone-menu { display: flex; width: 50px; flex-direction: column; justify-content: center; align-items: center; gap: 5px; }
   .mpos-phone-menu > span { width: 36px; height: 5px; border-radius: 3px; background: #fff; }
-  .mpos-phone-badge { position: absolute; right: -8px; bottom: 2px; min-width: 20px; height: 20px; padding-inline: 4px; border-radius: 10px; background: #e11d48; color: #fff; font: 600 12px/20px "Mpos Digits", sans-serif; text-align: center; }
+  .mpos-phone-bar .mpos-phone-menu { position: relative; }
+  .mpos-phone-badge { position: absolute; left: -4px; bottom: 2px; min-width: 20px; height: 20px; padding-inline: 4px; border-radius: 10px; background: #e11d48; color: #fff; font: 600 12px/20px "Mpos Digits", sans-serif; text-align: center; }
 
   .mpos-sale-main .mpos-sale-status { height: 26px; padding-inline: 8px; border: 0; background: #fef3c7; color: #78350f; font-size: 12px; }
   .mpos-sale-main .mpos-sale-status[data-online="true"] { display: none; }
@@ -1328,4 +1329,64 @@
   .mpos-shift-actions button { display: flex; height: 54px; margin: 4px; align-items: center; justify-content: center; gap: 8px; border-radius: 4px; color: #fff; font: 400 16px "Mpos Naskh", serif; }
   .mpos-shift-actions button:first-child { background: #e66c96; }
   .mpos-shift-actions button:last-child { background: #88c38a; }
+}
+
+/* تقرير السجل الحالي (أيقونة LOG). */
+.mpos-report { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: #fff; color: #111; font-family: "Mpos Cairo", sans-serif; }
+.mpos-report > header { display: flex; height: 50px; flex-shrink: 0; align-items: stretch; justify-content: space-between; background: #fffbff; box-shadow: 0 1px 0 #e4e4e4; }
+.mpos-report > header h1 { padding-inline: 16px; font-size: 16px; line-height: 50px; }
+.mpos-report > header button { width: 56px; background: #ec1f62; color: #fff; font: 700 24px "Mpos Total", sans-serif; }
+.mpos-report-body { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 12px; }
+.mpos-report-body > * { max-width: 720px; margin-inline: auto; }
+.mpos-report-store { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid #3688c7; }
+.mpos-report-store img { max-width: 40%; height: 48px; object-fit: contain; }
+.mpos-report-store strong, .mpos-report-store span { display: block; }
+.mpos-report-store strong { color: #1c5d90; font-size: 16px; font-weight: 600; }
+.mpos-report-store span { color: #475058; font-size: 12px; text-align: start; }
+.mpos-report h2 { padding-block: 12px; font-size: 21px; text-align: center; }
+.mpos-report table { width: 100%; margin-bottom: 18px; border-collapse: collapse; }
+.mpos-report :is(th, td) { border: 2px solid #ddd; padding: 7px 12px; font-size: 14px; font-weight: 400; text-align: start; }
+.mpos-report td[dir="ltr"] { width: 33%; font: 400 16px "Mpos Digits", sans-serif; text-align: center; }
+.mpos-report-info th { width: 30%; background: #fafafa; }
+.mpos-report tr[data-tone="strong"] > *, .mpos-report tr[data-tone="deferred"] > th { background: #fffbdc; font-size: 16px; text-align: center; }
+.mpos-report tr[data-tone="deferred"] > th { text-align: center; }
+.mpos-report tr[data-tone="tint"] > * { background: #f3f8fe; }
+.mpos-report .mpos-report-heading > th { background: #fffef0; }
+.mpos-report-hint { margin: -12px auto 18px; color: #55606a; font-size: 12px; }
+.mpos-report-drivers caption { padding: 6px 12px; background: #3688c7; color: #fff; font-size: 15px; text-align: start; }
+.mpos-report-drivers thead th { background: #fafafa; font-size: 13px; }
+.mpos-report-drivers :is(td, thead th:not(:first-child)) { text-align: center; }
+.mpos-report-drivers td { font-family: "Mpos Digits", "Mpos Cairo", sans-serif; font-size: 15px; }
+.mpos-report-drivers td[dir="ltr"] { width: auto; }
+.mpos-report-drivers b { color: #1c5d90; font-size: 18px; }
+.mpos-report-count { display: flex; min-height: 42px; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
+.mpos-report-count > :first-child { flex: 1; text-align: center; }
+.mpos-report-count > b { width: 156px; font: 400 17px "Mpos Digits", sans-serif; text-align: center; }
+.mpos-report-count > div { display: flex; width: 156px; height: 40px; border: 1px solid #777; }
+.mpos-report-count button { width: 36px; background: #f5f5f5; color: #333; font-size: 20px; }
+.mpos-report-count input { min-width: 0; flex: 1; border-inline: 1px solid #777; font: 700 16px "Mpos Total", sans-serif; text-align: center; outline-offset: -2px; }
+.mpos-report-note { display: block; padding-top: 14px; font-size: 15px; }
+.mpos-report-note textarea { display: block; width: 100%; height: 120px; margin-top: 8px; padding: 10px; background: #efefef; font-size: 16px; }
+.mpos-report > footer { display: flex; flex-shrink: 0; gap: 8px; padding: 6px 6px max(6px, env(safe-area-inset-bottom)); }
+.mpos-report > footer button, .mpos-report-confirm button, .mpos-report-message button { height: 42px; border-radius: 4px; padding-inline: 24px; color: #fff; font: 400 16px "Mpos Naskh", serif; }
+.mpos-report button:disabled { opacity: .55; }
+.mpos-report .mpos-report-print { margin-inline-end: auto; background: #1c5d90; }
+.mpos-report .mpos-report-cancel { background: #ec1f62; }
+.mpos-report .mpos-report-end { background: #3688c7; }
+.mpos-report-message { padding: 40px 12px; text-align: center; }
+.mpos-report-message button { margin-top: 12px; background: #3688c7; }
+.mpos-report-confirm { flex-shrink: 0; padding: 4px 16px max(14px, env(safe-area-inset-bottom)); border-top: 3px solid #ec1f62; background: #fff; box-shadow: 0 -12px 40px rgb(0 0 0 / .25); }
+.mpos-report-confirm p { color: #475058; font-size: 14px; text-align: center; }
+.mpos-report-confirm dl > div { display: flex; justify-content: space-between; padding-block: 5px; border-bottom: 1px solid #e4e4e4; font-size: 15px; }
+.mpos-report-confirm dl > div[data-off="true"] { color: #c1124a; }
+.mpos-report-confirm dd { font-family: "Mpos Digits", sans-serif; }
+.mpos-report-confirm > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.mpos-report-confirm button { background: #6b7780; }
+.mpos-report-confirm button:first-child { background: #ec1f62; }
+@media print {
+  html:has(.mpos-report) :is(body, #root) { height: auto; background: #fff; }
+  html:has(.mpos-report) body > *:not(.mpos-report), .mpos-report > header, .mpos-report > footer, .mpos-report-confirm, .mpos-report-note, .mpos-report-count button { display: none !important; }
+  .mpos-report { position: static; display: block; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .mpos-report-body { overflow: visible; padding: 0; }
+  .mpos-report :is(tr, .mpos-report-count) { break-inside: avoid; }
 }

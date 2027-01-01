@@ -1,3 +1,4 @@
+import { getRegisterReport } from "./posRegisterReport";
 import { PUBLIC_APP_URL } from "./publicUrl";
 import { TRPCError } from "@trpc/server";
 import { createHash } from "node:crypto";
@@ -500,6 +501,28 @@ const posRouter = router({
       return shift
         ? { shift, summary: await db.getShiftSalesSummary(shift.id) }
         : null;
+    }),
+  registerReport: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive)
+        throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      const shift = await db.getOpenPosCashRegisterShift(input.terminalId);
+      if (!shift) return null;
+      const [report, meta, branch, openedBy] = await Promise.all([
+        getRegisterReport(shift),
+        buildInvoiceStoreMeta(),
+        terminal.branchId ? db.getBranchById(terminal.branchId) : undefined,
+        db.getAdminById(shift.openedByAdminId),
+      ]);
+      return {
+        shift: { id: shift.id, openedAt: shift.openedAt },
+        cashier: openedBy?.name ?? "—",
+        store: { name: meta.storeName, logo: meta.logoBase64, taxNumber: meta.taxNumber, registration: branch?.commercialRegistration ?? null, place: branch?.name ?? terminal.name },
+        report,
+      };
     }),
   shiftSales: adminSessionProcedure
     .input(
