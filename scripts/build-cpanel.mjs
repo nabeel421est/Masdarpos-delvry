@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { builtinModules } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { build } from "esbuild";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -34,6 +35,15 @@ fs.writeFileSync(
 
 fs.copyFileSync(path.join(root, "hosting/cpanel/app.cjs"), path.join(stage, "app.cjs"));
 for (const dir of ["dist", "drizzle"]) fs.cpSync(path.join(root, dir), path.join(stage, dir), { recursive: true });
+// نسخ مضغوطة جاهزة، حتى لا يضغطها خادم الاستضافة عند كل زيارة (server/_core/staticAssets.ts).
+const assets = path.join(stage, "dist/public/assets");
+for (const file of fs.readdirSync(assets)) {
+  if (!/\.(js|css|svg|json)$/.test(file)) continue;
+  const content = fs.readFileSync(path.join(assets, file));
+  if (content.length < 1024) continue;
+  fs.writeFileSync(path.join(assets, `${file}.br`), brotliCompressSync(content, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }));
+  fs.writeFileSync(path.join(assets, `${file}.gz`), gzipSync(content, { level: 9 }));
+}
 fs.mkdirSync(path.join(stage, "scripts"));
 for (const file of ["start.mjs", "copy-manus-files.mjs", "set-admin-password.mjs", "cpanel-update.sh"])
   fs.copyFileSync(path.join(root, "scripts", file), path.join(stage, "scripts", file));

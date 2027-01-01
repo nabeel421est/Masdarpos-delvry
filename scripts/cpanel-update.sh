@@ -106,6 +106,8 @@ main() {
   restart
   if wait_for "\"version\":\"$version\""; then
     log "running $version"
+    # Browser files of versions from over a week ago; those of this version are new.
+    find "$APP/dist/public/assets" -type f -mtime +7 -delete 2>>update.log
   elif [ -n "$healthy" ]; then
     log "$version did not start"
     roll_back "$packages"

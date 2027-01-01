@@ -83,7 +83,8 @@ async function startServer() {
     : undefined;
   app.get("/healthz", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    res.status(200).json({ ok: true, version });
+    // Uptime and memory show whether the host keeps restarting the program.
+    res.status(200).json({ ok: true, version, pid: process.pid, uptime: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / 1048576) });
   });
 
   registerUpdateCheckRoute(app);
