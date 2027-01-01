@@ -25,45 +25,75 @@ function normalizeNotificationUrl(value) {
   }
 }
 
-self.addEventListener("push", (event) => {
-  let data = { title: "إشعار جديد", body: "", url: "/", tag: undefined, kind: "general" };
-  try {
-    if (event.data) data = { ...data, ...event.data.json() };
-  } catch (e) {
-    if (event.data) data.body = event.data.text();
+// يخبر الخادم أن الهاتف عرض الإشعار فعلاً؛ قبول Apple أو Google له لا يثبت ذلك.
+async function reportShown() {
+  const sub = await self.registration.pushManager.getSubscription();
+  if (!sub) return;
+  await fetch("/api/trpc/push.shown", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ json: { endpoint: sub.endpoint } }),
+  });
+}
+
+function readPush(event) {
+  if (event.data) {
+    try {
+      return event.data.json();
+    } catch {
+      return { body: event.data.text() };
+    }
   }
+  // آيفون 18.4 فما فوق يسلّم الإشعار المقترح بدل البيانات الخام
+  const proposed = event.notification || event.proposedNotification;
+  return proposed && proposed.data && proposed.data.title ? proposed.data : null;
+}
+
+self.addEventListener("push", (event) => {
+  const received = readPush(event);
+  // دون بيانات نقرؤها يعرض النظام إشعاره المقترح بنفسه
+  if (!received) return;
+  const data = { title: "إشعار جديد", body: "", url: "/", kind: "general", ...received };
   const kind = VIBRATION_PATTERNS[data.kind] ? data.kind : "general";
+  // كل تذكير إشعار جديد بوسم خاص حتى يرنّ، ثم يُغلق ما قبله للطلب نفسه
+  const tag = data.alarm ? `${data.tag}-${Date.now()}` : data.tag;
   const options = {
     body: data.body,
     dir: "rtl",
     lang: "ar",
     icon: "/pwa-icon-192.png",
     badge: "/pwa-badge.png",
-    tag: data.tag,
-    renotify: true,
+    tag,
+    renotify: Boolean(tag),
     requireInteraction: data.alarm === "new",
     silent: data.alarm === "done",
     vibrate: data.alarm === "done" ? undefined : data.alarm === "new" ? [600, 200, 600, 200, 600, 200, 900] : VIBRATION_PATTERNS[kind],
-    data: { url: normalizeNotificationUrl(data.url), kind },
+    data: { url: normalizeNotificationUrl(data.url), kind, group: data.tag },
   };
-  // آيفون قد يستبدل الإشعار ذا الوسم نفسه بصمت؛ إغلاق السابق يجعل التذكير إشعاراً جديداً يرنّ.
-  const replaced = data.alarm
-    ? self.registration.getNotifications({ tag: data.tag }).then((shown) => shown.forEach((item) => item.close())).catch(() => {})
-    : Promise.resolve();
-  event.waitUntil(
-    Promise.all([
-      replaced.then(() => self.registration.showNotification(data.title, options)),
+  // العرض أولاً ودون انتظار أي شيء قبله
+  const shown = self.registration.showNotification(data.title, options);
+  const after = shown.then(() =>
+    Promise.allSettled([
+      reportShown(),
+      data.alarm
+        ? self.registration.getNotifications().then((list) =>
+            list.forEach((item) => {
+              if (item.data && item.data.group === data.tag && item.tag !== tag) item.close();
+            }),
+          )
+        : undefined,
+      // رقم على أيقونة التطبيق في الشاشة الرئيسية
+      data.alarm === "new" && self.navigator.setAppBadge ? self.navigator.setAppBadge(1) : undefined,
+      data.alarm === "done" && self.navigator.clearAppBadge ? self.navigator.clearAppBadge() : undefined,
       // إبلاغ النوافذ المفتوحة لتشغيل الصوت المخصص حسب نوع الحدث
-      self.clients
-        .matchAll({ type: "window", includeUncontrolled: true })
-        .then((clientList) => {
-          for (const client of clientList) {
-            client.postMessage({ type: "push-received", kind, title: data.title, alarm: data.alarm });
-          }
-        })
-        .catch(() => {}),
+      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+        for (const client of clientList) {
+          client.postMessage({ type: "push-received", kind, title: data.title, alarm: data.alarm });
+        }
+      }),
     ]),
   );
+  event.waitUntil(after);
 });
 
 self.addEventListener("notificationclick", (event) => {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { BellOff, BellRing, CheckCircle2, Loader2, MapPin } from "lucide-react";
 import { DRIVER_ALERT_WINDOW_MS } from "@shared/driverAlerts";
+import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
@@ -40,6 +41,13 @@ export function DriverOrderAlarm({ orders, soundOn, accepting, canAccept, onAcce
     return () => { window.clearInterval(timer); stopNewOrderTone(); };
   }, [active, soundOn]);
 
+  // الرقم على أيقونة التطبيق في الشاشة الرئيسية
+  const waiting = orders.length;
+  useEffect(() => {
+    const badge = navigator as Navigator & { setAppBadge?: (count: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    void (waiting ? badge.setAppBadge?.(waiting) : badge.clearAppBadge?.())?.catch(() => {});
+  }, [waiting]);
+
   if (!order) return null;
   // فوق كل الصفحة، ومنها شريط «أضِف إلى الشاشة الرئيسية»
   return createPortal(
@@ -69,13 +77,56 @@ export function DriverOrderAlarm({ orders, soundOn, accepting, canAccept, onAcce
   );
 }
 
+/** تجربة التنبيه كما يصل والهاتف مقفل، مع إعدادات الهاتف التي قد تمنع ظهوره. */
+function DriverAlarmTest({ token }: { token: string }) {
+  const { language } = useLanguage();
+  const tr = (ar: string, en: string) => (language === "ar" ? ar : en);
+  const test = trpc.push.driverTestAlarm.useMutation();
+  const sentAt = test.data ? new Date(test.data.at).getTime() : 0;
+  const lastShown = trpc.push.driverLastShown.useQuery({ token }, {
+    enabled: Boolean(sentAt),
+    refetchInterval: (query) => (query.state.data?.at && new Date(query.state.data.at).getTime() >= sentAt ? false : 5_000),
+  });
+  const arrived = Boolean(sentAt && lastShown.data?.at && new Date(lastShown.data.at).getTime() >= sentAt);
+  const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  return (
+    <div className="mb-4 rounded-xl border border-green-600/40 bg-green-50 p-4 text-green-950">
+      <div className="flex flex-wrap items-center gap-3">
+        <BellRing className="h-6 w-6 shrink-0 text-green-700" />
+        <p className="min-w-0 flex-1 basis-40 font-bold">{tr("تنبيهات الطلبات مفعّلة", "Order alerts are on")}</p>
+        <Button type="button" variant="outline" disabled={test.isPending} className="h-11 border-green-700 bg-white px-4 text-base text-green-900" onClick={() => test.mutate({ token })}>{tr("جرّب التنبيه", "Test the alert")}</Button>
+      </div>
+      {test.isError ? <p className="mt-3 text-sm font-semibold text-red-700">{tr("لم تُرسل التجربة. حاول مرة أخرى.", "The test was not sent. Please try again.")}</p> : null}
+      {sentAt ? (
+        <div role="status" className="mt-3 border-t border-green-700/20 pt-3 text-sm">
+          <p className="font-bold">{arrived ? tr("وصل التنبيه إلى هاتفك ✓", "The alert reached your phone ✓") : tr("اخرج من التطبيق أو اقفل الهاتف الآن. يصل التنبيه خلال 10 ثوانٍ.", "Leave the app or lock the phone now. The alert arrives within 10 seconds.")}</p>
+          <p className="mt-2 font-semibold">{tr("لم تره أو لم تسمعه؟", "Didn't see or hear it?")}</p>
+          <ol className="mt-1 list-decimal space-y-1 ps-5">
+            {(isIos ? [
+              tr("افتح إعدادات الآيفون، ثم الإشعارات، ثم تطبيق المناديب.", "Open iPhone Settings, then Notifications, then the driver app."),
+              tr("فعّل السماح بالإشعارات والأصوات، واختر شاشة القفل والمركز والأشرطة.", "Turn on Allow Notifications and Sounds, and select Lock Screen, Notification Center and Banners."),
+              tr("اجعل نمط الأشرطة «دائم» ليبقى التنبيه على الشاشة حتى تلمسه.", "Set Banner Style to Persistent so the alert stays until you touch it."),
+              tr("أوقف «عدم الإزعاج» والوضع الصامت.", "Turn off Do Not Disturb and silent mode."),
+            ] : [
+              tr("افتح إعدادات الهاتف، ثم التطبيقات، ثم تطبيق المناديب أو Chrome، ثم الإشعارات.", "Open phone Settings, then Apps, then the driver app or Chrome, then Notifications."),
+              tr("اسمح بالإشعارات مع الصوت والظهور المنبثق على الشاشة وشاشة القفل.", "Allow notifications with sound, pop on screen and lock screen."),
+              tr("أوقف «عدم الإزعاج» وتوفير البطارية لهذا التطبيق.", "Turn off Do Not Disturb and battery saving for this app."),
+            ]).map((step) => <li key={step}>{step}</li>)}
+          </ol>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** يظهر للمندوب ما دام هاتفه لا يستقبل التنبيهات والتطبيق مغلق. */
 export function DriverPushBanner({ token }: { token: string }) {
   const { language } = useLanguage();
   const tr = (ar: string, en: string) => (language === "ar" ? ar : en);
   const { status, enable } = usePushNotifications("driver", token);
   const [failed, setFailed] = useState(false);
-  if (status === "on" || (status === "loading" && !failed)) return null;
+  if (status === "on") return <DriverAlarmTest token={token} />;
+  if ((status === "loading" && !failed)) return null;
   const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const text = status === "denied"
     ? tr("الإشعارات مرفوضة على هذا الهاتف. افتح إعدادات الهاتف ← الإشعارات ← تطبيق المناديب واسمح بها مع الصوت.", "Notifications are blocked on this phone. Allow them, with sound, in the phone's notification settings.")

@@ -7390,6 +7390,41 @@ const pushRouter = router({
       const renewed = await push.renewPushSubscription(input);
       return { success: renewed };
     }),
+  // تأكيد من الهاتف نفسه أنه عرض الإشعار؛ لا يؤثر إلا على جهاز مسجّل لدينا
+  shown: publicProcedure
+    .input(z.object({ endpoint: z.string().min(10).max(500) }))
+    .mutation(async ({ input }) => {
+      await push.markPushShown(input.endpoint);
+      return { success: true };
+    }),
+  // تجربة تنبيه الطلب بعد 10 ثوانٍ، ليقفل المندوب هاتفه ويراه كما سيصل فعلاً
+  driverTestAlarm: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      const session = await requireDriverSession(input.token);
+      const at = new Date(Math.floor(Date.now() / 1000) * 1000);
+      setTimeout(() => {
+        push
+          .sendPushToUser("driver", session.userId, {
+            title: "🔔 تجربة: طلب جديد متاح",
+            body: "هكذا يصلك تنبيه الطلب الجديد",
+            url: "/driver",
+            tag: "test-alarm",
+            kind: "order",
+            alarm: "new",
+          })
+          .catch(() => {});
+      }, 10_000).unref();
+      return { at };
+    }),
+  driverLastShown: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireDriverSession(input.token);
+      const subs = await push.getSubscriptionsForUser("driver", session.userId);
+      const times = subs.flatMap(sub => (sub.lastShownAt ? [sub.lastShownAt.getTime()] : []));
+      return { at: times.length ? new Date(Math.max(...times)) : null };
+    }),
   // إشعار تجريبي لأجهزة المستخدم الإداري الحالي
   adminSendTest: adminSessionProcedure.mutation(async ({ ctx }) => {
     const adminId = (ctx as unknown as { admin: { id: number } }).admin.id;
@@ -7497,6 +7532,7 @@ const pushRouter = router({
         ownerName,
         ownerRole,
         userAgent: s.userAgent ?? null,
+        lastShownAt: s.lastShownAt,
         createdAt: s.createdAt,
       };
     });

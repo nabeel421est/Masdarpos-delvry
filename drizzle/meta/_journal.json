@@ -43,6 +43,13 @@
       "when": 1798829336796,
       "tag": "0005_smartlife_link",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1798836638583,
+      "tag": "0006_push_last_shown",
+      "breakpoints": true
     }
   ]
 }

@@ -779,6 +779,8 @@ export const pushSubscriptions = mysqlTable("push_subscriptions", {
   p256dh: varchar("p256dh", { length: 255 }).notNull(),
   auth: varchar("auth", { length: 255 }).notNull(),
   userAgent: varchar("userAgent", { length: 400 }),
+  /** آخر مرة أكّد فيها الهاتف نفسه أنه عرض إشعاراً، لا مجرد قبول Apple أو Google له. */
+  lastShownAt: timestamp("lastShownAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
