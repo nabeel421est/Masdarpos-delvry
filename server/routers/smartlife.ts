@@ -76,18 +76,18 @@ export const smartlifeRouter = router({
     return { ok: true };
   }),
   /** أسماء حقول الردود وأعدادها فقط، بلا أي قيمة، للتأكد من شكل بيانات Smartlife. */
-  shape: manage.input(z.object({ path: z.enum(["products/index", "products/one", "customers/index", "sales/index", "clients/clients_balance", "products/products_balance"]), page: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(1000).default(20) })).query(async ({ input }) => {
+  shape: manage.input(z.object({
+    version: z.enum(["v1", "v3"]), method: z.enum(["GET", "POST"]),
+    // قراءة فقط: لا إضافة ولا تعديل ولا حذف.
+    path: z.string().regex(/^(products|customers|clients|sales)(\/(index|list|all|search|get|show|\d+|clients|products|customers|sales|[a-z_]*balance|products_list|clients_list))*(\?[\w=&.:%+-]*)?$/),
+    fields: z.record(z.string(), z.union([z.string(), z.number()])).default({}),
+  })).query(async ({ input }) => {
     const client = clientFor(await connected());
-    const list = (page: number) => client.v1(input.path, { page, limit: input.limit });
     try {
-      if (input.path.startsWith("clients/") || input.path === "products/products_balance") return { tree: describe(await client.v3(input.path)) };
-      if (input.path === "products/one") {
-        const [link] = await (await database()).select().from(smartlifeSales).orderBy(desc(smartlifeSales.saleDate)).limit(1);
-        return { tree: describe(await client.v1(`products/${(JSON.parse(link?.itemsJson ?? "[]") as Array<{ id: string }>)[0]?.id}`, {}, "GET")) };
-      }
-      const [first, second] = [await list(input.page), await list(input.page + 1)];
-      const ids = new Set(rowsOf(first).map(row => String(row.id)));
-      return { tree: describe(first), rows: ids.size, nextRows: rowsOf(second).length, repeated: rowsOf(second).filter(row => ids.has(String(row.id))).length };
+      const body = input.version === "v1" ? await client.v1(input.path, input.fields, input.method) : await client.v3(input.path, input.method === "GET" ? undefined : input.fields);
+      const rows = rowsOf(body);
+      const meta = body && typeof body === "object" ? Object.fromEntries(Object.entries(body).filter(([name, value]) => ["page", "limit", "total", "count", "pages"].includes(name) && typeof value !== "object")) : {};
+      return { tree: describe(body), rows: rows.length, ids: rows.slice(0, 3).map(row => String(row.id)), last: String(rows.at(-1)?.id), meta };
     } catch (error) {
       return { error: error instanceof Error ? error.message : "خطأ" };
     }

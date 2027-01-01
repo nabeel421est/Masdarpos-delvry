@@ -114,8 +114,11 @@ export class SmartlifeClient {
   async v1(path: string, fields: Record<string, string | number> = {}, method: "GET" | "POST" = "POST"): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
       if (!this.v1Token) await this.login(1);
-      const query = new URLSearchParams({ token: this.v1Token, company: this.credentials.company });
-      const { body } = await this.send(`/api/v1.0/${path}?${query}`, method === "GET" ? { method } : { method, body: new URLSearchParams(Object.entries(fields).map(([name, value]) => [name, String(value)])) });
+      const [route, extra = ""] = path.split("?");
+      const query = new URLSearchParams(extra);
+      query.set("token", this.v1Token);
+      query.set("company", this.credentials.company);
+      const { body } = await this.send(`/api/v1.0/${route}?${query}`, method === "GET" ? { method } : { method, body: new URLSearchParams(Object.entries(fields).map(([name, value]) => [name, String(value)])) });
       if (isRow(body) && truthy(body.no_login) && attempt === 0) {
         this.v1Token = "";
         continue;
