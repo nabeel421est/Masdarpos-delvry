@@ -6,7 +6,7 @@ import { router } from "../_core/trpc";
 import { adminSessionProcedure } from "../adminProcedures";
 import { getDb } from "../db";
 import { rowsOf } from "../smartlife/client";
-import { clientFor, connect, getConfig, getState, sendEntry, setEnabled, setSending, syncNow, updateConfig } from "../smartlife/sync";
+import { CYCLE, clientFor, connect, getConfig, getSendCycle, getState, sendEntry, setEnabled, setSending, syncNow, updateConfig } from "../smartlife/sync";
 
 const manage = adminSessionProcedure.use(({ ctx, next }) => {
   if (ctx.admin.role !== "superadmin") {
@@ -46,7 +46,11 @@ export const smartlifeRouter = router({
     const db = await database();
     const counts = Object.fromEntries((await db.select({ status: smartlifeOutbox.status, count: sql<number>`count(*)` }).from(smartlifeOutbox).groupBy(smartlifeOutbox.status)).map(row => [row.status, Number(row.count)]));
     const { password: _password, fromSaleId: _sale, fromEntryId: _entry, taxRateIds: _tax, ...visible } = config;
-    return { ...visible, state: await getState(), counts };
+    const [state, sendCycle] = await Promise.all([getState(), getSendCycle()]);
+    const now = Date.now();
+    // بالمدة المتبقية لا بالساعة: ساعة جهاز المستخدم قد تختلف عن ساعة الخادم.
+    const cycle = (at: number, doneAt: number) => ({ leftMs: Math.max(0, at + CYCLE - now), running: at > 0 && !doneAt && now - at < 5 * CYCLE });
+    return { ...visible, state, counts, receiveCycle: cycle(state.cycleAt, state.cycleDoneAt), sendCycle: cycle(sendCycle.at, sendCycle.doneAt) };
   }),
   connect: manage.input(z.object({ company: z.string().trim().min(1).max(100), username: z.string().trim().min(1).max(150), password: z.string().min(1).max(200) })).mutation(async ({ input }) => {
     await friendly(connect(input));

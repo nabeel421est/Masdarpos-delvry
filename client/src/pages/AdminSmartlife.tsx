@@ -23,7 +23,13 @@ const select = "h-10 w-full min-w-0 rounded-md border bg-background px-3 text-sm
 export default function AdminSmartlife() {
   const { language, dir } = useLanguage();
   const tr = (ar: string, en: string) => (language === "ar" ? ar : en);
-  const status = trpc.smartlife.status.useQuery(undefined, { refetchInterval: 10_000 });
+  const status = trpc.smartlife.status.useQuery(undefined, {
+    // عند انتهاء العد نسأل الخادم أسرع ليبدأ العد التالي في وقته.
+    refetchInterval: query => {
+      const cycles = query.state.data ? [query.state.data.receiveCycle, query.state.data.sendCycle] : [];
+      return Math.min(10_000, ...cycles.map(cycle => (cycle.running ? 4_000 : Math.max(2_000, cycle.leftMs + 1_000))));
+    },
+  });
   const data = status.data;
   return (
     <AdminLayout>
@@ -33,10 +39,10 @@ export default function AdminSmartlife() {
         {status.isLoading ? <Loader2 className="mx-auto my-10 size-6 animate-spin" aria-label={tr("جارٍ التحميل", "Loading")} />
           : status.error ? <p role="alert" className="text-sm text-destructive">{status.error.message}</p>
           : <>
-              {data && <Controls data={data} tr={tr} />}
+              {data && <Controls data={data} readAt={status.dataUpdatedAt} tr={tr} />}
               <Credentials data={data ?? null} tr={tr} />
               {data && <Options key={data.company} data={data} tr={tr} />}
-              {data && <Outbox tr={tr} enabled={data.enabled} />}
+              {data && <Outbox tr={tr} data={data} readAt={status.dataUpdatedAt} />}
               {data && <RemoteSales tr={tr} />}
             </>}
       </div>
@@ -51,7 +57,22 @@ function useAction() {
   return { onSuccess: () => void utils.smartlife.invalidate(), onError: (error: { message: string }) => toast.error(error.message) };
 }
 
-function Controls({ data, tr }: { data: Status; tr: Tr }) {
+function Countdown({ cycle, readAt, on, label, busy, off, tr }: { cycle: Status["receiveCycle"]; readAt: number; on: boolean; label: string; busy: string; off: string; tr: Tr }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const seconds = Math.min(60, Math.max(0, Math.ceil((cycle.leftMs - Math.max(0, now - readAt)) / 1000)));
+  return (
+    <div className="w-full max-w-sm rounded-lg border p-3" role="timer" aria-label={label}>
+      <div className="flex min-h-7 items-center justify-between gap-3">
+        <span className="flex min-w-0 items-center gap-2 text-sm">{on && cycle.running && <Loader2 className="size-4 shrink-0 animate-spin text-primary" />}{!on ? off : cycle.running ? busy : label}</span>
+        {on && <span className="shrink-0 text-lg font-bold tabular-nums">{seconds} <span className="text-xs font-normal text-muted-foreground">{tr("ثانية", "s")}</span></span>}
+      </div>
+      {on && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear" style={{ width: `${(seconds / 60) * 100}%` }} /></div>}
+    </div>
+  );
+}
+
+function Controls({ data, readAt, tr }: { data: Status; readAt: number; tr: Tr }) {
   const action = useAction();
   const enable = trpc.smartlife.setEnabled.useMutation(action);
   const sending = trpc.smartlife.setSending.useMutation(action);
@@ -86,6 +107,7 @@ function Controls({ data, tr }: { data: Status; tr: Tr }) {
         ].map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-0.5 font-semibold tabular-nums">{value}</dd></div>)}
       </dl>
       {[state.error, state.balancesError && `${tr("الأرصدة", "Balances")}: ${state.balancesError}`].filter(Boolean).map(error => <p key={String(error)} role="alert" className="flex gap-2 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{error}</p>)}
+      <Countdown cycle={data.receiveCycle} readAt={readAt} on={data.enabled} tr={tr} label={tr("التحديث التلقائي بعد", "Automatic refresh in")} busy={tr("يجري التحديث… التالي بعد", "Refreshing… next in")} off={tr("التحديث التلقائي متوقف", "Automatic refresh is off")} />
       <Button variant="outline" size="sm" disabled={!data.enabled || sync.isPending} onClick={() => sync.mutate()}><RefreshCw className="size-4" />{tr("حدّث الآن", "Refresh now")}</Button>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
@@ -147,7 +169,8 @@ function Options({ data, tr }: { data: Status; tr: Tr }) {
   );
 }
 
-function Outbox({ tr, enabled }: { tr: Tr; enabled: boolean }) {
+function Outbox({ tr, data, readAt }: { tr: Tr; data: Status; readAt: number }) {
+  const { enabled } = data;
   const action = useAction();
   const [filter, setFilter] = useState<"open" | "sent" | "all">("open");
   const [page, setPage] = useState(0);
@@ -163,6 +186,8 @@ function Outbox({ tr, enabled }: { tr: Tr; enabled: boolean }) {
         <h2 className="font-semibold">{tr("من الكاشير إلى Smartlife", "From the cashier to Smartlife")}</h2>
         <div className="flex gap-1">{([["open", tr("لم تصل", "Open")], ["sent", tr("أُرسلت", "Sent")], ["all", tr("الكل", "All")]] as const).map(([value, label]) => <Button key={value} size="sm" variant={filter === value ? "default" : "outline"} aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(0); }}>{label}</Button>)}</div>
       </div>
+      <Countdown cycle={data.sendCycle} readAt={readAt} on={data.enabled && data.sending} tr={tr} label={tr("الإرسال التلقائي بعد", "Automatic sending in")} busy={tr("يجري الإرسال… التالي بعد", "Sending… next in")} off={tr("الإرسال التلقائي متوقف", "Automatic sending is off")} />
+      <p className="text-xs leading-5 text-muted-foreground">{tr("الفاتورة الجديدة تُرسل فور البيع، وما لم يصل يُعاد إرساله مع كل عدّ.", "A new invoice is sent right after the sale; anything that did not arrive is sent again on each count.")}</p>
       {!list.data?.length ? <p className="py-4 text-center text-sm text-muted-foreground">{list.isLoading ? "…" : tr("لا توجد فواتير هنا", "Nothing here")}</p> : (
         <ul className="divide-y">{list.data.map(entry => (
           <li key={entry.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">

@@ -236,3 +236,24 @@ it("رد أرصدة غير مفهوم لا يغير أي رصيد", () => {
   expect(readBalances({ data: [{ id: 5, name: "أ" }] }).size).toBe(0);
   expect(readBalances({ data: [{ id: 5, debit: "9", credit: "2.5" }] }).get("5")).toBe(6.5);
 });
+
+it("كل 60 ثانية: ما ينتظر يُعاد إرساله قبل موعد محاولته، والعدّاد يبدأ من جديد", async () => {
+  await admin.smartlife.setSending({ sending: true });
+  remote.drop = true;
+  await sell();
+  await db.setAppSetting("smartlife_send_cycle", JSON.stringify({ at: Date.now() - 61_000, doneAt: 1 }));
+  await syncNow();
+  expect(await last()).toMatchObject({ status: "pending", attempts: 1 });
+  await (await sql()).update(smartlifeOutbox).set({ nextAttemptAt: Date.now() + 600_000 }).where(eq(smartlifeOutbox.id, (await last()).id));
+  await syncNow(); // لم تنته الدقيقة
+  expect(await last()).toMatchObject({ status: "pending", attempts: 1 });
+  await db.setAppSetting("smartlife_send_cycle", JSON.stringify({ at: Date.now() - 61_000, doneAt: 1 }));
+  await syncNow();
+  expect(await last()).toMatchObject({ status: "sent" });
+  const { receiveCycle, sendCycle } = (await admin.smartlife.status())!;
+  for (const cycle of [receiveCycle, sendCycle]) {
+    expect(cycle.running).toBe(false);
+    expect(cycle.leftMs).toBeGreaterThan(40_000);
+    expect(cycle.leftMs).toBeLessThanOrEqual(60_000);
+  }
+});

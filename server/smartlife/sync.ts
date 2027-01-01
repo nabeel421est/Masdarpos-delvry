@@ -17,7 +17,7 @@ export type LinkConfig = {
   warehouseId: string; billerId: string; customerId: string; customerName: string;
   methods: PaymentMap; taxRateIds: Record<string, string>; paymentOptions: Option[]; warehouseOptions: Option[];
 };
-type ReceiveState = { productsAt: number; salesAt: number; wideSalesAt: number; balancesAt: number; balancesDirty: boolean; balancesTriedAt: number; products: number; productsTotal: number; customers: number; error: string; balancesError: string; okAt: number };
+type ReceiveState = { productsAt: number; salesAt: number; wideSalesAt: number; balancesAt: number; balancesDirty: boolean; balancesTriedAt: number; products: number; productsTotal: number; customers: number; error: string; balancesError: string; okAt: number; cycleAt: number; cycleDoneAt: number };
 type Entry = typeof smartlifeOutbox.$inferSelect;
 type SalePayload = { createdAt: number; total: number; deferred: number; items: SaleItem[]; payments: Array<{ method: string; amount: number }>; notes: string | null };
 type ReturnPayload = { at: number; total: number; onCredit: boolean; method: string; items: SaleItem[]; note: string | null };
@@ -25,8 +25,11 @@ type PaymentPayload = { at: number; plan?: Array<{ id: string; amount: number; p
 
 const CONFIG_KEY = "smartlife_link";
 const STATE_KEY = "smartlife_state";
-const EMPTY_STATE: ReceiveState = { productsAt: 0, salesAt: 0, wideSalesAt: 0, balancesAt: 0, balancesDirty: false, balancesTriedAt: 0, products: 0, productsTotal: 0, customers: 0, error: "", balancesError: "", okAt: 0 };
+const EMPTY_STATE: ReceiveState = { productsAt: 0, salesAt: 0, wideSalesAt: 0, balancesAt: 0, balancesDirty: false, balancesTriedAt: 0, products: 0, productsTotal: 0, customers: 0, error: "", balancesError: "", okAt: 0, cycleAt: 0, cycleDoneAt: 0 };
 const MINUTE = 60_000;
+/** كل دقيقة: تحديث كامل من Smartlife، وإعادة إرسال كل ما ينتظر. */
+export const CYCLE = MINUTE;
+const SEND_CYCLE_KEY = "smartlife_send_cycle";
 /** بلا تاريخ بداية يعيد Smartlife فواتير اليوم فقط. */
 const ALL_TIME = "2015-01-01 00:00:00";
 const near = (a: number, b: number) => Math.abs(a - b) < 0.0105;
@@ -41,6 +44,7 @@ const readJson = async <T>(key: string): Promise<T | null> => {
 };
 export const getConfig = () => readJson<LinkConfig>(CONFIG_KEY);
 export const getState = async () => ({ ...EMPTY_STATE, ...(await readJson<ReceiveState>(STATE_KEY)) });
+export const getSendCycle = async () => (await readJson<{ at: number; doneAt: number }>(SEND_CYCLE_KEY)) ?? { at: 0, doneAt: 0 };
 export async function updateConfig(change: Partial<LinkConfig>) {
   const config = { ...(await getConfig()), ...change } as LinkConfig;
   await setAppSetting(CONFIG_KEY, JSON.stringify(config));
@@ -357,6 +361,18 @@ async function sendLoop() {
   if (!config?.enabled) return;
   const db = await database();
   await db.update(smartlifeOutbox).set({ status: "pending", attempts: sql`${smartlifeOutbox.attempts} + 1` }).where(and(eq(smartlifeOutbox.status, "sending"), lt(smartlifeOutbox.claimedAt, Date.now() - STALE_CLAIM)));
+  const at = Date.now();
+  if (config.sending && at - (await getSendCycle()).at >= CYCLE) {
+    due.send = at + CYCLE;
+    await setAppSetting(SEND_CYCLE_KEY, JSON.stringify({ at, doneAt: 0 }));
+    await db.update(smartlifeOutbox).set({ nextAttemptAt: 0 }).where(eq(smartlifeOutbox.status, "pending"));
+    await sendWaiting();
+    await setAppSetting(SEND_CYCLE_KEY, JSON.stringify({ at, doneAt: Date.now() }));
+  } else await sendWaiting();
+}
+
+async function sendWaiting() {
+  const db = await database();
   for (let count = 0; count < 200; count++) {
     if (!(await getConfig())?.sending) return;
     const [next] = await db.select({ id: smartlifeOutbox.id }).from(smartlifeOutbox).where(and(eq(smartlifeOutbox.status, "pending"), lt(smartlifeOutbox.nextAttemptAt, Date.now() + 1))).orderBy(asc(smartlifeOutbox.id)).limit(1);
@@ -536,15 +552,19 @@ async function refreshStock(client: SmartlifeClient, ids: string[]) {
   await applyStock(quantities, fetchedAt);
 }
 
-async function receiveLoop(force: boolean) {
+async function receiveLoop() {
   const config = await getConfig();
   if (!config?.enabled) return;
   const client = clientFor(config);
   const state = await getState();
   const now = Date.now();
+  const full = forced || now - state.cycleAt >= CYCLE;
+  forced = false;
+  due.receive = (full ? now : state.cycleAt) + CYCLE;
   const save = (change: Partial<ReceiveState>) => setAppSetting(STATE_KEY, JSON.stringify(Object.assign(state, change)));
+  if (full) await save({ cycleAt: now, cycleDoneAt: 0 });
   try {
-    if (force || now - state.productsAt >= 15 * MINUTE) await save({ ...(await syncCatalogue(client)), productsAt: now });
+    if (full) await save({ ...(await syncCatalogue(client)), productsAt: now });
     await renewLease("receive");
     const wide = now - state.wideSalesAt >= 60 * MINUTE;
     const since = wide ? now - 48 * 60 * MINUTE : Math.min(state.salesAt, now) - 30 * MINUTE;
@@ -553,11 +573,11 @@ async function receiveLoop(force: boolean) {
     else if (products.length) await refreshStock(client, products);
     await save({ salesAt: now, ...(wide ? { wideSalesAt: now } : {}), balancesDirty: state.balancesDirty || money, error: "", okAt: Date.now() });
   } catch (error) {
-    await save({ error: error instanceof Error ? error.message.slice(0, 300) : "خطأ" });
+    await save({ error: error instanceof Error ? error.message.slice(0, 300) : "خطأ", cycleDoneAt: Date.now() });
     return;
   }
   // الأرصدة منفصلة: عطلها لا يوقف الفواتير والكميات.
-  if (force || now - state.balancesTriedAt >= (state.balancesDirty ? 45_000 : 5 * MINUTE)) {
+  if (full || (state.balancesDirty && now - state.balancesTriedAt >= 45_000)) {
     try {
       const fetchedAt = Date.now();
       const balances = readBalances(await client.v3All("clients/clients_list", 200));
@@ -568,6 +588,7 @@ async function receiveLoop(force: boolean) {
       await save({ balancesTriedAt: now, balancesError: error instanceof Error ? error.message.slice(0, 300) : "خطأ" });
     }
   }
+  if (full) await save({ cycleDoneAt: Date.now() });
 }
 
 /* ---------- التشغيل ---------- */
@@ -587,7 +608,11 @@ const dropLease = async (name: string) => (await database()).update(appSettings)
 
 const running: Record<string, Promise<void> | undefined> = {};
 const again: Record<string, boolean> = {};
-function run(name: "send" | "receive", force = false): Promise<void> {
+/** موعد الدورة الكاملة التالية كما نعرفه في هذه النسخة؛ الحكم للقيمة المحفوظة في القاعدة. */
+const due = { send: 0, receive: 0 };
+/** طلب «حدّث الآن»، ولا يضيع إن كان فحص خفيف يجري وقتها. */
+let forced = false;
+function run(name: "send" | "receive"): Promise<void> {
   if (running[name]) {
     again[name] = true;
     return running[name]!;
@@ -597,8 +622,8 @@ function run(name: "send" | "receive", force = false): Promise<void> {
     try {
       do {
         again[name] = false;
-        await (name === "send" ? sendLoop() : receiveLoop(force));
-      } while (name === "send" && again[name]);
+        await (name === "send" ? sendLoop() : receiveLoop());
+      } while (name === "send" ? again[name] : forced);
     } finally {
       await dropLease(name);
     }
@@ -609,7 +634,8 @@ function run(name: "send" | "receive", force = false): Promise<void> {
 
 export const syncNow = async () => {
   await run("send");
-  await run("receive", true);
+  forced = true;
+  await run("receive");
 };
 /** بعد كل بيع أو مرتجع أو تحصيل: يرسل فوراً دون أن ينتظر الكاشير. */
 export function kickSmartlife() {
@@ -617,8 +643,16 @@ export function kickSmartlife() {
   setTimeout(() => void run("send"), 50).unref();
 }
 export function startSmartlifeSync() {
+  let light = Date.now();
   setInterval(() => {
-    void run("send");
-    void run("receive");
-  }, 15_000).unref();
+    const now = Date.now();
+    const quick = now - light >= 15_000;
+    if (quick) light = now;
+    // الحلقة نفسها تضع الموعد الصحيح؛ هذا للحالات التي لا تصل إليه (ربط متوقف، أو نسخة أخرى تعمل).
+    for (const name of ["send", "receive"] as const) {
+      if (!quick && now < due[name]) continue;
+      due[name] = Math.max(due[name], now + 5_000);
+      void run(name);
+    }
+  }, 2_000).unref();
 }
