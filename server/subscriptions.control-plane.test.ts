@@ -89,7 +89,7 @@ describe("حراس التحكم المركزي", () => {
   });
 
   it("يربط النسخة بحساب إداري فريد مع دعم الإلغاء وسجل التدقيق", () => {
-    expect(schemaSource).toContain('ownerAdminId: int("ownerAdminId")');
+    expect(schemaSource).toContain('ownerAdminId: integer("ownerAdminId")');
     expect(schemaSource).toContain('uniqueIndex("sub_instances_owner_admin_uidx")');
     expect(routerSource).toContain("assignableAdmins: superadminProcedure");
     expect(routerSource).toContain("ownerAdminId: z.number().int().positive().nullable().optional()");

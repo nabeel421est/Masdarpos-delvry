@@ -1,1 +1,0 @@
-ALTER TABLE `banner_slides` ADD `notifiedAt` bigint;

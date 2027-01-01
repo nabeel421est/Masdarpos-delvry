@@ -13,7 +13,7 @@ describe("Masdar external integration API", () => {
     expect(apiSource).toContain("integrationApiKeys.isActive");
     expect(apiSource).toContain("key.expiresAt <= new Date()");
     expect(schemaSource).toContain('keyHash: varchar("keyHash", { length: 64 })');
-    expect(schemaSource).toContain('revokedAt: timestamp("revokedAt")');
+    expect(schemaSource).toContain('revokedAt: timestamp("revokedAt", { withTimezone: true })');
   });
 
   it("exposes all synchronization domains with least-privilege scopes", () => {
@@ -59,7 +59,7 @@ describe("Masdar external integration API", () => {
     expect(apiSource).toContain("getCustomerByPhone");
     expect(apiSource).toContain("productCode and barcode belong to different products");
     expect(schemaSource).toContain('keyOperationUnique: uniqueIndex("integration_idempotency_key_operation_unique")');
-    expect(schemaSource).toContain('status: mysqlEnum("status", ["processing", "completed", "failed"])');
+    expect(schemaSource).toContain('["processing", "completed", "failed"]');
   });
 
   it("marks external inventory writes for the admin audit log", () => {

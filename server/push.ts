@@ -9,12 +9,13 @@ import {
   pushLogs,
 } from "../drizzle/schema";
 import { getDb } from "./db";
+import { PUBLIC_APP_URL } from "./publicUrl";
 
 const VAPID_SETTING_KEY = "vapid_keys";
 
 // آبل (web.push.apple.com) ترفض subject بنطاق غير حقيقي مثل mailto:*.local وتعيد 403 BadJwtToken
 // لذا نستخدم رابط https للموقع المنشور — مقبول لدى آبل وجوجل وموزيلا وWNS
-const VAPID_SUBJECT = "https://delivdash-fptcqsw5.manus.space";
+const VAPID_SUBJECT = PUBLIC_APP_URL;
 
 let vapidPublicKeyCache: string | null = null;
 let vapidInitPromise: Promise<string | null> | null = null;

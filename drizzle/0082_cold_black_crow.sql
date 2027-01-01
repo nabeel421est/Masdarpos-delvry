@@ -1,1 +1,0 @@
-ALTER TABLE `store_products` ADD `allowDeferredSale` boolean DEFAULT true NOT NULL;

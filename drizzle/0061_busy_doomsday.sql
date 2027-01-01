@@ -1,2 +1,0 @@
-ALTER TABLE `store_products` ADD `taxCategory` enum('vat','excise','exempt') DEFAULT 'vat' NOT NULL;--> statement-breakpoint
-ALTER TABLE `store_products` ADD `taxType` enum('inclusive','exclusive','exempt') DEFAULT 'inclusive' NOT NULL;

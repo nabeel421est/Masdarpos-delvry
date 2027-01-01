@@ -1,3 +1,4 @@
+import { PUBLIC_APP_URL } from "./publicUrl";
 import { TRPCError } from "@trpc/server";
 import { createHash } from "node:crypto";
 import * as bcrypt from "bcryptjs";
@@ -8428,16 +8429,16 @@ export const DEFAULT_WA_DELIVERED_TEMPLATE =
   "مرحباً {{customerName}}، تم تسليم طلبك رقم #{{orderNumber}} بنجاح.\nوسيلة الدفع: {{paymentMethod}}\nالإجمالي: {{total}}\n\nنشكرك على ثقتك، ويسعدنا تقييمك لخدمة التوصيل.";
 
 export const DEFAULT_WA_WELCOME_TEMPLATE =
-  "عزيزي العميل {{customerName}}\nنرحب بكم في برنامج المكافآت من مصدر\nللاطلاع على نقاط المكافآت لديكم\nيمكنكم الدخول إلى برنامج العملاء\nالذي يحتوي على الطلبات ومتابعة الطلبات\nونقاط المكافآت المكتسبة\nمن خلال الموقع التالي :\n\nhttps://delivdash-fptcqsw5.manus.space/customer\nلاستفسار والتواصل\nخدمة العملاء\n33030137";
+  `عزيزي العميل {{customerName}}\nنرحب بكم في برنامج المكافآت من مصدر\nللاطلاع على نقاط المكافآت لديكم\nيمكنكم الدخول إلى برنامج العملاء\nالذي يحتوي على الطلبات ومتابعة الطلبات\nونقاط المكافآت المكتسبة\nمن خلال الموقع التالي :\n\n${PUBLIC_APP_URL}/customer\nلاستفسار والتواصل\nخدمة العملاء\n33030137`;
 
 export const DEFAULT_WA_WELCOME_EN_TEMPLATE =
-  "Dear customer {{customerName}}\nWelcome to Masdar Rewards Program.\nTo view your reward points,\nplease log in to the customer portal,\nwhere you can view orders, track deliveries,\nand review your earned reward points:\n\nhttps://delivdash-fptcqsw5.manus.space/customer\nFor inquiries and support\nCustomer Service\n33030137";
+  `Dear customer {{customerName}}\nWelcome to Masdar Rewards Program.\nTo view your reward points,\nplease log in to the customer portal,\nwhere you can view orders, track deliveries,\nand review your earned reward points:\n\n${PUBLIC_APP_URL}/customer\nFor inquiries and support\nCustomer Service\n33030137`;
 
 export const DEFAULT_WA_REWARD_TEMPLATE =
-  "عزيزي العميل {{customerName}}،\nشكراً لإتمام فاتورتك رقم {{invoiceNumber}} من مصدر.\nتمت إضافة {{earnedPoints}} نقطة إلى حسابك.\nرصيدك الإجمالي الحالي: {{pointsBalance}} نقطة.\n\nيمكنك متابعة نقاطك وطلباتك من خلال:\nhttps://delivdash-fptcqsw5.manus.space/customer";
+  `عزيزي العميل {{customerName}}،\nشكراً لإتمام فاتورتك رقم {{invoiceNumber}} من مصدر.\nتمت إضافة {{earnedPoints}} نقطة إلى حسابك.\nرصيدك الإجمالي الحالي: {{pointsBalance}} نقطة.\n\nيمكنك متابعة نقاطك وطلباتك من خلال:\n${PUBLIC_APP_URL}/customer`;
 
 export const DEFAULT_WA_REWARD_EN_TEMPLATE =
-  "Dear {{customerName}},\nThank you for completing invoice {{invoiceNumber}} with Masdar.\n{{earnedPoints}} points were added to your account.\nYour current total balance is {{pointsBalance}} points.\n\nView your points and orders at:\nhttps://delivdash-fptcqsw5.manus.space/customer";
+  `Dear {{customerName}},\nThank you for completing invoice {{invoiceNumber}} with Masdar.\n{{earnedPoints}} points were added to your account.\nYour current total balance is {{pointsBalance}} points.\n\nView your points and orders at:\n${PUBLIC_APP_URL}/customer`;
 
 /** خرائط القوالب الافتراضية ومفاتيحها لكل نوع */
 export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, string> = {

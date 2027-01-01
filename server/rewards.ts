@@ -250,7 +250,7 @@ export async function redeemCustomerReward(customerId: number) {
   const availablePoints = pointsBalance - Number(reserved?.total ?? 0);
   if (availablePoints < program.rewardThreshold) throw new Error("لا يملك العميل نقاطاً كافية لاستبدال المكافأة");
   const couponCode = `${program.rewardCouponCode?.trim() || "REWARD"}-${customerId}-${Date.now()}`;
-  const result = await db.insert(rewardRedemptions).values({ customerId, programId: program.id, points: program.rewardThreshold, rewardType: program.rewardType, rewardValue: String(program.rewardValue), productId: program.rewardProductId, couponCode });
+  const result = await db.insert(rewardRedemptions).values({ customerId, programId: program.id, points: program.rewardThreshold, rewardType: program.rewardType, rewardValue: String(program.rewardValue), productId: program.rewardProductId, couponCode }).returning({ insertId: rewardRedemptions.id });
   return { id: Number(result[0].insertId), pointsRemaining: pointsBalance, pointsUsed: program.rewardThreshold, rewardType: program.rewardType, rewardValue: Number(program.rewardValue), couponCode };
 }
 

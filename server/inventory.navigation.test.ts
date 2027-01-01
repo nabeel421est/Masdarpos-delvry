@@ -297,9 +297,9 @@ describe("تنقل أقسام المخزون", () => {
     const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
     const registerSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSRegister.tsx"), "utf8");
 
-    expect(schemaSource).toContain('export const posSales = mysqlTable("posSales"');
+    expect(schemaSource).toContain('export const posSales = pgTable("posSales"');
     expect(schemaSource).toContain('paymentMethod: varchar("paymentMethod", { length: 32 }).notNull()');
-    expect(schemaSource).toContain('fulfillmentType: mysqlEnum("fulfillmentType", ["instant", "delivery"])');
+    expect(schemaSource).toContain('["instant", "delivery"]');
     expect(dbSource).toContain("export async function createDeferredPosSale");
     expect(dbSource).toContain("db.transaction(async (tx) =>");
     expect(dbSource).toContain("deferredBalance: sql`${customers.deferredBalance} + ${data.deferredAmount}`");
@@ -401,7 +401,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(routerSource).toContain("customer?.id,");
     expect(routerSource).toContain("input.customerId,\n        input.subtotal");
     expect(routerSource).toContain("if (appliedCoupon) {");
-    expect(schemaSource).toContain('customerId: int("customerId"),');
+    expect(schemaSource).toContain('customerId: integer("customerId"),');
     expect(registerSource).toContain("trpc.pos.validateCoupon.useMutation");
     expect(registerSource).toContain("const [couponDialogOpen, setCouponDialogOpen] = useState(false)");
     expect(registerSource).toContain("const [appliedCouponCode, setAppliedCouponCode] = useState");
@@ -441,14 +441,14 @@ describe("تنقل أقسام المخزون", () => {
     const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
     const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
     const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
-    expect(schemaSource).toContain('export const posTerminals = mysqlTable("posTerminals"');
-    expect(schemaSource).toContain('export const posTerminalSettings = mysqlTable("posTerminalSettings"');
-    expect(schemaSource).toContain('terminalId: int("terminalId").notNull().unique()');
+    expect(schemaSource).toContain('export const posTerminals = pgTable("posTerminals"');
+    expect(schemaSource).toContain('export const posTerminalSettings = pgTable("posTerminalSettings"');
+    expect(schemaSource).toContain('terminalId: integer("terminalId").notNull().unique()');
     expect(dbSource).toContain("async function ensureDefaultPosTerminal()");
     expect(dbSource).toContain("export async function listPosTerminals()");
     expect(dbSource).toContain("export async function getPosTerminalSettings(terminalId: number)");
     expect(dbSource).toContain("export async function savePosTerminalSettings(input:");
-    expect(dbSource).toContain(".onDuplicateKeyUpdate({");
+    expect(dbSource).toContain(".onConflictDoUpdate({");
     expect(routerSource).toContain("const posRouter = router({");
     expect(routerSource).toContain("terminals: adminSessionProcedure.query");
     expect(routerSource).toContain("saveSettings: adminSessionProcedure");
@@ -467,8 +467,8 @@ describe("تنقل أقسام المخزون", () => {
     const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
     const terminalsSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSTerminals.tsx"), "utf8");
 
-    expect(schemaSource).toContain('assignedCashierAdminId: int("assignedCashierAdminId")');
-    expect(schemaSource).toContain('openShiftAlertMinutes: int("openShiftAlertMinutes")');
+    expect(schemaSource).toContain('assignedCashierAdminId: integer("assignedCashierAdminId")');
+    expect(schemaSource).toContain('openShiftAlertMinutes: integer("openShiftAlertMinutes")');
     expect(dbSource).toContain("export async function getPosCashRegisterShiftCloseout(");
     expect(dbSource).toContain("export async function listOverduePosCashRegisterShifts()");
     expect(routerSource).toContain("async function assertAssignedCashierAccess(");
@@ -489,9 +489,9 @@ describe("تنقل أقسام المخزون", () => {
     const routerSource = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
     const terminalsSource = readFileSync(resolve(process.cwd(), "client/src/pages/AdminPOSTerminals.tsx"), "utf8");
 
-    expect(schemaSource).toContain('approvalStatus: mysqlEnum("approvalStatus", ["not_required", "pending", "approved", "rejected"])');
-    expect(schemaSource).toContain('reviewedByAdminId: int("reviewedByAdminId")');
-    expect(schemaSource).toContain('reviewedAt: timestamp("reviewedAt")');
+    expect(schemaSource).toContain('["not_required", "pending", "approved", "rejected"]');
+    expect(schemaSource).toContain('reviewedByAdminId: integer("reviewedByAdminId")');
+    expect(schemaSource).toContain('reviewedAt: timestamp("reviewedAt", { withTimezone: true })');
     expect(schemaSource).toContain('reviewNote: varchar("reviewNote", { length: 500 })');
     expect(dbSource).toContain("export async function reviewPosCashRegisterShift(input:");
     expect(dbSource).toContain("eq(posCashRegisterShifts.approvalStatus, \"pending\")");
@@ -520,7 +520,7 @@ describe("تنقل أقسام المخزون", () => {
     const layoutSource = readFileSync(resolve(process.cwd(), "client/src/components/AdminLayout.tsx"), "utf8");
 
     expect(schemaSource).toContain('isArchived: boolean("isArchived")');
-    expect(schemaSource).toContain('archivedAt: timestamp("archivedAt")');
+    expect(schemaSource).toContain('archivedAt: timestamp("archivedAt", { withTimezone: true })');
     expect(schemaSource).toContain('posShiftApprovalBranchIds: text("posShiftApprovalBranchIds")');
     expect(dbSource).toContain("export async function listPosCashRegisterShiftArchive(");
     expect(dbSource).toContain("export async function setPosCashRegisterShiftArchived(");
@@ -723,7 +723,7 @@ describe("تنقل أقسام المخزون", () => {
     expect(dbSource).toContain("getDeliveryResponseMonitoring");
     expect(dbSource).toContain("createDriverDelayWhatsAppAlert");
     expect(dbSource).toContain("listDriverDelayWhatsAppAlerts");
-    expect(schemaSource).toContain('mysqlTable("driver_delay_whatsapp_alerts"');
+    expect(schemaSource).toContain('pgTable("driver_delay_whatsapp_alerts"');
     expect(schemaSource).toContain('isBulk: boolean("isBulk")');
     expect(dbSource).toContain("filters?: { branchId?: number; area?: string }");
   });
@@ -737,8 +737,8 @@ describe("تنقل أقسام المخزون", () => {
     const dbSource = readFileSync(resolve(process.cwd(), "server/db.ts"), "utf8");
     const schemaSource = readFileSync(resolve(process.cwd(), "drizzle/schema.ts"), "utf8");
 
-    expect(schemaSource).toContain('mysqlTable("whatsapp_message_templates"');
-    expect(schemaSource).toContain('mysqlEnum("category", ["late_delivery", "reminder", "general"])');
+    expect(schemaSource).toContain('pgTable("whatsapp_message_templates"');
+    expect(schemaSource).toContain('["late_delivery", "reminder", "general"]');
     expect(dbSource).toContain("listWhatsappMessageTemplates");
     expect(dbSource).toContain("createWhatsappMessageTemplate");
     expect(dbSource).toContain("updateWhatsappMessageTemplate");

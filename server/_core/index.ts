@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { startInternalScheduler } from "../internalScheduler";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -145,6 +146,7 @@ async function startServer() {
     // Reserved Hosting process is persistent; keep the WhatsApp session
     // self-healing even when no administrator page is open.
     startWhatsAppConnectionSupervisor();
+    startInternalScheduler();
   });
 }
 

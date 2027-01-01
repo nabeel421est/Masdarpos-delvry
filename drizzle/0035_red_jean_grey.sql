@@ -1,2 +1,0 @@
-ALTER TABLE `store_products` ADD CONSTRAINT `store_products_productCode_unique` UNIQUE(`productCode`);--> statement-breakpoint
-ALTER TABLE `store_products` ADD CONSTRAINT `store_products_barcode_unique` UNIQUE(`barcode`);

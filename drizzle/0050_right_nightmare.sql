@@ -1,1 +1,0 @@
-ALTER TABLE `customers` ADD `rewardPoints` int DEFAULT 0 NOT NULL;

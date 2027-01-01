@@ -141,7 +141,7 @@ export async function getSubscriptionTenantById(id: number) {
 
 export async function createSubscriptionTenant(data: InsertSubscriptionTenant, actorAdminId: number) {
   const db = await requireDb();
-  const result = await db.insert(subscriptionTenants).values(data);
+  const result = await db.insert(subscriptionTenants).values(data).returning({ insertId: subscriptionTenants.id });
   const id = Number(result[0].insertId);
   const created = await getSubscriptionTenantById(id);
   await writeAudit(db, { actorAdminId, tenantId: id, entityType: "tenant", entityId: id, action: "create", after: created });
@@ -229,7 +229,7 @@ export async function createSubscriptionInstance(data: InsertSubscriptionInstanc
   const tenant = await getSubscriptionTenantById(data.tenantId);
   if (!tenant || tenant.status === "archived") throw new Error("TENANT_NOT_AVAILABLE");
   if (data.ownerAdminId) await assertAssignableOwnerAdmin(db, data.ownerAdminId);
-  const result = await db.insert(subscriptionInstances).values(data);
+  const result = await db.insert(subscriptionInstances).values(data).returning({ insertId: subscriptionInstances.id });
   const id = Number(result[0].insertId);
   const created = await getSubscriptionInstanceById(id);
   await writeAudit(db, {
@@ -280,7 +280,7 @@ export async function getSubscriptionSectionById(id: number) {
 
 export async function createSubscriptionSection(data: InsertSubscriptionSection, actorAdminId: number) {
   const db = await requireDb();
-  const result = await db.insert(subscriptionSections).values(data);
+  const result = await db.insert(subscriptionSections).values(data).returning({ insertId: subscriptionSections.id });
   const id = Number(result[0].insertId);
   const created = await getSubscriptionSectionById(id);
   await writeAudit(db, { actorAdminId, entityType: "section", entityId: id, action: "create", after: created });
@@ -329,7 +329,7 @@ export async function createSubscriptionService(data: InsertSubscriptionService,
   const db = await requireDb();
   const section = await getSubscriptionSectionById(data.sectionId);
   if (!section) throw new Error("SECTION_NOT_FOUND");
-  const result = await db.insert(subscriptionServices).values(data);
+  const result = await db.insert(subscriptionServices).values(data).returning({ insertId: subscriptionServices.id });
   const id = Number(result[0].insertId);
   const created = await getSubscriptionServiceById(id);
   await writeAudit(db, { actorAdminId, entityType: "service", entityId: id, action: "create", after: created });
@@ -370,7 +370,7 @@ export async function getSubscriptionPlanById(id: number) {
 
 export async function createSubscriptionPlan(data: InsertSubscriptionPlan, actorAdminId: number) {
   const db = await requireDb();
-  const result = await db.insert(subscriptionPlans).values(data);
+  const result = await db.insert(subscriptionPlans).values(data).returning({ insertId: subscriptionPlans.id });
   const id = Number(result[0].insertId);
   const created = await getSubscriptionPlanById(id);
   await writeAudit(db, { actorAdminId, entityType: "plan", entityId: id, action: "create", after: created });
@@ -478,7 +478,7 @@ export async function createFreeTenantSubscription(
     provider: "none",
     currentPeriodStart: new Date(),
     createdByAdminId: actorAdminId,
-  });
+  }).returning({ insertId: tenantSubscriptions.id });
   const id = Number(result[0].insertId);
   const created = await getTenantSubscriptionById(id);
   await writeAudit(db, {
@@ -544,7 +544,7 @@ export async function createPendingStripeSubscription(
     provider: "stripe",
     trialEndsAt: plan.trialDays > 0 ? new Date(now.getTime() + plan.trialDays * 86_400_000) : null,
     createdByAdminId: actorAdminId,
-  });
+  }).returning({ insertId: tenantSubscriptions.id });
   const id = Number(result[0].insertId);
   const created = await getTenantSubscriptionById(id);
   await writeAudit(db, { actorAdminId, tenantId: input.tenantId, instanceId: input.instanceId, entityType: "subscription", entityId: id, action: "create_stripe_pending", after: created });
@@ -600,7 +600,7 @@ export async function processStripeWebhookEvent(input: {
   const db = await requireDb();
   const existing = await db.select().from(subscriptionWebhookEvents).where(eq(subscriptionWebhookEvents.providerEventId, input.providerEventId)).limit(1);
   if (existing[0]) return { duplicate: true, status: existing[0].status };
-  const inserted = await db.insert(subscriptionWebhookEvents).values({ provider: "stripe", providerEventId: input.providerEventId, eventType: input.eventType, payloadHash: input.payloadHash, status: "received" });
+  const inserted = await db.insert(subscriptionWebhookEvents).values({ provider: "stripe", providerEventId: input.providerEventId, eventType: input.eventType, payloadHash: input.payloadHash, status: "received" }).returning({ insertId: subscriptionWebhookEvents.id });
   const eventId = Number(inserted[0].insertId);
   const object = input.object;
   const objectSubscriptionId = stripeId(object.subscription) ?? (input.eventType.startsWith("customer.subscription") ? stripeId(object.id) : null);
@@ -658,7 +658,7 @@ export async function processStripeWebhookEvent(input: {
         lastErrorCode: errorObject ? stripeText(errorObject.code, 100) : null,
         lastErrorMessage: errorObject ? stripeText(errorObject.message, 500) : null,
       };
-      await db.insert(subscriptionInvoices).values(invoiceValues).onDuplicateKeyUpdate({ set: invoiceValues });
+      await db.insert(subscriptionInvoices).values(invoiceValues).onConflictDoUpdate({ target: subscriptionInvoices.providerInvoiceId, set: invoiceValues });
       await db.update(tenantSubscriptions).set({
         status: input.eventType === "invoice.paid" ? "active" : input.eventType === "invoice.payment_failed" ? "past_due" : subscription.status,
         providerSubscriptionId: objectSubscriptionId ?? subscription.providerSubscriptionId,
@@ -694,7 +694,7 @@ export async function setInstanceServiceOverride(
     reason: input.reason ?? null,
     expiresAt: input.expiresAt ?? null,
     setByAdminId: actorAdminId,
-  }).onDuplicateKeyUpdate({ set: {
+  }).onConflictDoUpdate({ target: [instanceServiceOverrides.instanceId, instanceServiceOverrides.serviceId], set: {
     isEnabled: input.isEnabled,
     reason: input.reason ?? null,
     expiresAt: input.expiresAt ?? null,
