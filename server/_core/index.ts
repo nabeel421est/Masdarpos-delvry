@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { startInternalScheduler } from "../internalScheduler";
 import { startSmartlifeSync } from "../smartlife/sync";
+import { startDriverAlerts } from "../driverOrderAlerts";
 import compression from "compression";
 import express from "express";
 import { createServer } from "http";
@@ -182,6 +183,7 @@ async function startServer() {
     startWhatsAppConnectionSupervisor();
     startInternalScheduler();
     startSmartlifeSync();
+    startDriverAlerts();
   });
 }
 

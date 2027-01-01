@@ -30,6 +30,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { MapView } from "@/components/Map";
 import ChatDialog from "@/components/ChatDialog";
 import { PushToggle } from "@/components/PushToggle";
+import { DriverOrderAlarm, DriverPushBanner } from "@/components/DriverOrderAlarm";
 import AppLogo from "@/components/AppLogo";
 import SiteFooter from "@/components/SiteFooter";
 import { BannerCarousel } from "@/components/BannerCarousel";
@@ -510,7 +511,8 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
       knownOrderIdsRef.current = currentIds;
       return;
     }
-    const newOrders = availableOrders.filter((o) => !knownOrderIdsRef.current!.has(o.id));
+    // طلبات التوصيل لها شاشة تنبيه كاملة (DriverOrderAlarm)
+    const newOrders = availableOrders.filter((o) => o.fulfillmentType !== "delivery" && !knownOrderIdsRef.current!.has(o.id));
     if (newOrders.length > 0) {
       if (getDriverSoundPref()) playDriverAlertSound();
       for (const o of newOrders.slice(0, 3)) {
@@ -837,6 +839,14 @@ function DriverHome({ token, driverName, driverId, onLogout }: { token: string; 
       <main className="max-w-2xl mx-auto px-4 mt-4">
         {/* بنر سلايد متحرك — يُدار من إعدادات الإدارة */}
         <BannerCarousel audience="driver" />
+        <DriverPushBanner token={token} />
+        <DriverOrderAlarm
+          orders={availableOrders ?? []}
+          soundOn={soundEnabled}
+          accepting={acceptMutation.isPending}
+          canAccept={(myOrders?.length ?? 0) < 10}
+          onAccept={(orderId) => acceptMutation.mutate({ token, orderId })}
+        />
 
         {/* بطاقة عنوان وموقع المحل */}
         {storeInfo && storeInfo.address && (

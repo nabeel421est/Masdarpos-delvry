@@ -9,6 +9,9 @@ import {
 } from "@/lib/webPush";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+/** زر الإشعارات والشريط يعرضان الحالة نفسها في الصفحة الواحدة. */
+const PUSH_CHANGED = "push-subscription-changed";
+
 export type PushStatus = "unsupported" | "denied" | "off" | "on" | "loading";
 
 /**
@@ -44,9 +47,10 @@ export function usePushNotifications(
       setStatus("denied");
       return;
     }
-    getCurrentSubscription().then((sub) => {
-      setStatus(sub ? "on" : "off");
-    });
+    const read = () => void getCurrentSubscription().then((sub) => setStatus(sub ? "on" : "off"));
+    read();
+    window.addEventListener(PUSH_CHANGED, read);
+    return () => window.removeEventListener(PUSH_CHANGED, read);
   }, [enabled]);
 
   const sendSubscriptionToServer = useCallback(
@@ -77,6 +81,7 @@ export function usePushNotifications(
       }
       const ok = await sendSubscriptionToServer(sub);
       setStatus(ok ? "on" : "off");
+      window.dispatchEvent(new Event(PUSH_CHANGED));
       return !!ok;
     } catch {
       setStatus("off");
@@ -94,6 +99,7 @@ export function usePushNotifications(
       // تجاهل
     }
     setStatus("off");
+    window.dispatchEvent(new Event(PUSH_CHANGED));
   }, [unsubscribeMutation]);
 
   // إعادة مزامنة تلقائية صامتة: إن كان الإذن ممنوحاً واشتراك المتصفح قائماً، أعد إرساله للخادم

@@ -1,3 +1,4 @@
+import { kickDriverAlerts } from "./driverOrderAlerts";
 import { getRegisterReport } from "./posRegisterReport";
 import { PUBLIC_APP_URL } from "./publicUrl";
 import { TRPCError } from "@trpc/server";
@@ -3732,15 +3733,18 @@ const ordersRouter = router({
         title: "طلب جديد متاح",
         body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
       });
-      push
-        .sendPushToDrivers({
-          title: "طلب جديد متاح",
-          body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
-          url: "/driver",
-          tag: `order-${id}`,
-          kind: "order",
-        })
-        .catch(() => {});
+      // التوصيل يتكرر تنبيهه حتى يُستلم؛ والاستلام من المحل يُعلن مرة واحدة.
+      if (input.fulfillmentType === "delivery") kickDriverAlerts();
+      else
+        push
+          .sendPushToDrivers({
+            title: "طلب جديد متاح",
+            body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
+            url: "/driver",
+            tag: `order-${id}`,
+            kind: "order",
+          })
+          .catch(() => {});
       return { id, orderNumber };
     }),
 
@@ -4315,7 +4319,10 @@ const ordersRouter = router({
           message: "هذا الطلب لم يعد متاحاً",
         });
       }
-      await db.assignDriverToOrder(input.orderId, session.userId);
+      // التنبيه يصل للجميع معاً: أول من يصل طلبه إلى القاعدة يأخذ الطلب.
+      if (!(await db.assignDriverToOrder(input.orderId, session.userId)))
+        throw new TRPCError({ code: "CONFLICT", message: "هذا الطلب لم يعد متاحاً" });
+      kickDriverAlerts();
       push
         .sendPushToCustomer(target.customerId, {
           title: "تم قبول طلبك",
@@ -5152,17 +5159,7 @@ const ordersRouter = router({
           kind: "order",
         })
         .catch(() => {});
-      if (notifyDrivers) {
-        push
-          .sendPushToDrivers({
-            title: "طلب جديد متاح",
-            body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
-            url: "/driver",
-            tag: `order-${id}`,
-            kind: "order",
-          })
-          .catch(() => {});
-      }
+      if (notifyDrivers) kickDriverAlerts();
       return { id, orderNumber, approvalStatus, needsApproval };
     }),
 
@@ -5259,15 +5256,7 @@ const ordersRouter = router({
             body: `طلب جديد #${order.orderNumber} - ${order.deliveryAddress}`,
           })
           .catch(() => {});
-        push
-          .sendPushToDrivers({
-            title: "طلب جديد متاح",
-            body: `طلب جديد #${order.orderNumber} - ${order.deliveryAddress}`,
-            url: "/driver",
-            tag: `order-${order.id}`,
-            kind: "order",
-          })
-          .catch(() => {});
+        kickDriverAlerts();
       }
       return { success: true };
     }),

@@ -41,20 +41,24 @@ self.addEventListener("push", (event) => {
     badge: "/pwa-badge.png",
     tag: data.tag,
     renotify: true,
-    requireInteraction: false,
-    silent: false,
-    vibrate: VIBRATION_PATTERNS[kind],
+    requireInteraction: data.alarm === "new",
+    silent: data.alarm === "done",
+    vibrate: data.alarm === "done" ? undefined : data.alarm === "new" ? [600, 200, 600, 200, 600, 200, 900] : VIBRATION_PATTERNS[kind],
     data: { url: normalizeNotificationUrl(data.url), kind },
   };
+  // آيفون قد يستبدل الإشعار ذا الوسم نفسه بصمت؛ إغلاق السابق يجعل التذكير إشعاراً جديداً يرنّ.
+  const replaced = data.alarm
+    ? self.registration.getNotifications({ tag: data.tag }).then((shown) => shown.forEach((item) => item.close())).catch(() => {})
+    : Promise.resolve();
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(data.title, options),
+      replaced.then(() => self.registration.showNotification(data.title, options)),
       // إبلاغ النوافذ المفتوحة لتشغيل الصوت المخصص حسب نوع الحدث
       self.clients
         .matchAll({ type: "window", includeUncontrolled: true })
         .then((clientList) => {
           for (const client of clientList) {
-            client.postMessage({ type: "push-received", kind, title: data.title });
+            client.postMessage({ type: "push-received", kind, title: data.title, alarm: data.alarm });
           }
         })
         .catch(() => {}),

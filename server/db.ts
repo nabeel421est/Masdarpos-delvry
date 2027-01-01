@@ -2247,10 +2247,11 @@ export async function updateOrderStatus(
 export async function assignDriverToOrder(orderId: number, driverId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db
+  const [result] = await db
     .update(orders)
     .set({ driverId, status: "accepted", acceptedAt: new Date() })
     .where(and(eq(orders.id, orderId), isNull(orders.driverId)));
+  return result.affectedRows > 0;
 }
 
 // إعادة إسناد طلب نشط (مقبول/قيد التوصيل) إلى مندوب آخر من الإدارة

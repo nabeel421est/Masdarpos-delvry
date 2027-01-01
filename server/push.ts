@@ -141,6 +141,8 @@ export type PushPayload = {
   tag?: string;
   /** نوع الحدث لتخصيص الصوت: order | message | instruction | general */
   kind?: "order" | "message" | "instruction" | "general";
+  /** تنبيه الطلب المتاح للمناديب: new يرنّ ويبقى على الشاشة، وdone يحلّ محله بعد استلامه. */
+  alarm?: "new" | "done";
 };
 
 export type PushKind = NonNullable<PushPayload["kind"]>;
@@ -275,6 +277,7 @@ async function logPushSend(params: {
 async function sendToRows(
   rows: { endpoint: string; p256dh: string; auth: string }[],
   payload: PushPayload,
+  ttl = 3600,
 ): Promise<{ sent: number; failed: number }> {
   const publicKey = await ensureVapid();
   if (!publicKey || rows.length === 0) return { sent: 0, failed: 0 };
@@ -287,7 +290,7 @@ async function sendToRows(
         await webpush.sendNotification(
           { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
           json,
-          { TTL: 3600, urgency: "high" },
+          { TTL: ttl, urgency: "high" },
         );
         sent++;
       } catch (err: unknown) {
@@ -351,7 +354,7 @@ export async function sendPushToAllAdmins(payload: PushPayload) {
 }
 
 /** إرسال إشعار push لجميع المندوبين المشتركين (أو قائمة محددة) */
-export async function sendPushToDrivers(payload: PushPayload, driverIds?: number[]) {
+export async function sendPushToDrivers(payload: PushPayload, driverIds?: number[], options: { ttl?: number; log?: boolean } = {}) {
   const db = await getDb();
   if (!db) return;
   const where =
@@ -362,7 +365,8 @@ export async function sendPushToDrivers(payload: PushPayload, driverIds?: number
   const wanted = await filterUsersByKind("driver", Array.from(new Set(rows.map((r) => r.userId))), payload.kind);
   const targetRows = rows.filter((r) => wanted.has(r.userId));
   if (targetRows.length === 0) return;
-  const { sent, failed } = await sendToRows(targetRows, payload);
+  const { sent, failed } = await sendToRows(targetRows, payload, options.ttl);
+  if (options.log === false) return;
   await logPushSend({
     payload,
     targetType: "all_drivers",
