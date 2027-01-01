@@ -3,6 +3,7 @@ import { startInternalScheduler } from "../internalScheduler";
 import compression from "compression";
 import express from "express";
 import { createServer } from "http";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import fs from "node:fs";
 import net from "net";
 import path from "node:path";
@@ -81,10 +82,18 @@ async function startServer() {
   const version = fs.existsSync(versionFile)
     ? fs.readFileSync(versionFile, "utf8").trim()
     : undefined;
+  // Longest time that other work, or the host, held up every request in the last minute.
+  const delay = monitorEventLoopDelay({ resolution: 20 });
+  delay.enable();
+  let lastMinuteMs = 0;
+  setInterval(() => {
+    lastMinuteMs = Math.round(delay.max / 1e6);
+    delay.reset();
+  }, 60_000).unref();
   app.get("/healthz", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     // Uptime and memory show whether the host keeps restarting the program.
-    res.status(200).json({ ok: true, version, pid: process.pid, uptime: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / 1048576) });
+    res.status(200).json({ ok: true, version, pid: process.pid, uptime: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / 1048576), cpuSeconds: Math.round(process.cpuUsage().user / 1e6 + process.cpuUsage().system / 1e6), slowestMs: { thisMinute: Math.round(delay.max / 1e6), lastMinute: lastMinuteMs } });
   });
 
   registerUpdateCheckRoute(app);

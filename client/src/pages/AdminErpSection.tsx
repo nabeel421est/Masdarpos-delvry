@@ -50,7 +50,10 @@ function emptyData(fields: ErpField[]): Data {
   return data;
 }
 
-function RefPicker({ field, value, onChange, id }: { field: ErpField; value?: ErpRefValue; onChange: (value: ErpRefValue | undefined, option?: { price?: number; cost?: number }) => void; id?: string }) {
+/** زر Escape يغلق القائمة المفتوحة وحدها، لا النافذة وما كُتب فيها. */
+export const keepDialogForPicker = (event: KeyboardEvent) => { if (document.querySelector("[data-ref-open]")) event.preventDefault(); };
+
+export function RefPicker({ field, value, onChange, id }: { field: ErpField; value?: ErpRefValue; onChange: (value: ErpRefValue | undefined, option?: { price?: number; cost?: number }) => void; id?: string }) {
   const { language } = useLanguage();
   const ar = language === "ar";
   const [open, setOpen] = useState(false);
@@ -71,7 +74,7 @@ function RefPicker({ field, value, onChange, id }: { field: ErpField; value?: Er
   const linked = field.source!.startsWith("@") ? undefined : getErpSection(field.source!);
 
   return (
-    <div ref={box} className="min-w-0" onKeyDown={event => { if (event.key === "Escape" && open) { event.stopPropagation(); setOpen(false); } }}>
+    <div ref={box} data-ref-open={open || undefined} className="min-w-0" onKeyDown={event => { if (event.key === "Escape" && open) { event.stopPropagation(); setOpen(false); } }}>
       <div className="flex gap-1">
         <button id={id} type="button" aria-expanded={open} onClick={() => { setOpen(!open); setTerm(""); setSearch(""); }} className={`${SELECT_CLASS} flex min-w-0 items-center justify-between gap-2 text-start`}>
           <span className={`truncate ${value ? "" : "text-muted-foreground"}`}>{value?.label ?? (ar ? "اختر..." : "Choose...")}</span>
@@ -277,7 +280,7 @@ function RecordsView({ section }: { section: ErpSection }) {
       </div>}
 
       <Dialog open={editing !== null} onOpenChange={next => { if (!next && !save.isPending) setEditing(null); }}>
-        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-4xl" onInteractOutside={event => event.preventDefault()}>
+        <DialogContent onEscapeKeyDown={keepDialogForPicker} className="max-h-[92dvh] overflow-y-auto sm:max-w-4xl" onInteractOutside={event => event.preventDefault()}>
           <DialogHeader className="pe-10 text-start sm:text-start">
             <DialogTitle>{editing?.record ? `${name(section, ar)}: ${editing.record.reference}` : `${ar ? "إضافة" : "Add"}: ${name(section, ar)}`}</DialogTitle>
             <DialogDescription>{locked ? (ar ? "مستند مكتمل رُحّل إلى المخزون، للعرض فقط." : "Completed and posted to stock. View only.") : (ar ? "الحقول التي عليها * إلزامية." : "Fields marked * are required.")}</DialogDescription>

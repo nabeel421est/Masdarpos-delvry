@@ -449,7 +449,7 @@ const adminReferenceRoutes: Partial<Record<TranslationKey, string>> = {
   adminSystemSettingsBrands: "/erp/brands",
   adminSystemSettingsVariants: "/erp/variants",
   adminSystemSettingsTaxRates: "/taxes",
-  adminSystemSettingsBranches: "/settings",
+  adminSystemSettingsBranches: "/branches",
   adminSystemSettingsEmailTemplates: "/erp/email-templates",
   adminSystemSettingsWhatsapp: "/whatsapp",
   adminSystemSettingsWhatsappTemplates: "/whatsapp",
@@ -561,6 +561,7 @@ const pathToPermission = (path: string) => {
     path === "/push-devices" ||
     path === "/push-logs" ||
     path === "/whatsapp" ||
+    path === "/branches" ||
     path === "/delivery-payments" ||
     path === "/electronic-payments"
   ) {

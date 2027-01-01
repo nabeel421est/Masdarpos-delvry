@@ -28,6 +28,7 @@ describe("نظام الفروع وتقرير الطلبات النشطة", () =>
       name: "مدير اختبار الفروع",
       username: `br_admin_${nanoid(6)}`,
       passwordHash,
+      role: "superadmin",
     });
     const adminToken = nanoid(64);
     await db.createSession(adminToken, "admin", adminId as number);

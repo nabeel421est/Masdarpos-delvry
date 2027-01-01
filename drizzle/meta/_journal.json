@@ -29,6 +29,13 @@
       "when": 1798823466373,
       "tag": "0003_erp_records",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1798827761400,
+      "tag": "0004_branch_settings",
+      "breakpoints": true
     }
   ]
 }

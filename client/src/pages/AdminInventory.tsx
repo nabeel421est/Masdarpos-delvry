@@ -206,6 +206,7 @@ export default function AdminInventory() {
   );
   const { data: movements = [], isLoading: isMovementsLoading } = trpc.store.inventory.movements.useQuery(movementInput);
   const { data: purchaseOrders = [], isLoading: isPurchaseLoading } = trpc.store.purchaseOrders.list.useQuery();
+  const { data: branchList = [] } = trpc.branches.list.useQuery();
   const { data: lowStockSuggestions = [] } = trpc.store.purchaseOrders.lowStockSuggestions.useQuery();
   const { data: purchaseReport } = trpc.store.purchaseOrders.report.useQuery(undefined, { refetchInterval: 30000 });
 
@@ -913,7 +914,7 @@ export default function AdminInventory() {
                 </div>
                 <div className="space-y-2">
                   <Label className="text-xs font-bold">{language === "ar" ? "الفرع *" : "Branch *"}</Label>
-                  <Select defaultValue="main"><SelectTrigger className="h-10 border-[#dce2e8]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="main">{language === "ar" ? "المعرض رقم 1" : "Branch 1"}</SelectItem></SelectContent></Select>
+                  <Select key={branchList[0]?.id} defaultValue={branchList[0]?.id.toString()}><SelectTrigger className="h-10 border-[#dce2e8]"><SelectValue /></SelectTrigger><SelectContent>{branchList.map((branch) => <SelectItem key={branch.id} value={branch.id.toString()}>{branch.name}</SelectItem>)}</SelectContent></Select>
                 </div>
                 <div className="space-y-2">
                   <Label className="text-xs font-bold">{language === "ar" ? "الحالة *" : "Status *"}</Label>

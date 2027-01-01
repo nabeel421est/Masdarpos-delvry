@@ -157,7 +157,9 @@ export default function AdminPurchaseInvoice() {
   const [reference, setReference] = useState("");
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().slice(0, 16));
-  const [branch, setBranch] = useState("المخزن رقم 1");
+  const { data: branchList = [] } = trpc.branches.list.useQuery();
+  const [chosenBranch, setBranch] = useState("");
+  const branch = chosenBranch || branchList[0]?.name || "";
   const [costCenter, setCostCenter] = useState("");
   const [supplierAccount, setSupplierAccount] = useState("");
   const [paymentTerm, setPaymentTerm] = useState("نقدي");
@@ -278,7 +280,7 @@ export default function AdminPurchaseInvoice() {
           <div className="space-y-4 p-4">
             <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
               <Field label={c.costCenter}><Input className={fieldClass} value={costCenter} onChange={(event) => setCostCenter(event.target.value)} /></Field>
-              <Field label={c.branch}><Input className={fieldClass} value={branch} onChange={(event) => setBranch(event.target.value)} /></Field>
+              <Field label={c.branch}><select aria-label={c.branch} className={`${fieldClass} w-full border px-2`} value={branch} onChange={(event) => setBranch(event.target.value)}>{branchList.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}</select></Field>
               <Field label={c.status}><select className={selectClass} defaultValue="received"><option value="received">{c.received}</option><option value="draft">{c.draft}</option></select></Field>
               <Field label={c.date}><Input className={fieldClass} type="datetime-local" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} /></Field>
               <Field label={c.reference}><Input className={fieldClass} value={reference} onChange={(event) => setReference(event.target.value)} /></Field>

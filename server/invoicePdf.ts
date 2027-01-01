@@ -96,6 +96,7 @@ export type InvoiceData = {
   storePhone?: string | null;
   storeAddress?: string | null;
   taxNumber?: string | null;
+  commercialRegistration?: string | null;
   logoBase64?: string | null;
   customerName: string;
   customerPhone: string;
@@ -292,6 +293,7 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
       invoiceLogoBase64 ? { image: `data:image/png;base64,${invoiceLogoBase64}`, fit: [160, 74] as [number, number], alignment: "center" as const, margin: [0, 0, 0, 4] } : { text: rtl(data.storeName), fontSize: 18, bold: true, alignment: "center" as const, color: BRAND.primaryDark },
       { text: rtl(data.storeName), fontSize: 15, bold: true, alignment: "center" as const, color: "#111827", margin: [0, 0, 0, 2] },
       ...(mposPrintBranding.showTaxNumber ? [{ text: [{ text: rtl("الرقم الضريبي: ") }, { text: data.taxNumber || "—" }, { text: "  |  VAT no: " }, { text: data.taxNumber || "—" }], fontSize: 7.5, alignment: "center" as const }] : []),
+      ...(data.commercialRegistration ? [{ text: [{ text: rtl("السجل التجاري: ") }, { text: data.commercialRegistration }, { text: "  |  CR no: " }, { text: data.commercialRegistration }], fontSize: 7.5, alignment: "center" as const }] : []),
       { text: [{ text: rtl("فاتورة مبيعات") }, { text: "  |  SALES RECEIPT" }], fontSize: 13, bold: true, alignment: "center" as const, margin: [0, 5, 0, 3] },
       ...(mposPrintBranding.showContactInfo ? [
         { text: rtl(data.storeAddress || ""), fontSize: 8, alignment: "center" as const },

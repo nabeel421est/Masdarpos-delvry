@@ -21,6 +21,7 @@ import * as push from "./push";
 import * as scheduled from "./scheduledBroadcasts";
 import { storagePut } from "./storage";
 import { storeRouter } from "./routers/store";
+import { assertBranchAllows, branchesRouter } from "./routers/branches";
 import { erpRouter } from "./routers/erp";
 import { subscriptionsRouter } from "./routers/subscriptions";
 import { integrationRouter } from "./routers/integration";
@@ -553,6 +554,7 @@ const posRouter = router({
         if (Array.isArray(parsed)) paymentLines = parsed.map((line) => ({ method: String(line.method ?? sale.paymentMethod), amount: Number(line.amount ?? 0), authRef: line.authRef ? String(line.authRef) : undefined }));
       } catch { paymentLines = undefined; }
       const generated = await generatePosSaleInvoice({
+        branchId: terminal.branchId,
         saleId: sale.id,
         invoiceNumber: sale.invoiceNumber,
         customerName: sale.customerName ?? "عميل نقدي",
@@ -923,6 +925,7 @@ const posRouter = router({
           code: "BAD_REQUEST",
           message: "يجب فتح السجل النقدي قبل إتمام البيع",
         });
+      await assertBranchAllows("sell", terminal.branchId);
       const resolvedTerminalId = terminal.id;
       if (input.fulfillmentType === "delivery" && !input.driverId) {
         throw new TRPCError({
@@ -1527,6 +1530,7 @@ const posRouter = router({
           .map(item => ({ productId: item.productId, qty: item.offerQuantity }))
       );
       const invoice = await generatePosSaleInvoice({
+        branchId: terminal.branchId,
         saleId,
         invoiceNumber,
         customerName: customer?.name ?? "عميل نقدي",
@@ -1742,6 +1746,7 @@ const posRouter = router({
         });
       }
       await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      await assertBranchAllows("open", terminal.branchId);
       const openShift = await db.getOpenPosCashRegisterShift(input.terminalId);
       if (openShift)
         throw new TRPCError({
@@ -2085,6 +2090,7 @@ export async function generateAndSendInvoice(job: InvoiceJob): Promise<void> {
 
 /** تنشئ مستند فاتورة نقطة البيع فور الحفظ وترسله لواتساب عندما يكون هاتف العميل متاحاً. */
 async function generatePosSaleInvoice(input: {
+  branchId?: number | null;
   saleId: number;
   invoiceNumber: string;
   customerName: string;
@@ -2119,6 +2125,8 @@ async function generatePosSaleInvoice(input: {
 }) {
   try {
     const meta = await buildInvoiceStoreMeta();
+    // فاتورة الكاشير تحمل بيانات فرع المحطة، وما لم يُسجَّل للفرع يبقى من بيانات المحل.
+    const branch = input.branchId ? await db.getBranchById(input.branchId) : null;
     const taxSettings = await db.getTaxSettings();
     const taxModes = {
       vat: {
@@ -2157,6 +2165,9 @@ async function generatePosSaleInvoice(input: {
       orderNumber: input.invoiceNumber,
       createdAt: new Date(),
       ...meta,
+      storeAddress: branch ? [branch.name, branch.address].filter(Boolean).join(" - ") : meta.storeAddress,
+      storePhone: branch?.phone || meta.storePhone,
+      commercialRegistration: branch?.commercialRegistration,
       customerName: input.customerName,
       customerPhone: input.customerPhone ?? "",
       fulfillmentType:
@@ -6969,76 +6980,6 @@ const settingsRouter = router({
       }
       const result = await db.purgeTestDataOnly();
       return { success: true, ...result };
-    }),
-});
-
-// ==================== BRANCHES ROUTER ====================
-const branchInputSchema = z.object({
-  name: z.string().min(1, "اسم الفرع مطلوب"),
-  address: z.string().min(1, "العنوان التفصيلي مطلوب"),
-  lat: z.number().nullable().optional(),
-  lng: z.number().nullable().optional(),
-  phone: z.string().optional(),
-  isMain: z.boolean().optional(),
-});
-
-const branchesRouter = router({
-  // عام: قائمة الفروع (تُستخدم في بوابة المندوب والعميل أيضاً)
-  list: publicProcedure.query(async () => {
-    return db.getAllBranches();
-  }),
-
-  // عام: الفرع الرئيسي (للاستلام من المحل)
-  main: publicProcedure.query(async () => {
-    return db.getMainBranch();
-  }),
-
-  // إداري: إضافة فرع
-  create: adminSessionProcedure
-    .input(branchInputSchema)
-    .mutation(async ({ input }) => {
-      const id = await db.createBranch({
-        name: input.name,
-        address: input.address,
-        lat: input.lat != null ? String(input.lat) : null,
-        lng: input.lng != null ? String(input.lng) : null,
-        phone: input.phone || null,
-        isMain: input.isMain ?? false,
-      });
-      return { id };
-    }),
-
-  // إداري: تعديل فرع (فقط عبر أيقونة التعديل في الواجهة)
-  update: adminSessionProcedure
-    .input(branchInputSchema.extend({ id: z.number() }))
-    .mutation(async ({ input }) => {
-      const existing = await db.getBranchById(input.id);
-      if (!existing)
-        throw new TRPCError({ code: "NOT_FOUND", message: "الفرع غير موجود" });
-      await db.updateBranch(input.id, {
-        name: input.name,
-        address: input.address,
-        lat: input.lat != null ? String(input.lat) : null,
-        lng: input.lng != null ? String(input.lng) : null,
-        phone: input.phone || null,
-        isMain: input.isMain ?? existing.isMain,
-      });
-      return { success: true };
-    }),
-
-  // إداري: حذف فرع (مع منع حذف فرع لديه مناديب)
-  delete: adminSessionProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
-      const count = await db.countDriversInBranch(input.id);
-      if (count > 0) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: `لا يمكن حذف الفرع لأن ${count} من المناديب مرتبطون به — انقل المناديب لفرع آخر أولاً`,
-        });
-      }
-      await db.deleteBranchById(input.id);
-      return { success: true };
     }),
 });
 

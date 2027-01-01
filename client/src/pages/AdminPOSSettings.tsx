@@ -151,6 +151,7 @@ export default function AdminPOSSettings() {
   const setToggle = (key: string, value: boolean) => setToggles((current) => ({ ...current, [key]: value }));
   const utils = trpc.useUtils();
   const terminalsQuery = trpc.pos.terminals.useQuery(undefined, { enabled: isAuthenticated });
+  const branchesQuery = trpc.branches.list.useQuery(undefined, { enabled: isAuthenticated });
   const terminalSettingsQuery = trpc.pos.settings.useQuery(
     { terminalId: terminalId ?? 0 },
     { enabled: isAuthenticated && terminalId !== null }
@@ -320,7 +321,11 @@ export default function AdminPOSSettings() {
               <SelectField label={tr("الكاشير الافتراضي", "Default cashier")} value={values.defaultCashier} onChange={(value) => setValue("defaultCashier", value)} options={[["MASDAR", "MASDAR"], ["manager", tr("مدير النظام", "System manager")]]} />
               <SelectField label={tr("العملة الافتراضية", "Default currency")} value={values.defaultCurrency} onChange={(value) => setValue("defaultCurrency", value)} options={[["BHD", "BHD"], ["USD", "USD"]]} />
               <SelectField label={tr("حالة البيع الافتراضية", "Default sales status")} value={values.defaultSaleStatus} onChange={(value) => setValue("defaultSaleStatus", value)} options={[["completed", tr("عملية مكتملة", "Completed")], ["pending", tr("معلقة", "Pending")]]} />
-              <SelectField label={tr("الفرع الافتراضي", "Default branch")} value={values.defaultBranch} onChange={(value) => setValue("defaultBranch", value)} options={[["branch-1", tr("الفرع رقم 1", "Branch 1")], ["branch-2", tr("الفرع رقم 2", "Branch 2")]]} />
+              <div className="space-y-2 text-sm">
+                <p className="font-semibold">{tr("الفرع", "Branch")}</p>
+                <p>{branchesQuery.data?.find((branch) => branch.id === terminalsQuery.data?.find((terminal) => terminal.id === terminalId)?.branchId)?.name ?? tr("غير مرتبط بفرع", "Not linked to a branch")}</p>
+                <a href="/point-of-sale/terminals" className="font-semibold text-sky-700 underline">{tr("تغييره من محطات الكاشير", "Change it in tills")}</a>
+              </div>
             </div>
           </SettingsCard></TabsContent>
 

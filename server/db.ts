@@ -4755,7 +4755,7 @@ export async function getTopDrivers() {
 export async function getAllBranches() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(branches).orderBy(desc(branches.isMain), branches.id);
+  return db.select().from(branches).orderBy(desc(branches.isMain), branches.displayOrder, branches.id);
 }
 
 export async function getBranchById(id: number) {
@@ -4786,13 +4786,22 @@ export async function createBranch(data: InsertBranch) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   const result = await db.insert(branches).values(data);
-  return result[0].insertId;
+  const id = result[0].insertId;
+  if (data.isMain) await keepOneMainBranch(id);
+  return id;
+}
+
+/** فرع رئيسي واحد فقط: جعل فرع رئيسياً يلغي ذلك عن البقية. */
+async function keepOneMainBranch(id: number) {
+  const db = await getDb();
+  await db?.update(branches).set({ isMain: false }).where(and(eq(branches.isMain, true), ne(branches.id, id)));
 }
 
 export async function updateBranch(id: number, data: Partial<InsertBranch>) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db.update(branches).set(data).where(eq(branches.id, id));
+  if (data.isMain) await keepOneMainBranch(id);
 }
 
 export async function deleteBranchById(id: number) {

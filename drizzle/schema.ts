@@ -75,6 +75,15 @@ export const branches = mysqlTable("branches", {
   lng: decimal("lng", { precision: 10, scale: 7 }),
   phone: varchar("phone", { length: 20 }),
   isMain: boolean("isMain").default(false).notNull(),
+  code: varchar("code", { length: 20 }),
+  email: varchar("email", { length: 150 }),
+  commercialRegistration: varchar("commercialRegistration", { length: 40 }),
+  isActive: boolean("isActive").default(true).notNull(),
+  canSell: boolean("canSell").default(true).notNull(),
+  isPos: boolean("isPos").default(true).notNull(),
+  displayOrder: int("displayOrder").default(0).notNull(),
+  // بقية إعدادات الفرع بصيغة JSON (shared/branches.ts)
+  details: text("details"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
