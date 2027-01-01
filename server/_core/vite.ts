@@ -3,6 +3,7 @@ import fs from "fs";
 import { type Server } from "http";
 import { nanoid } from "nanoid";
 import path from "path";
+import { portalFromPath } from "@shared/portalPaths";
 import { PORTALS, manifestPathForPortal, iconPathForPortal } from "../pwaManifest";
 import {
   IOS_SPLASH_SIZES,
@@ -19,26 +20,7 @@ import {
 // الجذري لمشكلة فتح الاختصار على صفحة الهبوط: المتصفح يقرأ manifest عند أول
 // تحميل للصفحة قبل تنفيذ أي جافاسكريبت، لذا يجب أن يكون الرابط صحيحاً في
 // الاستجابة الأولى من الخادم وليس عبر تحديث لاحق في الواجهة.
-export function portalFromRequestPath(reqPath: string): string | null {
-  if (reqPath === "/customer" || reqPath.startsWith("/customer/")) return "customer";
-  if (reqPath === "/driver" || reqPath.startsWith("/driver/")) return "driver";
-  if (reqPath === "/masdar-pos" || reqPath.startsWith("/masdar-pos/")) return "masdarpos";
-  const adminPrefixes = [
-    "/admin",
-    "/dashboard",
-    "/orders",
-    "/drivers",
-    "/customers",
-    "/reports",
-    "/settings",
-    "/supervisor",
-  ];
-  if (
-    adminPrefixes.some((p) => reqPath === p || reqPath.startsWith(`${p}/`))
-  )
-    return "admin";
-  return null;
-}
+export const portalFromRequestPath = portalFromPath;
 
 /**
  * وسوم شاشة بداية iOS: صورة مطابقة لمقاس كل جهاز (طولي/عرضي).
