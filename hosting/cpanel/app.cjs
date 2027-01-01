@@ -15,7 +15,6 @@ const defaults = {
   DB_NAME: "masdpmep_masdar",
   DB_USER: "masdpmep_masdar",
   DATABASE_POOL_MAX: "4",
-  OLD_SITE_URL: "https://delivdash-fptcqsw5.manus.space",
   INTERNAL_SCHEDULER_ENABLED: "false",
   // شروط الاستضافة المشتركة تمنع البرامج الدائمة، وربط واتساب يحتاج إليها.
   WHATSAPP_LOCAL_ENABLED: "false",
