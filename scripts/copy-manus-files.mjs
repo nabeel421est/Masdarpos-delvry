@@ -8,6 +8,13 @@ import path from "node:path";
 import mysql from "mysql2/promise";
 import "dotenv/config";
 
+// مفاتيح Supabase الجديدة (sb_secret_) ليست JWT، فتُرسل في apikey وحده.
+function storageAuthHeaders(key) {
+  return key.startsWith("sb_")
+    ? { apikey: key }
+    : { apikey: key, Authorization: `Bearer ${key}` };
+}
+
 const commit = process.argv.includes("--commit");
 // مثبتات ويندوز القديمة كبيرة وتتصل بالموقع القديم، فلا حاجة لها على الخادم الجديد.
 const skipInstallers = process.argv.includes("--skip-installers");
@@ -77,7 +84,7 @@ const encodeKey = key => key.split("/").map(encodeURIComponent).join("/");
 const counts = { copied: 0, existing: 0 };
 const failed = [];
 
-const authHeaders = { apikey: secretKey, Authorization: `Bearer ${secretKey}` };
+const authHeaders = storageAuthHeaders(secretKey);
 
 async function copy(key) {
   const objectUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${encodeKey(key)}`;

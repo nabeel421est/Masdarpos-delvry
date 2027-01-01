@@ -4,6 +4,13 @@
 
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
 
+// مفاتيح Supabase الجديدة (sb_secret_) ليست JWT، فتُرسل في apikey وحده.
+function storageAuthHeaders(key: string): Record<string, string> {
+  return key.startsWith("sb_")
+    ? { apikey: key }
+    : { apikey: key, Authorization: `Bearer ${key}` };
+}
+
 function getStorageConfig() {
   const baseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
   const secretKey = process.env.SUPABASE_SECRET_KEY;
@@ -15,7 +22,7 @@ function getStorageConfig() {
   return {
     apiUrl: `${baseUrl}/storage/v1`,
     bucket: process.env.SUPABASE_STORAGE_BUCKET || "masdar-files",
-    headers: { apikey: secretKey, Authorization: `Bearer ${secretKey}` },
+    headers: storageAuthHeaders(secretKey),
   };
 }
 

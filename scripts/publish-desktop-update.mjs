@@ -28,7 +28,8 @@ async function uploadInstaller(filePath, sha512) {
     method: "POST",
     headers: {
       apikey: secretKey,
-      Authorization: `Bearer ${secretKey}`,
+      // مفاتيح Supabase الجديدة (sb_secret_) ليست JWT، فتُرسل في apikey وحده.
+      ...(secretKey.startsWith("sb_") ? {} : { Authorization: `Bearer ${secretKey}` }),
       "Content-Type": "application/octet-stream",
       "x-upsert": "true",
     },
