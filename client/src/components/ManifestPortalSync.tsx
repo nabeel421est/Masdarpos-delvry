@@ -35,7 +35,8 @@ export const PORTAL_ICON_URLS: Record<string, string> = {
 
 export const PORTAL_THEME_COLORS: Record<string, string> = {
   customer: "#7c3aed",
-  driver: "#f97316",
+  // لون خلفية التطبيق نفسه، ليمتد رأس الصفحة إلى شريط حالة الهاتف
+  driver: "#f5f5f3",
   admin: "#0284c7",
   masdarpos: "#216596",
 };

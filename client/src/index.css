@@ -969,10 +969,6 @@
     background: linear-gradient(90deg, rgb(239 248 252 / 0.96), rgb(247 252 249 / 0.96));
   }
 
-  .driver-payment-dialog {
-    background: linear-gradient(145deg, rgb(255 255 255 / 0.98), rgb(240 249 255 / 0.96) 55%, rgb(239 252 244 / 0.95));
-  }
-
   /* MPos sale: responsive shell for narrow phones, short screens, and landscape mode. */
   .mpos-sale-main { min-height: 0; min-width: 0; }
 

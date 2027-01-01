@@ -51,24 +51,24 @@ export function DriverOrderAlarm({ orders, soundOn, accepting, canAccept, onAcce
   if (!order) return null;
   // فوق كل الصفحة، ومنها شريط «أضِف إلى الشاشة الرئيسية»
   return createPortal(
-    <div role="alertdialog" dir={language === "ar" ? "rtl" : "ltr"} aria-modal="true" aria-labelledby="driver-alarm-title" className="fixed inset-0 z-[80] flex flex-col bg-orange-600 px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] text-white">
+    <div role="alertdialog" dir={language === "ar" ? "rtl" : "ltr"} aria-modal="true" aria-labelledby="driver-alarm-title" className="fixed inset-0 z-[80] flex flex-col bg-foreground px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-background">
       <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col">
         <div className="text-center">
-          <span className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-white text-orange-600"><BellRing className="h-10 w-10 motion-safe:animate-bounce" /></span>
-          <h2 id="driver-alarm-title" className="mt-4 text-3xl font-bold">{tr("طلب جديد", "New order")}</h2>
-          <p className="mt-1 text-lg" dir="ltr">#{order.orderNumber}</p>
-          {ringing.length > 1 ? <p className="mt-1 font-semibold">{tr(`ومعه ${ringing.length - 1} طلبات أخرى تنتظر`, `and ${ringing.length - 1} more waiting`)}</p> : null}
+          <span className="relative mx-auto grid h-20 w-20 place-items-center rounded-full bg-primary text-primary-foreground"><span aria-hidden className="absolute inset-0 rounded-full bg-primary opacity-60 motion-safe:animate-ping" /><BellRing className="relative h-10 w-10" /></span>
+          <h2 id="driver-alarm-title" className="mt-6 text-[1.75rem] font-bold leading-tight">{tr("طلب جديد", "New order")}</h2>
+          <p className="mt-1 text-base text-stone-300" dir="ltr">#{order.orderNumber}</p>
+          {ringing.length > 1 ? <p className="mt-1 text-base font-semibold">{tr(`ومعه ${ringing.length - 1} طلبات أخرى تنتظر`, `and ${ringing.length - 1} more waiting`)}</p> : null}
         </div>
-        <div className="my-5 min-h-0 overflow-y-auto rounded-2xl bg-white p-4 text-slate-900">
-          <p className="flex items-start gap-2 text-lg font-semibold"><MapPin className="mt-1 h-5 w-5 shrink-0 text-orange-600" />{order.deliveryAddress}</p>
-          <p className="mt-3 whitespace-pre-line border-t border-slate-200 pt-3 text-base">{order.products}</p>
+        <div className="my-6 min-h-0 overflow-y-auto rounded-2xl bg-card p-4 text-card-foreground">
+          <p className="flex items-start gap-2 text-xl font-semibold leading-relaxed"><MapPin className="mt-1 size-6 shrink-0 text-primary" />{order.deliveryAddress}</p>
+          <p className="mt-3 whitespace-pre-line border-t pt-3 text-base">{order.products}</p>
         </div>
         <div className="mt-auto grid gap-3">
-          <Button type="button" disabled={accepting || !canAccept} onClick={() => onAccept(order.id)} className="h-16 w-full rounded-xl bg-green-700 text-xl font-bold text-white hover:bg-green-800">
-            {accepting ? <Loader2 className="h-6 w-6 animate-spin" /> : <CheckCircle2 className="h-6 w-6" />}{canAccept ? tr("استلام الطلب", "Accept order") : tr("لديك 10 طلبات نشطة", "You have 10 active orders")}
+          <Button type="button" disabled={accepting || !canAccept} onClick={() => onAccept(order.id)} className="h-16 w-full rounded-xl text-xl font-bold">
+            {accepting ? <Loader2 className="size-6 animate-spin" /> : <CheckCircle2 className="size-6" />}{canAccept ? tr("استلام الطلب", "Accept order") : tr("لديك 10 طلبات نشطة", "You have 10 active orders")}
           </Button>
-          <Button type="button" variant="ghost" onClick={() => setMuted((ids) => [...ids, ...ringing.map((item) => item.id)])} className="h-12 w-full rounded-xl border border-white/70 text-base text-white hover:bg-white/15 hover:text-white">
-            <BellOff className="h-5 w-5" />{tr("إيقاف التنبيه عندي", "Silence for me")}
+          <Button type="button" variant="ghost" onClick={() => setMuted((ids) => [...ids, ...ringing.map((item) => item.id)])} className="h-12 w-full rounded-xl border border-stone-500 text-base text-background hover:bg-white/10 hover:text-background">
+            <BellOff className="size-5" />{tr("إيقاف التنبيه عندي", "Silence for me")}
           </Button>
         </div>
       </div>
@@ -90,16 +90,16 @@ function DriverAlarmTest({ token }: { token: string }) {
   const arrived = Boolean(sentAt && lastShown.data?.at && new Date(lastShown.data.at).getTime() >= sentAt);
   const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
   return (
-    <div className="mb-4 rounded-xl border border-green-600/40 bg-green-50 p-4 text-green-950">
-      <div className="flex flex-wrap items-center gap-3">
-        <BellRing className="h-6 w-6 shrink-0 text-green-700" />
-        <p className="min-w-0 flex-1 basis-40 font-bold">{tr("تنبيهات الطلبات مفعّلة", "Order alerts are on")}</p>
-        <Button type="button" variant="outline" disabled={test.isPending} className="h-11 border-green-700 bg-white px-4 text-base text-green-900" onClick={() => test.mutate({ token })}>{tr("جرّب التنبيه", "Test the alert")}</Button>
+    <div className="mb-4 rounded-2xl border bg-card p-4">
+      <div className="flex items-center gap-3">
+        <BellRing className="size-5 shrink-0 text-[var(--driver-ok)]" />
+        <p className="min-w-0 flex-1 text-base font-medium">{tr("تنبيهات الطلبات مفعّلة", "Order alerts are on")}</p>
+        <Button type="button" variant="secondary" disabled={test.isPending} className="h-11 rounded-xl px-4 text-base" onClick={() => test.mutate({ token })}>{tr("جرّب التنبيه", "Test the alert")}</Button>
       </div>
-      {test.isError ? <p className="mt-3 text-sm font-semibold text-red-700">{tr("لم تُرسل التجربة. حاول مرة أخرى.", "The test was not sent. Please try again.")}</p> : null}
+      {test.isError ? <p className="mt-3 text-sm font-semibold text-destructive">{tr("لم تُرسل التجربة. حاول مرة أخرى.", "The test was not sent. Please try again.")}</p> : null}
       {sentAt ? (
-        <div role="status" className="mt-3 border-t border-green-700/20 pt-3 text-sm">
-          <p className="font-bold">{arrived ? tr("وصل التنبيه إلى هاتفك ✓", "The alert reached your phone ✓") : tr("اخرج من التطبيق أو اقفل الهاتف الآن. يصل التنبيه خلال 10 ثوانٍ.", "Leave the app or lock the phone now. The alert arrives within 10 seconds.")}</p>
+        <div role="status" className="mt-3 border-t pt-3 text-sm">
+          <p className="text-base font-semibold">{arrived ? tr("وصل التنبيه إلى هاتفك", "The alert reached your phone") : tr("اخرج من التطبيق أو اقفل الهاتف الآن. يصل التنبيه خلال 10 ثوانٍ.", "Leave the app or lock the phone now. The alert arrives within 10 seconds.")}</p>
           <p className="mt-2 font-semibold">{tr("لم تره أو لم تسمعه؟", "Didn't see or hear it?")}</p>
           <ol className="mt-1 list-decimal space-y-1 ps-5">
             {(isIos ? [
@@ -119,13 +119,13 @@ function DriverAlarmTest({ token }: { token: string }) {
   );
 }
 
-/** يظهر للمندوب ما دام هاتفه لا يستقبل التنبيهات والتطبيق مغلق. */
-export function DriverPushBanner({ token }: { token: string }) {
+/** يظهر للمندوب ما دام هاتفه لا يستقبل التنبيهات والتطبيق مغلق. warningOnly يخفي زر التجربة حين تكون التنبيهات مفعّلة. */
+export function DriverPushBanner({ token, warningOnly = false }: { token: string; warningOnly?: boolean }) {
   const { language } = useLanguage();
   const tr = (ar: string, en: string) => (language === "ar" ? ar : en);
   const { status, enable } = usePushNotifications("driver", token);
   const [failed, setFailed] = useState(false);
-  if (status === "on") return <DriverAlarmTest token={token} />;
+  if (status === "on") return <div hidden={warningOnly}><DriverAlarmTest token={token} /></div>;
   if ((status === "loading" && !failed)) return null;
   const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const text = status === "denied"
@@ -136,10 +136,12 @@ export function DriverPushBanner({ token }: { token: string }) {
         : tr("هذا المتصفح لا يدعم الإشعارات. افتح التطبيق في Chrome.", "This browser doesn't support notifications. Open the app in Chrome.")
       : tr("لن يصلك صوت الطلب الجديد والتطبيق مغلق حتى تفعّل التنبيهات.", "You won't hear new orders while the app is closed until you turn on alerts.");
   return (
-    <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border-2 border-orange-500 bg-orange-50 p-4 text-orange-950">
-      <BellRing className="h-7 w-7 shrink-0 text-orange-600" />
-      <div className="min-w-0 flex-1 basis-52"><p className="font-bold">{tr("تنبيهات الطلبات متوقفة", "Order alerts are off")}</p><p className="mt-0.5 text-sm">{text}</p>{failed ? <p className="mt-1 text-sm font-semibold text-red-700">{tr("لم يكتمل التفعيل. حاول مرة أخرى.", "That didn't work. Please try again.")}</p> : null}</div>
-      {status === "off" ? <Button type="button" className="h-11 bg-orange-600 px-5 text-base text-white hover:bg-orange-700" onClick={async () => { setFailed(false); setFailed(!(await enable())); }}>{tr("تفعيل التنبيهات", "Turn on alerts")}</Button> : null}
+    <div role="status" className="mb-4 rounded-2xl border-2 border-primary bg-card p-4">
+      <div className="flex items-start gap-3">
+      <BellOff className="mt-0.5 size-5 shrink-0 text-primary" />
+      <div className="min-w-0 flex-1"><p className="text-base font-semibold">{tr("تنبيهات الطلبات متوقفة", "Order alerts are off")}</p><p className="mt-1 text-sm text-muted-foreground">{text}</p>{failed ? <p className="mt-1 text-sm font-semibold text-destructive">{tr("لم يكتمل التفعيل. حاول مرة أخرى.", "That didn't work. Please try again.")}</p> : null}</div>
+      </div>
+      {status === "off" ? <Button type="button" className="mt-4 h-12 w-full rounded-xl text-base font-semibold" onClick={async () => { setFailed(false); setFailed(!(await enable())); }}>{tr("تفعيل التنبيهات", "Turn on alerts")}</Button> : null}
     </div>
   );
 }

@@ -1,1 +1,1 @@
-Cairo, Noto Naskh Arabic, Roboto and Montserrat (from Fontsource) are licensed under the SIL Open Font License 1.1: https://openfontlicense.org
+Cairo, IBM Plex Sans Arabic, Noto Naskh Arabic, Roboto and Montserrat (from Fontsource) are licensed under the SIL Open Font License 1.1: https://openfontlicense.org
