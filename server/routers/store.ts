@@ -948,6 +948,16 @@ export const storeRouter = router({
       return { url };
     }),
 
+  /** ربط صورة بصنف موجود دون المساس ببقية بياناته (يُستخدم عند نقل الصور بالجملة) */
+  setProductImage: adminSessionProcedure
+    .input(z.object({ id: z.number().int().positive(), imageUrl: z.string().trim().min(1).max(500).nullable() }))
+    .mutation(async ({ input }) => {
+      const existing = await db.getStoreProductById(input.id);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "الصنف غير موجود" });
+      await db.updateStoreProduct(input.id, { imageUrl: input.imageUrl });
+      return { success: true };
+    }),
+
   // ==================== إدارة التصنيفات ====================
   /** جميع التصنيفات بما فيها غير المفعلة */
   listAllCategories: adminSessionProcedure.query(async () => {
