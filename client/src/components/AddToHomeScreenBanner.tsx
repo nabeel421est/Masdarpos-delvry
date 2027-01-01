@@ -172,7 +172,7 @@ export default function AddToHomeScreenBanner() {
   return (
     <div
       dir={dir}
-      className="fixed bottom-0 inset-x-0 z-[60] p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pointer-events-none"
+      className="fixed bottom-[var(--driver-tabbar,0px)] inset-x-0 z-[60] p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pointer-events-none"
       role="dialog"
       aria-label={t("a2hsTitle")}
     >

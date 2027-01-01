@@ -88,7 +88,7 @@ export const PORTALS: Record<string, PortalConfig> = {
     shortName: "مصدر مناديب",
     description: "مصدر مناديب — استقبال الطلبات وتحديث مراحل التوصيل",
     themeColor: "#f97316",
-    backgroundColor: "#fff7ed",
+    backgroundColor: "#f5f5f3",
     icon: PORTAL_ICONS.driver,
   },
   admin: {
