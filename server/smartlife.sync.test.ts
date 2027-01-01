@@ -14,7 +14,7 @@ const phone = `3${Math.floor(1e6 + Math.random() * 8.9e6)}`;
 const remote = {
   products: [{ id: "501", name: "حليب", code: `M${code}`, quantity: "100.0000", unit: "1" }, { id: "502", name: "ماء", code: `W${code}`, quantity: "50.0000", unit: "1" }],
   customers: [{ id: "1", name: "نقداً", phone: "" }, { id: "77", name: "سعيد", phone }],
-  sales: [] as any[], opening: 2, drop: false, wrongTotal: false, v3: [] as any[],
+  sales: [] as any[], opening: 2, drop: false, wrongTotal: false, lagging: false, v3: [] as any[],
 };
 const balance = () => remote.opening + remote.sales.filter(sale => sale.customer_id === "77").reduce((sum, sale) => sum + Number(sale.grand_total) - Number(sale.paid), 0);
 const move = (id: string, change: number) => { const product = remote.products.find(item => item.id === id)!; product.quantity = (Number(product.quantity) + change).toFixed(4); };
@@ -22,7 +22,7 @@ let nextSale = 9000;
 function addSale(sale: any) {
   const row = { id: String(nextSale++), sale_status: "completed", ...sale };
   remote.sales.unshift(row);
-  for (const item of row.items) move(item.product_id, -Number(item.quantity));
+  if (!remote.lagging) for (const item of row.items) move(item.product_id, -Number(item.quantity));
   return row;
 }
 const server = createServer(async (request, response) => {
@@ -193,11 +193,25 @@ it("بيع آجل ثم مرتجع جزئي ثم تحصيل: الدين والك�
   expect([balance(), await debt()]).toEqual([3.5, 3.5]);
 });
 
+it("إن لم يخصم Smartlife كمية فاتورتنا في الحال لا تعود الكمية هنا", async () => {
+  remote.lagging = true;
+  await sell();
+  await syncNow();
+  await syncNow();
+  remote.lagging = false;
+  expect([milkLeft(), await stock()]).toEqual([82, 76]);
+  // اليوم التالي يعيد Smartlife احتساب الكمية
+  await (await sql()).update(smartlifeOutbox).set({ sentAt: Date.now() - 86_400_000 }).where(eq(smartlifeOutbox.id, (await last()).id));
+  move("501", -6);
+  await syncNow();
+  expect(await stock()).toBe(76);
+});
+
 it("بيع يتم في Smartlife يصل بكميته ودينه", async () => {
   addSale({ reference_no: "3/1", date: new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 19).replace("T", " "), customer_id: "77", customer: "سعيد", grand_total: "1", paid: "0", payment_status: "due", items: [{ product_id: "501", product_name: "حليب", quantity: "2", unit_price: "0.5" }] });
   await age();
   await syncNow();
-  expect([await stock(), await debt()]).toEqual([80, 4.5]);
+  expect([await stock(), await debt()]).toEqual([74, 4.5]);
   expect(await admin.smartlife.sales({ search: "3/1" })).toMatchObject([{ fromMasdar: false, items: [{ name: "حليب", quantity: 2, total: 1 }] }]);
 });
 

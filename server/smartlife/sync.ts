@@ -184,21 +184,26 @@ async function findSent(client: SmartlifeClient, entry: Entry, total: number, re
   return "";
 }
 
+async function readProducts(client: SmartlifeClient, ids: string[]) {
+  const found = new Map<string, Row>();
+  for (let start = 0; start < ids.length; start += 5) await Promise.all(ids.slice(start, start + 5).map(async id => {
+    const product = recordOf(await client.v1(`products/${encodeURIComponent(id)}`, {}, "GET"), "quantity");
+    if (product && product.quantity != null && text(product.id) === id) found.set(id, product);
+  }));
+  return found;
+}
+
 async function remoteProducts(client: SmartlifeClient, items: SaleItem[]) {
   const db = await database();
   const ids = Array.from(new Set(items.map(item => Number(item.productId)).filter(id => id > 0)));
   const links = ids.length ? await db.select().from(smartlifeLinks).where(and(eq(smartlifeLinks.kind, "product"), inArray(smartlifeLinks.localId, ids))) : [];
-  // رقم وحدة الصنف لا يأتي في القائمة، فنقرؤه عند أول بيع ونحفظه.
-  await Promise.all(links.filter(link => !link.remoteUnit).map(async link => {
-    const product = recordOf(await client.v1(`products/${link.remoteId}`, {}, "GET"), "quantity");
-    if (!product || text(product.id) !== link.remoteId || !/^\d+$/.test(text(product.unit))) return;
-    link.remoteUnit = text(product.unit);
-    await db.update(smartlifeLinks).set({ remoteUnit: link.remoteUnit }).where(eq(smartlifeLinks.id, link.id));
-  }));
-  const products = new Map<number, RemoteProduct>(links.map(link => [link.localId, { id: link.remoteId, code: link.remoteCode ?? "", unit: link.remoteUnit ?? "" }]));
+  // الوحدة لا تأتي في قائمة الأصناف، والكمية قبل الإرسال تكشف هل خُصمت بعده.
+  const details = await readProducts(client, links.map(link => link.remoteId));
+  const before = new Map(Array.from(details.entries()).map(([id, product]) => [id, num(product.quantity)]));
+  const products = new Map<number, RemoteProduct>(links.map(link => [link.localId, { id: link.remoteId, code: link.remoteCode ?? "", unit: text(details.get(link.remoteId)?.unit) }]));
   const missing = items.filter(item => !products.has(Number(item.productId)));
   if (missing.length) throw new SmartlifeRefused(`أصناف غير موجودة في Smartlife: ${missing.map(item => text(item.name) || "صنف").join("، ")}`);
-  return products;
+  return { products, before };
 }
 
 async function remoteCustomer(client: SmartlifeClient, config: LinkConfig, customerId: number | null, required: boolean) {
@@ -277,7 +282,7 @@ async function deliver(client: SmartlifeClient, config: LinkConfig, entry: Entry
 
   const total = num(entry.amount);
   const payload = JSON.parse(entry.payloadJson) as SalePayload & ReturnPayload;
-  const products = await remoteProducts(client, payload.items);
+  const { products, before } = await remoteProducts(client, payload.items);
   const customer = await remoteCustomer(client, config, entry.customerId, entry.kind === "sale" && payload.deferred > 0);
   const remoteSaleId = entry.kind === "return" ? originalId() : "";
   let remoteId = again ? await findSent(client, entry, total, customer.id) : "";
@@ -296,6 +301,19 @@ async function deliver(client: SmartlifeClient, config: LinkConfig, entry: Entry
     // رقم الفاتورة الأصلية في رد المرتجع ليس رقم المرتجع.
     if (!/^\d+$/.test(remoteId) || remoteId === remoteSaleId) remoteId = await findSent(client, entry, total, customer.id);
     if (!remoteId) throw new SmartlifeUnreachable("قبل Smartlife الطلب ولم تظهر الفاتورة بعد");
+  }
+  // فواتير API تدخل كارت الصنف فوراً، لكن كمية الصنف المعروضة قد لا تُخصم إلا مع احتساب اليوم التالي.
+  // نسجل ما لم يُخصم حتى لا تعود الكمية هنا إلى ما قبل البيع.
+  if (!again) {
+    const sign = entry.kind === "sale" ? 1 : -1;
+    const sold = new Map<number, number>();
+    for (const item of payload.items) sold.set(Number(item.productId), (sold.get(Number(item.productId)) ?? 0) + sign * num(item.baseQuantity ?? item.quantity));
+    const after = await readProducts(client, Array.from(products.values()).map(product => product.id)).catch(() => new Map<string, Row>());
+    const uncounted = Array.from(sold.entries()).filter(([id, quantity]) => {
+      const product = products.get(id)!.id;
+      return before.has(product) && after.has(product) && (before.get(product)! - num(after.get(product)!.quantity)) * sign < Math.abs(quantity) - 0.0005;
+    }).map(([productId, quantity]) => ({ productId, quantity }));
+    if (uncounted.length) await db.update(smartlifeOutbox).set({ payloadJson: JSON.stringify({ ...payload, uncounted }) }).where(eq(smartlifeOutbox.id, entry.id));
   }
   return verify(remoteId, total);
 }
@@ -359,10 +377,14 @@ export async function applyStock(remote: Map<string, number>, fetchedAt: number)
   await collect();
   const db = await database();
   const pending = new Map<number, number>();
-  const open = await db.select({ kind: smartlifeOutbox.kind, payload: smartlifeOutbox.payloadJson }).from(smartlifeOutbox).where(and(ne(smartlifeOutbox.kind, "payment"), notCounted(fetchedAt)));
-  for (const entry of open) for (const item of (JSON.parse(entry.payload) as Partial<SalePayload>).items ?? []) {
-    const quantity = num(item.baseQuantity ?? item.quantity) * (entry.kind === "sale" ? 1 : -1);
-    pending.set(Number(item.productId), (pending.get(Number(item.productId)) ?? 0) + quantity);
+  // ما أُرسل اليوم (بتوقيت البحرين) ولم يُخصم من الكمية المعروضة يبقى محسوباً حتى نهاية اليوم.
+  const today = Math.floor((fetchedAt + 180 * MINUTE) / (1440 * MINUTE)) * 1440 * MINUTE - 180 * MINUTE;
+  const open = await db.select({ kind: smartlifeOutbox.kind, status: smartlifeOutbox.status, sentAt: smartlifeOutbox.sentAt, payload: smartlifeOutbox.payloadJson }).from(smartlifeOutbox).where(and(ne(smartlifeOutbox.kind, "payment"), notCounted(Math.min(fetchedAt, today))));
+  const add = (id: number, quantity: number) => pending.set(id, (pending.get(id) ?? 0) + quantity);
+  for (const entry of open) {
+    const payload = JSON.parse(entry.payload) as Partial<SalePayload> & { uncounted?: Array<{ productId: number; quantity: number }> };
+    if (entry.status === "sent" && Number(entry.sentAt) < fetchedAt) for (const item of payload.uncounted ?? []) add(item.productId, item.quantity);
+    else for (const item of payload.items ?? []) add(Number(item.productId), num(item.baseQuantity ?? item.quantity) * (entry.kind === "sale" ? 1 : -1));
   }
   // بيع جارٍ في هذه اللحظة قد لا يكون خصم مخزونه بعد؛ يأتي دوره في القراءة التالية.
   const busy = new Set((await db.select({ items: posSales.itemsJson }).from(posSales).where(gte(posSales.createdAt, new Date(Date.now() - 10_000)))).flatMap(sale => parseList<SaleItem>(sale.items).map(item => Number(item.productId))));
@@ -510,13 +532,7 @@ async function syncSales(client: SmartlifeClient, since: number, complete: boole
 
 async function refreshStock(client: SmartlifeClient, ids: string[]) {
   const fetchedAt = Date.now();
-  const quantities = new Map<string, number>();
-  for (let start = 0; start < ids.length; start += 4) {
-    await Promise.all(ids.slice(start, start + 4).map(async id => {
-      const product = recordOf(await client.v1(`products/${encodeURIComponent(id)}`, {}, "GET"), "quantity");
-      if (product && product.quantity != null && text(product.id) === id) quantities.set(id, num(product.quantity));
-    }));
-  }
+  const quantities = new Map(Array.from((await readProducts(client, ids)).entries()).map(([id, product]) => [id, num(product.quantity)]));
   await applyStock(quantities, fetchedAt);
 }
 
