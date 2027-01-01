@@ -59,6 +59,11 @@ async function prepareDatabase(url) {
   }
 }
 
+// المفاتيح لا تحوي مسافات؛ النسخ من لوحة Supabase قد يُدخل مسافة داخل المفتاح فيُرفض.
+if (env.SUPABASE_SECRET_KEY) {
+  env.SUPABASE_SECRET_KEY = env.SUPABASE_SECRET_KEY.replace(/\s+/g, "");
+}
+
 try {
   env.DATABASE_URL = resolveDatabaseUrl();
   await prepareDatabase(env.DATABASE_URL);
