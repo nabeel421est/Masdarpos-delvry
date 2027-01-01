@@ -6,7 +6,7 @@ import { router } from "../_core/trpc";
 import { adminSessionProcedure } from "../adminProcedures";
 import { getDb } from "../db";
 import { rowsOf } from "../smartlife/client";
-import { clientFor, connect, getConfig, getState, readBalances, sendEntry, setEnabled, setSending, syncNow, updateConfig } from "../smartlife/sync";
+import { clientFor, connect, getConfig, getState, sendEntry, setEnabled, setSending, syncNow, updateConfig } from "../smartlife/sync";
 
 const manage = adminSessionProcedure.use(({ ctx, next }) => {
   if (ctx.admin.role !== "superadmin") {
@@ -27,6 +27,16 @@ const connected = async () => {
   if (!config) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "أدخل بيانات الدخول أولاً" });
   return config;
 };
+
+function describe(value: unknown, depth = 0): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return `[${value.length}]${value.length && depth < 5 ? describe(value[0], depth + 1) : ""}`;
+  if (typeof value !== "object") return typeof value === "string" && value === "" ? "empty" : typeof value;
+  const keys = Object.keys(value as object);
+  // مفاتيح رقمية: قائمة مفهرسة بأرقام السجلات.
+  if (keys.length && keys.every(key => /^\d+$/.test(key))) return `{#${keys.length}}${describe((value as Record<string, unknown>)[keys[0]], depth + 1)}`;
+  return depth > 5 ? "{…}" : `{${keys.slice(0, 60).map(key => `${key}:${describe((value as Record<string, unknown>)[key], depth + 1)}`).join(" ")}}`;
+}
 
 export const smartlifeRouter = router({
   /** كلمة المرور لا تُعاد أبداً. */
@@ -65,25 +75,22 @@ export const smartlifeRouter = router({
     void syncNow();
     return { ok: true };
   }),
-  /** أسماء حقول الردود فقط، بلا أي قيمة، للتأكد من شكل بيانات Smartlife. */
-  shapes: manage.query(async () => {
+  /** أسماء حقول الردود وأعدادها فقط، بلا أي قيمة، للتأكد من شكل بيانات Smartlife. */
+  shape: manage.input(z.object({ path: z.enum(["products/index", "products/one", "customers/index", "sales/index", "clients/clients_balance", "products/products_balance"]), page: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(1000).default(20) })).query(async ({ input }) => {
     const client = clientFor(await connected());
-    const read = async (work: () => Promise<unknown>) => {
-      try {
-        const body = await work();
-        const rows = rowsOf(body);
-        const types = (row: object) => Object.entries(row).map(([name, value]) => `${name}:${Array.isArray(value) ? "list" : value === null ? "null" : typeof value}`).join(" ");
-        return { top: body && typeof body === "object" ? Object.keys(body).slice(0, 15).join(" ") : typeof body, rows: rows.length, fields: rows[0] ? types(rows[0]) : "", items: rowsOf(rows[0]?.items)[0] ? types(rowsOf(rows[0].items)[0]) : "", balances: readBalances(body).size };
-      } catch (error) {
-        return { error: error instanceof Error ? error.message : "خطأ" };
+    const list = (page: number) => client.v1(input.path, { page, limit: input.limit });
+    try {
+      if (input.path.startsWith("clients/") || input.path === "products/products_balance") return { tree: describe(await client.v3(input.path)) };
+      if (input.path === "products/one") {
+        const [link] = await (await database()).select().from(smartlifeSales).orderBy(desc(smartlifeSales.saleDate)).limit(1);
+        return { tree: describe(await client.v1(`products/${(JSON.parse(link?.itemsJson ?? "[]") as Array<{ id: string }>)[0]?.id}`, {}, "GET")) };
       }
-    };
-    return {
-      products: await read(() => client.v1("products/index", { page: 0, limit: 1000 })),
-      customers: await read(() => client.v1("customers/index", { page: 0, limit: 1000 })),
-      sales: await read(() => client.v1("sales/index", { page: 0, limit: 200 })),
-      balances: await read(() => client.v3("clients/clients_balance")),
-    };
+      const [first, second] = [await list(input.page), await list(input.page + 1)];
+      const ids = new Set(rowsOf(first).map(row => String(row.id)));
+      return { tree: describe(first), rows: ids.size, nextRows: rowsOf(second).length, repeated: rowsOf(second).filter(row => ids.has(String(row.id))).length };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : "خطأ" };
+    }
   }),
   outbox: manage.input(z.object({ status: z.enum(["open", "sent", "all"]).default("open"), page: z.number().int().min(0).default(0) })).query(async ({ input }) => {
     const db = await database();

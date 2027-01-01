@@ -156,12 +156,13 @@ export class SmartlifeClient {
   /** كل صفحات قائمة في v1. */
   async v1All(path: string, fields: Record<string, string | number> = {}, limit = 1000, maxPages = 30): Promise<Row[]> {
     const all = new Map<string, Row>();
-    for (let page = 0; page < maxPages; page++) {
-      const rows = rowsOf(await this.v1(path, { ...fields, page, limit }));
+    // الصفحة 0 والصفحة 1 قد تكونان الصفحة نفسها، فلا ننتهي إلا بعد صفحتين بلا جديد.
+    for (let page = 0, idle = 0; page < maxPages && idle < 2; page++) {
       const before = all.size;
+      const rows = rowsOf(await this.v1(path, { ...fields, page, limit }));
       for (const row of rows) all.set(text(row.id), row);
-      // صفحة بلا جديد تعني النهاية، حتى لو تجاهل الخادم رقم الصفحة أو الحد.
-      if (!rows.length || all.size === before) break;
+      idle = all.size === before ? idle + 1 : 0;
+      if (!rows.length && page) break;
     }
     return Array.from(all.values());
   }
