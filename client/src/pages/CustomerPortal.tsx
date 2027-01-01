@@ -291,9 +291,10 @@ function ForgotPasswordDialog({
   }, [open]);
 
   const requestMutation = trpc.auth.requestPasswordReset.useMutation({
-    onSuccess: () => {
-      toast.success(t("resetCodeSent"));
-      setSuccessMsg(t("resetCodeSent"));
+    onSuccess: (data) => {
+      const msg = data.sentViaWhatsApp ? t("resetCodeSent") : t("verificationCodeAdminFallback");
+      toast.success(msg);
+      setSuccessMsg(msg);
       setStep("verify");
     },
     onError: (err) => toast.error(err.message || t("error")),
@@ -521,10 +522,17 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
   // إرسال رمز OTP للدخول عبر واتساب
   const requestOtpMutation = trpc.auth.requestLoginOtp.useMutation({
     onSuccess: (data) => {
-      setOtpStep(true);
       setOtpCode("");
+      if (!data.sent) {
+        // تعذر واتساب: ننتقل مباشرة لرقم الهاتف وكلمة المرور بدل انتظار رمز لن يصل
+        setOtpStep(false);
+        setLoginMethod("password");
+        toast.error(t("otpSendFailed"));
+        return;
+      }
+      setOtpStep(true);
       startOtpResendTimer();
-      toast.success(data.sent ? t("otpSentWA") : t("otpSendFailed"));
+      toast.success(t("otpSentWA"));
     },
     onError: (err) => toast.error(err.message || t("error")),
   });

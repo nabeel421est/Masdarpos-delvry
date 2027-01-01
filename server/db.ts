@@ -591,27 +591,47 @@ export async function setDriverOnlineStatus(id: number, isOnline: boolean) {
 }
 
 // ==================== CUSTOMERS ====================
-export async function getCustomerByPhone(phone: string) {
-  const db = await getDb();
-  if (!db) return undefined;
-  // مطابقة مرنة لصيغ الرقم: كما هو، بدون +، بصيغة دولية، أو بالرقم المحلي فقط
+/**
+ * صيغ الرقم المحتملة في قاعدة البيانات، مرتبة من الأقرب لما أُدخل.
+ * شاشات الموظفين وواجهة API قد تحفظ الرقم البحريني محلياً (8 خانات)
+ * بينما ترسله بوابة العملاء دائماً بصيغة +973.
+ */
+export function customerPhoneCandidates(phone: string): string[] {
   const raw = phone.trim();
   const digits = raw.replace(/\D/g, "");
   const candidates = new Set<string>([raw]);
   if (digits) {
+    const isInternational = raw.startsWith("+") || digits.startsWith("00");
+    const clean = digits.startsWith("00") ? digits.slice(2) : digits;
+    candidates.add("+" + clean);
+    candidates.add(clean);
+    candidates.add("00" + clean);
     candidates.add(digits);
     candidates.add("+" + digits);
-    if (digits.startsWith("00")) {
-      candidates.add("+" + digits.slice(2));
-      candidates.add(digits.slice(2));
+    if (clean.length === 11 && clean.startsWith("973")) {
+      candidates.add(clean.slice(3));
+    } else if (clean.length === 8 && !isInternational) {
+      candidates.add("+973" + clean);
+      candidates.add("973" + clean);
+      candidates.add("00973" + clean);
     }
   }
+  return Array.from(candidates);
+}
+
+export async function getCustomerByPhone(phone: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  // مطابقة مرنة لصيغ الرقم: كما هو، بدون +، بصيغة دولية، أو بالرقم المحلي البحريني
+  const candidates = customerPhoneCandidates(phone);
   const result = await db
     .select()
     .from(customers)
-    .where(inArray(customers.phone, Array.from(candidates)))
-    .limit(1);
-  return result[0];
+    .where(inArray(customers.phone, candidates));
+  // عند وجود أكثر من حساب مطابق نقدّم الصيغة الأقرب لما أُدخل
+  return result.sort(
+    (a, b) => candidates.indexOf(a.phone) - candidates.indexOf(b.phone)
+  )[0];
 }
 
 export async function getCustomerById(id: number) {

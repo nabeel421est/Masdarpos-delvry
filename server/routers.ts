@@ -5859,7 +5859,8 @@ const customersRouter = router({
           message: "رقم الهاتف مسجل مسبقاً",
         });
       }
-      const passwordHash = await bcrypt.hash(nanoid(24), 10);
+      // نحترم كلمة المرور إن أدخلها الموظف، وإلا تُولَّد عشوائية ويعيّنها العميل أو الإدارة لاحقاً
+      const passwordHash = await bcrypt.hash(input.password ?? nanoid(24), 10);
       const id = await db.createCustomer({
         name: input.name,
         phone: input.phone,
