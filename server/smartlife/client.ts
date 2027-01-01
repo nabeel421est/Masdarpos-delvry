@@ -156,6 +156,25 @@ export class SmartlifeClient {
     }
   }
 
+  /** كل سجلات قائمة في v3، وصفحاتها بالإزاحة لا برقم الصفحة. */
+  async v3All(path: string, limit = 500, maxRows = 100_000): Promise<Row[]> {
+    const all = new Map<string, Row>();
+    let total = 0;
+    for (let offset = 0; offset < maxRows; ) {
+      const body = await this.v3(`${path}?limit=${limit}&offset=${offset}`);
+      total = num(findField(body, /^total_count$/)) || total;
+      const rows = rowsOf(body);
+      const before = all.size;
+      for (const row of rows) all.set(text(row.id), row);
+      if (!rows.length || all.size === before) break;
+      offset += rows.length;
+      if (total && offset >= total) break;
+    }
+    // قائمة ناقصة أخطر من عدم التحديث: قد نظن الصنف غير موجود.
+    if (total && all.size < total * 0.98) throw new SmartlifeUnreachable(`قرأنا ${all.size} من ${total} سجلاً فقط`);
+    return Array.from(all.values());
+  }
+
   /** كل صفحات قائمة في v1. */
   async v1All(path: string, fields: Record<string, string | number> = {}, limit = 1000, maxPages = 30): Promise<Row[]> {
     const all = new Map<string, Row>();

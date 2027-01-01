@@ -114,7 +114,9 @@ export function defaultMethods(methods: Array<{ id: string; name: string; type: 
   const pick = (pattern: RegExp) => methods.find(method => pattern.test(`${method.type} ${method.name}`))?.id;
   const cash = pick(/^cash|نقد/i) ?? methods[0]?.id ?? "";
   const benefit = pick(/benefit|بنفت/i);
-  const card = pick(/span|atm|شبكة|visa|card/i);
+  const card = pick(/span|atm|شبكة/i);
+  const visa = pick(/^visa|فيزا/i);
+  const master = pick(/^master|ماستر/i);
   const other = benefit ?? card ?? cash;
-  return { cash, benefit: other, transfer: pick(/wire|bank|تحويل/i) ?? other, apple_pay: other, atm: card ?? other, visa: card ?? other, mastercard: card ?? other, gift: pick(/gift|هدية/i) ?? cash };
+  return { cash, benefit: other, transfer: pick(/wire|bank|تحويل/i) ?? other, apple_pay: other, atm: card ?? other, visa: visa ?? card ?? other, mastercard: master ?? card ?? other, gift: pick(/gift|هدية/i) ?? cash };
 }

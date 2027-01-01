@@ -36,7 +36,9 @@ const server = createServer(async (request, response) => {
   if (path === "/api/v3/user/login") return reply({ success: true, data: { access_token: "T3" } });
   if (path.startsWith("/api/v3/")) {
     if (request.headers.authorization !== "access_token T3") return reply({ success: false, message: "Access-Token is not valid" }, 401);
-    if (path.endsWith("/clients/clients_balance")) return reply({ success: true, data: [{ id: 77, name: "سعيد", balance: balance().toFixed(4) }, { id: 1, name: "نقداً", balance: "0" }] });
+    const page = (rows: unknown[]) => { const start = Number(url.searchParams.get("offset")); return reply({ success: true, data: rows.slice(start, start + 1), total_count: String(rows.length) }); };
+    if (path.endsWith("/clients/clients_list")) return page(remote.customers.map(customer => ({ ...customer, current_balance: customer.id === "77" ? balance() : 0 })));
+    if (path.endsWith("/products/get_products_list")) return page(remote.products);
     const body = JSON.parse(raw);
     remote.v3.push({ path, body });
     if (path.endsWith("/sales/add")) {

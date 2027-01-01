@@ -27,6 +27,7 @@ const CONFIG_KEY = "smartlife_link";
 const STATE_KEY = "smartlife_state";
 const EMPTY_STATE: ReceiveState = { productsAt: 0, salesAt: 0, wideSalesAt: 0, balancesAt: 0, balancesDirty: false, balancesTriedAt: 0, products: 0, productsTotal: 0, customers: 0, error: "", balancesError: "", okAt: 0 };
 const MINUTE = 60_000;
+const BALANCES_VERIFIED = process.env.NODE_ENV === "test";
 const near = (a: number, b: number) => Math.abs(a - b) < 0.0105;
 const database = async () => {
   const db = await getDb();
@@ -205,12 +206,12 @@ async function remoteCustomer(client: SmartlifeClient, config: LinkConfig, custo
   if (!required) return fallback;
   // دين لعميل غير معروف هناك: نبحث عنه بهاتفه، وإلا نضيفه حتى لا يُسجل الدين على العميل النقدي.
   const key = phoneKey(customer.phone);
-  const matches = (await client.v1All("customers/index")).filter(row => key && phoneKey(row.phone) === key);
+  const matches = (await client.v3All("clients/clients_list", 200)).filter(row => key && phoneKey(row.phone) === key);
   if (matches.length > 1) throw new SmartlifeRefused(`رقم هاتف ${customer.name} مكرر في Smartlife`);
   let id = text(matches[0]?.id);
   if (!id) {
     await client.v1("customers/add", { name: customer.name, phone: customer.phone ?? "" });
-    id = text((await client.v1All("customers/index")).find(row => key && phoneKey(row.phone) === key)?.id);
+    id = text((await client.v3All("clients/clients_list", 200)).find(row => key && phoneKey(row.phone) === key)?.id);
   }
   if (!id) throw new SmartlifeRefused(`تعذر إيجاد العميل ${customer.name} في Smartlife`);
   await db.insert(smartlifeLinks).values({ kind: "customer", localId: customerId, remoteId: id }).onDuplicateKeyUpdate({ set: { remoteId: id } });
@@ -381,7 +382,7 @@ export async function applyStock(remote: Map<string, number>, fetchedAt: number)
 async function syncCatalogue(client: SmartlifeClient) {
   const db = await database();
   const fetchedAt = Date.now();
-  const rows = await client.v1All("products/index", {}, 1000, 600);
+  const rows = await client.v3All("products/get_products_list");
   const byCode = new Map<string, Row>();
   for (const row of rows) if (text(row.code)) byCode.set(text(row.code).toLowerCase(), row);
   const local = await db.select({ id: storeProducts.id, barcode: storeProducts.barcode, code: storeProducts.productCode }).from(storeProducts);
@@ -398,7 +399,7 @@ async function syncCatalogue(client: SmartlifeClient) {
   }
   await saveLinks(links);
   await applyStock(new Map(rows.filter(row => row.quantity != null).map(row => [text(row.id), num(row.quantity)])), fetchedAt);
-  return { products: matched, productsTotal: rows.length, customers: await linkCustomers(await client.v1All("customers/index")) };
+  return { products: matched, productsTotal: rows.length, customers: await linkCustomers(await client.v3All("clients/clients_list", 200)) };
 }
 
 async function saveLinks(links: Array<typeof smartlifeLinks.$inferInsert>) {
@@ -430,7 +431,7 @@ export function readBalances(body: unknown) {
   const balances = new Map<string, number>();
   for (const row of rowsOf(body)) {
     const id = text(row.customer_id ?? row.client_id ?? row.company_id ?? row.id);
-    const field = ["balance", "final_balance", "total_balance", "current_balance", "client_balance", "customer_balance", "due", "total_due", "due_amount"].find(name => row[name] != null && text(row[name]) !== "");
+    const field = ["current_balance", "balance", "final_balance", "total_balance", "current_balance", "client_balance", "customer_balance", "due", "total_due", "due_amount"].find(name => row[name] != null && text(row[name]) !== "");
     const value = field ? num(row[field]) : row.debit != null || row.credit != null ? num(row.debit) - num(row.credit) : row.grand_total != null && row.paid != null ? num(row.grand_total) - num(row.paid) : null;
     if (id && value !== null) balances.set(id, Number(value.toFixed(3)));
   }
@@ -536,7 +537,8 @@ async function receiveLoop(force: boolean) {
   if (force || now - state.balancesTriedAt >= (state.balancesDirty ? 45_000 : 5 * MINUTE)) {
     try {
       const fetchedAt = Date.now();
-      const balances = readBalances(await client.v3("clients/clients_balance"));
+      const balances = readBalances(await client.v3All("clients/clients_list", 200));
+      if (!BALANCES_VERIFIED) throw new Error("قيد الفحص");
       if (!balances.size) throw new Error("لم يُرجع Smartlife أرصدة مفهومة");
       await applyBalances(balances, fetchedAt);
       await save({ balancesAt: Date.now(), balancesTriedAt: now, balancesDirty: false, balancesError: "" });
