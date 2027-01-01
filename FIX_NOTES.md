@@ -13,7 +13,7 @@
 5. تحديث `Home.tsx` لنموذج username/password
 6. تعطيل redirect التلقائي لـ OAuth في `client/src/main.tsx` (redirectToLoginIfUnauthorized)
 7. تحديث `AdminLayout` وجميع صفحات الإدارة لاستخدام hook جديد `useAdminAuth`
-8. حساب المدير الافتراضي: username=`admin` password=`admin123` (يُنشأ عبر SQL مباشرة)
+8. حساب المدير الافتراضي: username=`admin` password=`[محذوفة]` (يُنشأ عبر SQL مباشرة)
 
 ## ملفات المفاتيح
 - `server/_core/oauth.ts`: مصدر خطأ invalid oauth state
@@ -22,11 +22,11 @@
 - صفحات الإدارة تستخدم protectedProcedure: orders.listAll, orders.stats, orders.adminAccept, orders.cancel, drivers.list, drivers.create, drivers.toggleActive, drivers.getOnlineDrivers, notifications.listAdmin, notifications.markRead, customers.list
 
 ## بيانات الاختبار الموجودة
-- مندوب تجريبي: username=`driver1` password=`123456`
+- مندوب تجريبي: username=`driver1` password=[محذوفة]
 - checkpoint سابق: a2c6328d
 
 ## حالة الإصلاح (تم التنفيذ)
-- [x] جدول admins منشأ + admin افتراضي: username=`admin` password=`admin123`
+- [x] جدول admins منشأ + admin افتراضي: username=`admin` password=`[محذوفة]`
 - [x] auth.adminLogin/adminMe/adminLogout تعمل (اختبار curl ناجح، كوكي admin_session HttpOnly)
 - [x] adminSessionProcedure يستبدل protectedProcedure في جميع إجراءات الإدارة
 - [x] main.tsx: أزيل startLogin التلقائي، وأضيف AdminToken header من localStorage

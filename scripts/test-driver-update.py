@@ -1,4 +1,5 @@
 """اختبار تعديل بيانات المندوب من الإدارة: تسجيل دخول admin، تعديل الاسم والهاتف وكلمة المرور، التحقق من تسجيل دخول المندوب بالكلمة الجديدة ثم إرجاعها"""
+import os
 import json
 import urllib.parse
 import urllib.request
@@ -25,7 +26,7 @@ def get(path, payload, headers=None):
 
 
 # 1. تسجيل دخول الإدارة
-login = post("auth.adminLogin", {"username": "admin", "password": "admin123"})
+login = post("auth.adminLogin", {"username": "admin", "password": os.environ["ADMIN_PASSWORD"]})
 admin_token = login["result"]["data"]["json"]["token"]
 H = {"Authorization": f"AdminToken {admin_token}"}
 print("1. adminLogin OK")
@@ -57,9 +58,9 @@ dl2 = post("auth.driverLogin", {"username": "driver1", "password": "newpass456"}
 assert dl2["result"]["data"]["json"]["token"], "password should be unchanged when empty"
 print("6. empty password keeps current password OK")
 
-# 7. إعادة كلمة المرور الأصلية driver123
-post("drivers.update", {"id": d1["id"], "name": orig["name"], "phone": orig["phone"], "username": orig["username"], "password": "driver123"}, H)
-dl3 = post("auth.driverLogin", {"username": "driver1", "password": "driver123"})
+# 7. إعادة كلمة المرور الأصلية
+post("drivers.update", {"id": d1["id"], "name": orig["name"], "phone": orig["phone"], "username": orig["username"], "password": os.environ["DRIVER1_PASSWORD"]}, H)
+dl3 = post("auth.driverLogin", {"username": "driver1", "password": os.environ["DRIVER1_PASSWORD"]})
 assert dl3["result"]["data"]["json"]["token"]
 print("7. original password restored OK")
 

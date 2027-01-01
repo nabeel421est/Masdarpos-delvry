@@ -82,18 +82,18 @@ describe("الصلاحيات ومشرف المناديب وتعيين المند
     // تنظيف كل ما أنشأه الاختبار
     const dbi = await (db as any).getDb();
     for (const oid of createdOrderIds) {
-      await dbi.execute(`DELETE FROM notifications WHERE orderId = ${oid}`);
+      await dbi.execute(`DELETE FROM notifications WHERE "orderId" = ${oid}`);
       await dbi.execute(`DELETE FROM orders WHERE id = ${oid}`);
     }
     await dbi.execute(`DELETE FROM customers WHERE id = ${customerId}`);
-    await dbi.execute(`DELETE FROM sessions WHERE userId IN (${supervisorDriverId}, ${normalDriverId}) AND userType = 'driver'`);
-    await dbi.execute(`DELETE FROM notifications WHERE targetType='driver' AND targetId IN (${supervisorDriverId}, ${normalDriverId})`);
+    await dbi.execute(`DELETE FROM sessions WHERE "userId" IN (${supervisorDriverId}, ${normalDriverId}) AND "userType" = 'driver'`);
+    await dbi.execute(`DELETE FROM notifications WHERE "targetType"='driver' AND "targetId" IN (${supervisorDriverId}, ${normalDriverId})`);
     await dbi.execute(`DELETE FROM drivers WHERE id IN (${supervisorDriverId}, ${normalDriverId})`);
     if (staffUserId) {
-      await dbi.execute(`DELETE FROM sessions WHERE userId = ${staffUserId} AND userType = 'admin'`);
+      await dbi.execute(`DELETE FROM sessions WHERE "userId" = ${staffUserId} AND "userType" = 'admin'`);
       await dbi.execute(`DELETE FROM admins WHERE id = ${staffUserId}`);
     }
-    await dbi.execute(`DELETE FROM sessions WHERE userId = ${superAdminId} AND userType = 'admin'`);
+    await dbi.execute(`DELETE FROM sessions WHERE "userId" = ${superAdminId} AND "userType" = 'admin'`);
     await dbi.execute(`DELETE FROM admins WHERE id = ${superAdminId}`);
   }, 60000);
 

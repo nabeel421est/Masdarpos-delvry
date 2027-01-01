@@ -16,19 +16,19 @@
    - مفاتيح ترجمة موجودة: country, city, flat, building, road, block, area, detailedAddress, pickLocation, tapMapToPick, selectCountry, searchCountry, noCountryFound, countryRequired, cityRequired, addressFieldsRequired, locationRequired, payDeferred, payCard, payBenefit, payCash, invoiceNumber, paymentMethod.
    - يلزم إضافة مفاتيح جديدة في client/src/i18n/translations.ts: myAddress (عنواني/My Address), editAddress (تعديل العنوان/Edit Address), addressUpdated (تم تحديث العنوان بنجاح/Address updated), saveChanges (حفظ التغييرات/Save Changes) — أو نصوص inline حسب النمط السابق.
 2. اختبارات vitest: ملف server/*.test.ts موجودة أنماطها (28 اختبار حالياً). إضافة اختبارات: paymentReport يتطلب admin، customerUpdateAddress يرفض بدون جلسة، getPaymentReport تجميع صحيح (mock db أو عبر إجراءات).
-3. اختبار يدوي بالمتصفح: /stats (تسجيل دخول admin/admin123)، /customer (عميل تجريبي: هاتف 07711223344 غير معروف كلمة مروره — يمكن إنشاء عميل جديد أو استخدام السجل الحالي).
+3. اختبار يدوي بالمتصفح: /stats (تسجيل دخول admin/[محذوفة])، /customer (عميل تجريبي: هاتف 07711223344 غير معروف كلمة مروره — يمكن إنشاء عميل جديد أو استخدام السجل الحالي).
 4. تحديث todo.md ثم webdev_save_checkpoint (auto-publish مفعّل).
 
 ## معلومات مشروع
 - المسار: /home/ubuntu/delivery-admin، النشر: delivdash-fptcqsw5.manus.space، آخر checkpoint: cbb0f760.
-- دخول الإدارة: admin/admin123. مندوب تجريبي: delvry1 (اسم جاويد).
+- دخول الإدارة: admin/[محذوفة]. مندوب تجريبي: delvry1 (اسم جاويد).
 - paymentMethod enum: deferred/card/benefit/cash. حالة الطلب: new/accepted/in_delivery/delivered/cancelled.
 
 ## نتائج التحقق (محدّث)
 - pnpm test: 7 ملفات / 34 اختباراً كلها ناجحة (منها 6 اختبارات جديدة في address.paymentreport.test.ts). tsc نظيف.
 - صفحة /stats بعد دخول admin: جدول "تقرير طرق الدفع الشهري" يعمل ويعرض يوليو 2026: آجل 0، بطاقة 1، بنفت 3، كاش 8، غير محدد 37، الإجمالي 49. الفلاتر (كل السنوات/كل الأشهر) وزر تصدير CSV ظاهرة.
 - تصدير CSV يعمل: نُزّل payment-report-all.csv بمحتوى صحيح (BOM + رؤوس عربية + صف 2026-07).
-- بوابة العميل: دخول سارة الاختبار (07711223344 / test123456 بعد إعادة تعيين كلمة المرور عبر سكربت مؤقت حُذف).
+- بوابة العميل: دخول سارة الاختبار (07711223344 / [محذوفة] بعد إعادة تعيين كلمة المرور عبر سكربت مؤقت حُذف).
 - سجل الطلبات يعرض: ORD-MS0YIAL1 تم التسليم + "رقم الفاتورة: INV-2026-0099" + "طريقة الدفع: كاش" ✓
 - تبويب "عنواني" يعمل: يملأ المدينة/الشقة/البناية/الطريق/المجمع/المنطقة والموقع على الخريطة (26.2285, 50.5857) مسبقاً ✓
 - مشكلة مكتشفة: زر الدولة يظهر "اختر الدولة" لأن بعض العملاء القدامى لديهم country بالاسم العربي ("البحرين") بينما COUNTRIES في client/src/lib/countries.ts تستخدم code مثل "BH". الحل: في EditAddressForm عند التهيئة، إن لم يوجد profile.country ككود، ابحث عنه كاسم عربي/إنجليزي وحوّله للكود (COUNTRIES.find(c=>c.code===v || c.ar===v || c.en===v)?.code ?? v).
@@ -52,8 +52,8 @@
 3. AdminLayout.tsx: navItems إضافة { path: "/customers", icon: Users, labelKey: "customers" } بعد drivers (أيقونة Users مستوردة مسبقاً).
 4. i18n/translations.ts: التأكد من مفتاح "customers" موجود (غالباً موجود) + أي مفاتيح جديدة (editCustomer, customerUpdated, ordersCount...) — يمكن استخدام language === "ar" ? ... : ... المضمّن كما في AdminDrivers.
 5. اختبار vitest جديد server/admin.customers.test.ts (نمط invoice.payment.test.ts): admin login → customers.list يرجع العميل → customers.update يعدل ويُتحقق من db → رفض هاتف مكرر.
-6. اختبار يدوي متصفح: admin/admin123 على /customers، ثم checkpoint (auto-publish) وتحديث todo.md ورسالة نهائية.
-### بيانات اختبار: admin/admin123 (إدارة)، عميلة سارة الاختبار 07711223344 / test123456 (id=90001).
+6. اختبار يدوي متصفح: admin/[محذوفة] على /customers، ثم checkpoint (auto-publish) وتحديث todo.md ورسالة نهائية.
+### بيانات اختبار: admin/[محذوفة] (إدارة)، عميلة سارة الاختبار 07711223344 / [محذوفة] (id=90001).
 ### تقدم (10:36):
 - صفحة /customers تعمل: جدول، بحث، ترجمة، رابط خرائط. الاختبارات 40/40 ناجحة، TS نظيف.
 - 🐞 خلل مكتشف: عمود "الطلبات" يعرض 14 لكل العملاء — الـ subquery في listAllCustomers خاطئ (drizzle يحقن パパparams بشكل خاطئ مع ${customers.id} داخل sql``). الحل: استخدام leftJoin + groupBy أو sql`(SELECT COUNT(*) FROM orders o WHERE o.customer_id = customers.id)` بأسماء أعمدة خام.
@@ -125,7 +125,7 @@
 - MapView بcomponents/Map.tsx (proxy auth)؛ DriverLiveMap تستخدم onMapReady + AdvancedMarkerElement.
 - بوابة المندوب: DriverPortal.tsx، فيها myPos/GPS watch، نغمة جرس، بطاقة المحل storeInfo.
 - صفحة الإدارة: AdminDrivers.tsx (بطاقات مندوبين + CountrySelect + خريطة تواجد).
-- بيانات اختبار: admin/admin123، مندوب delvry1/driver123 (تحقق)، عميلة 07711223344/test123456.
+- بيانات اختبار: admin/[محذوفة]، مندوب delvry1/[محذوفة] (تحقق)، عميلة 07711223344/[محذوفة].
 - الاختبارات: 61 اختبار بـ11 ملف، نمط admin ctx: AdminToken بheaders.authorization (انظر admin.customers.test.ts).
 
 ### حالة التنفيذ (14:00):
@@ -139,7 +139,7 @@
 ### حقائق:
 - auth.driverLogin يرجع {id,name,phone,username} فقط.
 - DriverHome: myPos/mapRef/GPS watch جاهزة، بطاقات الطلبات تعرض خريطة بمسافة (~663-715). TabsContent available/current.
-- بيانات اختبار: admin/admin123، مندوب delvry1، عميلة سارة 07711223344/test123456.
+- بيانات اختبار: admin/[محذوفة]، مندوب delvry1، عميلة سارة 07711223344/[محذوفة].
 - [x] الخادم: customersRouter.orders + db.getOrdersByCustomerDetailed (leftJoin drivers)
 - [x] AdminCustomers: Select ترتيب (newest/oldest/mostOrders/leastOrders) + Select تصفية (all/withOrders/withoutOrders) + عدّاد نتائج + زر "سجل الطلبات" في الجدول وداخل نافذة التعديل + Dialog سجل مفصل (CustomerOrdersHistory: حالة/نوع استلام/منتجات/مندوب/فاتورة/دفع/تواريخ/عنوان)
 - [x] CustomerPortal NewOrderForm: Select طريقة الاستلام + بطاقة العنوان المسجل (customerProfile) + إزالة حقلي العنوان اليدويين + رسالة productsRequired — هذا يعالج بلاغ "يرجى إدخال اسم المستخدم وكلمة المرور"
@@ -152,7 +152,7 @@
 ### تقدم (11:12):
 - [x] TSC=0، 45/45 اختبار ناجح (9 ملفات) — منها fulfillment.orders.test.ts الجديد (5 اختبارات: توصيل بعنوان تلقائي، pickup، رفض توصيل بلا عنوان، customers.orders للإدارة، رفض غير الإدارة)
 - [x] الاختبارات القديمة حُدثت: أُزيلت pickupAddress/deliveryAddress من orders.create، وأُعيدت لاستدعاءات db.createOrder المباشرة في ratings tests
-- بيانات اختبار يدوي: إدارة admin/admin123 (تحقق)، عميلة سارة الاختبار هاتف 33101234 pass test123456 على /customer
+- بيانات اختبار يدوي: إدارة admin/[محذوفة] (تحقق)، عميلة سارة الاختبار هاتف 33101234 pass [محذوفة] على /customer
 ### المتبقي:
 - اختبار يدوي متصفح: /customers (ترتيب+تصفية+سجل الطلبات)، /customer طلب جديد (Select نوع الاستلام + بطاقة العنوان)
 - تحديث todo.md ثم checkpoint ثم التسليم
@@ -203,7 +203,7 @@
 - [ ] ترجمات AR/EN، اختبارات vitest، اختبار متصفح، checkpoint
 
 ## معلومات مهمة:
-- بيانات دخول إدارة (متصفح): admin/admin123 على /  — عميلة تجريبية: هاتف 07711223344 كلمة مرور test123456 على /customer
+- بيانات دخول إدارة (متصفح): admin/[محذوفة] على /  — عميلة تجريبية: هاتف 07711223344 كلمة مرور [محذوفة] على /customer
 - صفحات: AdminCustomers.tsx، AdminDrivers.tsx، AdminStats.tsx، AdminSettings موجودة؟ تحقق: صفحة /settings موجودة بالقائمة الجانبية
 - LocationPicker مكوّن موجود (مستخدم في AdminCustomers وCustomerPortal)
 - session admin في الاختبارات: db.createSession + header AdminToken (انظر admin.customers.test.ts)
@@ -254,7 +254,7 @@
 
 ## اختبار يدوي (11:55):
 - [x] /settings: قسم "بيانات المحل" يظهر مع حقل العنوان (كان معبأ "مجمع 333.." من اختبار vitest) وخريطة تفاعلية وزر "حفظ بيانات المحل" — أدخلت "المحل الرئيسي - مجمع 333، طريق 12، المنامة، البحرين" وسأنقر حفظ (زر index 38)
-- بيانات دخول الاختبار: إدارة عبر جلسة متصفح محفوظة؛ عميلة سارة الاختبار هاتف 0790xxxx كلمة مرور test123456 على /customer؛ مندوب delvry1 على /driver
+- بيانات دخول الاختبار: إدارة عبر جلسة متصفح محفوظة؛ عميلة سارة الاختبار هاتف 0790xxxx كلمة مرور [محذوفة] على /customer؛ مندوب delvry1 على /driver
 ### المتبقي يدوياً: نقر حفظ المحل → /stats رسم بياني توصيل/استلام → /customers زر حذف (فقط تحقق بصري، لا حذف فعلي) → /customer طلب جديد pickup (عنوان المحل+خريطة) وdelivery مع عنوان مخصص → /driver تعدد الطلبات → todo → checkpoint
 
 ## نتائج (11:56):
@@ -291,7 +291,7 @@
 4. ترجمات AR/EN: transferHistory، transferredFrom/To، delayedOrdersAlert، delayedBadge، driverChangedNotif...
 5. اختبارات vitest: reassign يسجل في السجل وreassignmentHistory يرجعها؛ delayedOrders يرجع المتأخر فقط.
 6. todo.md → checkpoint → رسالة نهائية.
-### بيانات اختبار: admin/admin123، مناديب: جاويد (delvry1)، مندوب فاتورة 077921.
+### بيانات اختبار: admin/[محذوفة]، مناديب: جاويد (delvry1)، مندوب فاتورة 077921.
 
 ### تحقق يدوي (دفعة السجل/التأخر/إشعار التحويل):
 - تنبيه الطلبات المتأخرة يظهر أعلى /orders: "طلبات متأخرة... (1) — ORD-DELAY-TEST — المندوب — منذ 25 دقيقة" ✓
@@ -333,7 +333,7 @@
 - تم: settings.storeInfo يقرأ من getMainBranch (تحويل decimal→number + name) مع fallback للإعداد القديم.
 - تم: drivers.myProfile يعيد branchId؛ DriverPortal يعرض فرع المندوب (عبر branches.list) أو الفرع الرئيسي، مع اسم الفرع كعنوان البطاقة.
 - تم: server/branches.activereport.test.ts — 7 اختبارات جديدة. الإجمالي 81/81 ناجح، TSC نظيف.
-- متبقٍ: اختبار يدوي بالمتصفح (admin/admin123) لصفحات /settings و/drivers و/archive، ثم todo.md وcheckpoint.
+- متبقٍ: اختبار يدوي بالمتصفح (admin/[محذوفة]) لصفحات /settings و/drivers و/archive، ثم todo.md وcheckpoint.
 - ✅ تحقق يدوي: تبويب "الطلبات النشطة" في /archive يعمل — طلب ORD-UITEST-ACTIVE (تجريبي مؤقت) ظهر بحالة مقبول ومؤقت حي 23:40 (كهرماني)، فلتر المندوب موجود. تنبيه التأخر ظهر أيضاً (23 دقيقة > 15).
 - ✅ /settings قسم الفروع يعمل: الفرع الرئيسي معروض + زر إضافة فرع. حُذف فرع الاختبار المتبقي وبياناته من DB.
 - متبقٍ: حذف الطلب التجريبي ORD-UITEST-ACTIVE، تعليم todo.md، checkpoint.

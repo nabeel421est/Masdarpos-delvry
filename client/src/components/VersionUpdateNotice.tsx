@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Sparkles, X } from "lucide-react";
 
-const VERSION_URL = "/__manus__/version.json";
+const VERSION_URL = "/version.json";
 const POLL_INTERVAL_MS = 60_000;
 
 type VersionPayload = { version?: string; timestamp?: number };

@@ -1,4 +1,5 @@
 """اختبار تدفق بوابة المندوب: تسجيل الدخول، الطلبات المتاحة، الطلب الحالي، تحديث الموقع"""
+import os
 import json
 import urllib.parse
 import urllib.request
@@ -24,7 +25,7 @@ def get(path, payload):
 
 
 # 1. تسجيل دخول المندوب
-login = post("auth.driverLogin", {"username": "driver1", "password": "driver123"})
+login = post("auth.driverLogin", {"username": "driver1", "password": os.environ["DRIVER1_PASSWORD"]})
 token = login["result"]["data"]["json"]["token"]
 driver = login["result"]["data"]["json"]["driver"]
 print("1. driverLogin OK:", driver["name"])
