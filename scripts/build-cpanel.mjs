@@ -37,6 +37,8 @@ for (const dir of ["dist", "drizzle"]) fs.cpSync(path.join(root, dir), path.join
 fs.mkdirSync(path.join(stage, "scripts"));
 for (const file of ["start.mjs", "copy-manus-files.mjs", "set-admin-password.mjs", "cpanel-update.sh"])
   fs.copyFileSync(path.join(root, "scripts", file), path.join(stage, "scripts", file));
+// خدمة واتساب يأخذها الخادم الصغير من الفرع نفسه.
+execFileSync(process.execPath, [path.join(root, "scripts/build-whatsapp.mjs"), path.join(stage, "whatsapp")], { stdio: "inherit" });
 // رقم النسخة يظهر في /healthz ليعرف السيرفر أن التحديث يعمل فعلاً.
 if (process.env.BUILD_VERSION) fs.writeFileSync(path.join(stage, "version.txt"), process.env.BUILD_VERSION);
 // مسارات الصور التي يشير إليها الكود، بدل إرسال الكود كله.

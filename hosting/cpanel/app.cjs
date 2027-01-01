@@ -18,6 +18,8 @@ const defaults = {
   INTERNAL_SCHEDULER_ENABLED: "false",
   // شروط الاستضافة المشتركة تمنع البرامج الدائمة، وربط واتساب يحتاج إليها.
   WHATSAPP_LOCAL_ENABLED: "false",
+  // خدمة واتساب على خادم صغير مستقل (hosting/whatsapp). تعمل بعد إضافة WHATSAPP_SERVICE_API_KEY.
+  WHATSAPP_SERVICE_URL: "https://wa.masdarpos.online",
 };
 for (const [key, value] of Object.entries(defaults)) process.env[key] ||= value;
 

@@ -1,0 +1,52 @@
+# Installs the WhatsApp service on an empty Ubuntu machine the way the real
+# server does (hosting/whatsapp/install.sh), and checks that WhatsApp gives a QR code.
+name: WhatsApp server
+
+on:
+  push:
+    branches: [main, claude/project-thread-vrotbz]
+    paths: ["hosting/whatsapp/**", "server/whatsappServer*.ts", "server/localWhatsAppService.ts", "scripts/build-whatsapp.mjs", ".github/workflows/whatsapp.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: corepack enable && pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: node scripts/build-whatsapp.mjs "$RUNNER_TEMP/wa"
+      - name: Install
+        run: |
+          (cd "$RUNNER_TEMP/wa" && nohup python3 -m http.server 9000 > /dev/null 2>&1 &)
+          sleep 1
+          # The key is made for this run only, and still stays out of the log.
+          sudo MASDAR_WA_SOURCE=http://127.0.0.1:9000 bash "$RUNNER_TEMP/wa/install.sh" localhost | grep -Ev '^[0-9a-f]{64}$'
+      - name: A QR code comes from WhatsApp
+        run: |
+          key=$(sudo sed 's/^WHATSAPP_SERVICE_API_KEY=//' /etc/masdar-whatsapp.env)
+          echo "::add-mask::$key"
+          test "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost/status)" = 401
+          for i in $(seq 40); do
+            curl -kfsS -H "x-api-key: $key" https://localhost/qr | grep -q 'data:image/png' && { echo "QR received"; exit 0; }
+            sleep 2
+          done
+          sudo journalctl -u masdar-whatsapp -n 40 --no-pager
+          exit 1
+      - name: A broken update is rolled back
+        run: |
+          cd "$RUNNER_TEMP/wa"
+          echo 'process.exit(1)' > whatsapp.cjs && sha256sum whatsapp.cjs > whatsapp.cjs.sha256
+          ! sudo MASDAR_WA_SOURCE=http://127.0.0.1:9000 /opt/masdar-whatsapp/update.sh
+          sleep 3
+          curl -fsS http://127.0.0.1:8085/ping
+          sudo MASDAR_WA_SOURCE=http://127.0.0.1:9000 /opt/masdar-whatsapp/update.sh
