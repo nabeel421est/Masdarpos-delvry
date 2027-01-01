@@ -23,6 +23,7 @@ import { storagePut } from "./storage";
 import { storeRouter } from "./routers/store";
 import { assertBranchAllows, branchesRouter } from "./routers/branches";
 import { erpRouter } from "./routers/erp";
+import { smartlifeRouter } from "./routers/smartlife";
 import { subscriptionsRouter } from "./routers/subscriptions";
 import { integrationRouter } from "./routers/integration";
 import {
@@ -9754,6 +9755,7 @@ export const appRouter = router({
   taxes: taxRouter,
   rewards: rewardsRouter,
   erp: erpRouter,
+  smartlife: smartlifeRouter,
   landing: router({
     requestTrial: publicProcedure
       .input(z.object({
