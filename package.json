@@ -165,7 +165,7 @@
     },
     "publish": {
       "provider": "generic",
-      "url": "https://app.masdarpos.online/updates/",
+      "url": "https://masdarpos.online/updates/",
       "channel": "latest"
     },
     "nsis": {

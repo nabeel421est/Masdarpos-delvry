@@ -40,6 +40,7 @@ const collect = text => {
 
 const root = path.resolve(import.meta.dirname, "..");
 for (const dir of ["client", "server"]) {
+  if (!fs.existsSync(path.join(root, dir))) continue;
   for (const file of fs.readdirSync(path.join(root, dir), { recursive: true })) {
     if (/\.(tsx?|css|html|yml)$/.test(file) && !/\.test\.ts$/.test(file))
       collect(fs.readFileSync(path.join(root, dir, file), "utf8"));

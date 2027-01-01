@@ -3,6 +3,7 @@
 // 2) تنشئ الجداول الناقصة، ومدير النظام الأول إن كانت قاعدة البيانات فارغة.
 // 3) تنسخ الصور من OLD_SITE_URL في الخلفية إن ضُبط.
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -79,15 +80,23 @@ try {
   await prepareDatabase(env.DATABASE_URL);
 } catch (error) {
   console.error("[Start]", error.message);
+  // على cPanel يعرض app.cjs سبب الخطأ للمسؤول بدل صفحة فارغة.
+  if (env.CPANEL_APP) throw error;
   process.exit(1);
 }
 
 await import("../dist/index.js");
 
-if (env.OLD_SITE_URL && env.SUPABASE_SECRET_KEY) {
+// يشغّل cPanel التطبيق ويوقفه مراراً، فنتذكر أن النسخ اكتمل.
+const copiedMarker = path.join(root, ".files-copied");
+if (env.OLD_SITE_URL && env.SUPABASE_SECRET_KEY && !fs.existsSync(copiedMarker)) {
   spawn(
     process.execPath,
     [path.join(root, "scripts/copy-manus-files.mjs"), "--commit", "--skip-installers"],
     { stdio: "inherit", env }
-  ).on("error", error => console.error("[Start] file copy failed:", error.message));
+  )
+    .on("error", error => console.error("[Start] file copy failed:", error.message))
+    .on("exit", code => {
+      if (code === 0) fs.writeFile(copiedMarker, "", () => {});
+    });
 }
