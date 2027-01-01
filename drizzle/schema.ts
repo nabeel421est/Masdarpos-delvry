@@ -1460,6 +1460,59 @@ export const mcpWriteRequests = mysqlTable("mcp_write_requests", {
 export type McpWriteRequest = typeof mcpWriteRequests.$inferSelect;
 export type InsertMcpWriteRequest = typeof mcpWriteRequests.$inferInsert;
 
+/** الربط مع Smartlife: مقابلة أصنافنا وعملائنا بأرقامهم هناك. */
+export const smartlifeLinks = mysqlTable("smartlife_links", {
+  id: int("id").autoincrement().primaryKey(),
+  kind: mysqlEnum("kind", ["product", "customer"]).notNull(),
+  localId: int("localId").notNull(),
+  remoteId: varchar("remoteId", { length: 32 }).notNull(),
+  remoteCode: varchar("remoteCode", { length: 128 }),
+  remoteUnit: varchar("remoteUnit", { length: 32 }),
+}, table => ({
+  localUnique: uniqueIndex("smartlife_links_local_unique").on(table.kind, table.localId),
+  remoteIdx: index("smartlife_links_remote_idx").on(table.kind, table.remoteId),
+}));
+
+/** طابور الإرسال إلى Smartlife؛ refKey يمنع إدراج الفاتورة نفسها مرتين. */
+export const smartlifeOutbox = mysqlTable("smartlife_outbox", {
+  id: int("id").autoincrement().primaryKey(),
+  kind: mysqlEnum("kind", ["sale", "return", "payment"]).notNull(),
+  refKey: varchar("refKey", { length: 64 }).notNull().unique(),
+  saleId: int("saleId"),
+  customerId: int("customerId"),
+  reference: varchar("reference", { length: 64 }).notNull(),
+  amount: decimal("amount", { precision: 12, scale: 3 }).notNull(),
+  payloadJson: text("payloadJson").notNull(),
+  status: mysqlEnum("status", ["pending", "sending", "sent", "failed", "skipped"]).default("pending").notNull(),
+  attempts: int("attempts").default(0).notNull(),
+  nextAttemptAt: bigint("nextAttemptAt", { mode: "number" }).default(0).notNull(),
+  claimedAt: bigint("claimedAt", { mode: "number" }).default(0).notNull(),
+  sentAt: bigint("sentAt", { mode: "number" }),
+  remoteId: varchar("remoteId", { length: 32 }),
+  lastError: varchar("lastError", { length: 500 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  statusIdx: index("smartlife_outbox_status_idx").on(table.status, table.nextAttemptAt),
+  saleIdx: index("smartlife_outbox_sale_idx").on(table.saleId),
+}));
+
+/** نسخة من فواتير Smartlife للعرض، ولمعرفة ما تغيّر منها. */
+export const smartlifeSales = mysqlTable("smartlife_sales", {
+  remoteId: varchar("remoteId", { length: 32 }).primaryKey(),
+  referenceNo: varchar("referenceNo", { length: 64 }),
+  saleDate: varchar("saleDate", { length: 19 }).notNull(),
+  customerRemoteId: varchar("customerRemoteId", { length: 32 }),
+  customerName: varchar("customerName", { length: 255 }),
+  total: decimal("total", { precision: 14, scale: 3 }).notNull(),
+  paid: decimal("paid", { precision: 14, scale: 3 }).default("0.000").notNull(),
+  saleStatus: varchar("saleStatus", { length: 32 }),
+  paymentStatus: varchar("paymentStatus", { length: 32 }),
+  itemsJson: text("itemsJson").notNull(),
+  fromMasdar: boolean("fromMasdar").default(false).notNull(),
+}, table => ({
+  dateIdx: index("smartlife_sales_date_idx").on(table.saleDate),
+}));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Admin = typeof admins.$inferSelect;

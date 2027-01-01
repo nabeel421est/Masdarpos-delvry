@@ -24,6 +24,7 @@ import { storeRouter } from "./routers/store";
 import { assertBranchAllows, branchesRouter } from "./routers/branches";
 import { erpRouter } from "./routers/erp";
 import { smartlifeRouter } from "./routers/smartlife";
+import { kickSmartlife } from "./smartlife/sync";
 import { subscriptionsRouter } from "./routers/subscriptions";
 import { integrationRouter } from "./routers/integration";
 import {
@@ -581,7 +582,9 @@ const posRouter = router({
       await assertAssignedCashierAccess(terminal, ctx.admin.id);
       const validManagerPin = await bcrypt.compare(input.managerPin, ctx.admin.passwordHash);
       if (!validManagerPin) throw new TRPCError({ code: "FORBIDDEN", message: "رمز المدير غير صحيح، لم يتم اعتماد الإرجاع" });
-      return db.returnPosSale({ ...input, adminId: ctx.admin.id });
+      const returned = await db.returnPosSale({ ...input, adminId: ctx.admin.id });
+      kickSmartlife();
+      return returned;
     }),
   collectSaleDeferredPayment: adminSessionProcedure
     .input(z.object({ terminalId: z.number().int().positive(), saleId: z.number().int().positive(), amount: z.number().positive().max(1_000_000), note: z.string().trim().max(500).optional() }))
@@ -589,7 +592,9 @@ const posRouter = router({
       const terminal = await db.getPosTerminalById(input.terminalId);
       if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
       await assertAssignedCashierAccess(terminal, ctx.admin.id);
-      return db.collectDeferredSalePayment({ ...input, amount: input.amount.toFixed(3), adminId: ctx.admin.id });
+      const collected = await db.collectDeferredSalePayment({ ...input, amount: input.amount.toFixed(3), adminId: ctx.admin.id });
+      kickSmartlife();
+      return collected;
     }),
   shiftDailyReportPdf: adminSessionProcedure
     .input(
@@ -723,14 +728,16 @@ const posRouter = router({
         note: z.string().trim().max(500).optional(),
       })
     )
-    .mutation(async ({ ctx, input }) =>
-      db.collectDeferredAccountPayment({
+    .mutation(async ({ ctx, input }) => {
+      const collected = await db.collectDeferredAccountPayment({
         customerId: input.customerId,
         amount: input.amount.toFixed(3),
         note: input.note,
         adminId: ctx.admin.id,
-      })
-    ),
+      });
+      kickSmartlife();
+      return collected;
+    }),
   adjustDeferredBalance: adminSessionProcedure
     .input(
       z.object({
@@ -1525,6 +1532,7 @@ const posRouter = router({
           performedByAdminId: ctx.admin.id,
         }
       );
+      kickSmartlife();
       await db.incrementSaleSoldCount(
         verifiedItems
           .filter(item => item.offerQuantity > 0)

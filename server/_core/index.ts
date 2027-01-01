@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { startInternalScheduler } from "../internalScheduler";
+import { startSmartlifeSync } from "../smartlife/sync";
 import compression from "compression";
 import express from "express";
 import { createServer } from "http";
@@ -180,6 +181,7 @@ async function startServer() {
     // self-healing even when no administrator page is open.
     startWhatsAppConnectionSupervisor();
     startInternalScheduler();
+    startSmartlifeSync();
   });
 }
 

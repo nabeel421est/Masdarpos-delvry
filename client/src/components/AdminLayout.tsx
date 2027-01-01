@@ -314,7 +314,7 @@ export const adminReferenceMenuSections: AdminReferenceMenuSection[] = [
       "adminSystemSettingsCategories", "adminSystemSettingsExpenseCategories", "adminSystemSettingsUnits",
       "adminSystemSettingsBrands", "adminSystemSettingsVariants", "adminSystemSettingsTaxRates",
       "adminSystemSettingsBranches", "adminSystemSettingsGroupInvoices", "adminSystemSettingsEmailTemplates",
-      "adminSystemSettingsWhatsapp", "adminSystemSettingsWhatsappTemplates",
+      "adminSystemSettingsWhatsapp", "adminSystemSettingsWhatsappTemplates", "adminSystemSettingsSmartlife",
     ],
   },
   {
@@ -453,6 +453,7 @@ const adminReferenceRoutes: Partial<Record<TranslationKey, string>> = {
   adminSystemSettingsEmailTemplates: "/erp/email-templates",
   adminSystemSettingsWhatsapp: "/whatsapp",
   adminSystemSettingsWhatsappTemplates: "/whatsapp",
+  adminSystemSettingsSmartlife: "/smartlife",
   adminStatsTaxInvoices: "/taxes",
   adminStatsDailyPos: "/erp/daily-sales",
   adminStatsBestSellingProducts: "/erp/best-sellers",
@@ -562,6 +563,7 @@ const pathToPermission = (path: string) => {
     path === "/push-logs" ||
     path === "/whatsapp" ||
     path === "/branches" ||
+    path === "/smartlife" ||
     path === "/delivery-payments" ||
     path === "/electronic-payments"
   ) {

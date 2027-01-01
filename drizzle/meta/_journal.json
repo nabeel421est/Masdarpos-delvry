@@ -36,6 +36,13 @@
       "when": 1798827761400,
       "tag": "0004_branch_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1798829336796,
+      "tag": "0005_smartlife_link",
+      "breakpoints": true
     }
   ]
 }

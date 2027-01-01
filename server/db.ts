@@ -1382,7 +1382,9 @@ export async function returnPosSale(input: {
       const lineTotal = Number(item.lineTotal ?? 0);
       const returnedLineTotal = Number((lineTotal * quantity / originalQuantity).toFixed(3));
       returnedSubtotal += returnedLineTotal;
-      returnedItems.push({ itemIndex, productId: item.productId ?? null, name: item.name ?? "صنف", quantity, lineTotal: returnedLineTotal });
+      // المخزون بالوحدة الأساسية: إرجاع كرتون يعيد كل حباته.
+      const baseQuantity = Number((Number(item.baseQuantity ?? originalQuantity) * quantity / originalQuantity).toFixed(3));
+      returnedItems.push({ itemIndex, productId: item.productId ?? null, name: item.name ?? "صنف", quantity, baseQuantity, lineTotal: returnedLineTotal });
     }
     for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
       const item = { ...items[itemIndex] };
@@ -1392,6 +1394,7 @@ export async function returnPosSale(input: {
       if (remainingQuantity <= 0) continue;
       if (item.quantity != null) item.quantity = remainingQuantity;
       if (item.qty != null) item.qty = remainingQuantity;
+      if (item.baseQuantity != null) item.baseQuantity = Number((Number(item.baseQuantity) * remainingQuantity / Math.max(1, originalQuantity)).toFixed(3));
       if (item.lineTotal != null) item.lineTotal = Number((Number(item.lineTotal ?? 0) * remainingQuantity / Math.max(1, originalQuantity)).toFixed(3));
       remainingItems.push(item);
     }
@@ -1422,9 +1425,9 @@ export async function returnPosSale(input: {
     const remainingDeferred = Number(Math.max(0, originalDeferred - returnedTotal).toFixed(3));
     const remainingDeferredPaid = Number(Math.min(Number(sale.deferredPaidAmount ?? 0), remainingDeferred).toFixed(3));
 
-    for (const [itemIndex, quantity] of Array.from(selected.entries())) {
-      const item = items[itemIndex];
-      const productId = Number(item.productId);
+    for (const { productId: returnedProductId, baseQuantity } of returnedItems) {
+      const quantity = Number(baseQuantity);
+      const productId = Number(returnedProductId);
       if (!Number.isInteger(productId) || productId <= 0) continue;
       const productRows = await tx.select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity }).from(storeProducts).where(eq(storeProducts.id, productId)).limit(1);
       const product = productRows[0];
@@ -1459,6 +1462,8 @@ export async function returnPosSale(input: {
       const parsed = sale.returnedItemsJson ? JSON.parse(sale.returnedItemsJson) : [];
       if (Array.isArray(parsed)) previousReturnedItems = parsed;
     } catch { previousReturnedItems = []; }
+    /** رقم عملية الإرجاع ضمن الفاتورة: لكل عملية مرتجع مستقل في Smartlife. */
+    const batch = Math.max(0, ...previousReturnedItems.map(item => Number((item as { batch?: number }).batch ?? 1))) + 1;
     await tx.update(posSales).set({
       subtotal: remainingSubtotal.toFixed(3),
       discount: remainingDiscount.toFixed(3),
@@ -1468,7 +1473,7 @@ export async function returnPosSale(input: {
       deferredPaidAmount: remainingDeferredPaid.toFixed(3),
       paymentLinesJson,
       itemsJson: JSON.stringify(remainingItems),
-      returnedItemsJson: JSON.stringify([...previousReturnedItems, ...returnedItems]),
+      returnedItemsJson: JSON.stringify([...previousReturnedItems, ...returnedItems.map(item => ({ ...item, batch, batchTotal: returnedTotal }))]),
       returnStatus: isFull ? "full" : "partial",
       returnedAt: isFull ? new Date() : null,
       returnedByAdminId: input.adminId,
