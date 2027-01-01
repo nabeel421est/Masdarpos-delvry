@@ -53,6 +53,17 @@ async function loadFonts() {
  * NBSP بدل المسافات (تُبتلع بين المقاطع العربية) وعكس حرفي
  * للمقاطع اللاتينية/الأرقام داخل النص العربي.
  */
+/** عنوان عربي على سطور قصيرة: المقطع الواحد لا يلتف، والشرطة داخله تعكس ترتيب جزأيه. */
+export function arabicLines(text: string, limit = 44): string[] {
+  const lines: string[] = [];
+  for (const word of text.replace(/\s+[-–—]\s+/g, "، ").split(/\s+/).filter(Boolean)) {
+    const last = lines.at(-1);
+    if (last !== undefined && last.length + word.length < limit) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines;
+}
+
 function rtl(text: string): string {
   if (!text) return text;
   // fontkit يعالج تشكيل الحروف و BiDi على مستوى المقطع، لكن المسافة العادية
@@ -97,6 +108,7 @@ export type InvoiceData = {
   storeAddress?: string | null;
   taxNumber?: string | null;
   commercialRegistration?: string | null;
+  branchName?: string | null;
   logoBase64?: string | null;
   customerName: string;
   customerPhone: string;
@@ -292,12 +304,13 @@ export async function generateInvoicePdf(data: InvoiceData): Promise<Buffer> {
     content: [
       invoiceLogoBase64 ? { image: `data:image/png;base64,${invoiceLogoBase64}`, fit: [160, 74] as [number, number], alignment: "center" as const, margin: [0, 0, 0, 4] } : { text: rtl(data.storeName), fontSize: 18, bold: true, alignment: "center" as const, color: BRAND.primaryDark },
       { text: rtl(data.storeName), fontSize: 15, bold: true, alignment: "center" as const, color: "#111827", margin: [0, 0, 0, 2] },
-      ...(mposPrintBranding.showTaxNumber ? [{ text: [{ text: rtl("الرقم الضريبي: ") }, { text: data.taxNumber || "—" }, { text: "  |  VAT no: " }, { text: data.taxNumber || "—" }], fontSize: 7.5, alignment: "center" as const }] : []),
-      ...(data.commercialRegistration ? [{ text: [{ text: rtl("السجل التجاري: ") }, { text: data.commercialRegistration }, { text: "  |  CR no: " }, { text: data.commercialRegistration }], fontSize: 7.5, alignment: "center" as const }] : []),
+      ...(mposPrintBranding.showTaxNumber ? [{ text: [{ text: `VAT no: ${data.taxNumber || "—"}  |  ${data.taxNumber || "—"} ` }, { text: rtl("الرقم الضريبي:") }], fontSize: 7.5, alignment: "center" as const }] : []),
+      ...(data.commercialRegistration ? [{ text: [{ text: `CR no: ${data.commercialRegistration}  |  ${data.commercialRegistration} ` }, { text: rtl("السجل التجاري:") }], fontSize: 7.5, alignment: "center" as const }] : []),
       { text: [{ text: rtl("فاتورة مبيعات") }, { text: "  |  SALES RECEIPT" }], fontSize: 13, bold: true, alignment: "center" as const, margin: [0, 5, 0, 3] },
       ...(mposPrintBranding.showContactInfo ? [
-        { text: rtl(data.storeAddress || ""), fontSize: 8, alignment: "center" as const },
-        { text: [{ text: rtl("هاتف: ") }, { text: data.storePhone || "—" }], fontSize: 8, alignment: "center" as const },
+        ...(data.branchName ? [{ text: rtl(data.branchName), fontSize: 9, bold: true, alignment: "center" as const }] : []),
+        ...arabicLines(data.storeAddress || "").map(line => ({ text: rtl(line), fontSize: 8, alignment: "center" as const })),
+        { text: [{ text: `${data.storePhone || "—"} ` }, { text: rtl("هاتف:") }], fontSize: 8, alignment: "center" as const },
       ] : []),
       dottedRule(),
       {
