@@ -27,6 +27,8 @@ const CONFIG_KEY = "smartlife_link";
 const STATE_KEY = "smartlife_state";
 const EMPTY_STATE: ReceiveState = { productsAt: 0, salesAt: 0, wideSalesAt: 0, balancesAt: 0, balancesDirty: false, balancesTriedAt: 0, products: 0, productsTotal: 0, customers: 0, error: "", balancesError: "", okAt: 0 };
 const MINUTE = 60_000;
+/** بلا تاريخ بداية يعيد Smartlife فواتير اليوم فقط. */
+const ALL_TIME = "2015-01-01 00:00:00";
 const BALANCES_VERIFIED = process.env.NODE_ENV === "test";
 const near = (a: number, b: number) => Math.abs(a - b) < 0.0105;
 const database = async () => {
@@ -170,8 +172,6 @@ async function saleById(client: SmartlifeClient, id: string) {
 /** هل وصل هذا المستند في محاولة سابقة انقطع ردها؟ */
 async function findSent(client: SmartlifeClient, entry: Entry, total: number, remoteCustomer: string) {
   const mentions = (row: Row) => [row.reference_no, row.reference, row.note, row.notes].some(value => text(value).split(/\s+/).includes(entry.reference));
-  const direct = rowsOf(await client.v1("sales/index", { reference_no: entry.reference, page: 0, limit: 20 })).find(mentions);
-  if (direct) return text(direct.id);
   const since = bahrainTime(new Date(entry.createdAt.getTime() - 10 * MINUTE));
   const rows = await client.v1All("sales/index", { start_period: since, customer_id: remoteCustomer }, 200);
   const named = rows.find(mentions);
@@ -185,10 +185,17 @@ async function findSent(client: SmartlifeClient, entry: Entry, total: number, re
   return "";
 }
 
-async function remoteProducts(items: SaleItem[]) {
+async function remoteProducts(client: SmartlifeClient, items: SaleItem[]) {
   const db = await database();
   const ids = Array.from(new Set(items.map(item => Number(item.productId)).filter(id => id > 0)));
   const links = ids.length ? await db.select().from(smartlifeLinks).where(and(eq(smartlifeLinks.kind, "product"), inArray(smartlifeLinks.localId, ids))) : [];
+  // رقم وحدة الصنف لا يأتي في القائمة، فنقرؤه عند أول بيع ونحفظه.
+  await Promise.all(links.filter(link => !link.remoteUnit).map(async link => {
+    const product = recordOf(await client.v1(`products/${link.remoteId}`, {}, "GET"), "quantity");
+    if (!product || text(product.id) !== link.remoteId || !/^\d+$/.test(text(product.unit))) return;
+    link.remoteUnit = text(product.unit);
+    await db.update(smartlifeLinks).set({ remoteUnit: link.remoteUnit }).where(eq(smartlifeLinks.id, link.id));
+  }));
   const products = new Map<number, RemoteProduct>(links.map(link => [link.localId, { id: link.remoteId, code: link.remoteCode ?? "", unit: link.remoteUnit ?? "" }]));
   const missing = items.filter(item => !products.has(Number(item.productId)));
   if (missing.length) throw new SmartlifeRefused(`أصناف غير موجودة في Smartlife: ${missing.map(item => text(item.name) || "صنف").join("، ")}`);
@@ -246,7 +253,7 @@ async function deliver(client: SmartlifeClient, config: LinkConfig, entry: Entry
         if (!sale) throw new SmartlifeUnreachable("تعذرت قراءة الفاتورة الأصلية");
         open = [{ id: original.remoteId!, due: rowTotal(sale) - num(sale.paid), paid: num(sale.paid), date: "" }];
       } else {
-        const rows = [...(await client.v1All("sales/index", { customer_id: customer.id, payment_status: "due" }, 200)), ...(await client.v1All("sales/index", { customer_id: customer.id, payment_status: "partial" }, 200))];
+        const rows = [...(await client.v1All("sales/index", { customer_id: customer.id, payment_status: "due", start_period: ALL_TIME }, 200)), ...(await client.v1All("sales/index", { customer_id: customer.id, payment_status: "partial", start_period: ALL_TIME }, 200))];
         open = rows.filter(row => text(row.customer_id) === customer.id && rowTotal(row) > 0 && ["due", "partial", "pending"].includes(text(row.payment_status)))
           .map(row => ({ id: text(row.id), due: rowTotal(row) - num(row.paid), paid: num(row.paid), date: text(row.date) })).sort((a, b) => a.date.localeCompare(b.date));
       }
@@ -271,7 +278,7 @@ async function deliver(client: SmartlifeClient, config: LinkConfig, entry: Entry
 
   const total = num(entry.amount);
   const payload = JSON.parse(entry.payloadJson) as SalePayload & ReturnPayload;
-  const products = await remoteProducts(payload.items);
+  const products = await remoteProducts(client, payload.items);
   const customer = await remoteCustomer(client, config, entry.customerId, entry.kind === "sale" && payload.deferred > 0);
   const remoteSaleId = entry.kind === "return" ? originalId() : "";
   let remoteId = again ? await findSent(client, entry, total, customer.id) : "";
@@ -393,8 +400,9 @@ async function syncCatalogue(client: SmartlifeClient) {
     const row = byCode.get(text(product.barcode).toLowerCase()) ?? byCode.get(text(product.code).toLowerCase());
     if (!row) continue;
     matched++;
-    const link = { kind: "product" as const, localId: product.id, remoteId: text(row.id), remoteCode: text(row.code), remoteUnit: /^\d+$/.test(text(row.unit)) ? text(row.unit) : null };
+    const link = { kind: "product" as const, localId: product.id, remoteId: text(row.id), remoteCode: text(row.code), remoteUnit: null as string | null };
     const old = existing.get(product.id);
+    if (old?.remoteId === link.remoteId) link.remoteUnit = old.remoteUnit;
     if (!old || old.remoteId !== link.remoteId || old.remoteCode !== link.remoteCode || old.remoteUnit !== link.remoteUnit) links.push(link);
   }
   await saveLinks(links);

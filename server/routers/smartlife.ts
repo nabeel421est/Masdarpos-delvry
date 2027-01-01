@@ -28,12 +28,6 @@ const connected = async () => {
   return config;
 };
 
-/** كم رصيداً موجباً وسالباً وصفراً، دون القيم. */
-function signs(rows: Array<Record<string, unknown>>) {
-  const values = rows.filter(row => row.current_balance != null).map(row => Number(row.current_balance));
-  return [values.filter(value => value > 0).length, values.filter(value => value < 0).length, values.filter(value => !value).length];
-}
-
 function describe(value: unknown, depth = 0): string {
   if (value === null) return "null";
   if (Array.isArray(value)) return `[${value.length}]${value.length && depth < 5 ? describe(value[0], depth + 1) : ""}`;
@@ -85,7 +79,7 @@ export const smartlifeRouter = router({
   shape: manage.input(z.object({
     version: z.enum(["v1", "v3"]), method: z.enum(["GET", "POST"]),
     // قراءة فقط: لا إضافة ولا تعديل ولا حذف.
-    path: z.string().regex(/^(products|customers|clients|sales)(\/(index|list|all|search|get|show|\d+|clients|products|customers|sales|[a-z_]*balance|get_products_list|clients_list|sales_list))*(\?[\w=&.:%+-]*)?$/),
+    path: z.string().regex(/^(products|customers|clients|sales)(\/(index|list|all|search|get|show|get_client|client_sales_list|\d+|clients|products|customers|sales|[a-z_]*balance|get_products_list|clients_list|sales_list))*(\?[\w=&.:%+-]*)?$/),
     fields: z.record(z.string(), z.union([z.string(), z.number()])).default({}),
   })).query(async ({ input }) => {
     const client = clientFor(await connected());
@@ -93,7 +87,7 @@ export const smartlifeRouter = router({
       const body = input.version === "v1" ? await client.v1(input.path, input.fields, input.method) : await client.v3(input.path, input.method === "GET" ? undefined : input.fields);
       const rows = rowsOf(body);
       const meta = body && typeof body === "object" ? Object.fromEntries(Object.entries(body).filter(([name, value]) => ["page", "limit", "total", "count", "pages"].includes(name) && typeof value !== "object")) : {};
-      return { tree: describe(body), rows: rows.length, signs: signs(rows), ids: rows.slice(0, 3).map(row => String(row.id)), last: String(rows.at(-1)?.id), meta };
+      return { tree: describe(body), rows: rows.length, balances: rows.filter(row => row.current_balance != null).map(row => `${row.id}:${row.current_balance}`).join(" "), ids: rows.slice(0, 3).map(row => String(row.id)), last: String(rows.at(-1)?.id), meta };
     } catch (error) {
       return { error: error instanceof Error ? error.message : "خطأ" };
     }
