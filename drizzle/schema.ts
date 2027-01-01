@@ -1,6 +1,7 @@
 import {
   bigint,
   boolean,
+  date,
   decimal,
   index,
   int,
@@ -910,6 +911,8 @@ export const storeProducts = mysqlTable("store_products", {
   purchaseUnitLabel: varchar("purchaseUnitLabel", { length: 40 }),
   /** كمية التوريد المقترحة تلقائياً عند بلوغ حد إعادة الطلب */
   reorderQuantity: int("reorderQuantity"),
+  /** تاريخ انتهاء صلاحية الصنف (اختياري) بصيغة YYYY-MM-DD */
+  expiryDate: date("expiryDate", { mode: "string" }),
   /** معاملات الوحدات البديلة نسبةً إلى وحدة البيع الأساسية — JSON: [{label, factor}] مثل كرتون = 12 حبة */
   unitConversions: text("unitConversions"),
   /** رقم الباركود (اختياري) */

@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import * as db from "./db";
+import { getCustomerRewards, importRewardBalances } from "./rewards";
 
 const stamp = Date.now();
 const productIds: number[] = [];
@@ -57,6 +58,26 @@ describe("catalog import from another system", () => {
     expect((await imported()).stockQuantity).toBe(9.265);
     const [movement] = await db.getInventoryMovements({ productId: product.id });
     expect(movement).toMatchObject({ quantity: -1.235, quantityBefore: 10.5, quantityAfter: 9.265 });
+  });
+
+  it("sets reorder limits and expiry dates without touching other fields", async () => {
+    const before = await imported();
+    await db.updateStoreProductStockDetails([{ id: before.id, reorderPoint: 20, expiryDate: "2027-06-06" }]);
+    await db.updateStoreProductStockDetails([{ id: before.id, reorderPoint: 25 }]);
+    const after = await imported();
+    expect(after).toMatchObject({ reorderPoint: 25, expiryDate: "2027-06-06", stockQuantity: before.stockQuantity, price: before.price, isActive: false });
+    expect((await db.getLowStockPurchaseSuggestions()).some(item => item.productId === before.id)).toBe(false);
+  });
+
+  it("imports reward balances once per customer", async () => {
+    const customerId = await db.createCustomer({ name: "عميل منقول", phone: `973${String(stamp).slice(-8)}`, passwordHash: "x" });
+    try {
+      expect(await importRewardBalances("Test", [{ customerId, points: 731 }])).toEqual({ imported: 1, skipped: 0 });
+      expect(await importRewardBalances("Test", [{ customerId, points: 731 }])).toEqual({ imported: 0, skipped: 1 });
+      expect((await getCustomerRewards(customerId)).points).toBe(731);
+    } finally {
+      await db.deleteCustomerById(customerId);
+    }
   });
 
   it("does not expose purchase cost in the public store list", async () => {

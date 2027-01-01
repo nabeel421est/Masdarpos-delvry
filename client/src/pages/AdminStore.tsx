@@ -102,6 +102,7 @@ type ProductRow = {
 	  stockQuantity: number | null;
 	  allowDeferredSale: boolean;
 	  reorderPoint: number | null;
+  expiryDate: string | null;
   stockAlertEnabled: boolean;
   outOfStockBehavior: "badge" | "hide";
   costPrice: string | null;
@@ -153,6 +154,7 @@ const emptyForm = {
 	  stockQuantity: "",
 	  allowDeferredSale: true,
 	  reorderPoint: "",
+  expiryDate: "",
   stockAlertEnabled: false,
   outOfStockBehavior: "badge" as "badge" | "hide",
   costPrice: "",
@@ -422,6 +424,7 @@ export default function AdminStore() {
 	      stockQuantity: p.stockQuantity != null ? String(p.stockQuantity) : "",
 	      allowDeferredSale: p.allowDeferredSale ?? true,
 	      reorderPoint: p.reorderPoint != null ? String(p.reorderPoint) : "",
+      expiryDate: p.expiryDate ?? "",
       stockAlertEnabled: p.stockAlertEnabled ?? false,
       outOfStockBehavior: p.outOfStockBehavior ?? "badge",
       costPrice: p.costPrice != null ? String(Number(p.costPrice)) : "",
@@ -895,6 +898,7 @@ export default function AdminStore() {
       stockQuantity,
       allowDeferredSale: form.allowDeferredSale,
       reorderPoint,
+      expiryDate: form.expiryDate || null,
       stockAlertEnabled: form.stockAlertEnabled,
       outOfStockBehavior: form.outOfStockBehavior,
       costPrice,
@@ -1586,6 +1590,7 @@ export default function AdminStore() {
                     <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4"><Label className="text-indigo-900">{t("storePurchaseQuantity")}</Label><Input type="number" min="1" dir="ltr" value={form.reorderQuantity} onChange={(event) => setForm((value) => ({ ...value, reorderQuantity: event.target.value }))} placeholder={t("storePurchaseQuantityPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] leading-relaxed text-indigo-800/70">{t("storePurchaseQuantityHint")}</p></div>
                     <div className="rounded-2xl border border-cyan-200 bg-cyan-50/70 p-4"><Label className="text-cyan-900">{t("storePurchaseUnit")}</Label><Input value={form.purchaseUnitLabel} onChange={(event) => setForm((value) => ({ ...value, purchaseUnitLabel: event.target.value }))} placeholder={t("storePurchaseUnitPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] leading-relaxed text-cyan-800/70">{t("storePurchaseUnitHint")}</p></div>
                     <div className="flex items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4"><div><Label className="text-amber-950">{t("storeStockAlertEnabled")}</Label><p className="mt-1 max-w-xs text-[11px] leading-relaxed text-amber-800/70">{t("storeStockAlertHint")}</p></div><Switch checked={form.stockAlertEnabled} onCheckedChange={(value) => setForm((current) => ({ ...current, stockAlertEnabled: value }))} /></div>
+                    <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 sm:col-span-2"><Label htmlFor="product-expiry-date">{language === "ar" ? "تاريخ انتهاء الصلاحية" : "Expiry date"}</Label><Input id="product-expiry-date" type="date" dir="ltr" value={form.expiryDate} onChange={(event) => setForm((value) => ({ ...value, expiryDate: event.target.value }))} className="h-12" /></div>
                     <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 sm:col-span-2"><Label>{t("storeOutOfStockBehavior")}</Label><Select value={form.outOfStockBehavior} onValueChange={(value) => setForm((current) => ({ ...current, outOfStockBehavior: value as "badge" | "hide" }))}><SelectTrigger className="h-11"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="badge">{t("storeOobBadge")}</SelectItem><SelectItem value="hide">{t("storeOobHide")}</SelectItem></SelectContent></Select><p className="text-[11px] text-muted-foreground">{t("storeStockHint")}</p></div>
                   </div>
                 )}
@@ -1792,6 +1797,9 @@ export default function AdminStore() {
                               <Badge variant="outline" className="h-5 border-indigo-200 bg-indigo-50 px-1.5 text-[10px] text-indigo-700">
                                 {p.taxType === "exclusive" ? (language === "ar" ? "باستثناء" : "Exclusive") : p.taxType === "exempt" ? (language === "ar" ? "معفي" : "Exempt") : (language === "ar" ? "شامل" : "Inclusive")}
                               </Badge>
+                              {p.expiryDate && <Badge variant="outline" className={`h-5 px-1.5 text-[10px] ${p.expiryDate < new Date().toISOString().slice(0, 10) ? "border-rose-200 bg-rose-50 text-rose-700" : "border-slate-200 bg-slate-50 text-slate-600"}`}>
+                                {p.expiryDate < new Date().toISOString().slice(0, 10) ? (language === "ar" ? "انتهى" : "Expired") : (language === "ar" ? "ينتهي" : "Expires")} <span dir="ltr" className="ms-1">{p.expiryDate}</span>
+                              </Badge>}
                             </div>
                           </TableCell>
                           <TableCell className="py-3"><span dir="ltr" className="inline-flex items-center gap-1 font-mono text-xs text-slate-600"><Barcode className="h-3.5 w-3.5 text-sky-500" />{p.barcode ?? t("storeNoBarcode")}</span></TableCell>

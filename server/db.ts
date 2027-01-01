@@ -5512,6 +5512,20 @@ export async function getStoreProductsByIds(ids: number[]) {
 }
 
 /** تحديث الأسماء الإنجليزية بعد اجتياز الترجمة والتحقق من النتيجة. */
+export async function updateStoreProductStockDetails(
+  rows: Array<{ id: number; reorderPoint?: number | null; expiryDate?: string | null }>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const changes = rows.filter(row => row.reorderPoint !== undefined || row.expiryDate !== undefined);
+  await db.transaction(async tx => {
+    for (const { id, reorderPoint, expiryDate } of changes) {
+      await tx.update(storeProducts).set({ reorderPoint, expiryDate }).where(eq(storeProducts.id, id));
+    }
+  });
+  return changes.length;
+}
+
 export async function updateStoreProductEnglishNames(updates: Array<{ id: number; nameEn: string }>) {
   const db = await getDb();
   if (!db || updates.length === 0) return 0;

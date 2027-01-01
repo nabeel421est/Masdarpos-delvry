@@ -66,7 +66,7 @@ import {
   setCouponCardTheme,
 } from "./couponCardTheme";
 import { calculateClassifiedTax } from "./services/taxEngine";
-import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getAvailableRewardRedemptionByCode, getCustomerRewards, listRewardEarningTiers, listRewardTiers, migrateHistoricalCumulativeRewardPoints, redeemCustomerReward, replaceRewardEarningTiers, replaceRewardTiers } from "./rewards";
+import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getAvailableRewardRedemptionByCode, getCustomerRewards, importRewardBalances, listRewardEarningTiers, listRewardTiers, migrateHistoricalCumulativeRewardPoints, redeemCustomerReward, replaceRewardEarningTiers, replaceRewardTiers } from "./rewards";
 import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
 
 function supportsDecimalQuantity(unitLabel: string | null | undefined) {
@@ -9694,6 +9694,12 @@ const rewardsRouter = router({
       else await createRewardProgram(data);
       return { success: true };
     }),
+  importBalances: adminSessionProcedure
+    .input(z.object({
+      source: z.string().regex(/^[A-Za-z0-9-]{2,30}$/),
+      rows: z.array(z.object({ customerId: z.number().int().positive(), points: z.number().int().positive().max(10_000_000) })).min(1).max(1000),
+    }))
+    .mutation(({ input }) => importRewardBalances(input.source, input.rows)),
   migrateHistoricalPoints: adminSessionProcedure.mutation(async () => migrateHistoricalCumulativeRewardPoints()),
   saveTiers: adminSessionProcedure
     .input(z.object({ tiers: z.array(z.object({ name: z.string().trim().min(1).max(80), minEarnedPoints: z.number().int().min(0).max(100000000), color: z.string().trim().min(1).max(20), benefitDescription: z.string().trim().max(240).nullable().optional(), discountType: z.enum(["none", "fixed", "percent"]), discountValue: z.number().min(0).max(100000000), sortOrder: z.number().int().min(0).max(1000), isActive: z.boolean() })).min(1).max(12) }))

@@ -62,6 +62,8 @@ const compositeItemSchema = z.object({
   unitCost: z.number().min(0).max(9999999),
 });
 
+const expiryDateSchema = z.string().regex(/^(19|20)\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+
 const productInput = z.object({
   name: z.string().min(1).max(200),
   nameEn: z.string().trim().max(200).optional().nullable(),
@@ -84,6 +86,8 @@ const productInput = z.object({
   reorderPoint: z.number().int().min(0).max(9999999).optional().nullable(),
   stockAlertEnabled: z.boolean().default(false),
   outOfStockBehavior: z.enum(["badge", "hide"]).default("badge"),
+  // غياب الحقل يُبقي التاريخ المحفوظ، وnull يمسحه.
+  expiryDate: expiryDateSchema.nullable().optional(),
   costPrice: z.number().min(0).max(9999999).optional().nullable(),
   unitLabel: z.string().trim().max(40).optional().nullable(),
   purchaseUnitLabel: z.string().trim().max(40).optional().nullable(),
@@ -451,6 +455,7 @@ export const storeRouter = router({
       reorderPoint: input.reorderPoint ?? null,
       stockAlertEnabled: input.stockAlertEnabled,
       outOfStockBehavior: input.outOfStockBehavior,
+      expiryDate: input.expiryDate,
       costPrice: input.costPrice != null ? String(input.costPrice) : null,
       unitLabel: input.unitLabel?.trim() || null,
       purchaseUnitLabel: input.purchaseUnitLabel?.trim() || null,
@@ -521,6 +526,7 @@ export const storeRouter = router({
         reorderPoint: input.reorderPoint ?? null,
         stockAlertEnabled: input.stockAlertEnabled,
         outOfStockBehavior: input.outOfStockBehavior,
+        expiryDate: input.expiryDate,
         costPrice: input.costPrice != null ? String(input.costPrice) : null,
         unitLabel: input.unitLabel?.trim() || null,
         purchaseUnitLabel: input.purchaseUnitLabel?.trim() || null,
@@ -957,6 +963,17 @@ export const storeRouter = router({
       await db.updateStoreProduct(input.id, { imageUrl: input.imageUrl });
       return { success: true };
     }),
+
+  /** حدود الطلب وتواريخ الانتهاء بالجملة؛ الحقل الغائب لا يتغير */
+  setStockDetails: adminSessionProcedure
+    .input(z.object({
+      rows: z.array(z.object({
+        id: z.number().int().positive(),
+        reorderPoint: z.number().int().min(0).max(9999999).nullable().optional(),
+        expiryDate: expiryDateSchema.nullable().optional(),
+      })).min(1).max(500),
+    }))
+    .mutation(async ({ input }) => ({ updated: await db.updateStoreProductStockDetails(input.rows) })),
 
   // ==================== إدارة التصنيفات ====================
   /** جميع التصنيفات بما فيها غير المفعلة */
