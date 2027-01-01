@@ -193,7 +193,7 @@ export default function AdminChartOfAccounts() {
         <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-col gap-4 border-b border-slate-100 p-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={() => showActionNotice("create")} className="bg-sky-600 text-white hover:bg-sky-700">
+              <Button type="button" size="sm" onClick={() => navigate("/erp/accounts")} className="bg-sky-600 text-white hover:bg-sky-700">
                 <Plus className="me-1.5 h-4 w-4" />{isArabic ? "إضافة حساب" : "Add account"}
               </Button>
               <Button type="button" size="sm" variant="outline" onClick={() => showActionNotice("print")}>

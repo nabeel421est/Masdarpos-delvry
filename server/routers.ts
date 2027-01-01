@@ -21,6 +21,7 @@ import * as push from "./push";
 import * as scheduled from "./scheduledBroadcasts";
 import { storagePut } from "./storage";
 import { storeRouter } from "./routers/store";
+import { erpRouter } from "./routers/erp";
 import { subscriptionsRouter } from "./routers/subscriptions";
 import { integrationRouter } from "./routers/integration";
 import {
@@ -9803,6 +9804,7 @@ export const appRouter = router({
   pos: posRouter,
   taxes: taxRouter,
   rewards: rewardsRouter,
+  erp: erpRouter,
   landing: router({
     requestTrial: publicProcedure
       .input(z.object({

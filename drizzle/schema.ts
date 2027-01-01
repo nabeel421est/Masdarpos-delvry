@@ -497,6 +497,27 @@ export const ratings = mysqlTable("ratings", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+/** سجلات أقسام النظام الإداري المعرّفة في shared/erpSections.ts؛ الحقول نفسها في data بصيغة JSON. */
+export const erpRecords = mysqlTable("erp_records", {
+  id: int("id").autoincrement().primaryKey(),
+  section: varchar("section", { length: 60 }).notNull(),
+  reference: varchar("reference", { length: 60 }).notNull(),
+  title: varchar("title", { length: 255 }).default("").notNull(),
+  status: varchar("status", { length: 40 }),
+  recordDate: date("recordDate", { mode: "string" }),
+  amount: decimal("amount", { precision: 14, scale: 3 }),
+  data: text("data").notNull(),
+  /** وقت ترحيل الكميات إلى المخزون؛ المستند المرحّل لا يُعدّل ولا يُحذف. */
+  appliedAt: timestamp("appliedAt"),
+  createdByAdminId: int("createdByAdminId"),
+  updatedByAdminId: int("updatedByAdminId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => [
+  uniqueIndex("erp_records_section_reference").on(table.section, table.reference),
+  index("erp_records_section_date").on(table.section, table.recordDate),
+]);
+
 // جدول إعدادات التطبيق (key/value) — يُستخدم لبيانات المحل وغيرها
 export const appSettings = mysqlTable("appSettings", {
   id: int("id").autoincrement().primaryKey(),

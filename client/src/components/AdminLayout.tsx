@@ -7,6 +7,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { PushToggle } from "@/components/PushToggle";
 import SiteFooter from "@/components/SiteFooter";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { ERP_EXTRA_MENU, ERP_INSTALLMENT_MENU, ERP_INVENTORY_MENU, ERP_PURCHASES_MENU, erpPath, erpPermission, getErpSection } from "@shared/erpSections";
 import {
   Archive,
   ArrowRightLeft,
@@ -43,6 +44,7 @@ import {
   Truck,
   UserCog,
   Users,
+  CalendarClock,
 } from "lucide-react";
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -423,6 +425,12 @@ export const adminReferenceMenuSections: AdminReferenceMenuSection[] = [
   },
 ];
 
+const inventoryErpRoutes: Partial<Record<TranslationKey, string>> = {
+  inventoryPointOfSaleProducts: "/store",
+  inventoryBundledProducts: erpPath("bundled-products"),
+  inventoryUnitPricing: erpPath("unit-prices"),
+};
+
 const adminReferenceRoutes: Partial<Record<TranslationKey, string>> = {
   adminAccountingChart: "/accounting/chart-of-accounts",
   adminDiscountCouponsList: "/discount-coupons",
@@ -430,10 +438,120 @@ const adminReferenceRoutes: Partial<Record<TranslationKey, string>> = {
   adminPointOfSaleSales: "/point-of-sale/sales",
   adminPointOfSaleTerminals: "/point-of-sale/terminals",
   adminPointOfSaleSettings: "/point-of-sale/settings",
+  adminSystemSettingsGeneral: "/settings",
+  adminSystemSettingsCustomerGroups: "/erp/customer-groups",
+  adminSystemSettingsChangeLogo: "/settings",
+  adminSystemSettingsCustomFields: "/erp/custom-fields",
+  adminSystemSettingsBulkPrices: "/erp/price-groups",
+  adminSystemSettingsCategories: "/store",
+  adminSystemSettingsExpenseCategories: "/erp/expense-categories",
+  adminSystemSettingsUnits: "/erp/units",
+  adminSystemSettingsBrands: "/erp/brands",
+  adminSystemSettingsVariants: "/erp/variants",
+  adminSystemSettingsTaxRates: "/taxes",
+  adminSystemSettingsBranches: "/settings",
+  adminSystemSettingsEmailTemplates: "/erp/email-templates",
+  adminSystemSettingsWhatsapp: "/whatsapp",
+  adminSystemSettingsWhatsappTemplates: "/whatsapp",
+  adminStatsTaxInvoices: "/taxes",
+  adminStatsDailyPos: "/erp/daily-sales",
+  adminStatsBestSellingProducts: "/erp/best-sellers",
+  adminStatsSubInventoryChart: "/erp/stock-by-category",
+  adminStatsSlowMovingProducts: "/erp/stagnant-products",
+  adminStatsOutOfStockAlert: "/erp/low-stock",
+  adminStatsProductSales: "/erp/product-sales",
+  adminStatsProductExpiryAlert: "/erp/expiry-alerts",
+  adminStatsInventoryCount: "/erp/stock-count-report",
+  adminStatsItemSales: "/erp/product-sales",
+  adminStatsRawItemSales: "/erp/raw-materials",
+  adminStatsItemPurchases: "/erp/product-purchases",
+  adminStatsTransferredItemQuantities: "/erp/transfers-report",
+  adminStatsInventoryMovement: "/erp/stock-movements",
+  adminStatsInventoryTransfer: "/erp/transfers-report",
+  adminStatsPurchases: "/erp/purchases-list",
+  adminStatsDailySales: "/erp/daily-sales",
+  adminStatsMonthlySales: "/erp/monthly-sales",
+  adminStatsCommercialSales: "/erp/sales-list",
+  adminStatsSalesReport: "/erp/sales-list",
+  adminStatsTopSales: "/erp/best-sellers",
+  adminStatsDriversByPayment: "/erp/payments-by-method",
+  adminStatsDailyPurchases: "/erp/daily-purchases",
+  adminStatsMonthlyPurchases: "/erp/monthly-purchases",
+  adminStatsPurchaseCount: "/erp/received-quantities",
+  adminStatsGroups: "/erp/category-sales",
+  adminStatsCustomers: "/erp/customers-report",
+  adminStatsSuppliers: "/erp/suppliers-report",
+  adminStatsEmployees: "/erp/staff-report",
+  adminStatsInventoryIssueOrders: "/erp/issue-orders-report",
+  adminStatsIssueOrders: "/erp/issue-orders-report",
+  adminStatsInventorySettlements: "/erp/adjustments-report",
+  adminStatsTransferReceipts: "/erp/transfers-report",
+  adminStatsGrossProfit: "/erp/gross-profit",
+  adminStatsSecretWarehouseReceipts: "/erp/received-quantities",
+  adminFinancialOptionalReports: "/stats",
+  adminFinancialCostCenters: "/erp/cost-center-details",
+  adminFinancialCashLiquidity: "/erp/cash-liquidity",
+  adminFinancialSalesCosts: "/erp/sales-costs",
+  adminFinancialExpenses: "/erp/expenses-report",
+  adminFinancialCustomersSuppliers: "/erp/customers-suppliers",
+  adminFinancialSupplierAging: "/erp/supplier-aging",
+  adminFinancialPurchaseInvoiceAging: "/erp/purchase-invoice-aging",
+  adminFinancialCustomerAging: "/erp/customer-aging",
+  adminFinancialSalesInvoiceAging: "/erp/sales-invoice-aging",
+  adminOffersDiscountsList: "/erp/offers",
+  adminTemplatesList: "/erp/templates",
+  adminSalesList: "/point-of-sale/sales",
+  adminSalesDebitNotes: "/erp/sales-debit-notes",
+  adminSalesCreditNotes: "/erp/sales-credit-notes",
+  adminSalesRecurringInvoices: "/erp/recurring-invoices",
+  adminSalesDelivery: "/erp/deliveries",
+  adminSalesGiftCards: "/erp/gift-cards",
+  adminSalesAddInvoice: "/masdar-pos/sale",
+  adminUsersMembers: "/settings",
+  adminUsersCashiers: "/erp/billers",
+  adminUsersSuppliers: "/erp/suppliers",
+  adminUsersLogs: "/erp/user-activity",
+  adminAccountingAccounts: "/erp/accounts",
+  adminAccountingJournalEntries: "/erp/journal-entries",
+  adminAccountingAllVouchers: "/erp/all-vouchers",
+  adminAccountingPaymentVouchers: "/erp/payment-vouchers",
+  adminAccountingReceiptVouchers: "/erp/receipt-vouchers",
+  adminAccountingTransferVouchers: "/erp/transfer-vouchers",
+  adminAccountingItemBalances: "/erp/item-balances",
+  adminAccountingCustomerBalances: "/erp/customer-balances",
+  adminAccountingSupplierBalances: "/erp/supplier-balances",
+  adminAccountingTrialBalance: "/erp/trial-balance",
+  adminAccountingIncomeStatement: "/erp/income-statement",
+  adminAccountingFinancialPosition: "/erp/financial-position",
+  adminAccountingBudgets: "/erp/budgets",
+  adminAccountingCashFlows: "/erp/cash-flow",
+  adminAccountingProfitLossDistribution: "/erp/profit-distribution",
+  adminAccountingAssetDepreciation: "/erp/assets",
+  adminAccountingCostCenters: "/erp/cost-centers",
+  adminAccountingDetailedCostCenters: "/erp/cost-center-details",
+  adminAccountingPartnersCapital: "/erp/partners",
+  adminAccountingChequeBooks: "/erp/cheque-books",
+  adminAccountingPaidCheques: "/erp/paid-cheques",
+  adminAccountingReceivedCheques: "/erp/received-cheques",
+  adminAccountingPaymentMethods: "/erp/payment-methods",
+  adminAccountingCurrencies: "/erp/currencies",
+  adminAccountingSettings: "/erp/accounting-settings",
+  adminInventoryTransferList: "/erp/stock-transfers",
+  adminPriceQuotesList: "/erp/quotes",
+  adminDiscountCouponsReport: "/erp/coupons-report",
+  adminSalesRepresentativesList: "/erp/sales-representatives",
+  adminSalesRepresentativesCommissions: "/erp/commissions-report",
+  adminSalesRepresentativesReport: "/erp/commissions-report",
+  adminSalesRepresentativesPositions: "/erp/representative-locations",
+  adminSalesRepresentativesCommissionSettings: "/erp/commission-settings",
+  adminCustomerPointsList: "/erp/points-balances",
+  adminCustomerPointsProgram: "/rewards",
+  adminCustomerPointsReport: "/erp/points-report",
 };
 
+const INSTALLMENTS_SECTION_ID = "installments";
 const isReferenceSectionId = (value: string | null) =>
-  adminReferenceMenuSections.some((section) => section.id === value);
+  value === INSTALLMENTS_SECTION_ID || adminReferenceMenuSections.some((section) => section.id === value);
 
 // استخراج مفتاح الصلاحية من المسار: /dashboard → dashboard، /archive → archive...
 // أجهزة الإشعارات تتبع صلاحية الإعدادات
@@ -454,7 +572,7 @@ const pathToPermission = (path: string) => {
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { admin: user, logout } = useAdminAuth();
   const [location, navigate] = useLocation();
-  const { t, dir } = useLanguage();
+  const { t, dir, language } = useLanguage();
   const isMobile = useIsMobile();
   useDelayedOrdersAlert(t, navigate);
 
@@ -465,6 +583,17 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const visibleNavItems = navItems.filter(
     (item) => isSuperadmin || (!item.superadminOnly && (allowedPerms ?? []).includes(pathToPermission(item.path)))
   );
+
+  // روابط أقسام النظام الإداري المضافة، للمسموح للموظف فقط
+  const renderErpLinks = (keys: string[] = []) => keys.map((key) => {
+    const section = getErpSection(key);
+    if (!section || !(isSuperadmin || (allowedPerms ?? []).includes(erpPermission(section)))) return null;
+    return (
+      <Link key={key} href={erpPath(key)} onClick={() => { if (window.innerWidth < 768) setSidebarOpen(false); }} className={SIDEBAR_SECTION_CHILD_CLASS}>
+        {language === "ar" ? section.ar : section.en}
+      </Link>
+    );
+  });
 
   // حماية الوصول المباشر عبر الرابط لقسم غير مسموح: توجيه لأول قسم مسموح
   useEffect(() => {
@@ -897,7 +1026,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                             <div key={section.id}>
                               <button
                                 type="button"
-                                onClick={() => hasChildren ? toggleInventorySection(section.id) : toast.info(t("inventorySectionComingSoon"))}
+                                onClick={() => hasChildren ? toggleInventorySection(section.id) : navigate(erpPath("manufactured-products"))}
                                 aria-expanded={hasChildren ? isSectionOpen : undefined}
                                 className="flex w-full items-center justify-between px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/8"
                               >
@@ -911,8 +1040,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                               {hasChildren && (
                                 <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${isSectionOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
                                   <div className="overflow-hidden">
-                                    {section.children!.map((item) => item.href ? (
-                                      <Link key={item.labelKey} href={item.href} onClick={closeSidebarOnMobile}>
+                                    {section.children!.map((item) => (item.href ?? inventoryErpRoutes[item.labelKey]) ? (
+                                      <Link key={item.labelKey} href={(item.href ?? inventoryErpRoutes[item.labelKey])!} onClick={closeSidebarOnMobile}>
                                         <div className={`flex items-center gap-2 px-8 py-2 text-[13px] font-medium !text-slate-100/90 transition-colors ${item.action === "create" ? "my-1 mx-3 rounded-lg !bg-white/15 !text-white shadow-sm hover:!bg-white/25" : "hover:bg-white/10 hover:!text-white"}`}>
                                           {item.action === "create" && <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                                           {t(item.labelKey)}
@@ -934,6 +1063,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                             </div>
                           );
                         })}
+                        {renderErpLinks(ERP_INVENTORY_MENU)}
                       </div>
                     </div>
                   </div>
@@ -1024,6 +1154,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                         </div>
                       </div>
                     ))}
+                    {renderErpLinks(ERP_PURCHASES_MENU)}
                   </div>
                 </div>
               </div>
@@ -1113,12 +1244,38 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                           </button>
                         );
                       })}
+                      {renderErpLinks(ERP_EXTRA_MENU[section.id])}
                     </div>
                   </div>
                 </div>
               </div>
             );
           })}
+          {(isSuperadmin || (allowedPerms ?? []).includes("settings")) && (
+            <div className="-mx-4 mt-2 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => toggleReferenceSection(INSTALLMENTS_SECTION_ID)}
+                aria-expanded={openReferenceSectionId === INSTALLMENTS_SECTION_ID}
+                aria-controls="installments-sub-navigation"
+                className={SIDEBAR_SECTION_HEADER_CLASS}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <CalendarClock className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span className="truncate text-sm font-bold">{language === "ar" ? "الأقساط" : "Installments"}</span>
+                </span>
+                <span className={`text-xl font-bold leading-none transition-transform duration-200 ease-out motion-reduce:transition-none ${openReferenceSectionId === INSTALLMENTS_SECTION_ID ? "rotate-45" : "rotate-0"}`} aria-hidden="true">+</span>
+              </button>
+              <div
+                id="installments-sub-navigation"
+                className={`${SIDEBAR_SECTION_PANEL_CLASS} ${openReferenceSectionId === INSTALLMENTS_SECTION_ID ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+              >
+                <div className="overflow-hidden">
+                  <div className="py-1">{renderErpLinks(ERP_INSTALLMENT_MENU)}</div>
+                </div>
+              </div>
+            </div>
+          )}
         </nav>
         </ScrollArea>
 

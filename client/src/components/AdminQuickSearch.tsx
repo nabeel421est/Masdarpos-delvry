@@ -3,8 +3,9 @@ import { Command, Search } from "lucide-react";
 import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Button } from "@/components/ui/button";
+import { ERP_SECTIONS, erpPath } from "@shared/erpSections";
 
-const entries = [
+const mainEntries = [
   ["لوحة العمليات", "Operations center", "/dashboard"],
   ["الطلبات", "Orders", "/orders"],
   ["العملاء", "Customers", "/customers"],
@@ -16,6 +17,7 @@ const entries = [
   ["التقارير", "Reports", "/stats"],
   ["الإعدادات", "Settings", "/settings"],
 ] as const;
+const entries: ReadonlyArray<readonly [string, string, string]> = [...mainEntries, ...ERP_SECTIONS.map(section => [section.ar, section.en, erpPath(section.key)] as const)];
 
 export function AdminQuickSearch() {
   const { language, dir } = useLanguage();
@@ -25,7 +27,7 @@ export function AdminQuickSearch() {
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
-    if (!q) return entries;
+    if (!q) return mainEntries;
     return entries.filter(([a, e, path]) => `${a} ${e} ${path}`.toLocaleLowerCase().includes(q));
   }, [query]);
 
