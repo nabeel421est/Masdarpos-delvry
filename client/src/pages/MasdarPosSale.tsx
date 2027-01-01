@@ -615,11 +615,19 @@ export default function MasdarPosSale() {
   const searchResults = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase();
     if (!needle) return [];
-    return products
-      .filter((product) => [product.name, product.nameEn, product.productCode, product.barcode]
+    // الأقرب أولاً: المطابق تماماً ثم ما يبدأ بالنص ثم ما يحتويه، حتى لا يضيع الصنف بين آلاف الأصناف.
+    const matches: { product: PosSearchProduct; rank: number }[] = [];
+    for (const product of products) {
+      const values = [product.name, product.nameEn, product.productCode, product.barcode]
         .filter(Boolean)
-        .some((value) => String(value).toLocaleLowerCase().includes(needle)))
-      .slice(0, 6);
+        .map((value) => String(value).toLocaleLowerCase());
+      if (!values.some((value) => value.includes(needle))) continue;
+      matches.push({ product, rank: values.includes(needle) ? 0 : values.some((value) => value.startsWith(needle)) ? 1 : 2 });
+    }
+    return matches
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, 25)
+      .map(({ product }) => product);
   }, [products, search]);
 
   const customerSearchResults = useMemo(() => {

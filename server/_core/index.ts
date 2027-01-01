@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { startInternalScheduler } from "../internalScheduler";
+import compression from "compression";
 import express from "express";
 import { createServer } from "http";
 import fs from "node:fs";
@@ -69,6 +70,9 @@ async function startServer() {
     }
     next();
   });
+
+  // The cashier loads the whole catalogue (about 5 MB of JSON for 5,000 products).
+  app.use(compression());
 
   // Unauthenticated readiness endpoint. The version is the commit that the
   // package was built from, read at startup, so an updater can tell whether
