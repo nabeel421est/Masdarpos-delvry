@@ -1850,7 +1850,9 @@ function StoreTab({
 
   // التصنيفات المصوّرة من الإدارة + توافق خلفي مع التصنيفات النصية القديمة
   const categories = useMemo(() => {
-    const managed = (storeCategories ?? []).map((c) => ({
+    // أقسام أصنافها للكاشير فقط لا تظهر للعميل فارغة.
+    const usedIds = new Set((products ?? []).map((p: { categoryId: number | null }) => p.categoryId));
+    const managed = (storeCategories ?? []).filter((c) => usedIds.has(c.id)).map((c) => ({
       key: `id:${c.id}`,
       name: c.name,
       imageUrl: c.imageUrl,
