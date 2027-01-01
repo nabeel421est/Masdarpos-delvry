@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useParams } from "wouter";
+import { Link, useParams } from "wouter";
 import { AlertCircle, ChevronDown, FileSpreadsheet, FolderOpen, Info, Loader2, Lock, Pencil, Plus, Printer, Save, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import AdminLayout from "@/components/AdminLayout";
@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { trpc } from "@/lib/trpc";
-import { getErpSection, type ErpField, type ErpRefValue, type ErpSection } from "@shared/erpSections";
+import { APPLIED_SETTINGS, erpPath, getErpSection, SYSTEM_SETTINGS_TABS, type ErpField, type ErpRefValue, type ErpSection } from "@shared/erpSections";
 
 type Data = Record<string, unknown>;
 type SavedRecord = { id: number; reference: string; title: string; status: string | null; recordDate: string | null; amount: string | null; data: Data; appliedAt: Date | null };
@@ -169,10 +169,10 @@ function FieldGrid({ section, data, onChange }: { section: ErpSection; data: Dat
   const { language } = useLanguage();
   const ar = language === "ar";
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className={`grid items-end gap-4 sm:grid-cols-2 ${section.tab && section.key !== "settings-references" ? "lg:grid-cols-3" : ""}`}>
       {section.fields.map(field => (
         <div key={field.key} className={`min-w-0 space-y-1.5 ${field.type === "lines" || field.type === "textarea" ? "sm:col-span-2" : ""}`}>
-          {field.type === "lines" ? <h3 className="text-sm font-semibold">{name(field, ar)}{field.required && " *"}</h3> : <Label htmlFor={`erp-${field.key}`}>{name(field, ar)}{field.required && " *"}</Label>}
+          {field.type === "lines" ? <h3 className="text-sm font-semibold">{name(field, ar)}{field.required && " *"}</h3> : <Label htmlFor={`erp-${field.key}`} className="flex-wrap leading-5">{name(field, ar)}{field.required && !section.tab && " *"}{APPLIED_SETTINGS.has(`${section.key}.${field.key}`) && <Badge variant="secondary" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">{ar ? "مطبّق" : "In effect"}</Badge>}</Label>}
           <FieldInput section={section} id={`erp-${field.key}`} field={field} value={data[field.key]} onChange={value => onChange({ ...data, [field.key]: value })} />
         </div>
       ))}
@@ -338,6 +338,23 @@ function SettingsView({ section }: { section: ErpSection }) {
   );
 }
 
+function SettingsTabs({ current }: { current: ErpSection }) {
+  const { language } = useLanguage();
+  const ar = language === "ar";
+  const active = useRef<HTMLAnchorElement>(null);
+  useEffect(() => active.current?.scrollIntoView({ block: "nearest", inline: "center" }), [current.key]);
+  return (
+    <>
+      <nav aria-label={ar ? "تبويبات إعدادات النظام" : "System settings tabs"} className="flex gap-1 overflow-x-auto lg:flex-wrap rounded-xl border bg-card p-1.5 shadow-sm">
+        {SYSTEM_SETTINGS_TABS.map(section => (
+          <Link key={section.key} ref={section === current ? active : undefined} href={erpPath(section.key)} aria-current={section === current ? "page" : undefined} className={`flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${section === current ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`}>{name(section.tab!, ar)}</Link>
+        ))}
+      </nav>
+      <p className="flex items-start gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 text-sm leading-6"><Info className="mt-1 h-4 w-4 shrink-0 text-sky-600" /><span>{ar ? "الخيارات التي عليها علامة «مطبّق» تغيّر عمل النظام فوراً. البقية محفوظة كما في Smartlife ولا تغيّر شيئاً بعد." : "Options marked \"In effect\" change the system at once. The rest are saved as in Smartlife and change nothing yet."} {current.key === "settings-general" && <>{ar ? "الضريبة والرقم الضريبي المستخدمان في الفواتير يُضبطان من " : "The tax and tax number on invoices are set in "}<Link href="/taxes" className="font-semibold underline">{ar ? "صفحة الضرائب" : "Taxes"}</Link>.</>}</span></p>
+    </>
+  );
+}
+
 function ReportView({ section }: { section: ErpSection }) {
   const { language } = useLanguage();
   const ar = language === "ar";
@@ -395,7 +412,8 @@ export default function AdminErpSection() {
   return (
     <AdminLayout>
       <div className="mx-auto max-w-7xl space-y-4">
-        <h1 className="text-xl font-bold sm:text-2xl">{section ? name(section, ar) : (ar ? "القسم غير موجود" : "Section not found")}</h1>
+        <h1 className="text-xl font-bold sm:text-2xl">{section?.tab ? (ar ? "إعدادات النظام" : "System settings") : section ? name(section, ar) : (ar ? "القسم غير موجود" : "Section not found")}</h1>
+        {section?.tab && <SettingsTabs current={section} />}
         {note && <p className="flex items-start gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 text-sm leading-6"><Info className="mt-1 h-4 w-4 shrink-0 text-sky-600" />{note}</p>}
         {!section ? <Empty icon={AlertCircle}>{ar ? "هذا القسم غير موجود. اختر قسماً من القائمة." : "This section doesn't exist. Choose one from the menu."}</Empty>
           : section.kind === "records" ? <RecordsView key={key} section={section} />

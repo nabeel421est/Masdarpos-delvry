@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { branches, customers, erpRecords, inventoryMovements, storeProducts } from "../drizzle/schema";
-import { BASE_ACCOUNTS, getErpSection, type ErpField, type ErpRefValue, type ErpSection } from "../shared/erpSections";
+import { BASE_ACCOUNTS, REFERENCE_PREFIX, getErpSection, type ErpField, type ErpRefValue, type ErpSection } from "../shared/erpSections";
 import { getAppSetting, getDb, setAppSetting } from "./db";
 
 /** خطأ في مدخلات المستخدم يصلح عرضه له كما هو. */
@@ -132,12 +132,30 @@ export function prepareErpRecord(section: ErpSection, input: ErpData) {
 }
 
 export async function getErpSettings(key: string): Promise<ErpData> {
-  sectionOf(key, "settings");
+  const section = sectionOf(key, "settings");
+  const initial = () => Object.fromEntries(section.fields.filter(field => field.initial).map(field => [field.key, field.type === "number" ? Number(field.initial) : field.initial]));
   try {
-    return JSON.parse((await getAppSetting(`erp_${key}`)) ?? "{}");
+    const saved = await getAppSetting(`erp_${key}`);
+    return saved ? JSON.parse(saved) : initial();
   } catch {
-    return {};
+    return initial();
   }
+}
+
+/** ما يحتاجه الكاشير من إعدادات النظام. */
+export async function getSalePolicy() {
+  const [items, operations] = await Promise.all([getErpSettings("settings-items"), getErpSettings("settings-operations")]);
+  return {
+    searchLimit: num(items.searchLimit) || 300,
+    sellZeroStock: operations.sellZeroStock === "yes",
+    blockBelowCost: operations.blockBelowCost === "yes",
+  };
+}
+
+/** يمنع إرجاع فاتورة تجاوزت المدة المحددة في إعدادات المبيعات. */
+export async function returnBlockedAfterDays(createdAt: Date) {
+  const days = num((await getErpSettings("settings-sales")).returnDays);
+  return days > 0 && ageInDays(createdAt) > days ? days : null;
 }
 
 export async function saveErpSettings(key: string, input: ErpData) {
@@ -146,6 +164,8 @@ export async function saveErpSettings(key: string, input: ErpData) {
     if (data[field] !== undefined && (!Number.isInteger(data[field]) || num(data[field]) < 1 || num(data[field]) > 12)) throw new ErpError("شهر السنة المالية من 1 إلى 12");
   }
   for (const [name, value] of Object.entries(data)) if (typeof value === "number" && value < 0) throw new ErpError(`${name}: القيمة لا تكون سالبة`);
+  if (key === "settings-references" && data.digits !== undefined && (!Number.isInteger(data.digits) || num(data.digits) < 1 || num(data.digits) > 12)) throw new ErpError("عدد خانات الرقم المرجعي من 1 إلى 12");
+  for (const field of ["searchLimit", "expiryAlertDays", "editLockDays", "returnDays"]) if (data[field] !== undefined && !Number.isInteger(data[field])) throw new ErpError("أدخل عدداً صحيحاً");
   await setAppSetting(`erp_${key}`, JSON.stringify(data));
   return data;
 }
@@ -181,6 +201,15 @@ async function assertAccountUnused(code: string) {
   if (used) throw new ErpError(`الحساب مستخدم في ${used.reference}. اجعله «غير نشط» بدلاً من ذلك`);
 }
 
+/** الرقم التالي بالبداية وعدد الخانات المحددين في الأرقام المرجعية. */
+async function nextReference(tx: Tx, section: ErpSection, settings: ErpData) {
+  const start = String(settings[REFERENCE_PREFIX[section.key]] ?? "");
+  const prefix = /[^\s\\/\-_.#]$/.test(start) ? `${start}-` : start;
+  const rows = await tx.select({ reference: erpRecords.reference }).from(erpRecords).where(and(eq(erpRecords.section, section.key), like(erpRecords.reference, `${prefix.replace(/[\\%_]/g, "\\$&")}%`))).orderBy(desc(erpRecords.id)).limit(500);
+  const last = rows.reduce((max, row) => (/^\d{1,12}$/.test(row.reference.slice(prefix.length)) ? Math.max(max, Number(row.reference.slice(prefix.length))) : max), 0);
+  return `${prefix}${String(last + 1).padStart(num(settings.digits) || 4, "0")}`;
+}
+
 type Tx = Parameters<Parameters<Awaited<ReturnType<typeof database>>["transaction"]>[0]>[0];
 
 /** يرحّل كميات المستند إلى المخزون مع حركة موثّقة لكل سطر. */
@@ -207,10 +236,14 @@ export async function saveErpRecord(input: { section: string; id?: number; refer
   const db = await database();
   const accounting = section.ledger ? await getErpSettings("accounting-settings") : {};
   const installments = section.key.endsWith("-installments") ? await getErpSettings("installment-settings") : {};
+  const general = await getErpSettings("settings-general");
+  const references = REFERENCE_PREFIX[section.key] ? await getErpSettings("settings-references") : null;
+  const dated = section.fields.some(field => field.key === "date");
   const payload = { ...input.data };
   if (!input.id && accounting.manualApproval === "yes") payload.status = "draft";
   const record = prepareErpRecord(section, payload);
   if (section.ledger === "voucher" && accounting.requireCostCenter === "yes" && !record.data.costCenter) throw new ErpError("مركز التكلفة إلزامي حسب إعدادات النظام المحاسبي");
+  if (section.key === "expenses" && general.expenseCostCenter === "yes" && !record.data.costCenter) throw new ErpError("مركز التكلفة إلزامي للمصروفات حسب إعدادات النظام");
   if (installments.requireInvoice === "yes" && !record.data.invoice) throw new ErpError("رقم الفاتورة إلزامي حسب إعدادات الأقساط");
   if (installments.minAmount && num(record.data.amount) < num(installments.minAmount)) throw new ErpError(`أقل مبلغ للأقساط ${num(installments.minAmount).toFixed(3)}`);
   if (installments.maxCount && num(record.data.count) > num(installments.maxCount)) throw new ErpError(`أقصى عدد للأقساط ${installments.maxCount}`);
@@ -228,6 +261,7 @@ export async function saveErpRecord(input: { section: string; id?: number; refer
         if (!current) throw new ErpError("السجل غير موجود");
         if (current.appliedAt) throw new ErpError("المستند مكتمل ورُحّل إلى المخزون، فلا يُعدّل. أنشئ مستنداً معاكساً للتصحيح");
         if (accounting.lockEditDays !== undefined && ageInDays(current.createdAt) > num(accounting.lockEditDays)) throw new ErpError(`التعديل مغلق بعد ${accounting.lockEditDays} يوم حسب إعدادات النظام المحاسبي`);
+        if (dated && num(general.editLockDays) > 0 && ageInDays(current.createdAt) > num(general.editLockDays)) throw new ErpError(`التعديل مغلق بعد ${general.editLockDays} يوم حسب إعدادات النظام`);
         if (section.key === "accounts" && wanted !== current.reference) await assertAccountUnused(current.reference);
         reference = wanted || current.reference;
         await tx.update(erpRecords).set({ ...values, reference }).where(eq(erpRecords.id, id));
@@ -235,7 +269,7 @@ export async function saveErpRecord(input: { section: string; id?: number; refer
         const [result] = await tx.insert(erpRecords).values({ ...values, section: section.key, reference: wanted || `tmp-${randomUUID()}`, createdByAdminId: input.adminId });
         id = result.insertId;
         if (!wanted) {
-          reference = `${section.prefix ? `${section.prefix}-` : ""}${String(id).padStart(section.prefix ? 6 : 1, "0")}`;
+          reference = references ? await nextReference(tx, section, references) : `${section.prefix ? `${section.prefix}-` : ""}${String(id).padStart(section.prefix ? 6 : 1, "0")}`;
           await tx.update(erpRecords).set({ reference }).where(eq(erpRecords.id, id));
         }
       }

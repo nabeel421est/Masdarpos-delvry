@@ -4,6 +4,7 @@
  *
  * صيغة الحقل المختصرة: "key!~عربي~English~type~options" و«!» تعني إلزامي.
  * الأنواع: text, textarea, number, money, date, bool, select, ref, lines
+ * وقسم الإعدادات يقبل جزءاً أخيراً هو القيمة الأولى قبل أي حفظ: "key~عربي~English~type~options~default".
  * خيارات select: "value=عربي=English,..." وخيارات ref: اسم المصدر، وخيارات lines: اسم الجدول في LINE_TABLES.
  */
 export type ErpFieldType = "text" | "textarea" | "number" | "money" | "date" | "bool" | "select" | "ref" | "lines";
@@ -17,6 +18,8 @@ export type ErpField = {
   options?: ErpOption[];
   source?: string;
   columns?: ErpField[];
+  /** القيمة قبل أول حفظ (للإعدادات). */
+  initial?: string;
 };
 export type ErpRefValue = { id: string; label: string };
 export type ErpSection = {
@@ -34,6 +37,8 @@ export type ErpSection = {
   ledger?: "journal" | "voucher";
   noteAr?: string;
   noteEn?: string;
+  /** اسم التبويب في صفحة إعدادات النظام. */
+  tab?: { ar: string; en: string };
   /** تقرير لا يحتاج نطاق تاريخ. */
   noRange?: boolean;
 };
@@ -62,8 +67,9 @@ const LINE_TABLES: Record<string, string[]> = {
 };
 
 function parseField(spec: string): ErpField {
-  const [rawKey, ar, en, type, options] = spec.split("~");
+  const [rawKey, ar, en, type, options, initial] = spec.split("~");
   const field: ErpField = { key: rawKey.replace("!", ""), ar, en, type: type as ErpFieldType, required: rawKey.endsWith("!") };
+  if (initial) field.initial = initial;
   if (type === "select") {
     field.options = options.split(",").map(option => {
       const [value, optionAr, optionEn] = option.split("=");
@@ -240,6 +246,207 @@ export const ERP_SECTIONS: ErpSection[] = [
   report("representative-locations", "مواقع مندوبي المبيعات", "Representative locations", { noRange: true }),
   settings("commission-settings", "إعدادات العمولات", "Commission settings", ["minimum~الحد الأدنى للعمولة~Minimum commission~money"], recordOnly("لا تُحتسب عمولة عن فاتورة تقل عمولتها عن هذا الحد.", "No commission is counted for an invoice below this amount.")),
 
+  // ===== إعدادات النظام: التبويبات الأحد عشر نفسها في Smartlife وبقيمها =====
+  settings("settings-general", "إعدادات النظام: عام", "System settings: General", [
+    "siteName~اسم الموقع~Site name~text~~",
+    "taxNumber~الرقم الضريبي~Tax number~text~~",
+    "email~البريد الإلكتروني~Email~text~~",
+    "taxType!~ضريبة~Tax~select~off=تعطيل=Disabled,item=ضريبة الصنف=Item tax,order=النظام الضريبي=Order tax,both=الإثنين معاً=Both~item",
+    "itemTax!~ضريبة الصنف~Item tax rate~select~off=تعطيل=Disabled,10=10%=10%,0=0=0~10",
+    "exciseTax!~الضريبة الانتقائية~Excise tax~select~on=تمكين=Enabled,off=تعطيل=Disabled~off",
+    "deductIncludedTax!~خصم الضريبة المضمّنة عند اختيار ضريبة 0% لصنف شامل الضريبة~Deduct included tax when 0% is chosen~select~yes=نعم=Yes,no=لا=No~no",
+    "loginCaptcha!~إظهار رمز التحقق قبل عملية تسجيل الدخول~Captcha before sign-in~select~on=تمكين=Enabled,off=تعطيل=Disabled~off",
+    "editLockDays~عدد الأيام لتعطيل التحرير~Days until editing is locked~number~~365",
+    "expenseCostCenter!~إلزامية تحديد مركز التكلفة عند إضافة المصروفات~Cost center required for expenses~select~yes=نعم=Yes,no=لا=No~no",
+    "maintenance!~وضع الصيانة~Maintenance mode~select~yes=نعم=Yes,no=لا=No~no",
+    "supplierPhone!~إلزام رقم هاتف المورد~Supplier phone required~select~yes=نعم=Yes,no=لا=No~no",
+    "customerTaxNumber!~إلزام الرقم الضريبي (15 رقمًا) عند إضافة/تعديل عميل~Customer tax number (15 digits) required~select~yes=نعم=Yes,no=لا=No~no",
+    "shareReports!~مشاركة تفاصيل التقارير مع مساعد التقارير الذكية~Share report details with the smart assistant~select~yes=نعم=Yes,no=لا=No~yes",
+    "hideNames!~إخفاء الأسماء عند مشاركة تفاصيل التقارير الذكية~Hide names when sharing report details~select~yes=نعم=Yes,no=لا=No~no",
+  ], { tab: { ar: "عام", en: "General" } }),
+  settings("settings-defaults", "إعدادات النظام: العناصر الافتراضية", "System settings: Defaults", [
+    "currency~العملة الافتراضية~Default currency~text~~BHD",
+    "customerGroup~مجموعة العملاء الافتراضية~Default customer group~text~~General",
+    "priceGroup~مجموعة الأسعار الافتراضية~Default price group~text~~Default",
+    "branch~الفرع الافتراضي~Default branch~text~~المعرض رقم 1",
+    "biller~الكاشير الافتراضي~Default cashier~text~~MASDAR",
+    "country~الدولة الافتراضية~Default country~text~~البحرين",
+    "region~المنطقة الافتراضية~Default region~text~~المحرق",
+    "city~المدينة الافتراضية~Default city~text~~المحرق",
+    "transferStatus!~حالة التحويلات الافتراضية~Default transfer status~select~completed=مكتمل=Completed,pending=معلق=Pending,sent=تم الإرسال=Sent~completed",
+    "brand~العلامة التجارية الافتراضية~Default brand~text~~العلامة التجارية الافتراضية",
+    "category~الفئة الافتراضية~Default category~text~~مياه",
+    "unit~الوحدة الافتراضية~Default unit~text~~حبة PC",
+    "phoneCode~رمز الاتصال الافتراضي~Default phone code~text~~+973",
+  ], { tab: { ar: "العناصر الافتراضية", en: "Defaults" } }),
+  settings("settings-sales", "إعدادات النظام: إعدادات المبيعات", "System settings: Sales", [
+    "requireRep!~إلزامية تحديد مندوبي المبيعات~Sales representative required~select~yes=نعم=Yes,no=لا=No~no",
+    "ownRepOnly!~قصر ظهور المندوب على المستخدم المرتبط به فقط~Show a representative only to the linked user~select~yes=نعم=Yes,no=لا=No~no",
+    "returnDays~عدد الأيام لتعطيل مرتجع الفاتورة~Days until returns are closed~number~~365",
+    "returnOtherBranch!~السماح بإرجاع فاتورة من فرع آخر~Allow returns from another branch~select~yes=نعم=Yes,no=لا=No~no",
+    "spreadReturnDiscount!~توزيع الخصم تناسبياً في المرتجعات~Spread the discount over returns~select~yes=نعم=Yes,no=لا=No~no",
+    "costCenterLevel!~مستوى مراكز التكلفة (المبيعات+المشتريات)~Cost center level~select~invoice=على مستوى الفاتورة=Per invoice,item=على مستوى الصنف=Per item~invoice",
+    "requireCostCenter!~إلزامية مراكز التكلفة~Cost centers required~select~yes=نعم=Yes,no=لا=No~no",
+    "maxPrints~الحد الأقصى لعدد طباعات الفاتورة (اتركه فارغاً لعدد غير محدود)~Maximum invoice prints (empty = unlimited)~number~~",
+    "currencyLevel!~اختيار العملة (المبيعات)~Currency choice (sales)~select~invoice=على مستوى الفاتورة=Per invoice,item=على مستوى الصنف=Per item~invoice",
+    "saleStatus!~حالة البيع الافتراضية~Default sale status~select~completed=مكتمل=Completed,pending=معلق=Pending~completed",
+    "defaultDeferred!~تحديد طريقة الدفع آجل بشكل افتراضي~Deferred payment by default~select~yes=نعم=Yes,no=لا=No~no",
+    "maxDueDays~الحد الأقصى لأجل استحقاق المبيعات (بالأيام)~Maximum sales due period (days)~number~~30",
+    "taxBySystemDecimals!~حفظ الضريبة بحسب الكسور العشرية الحالية للنظام~Save tax with the system decimals~select~yes=نعم=Yes,no=لا=No~no",
+    "afterSale!~صفحة مابعد البيع~Page after selling~select~sales=المبيعات=Sales,voucher=سند صرف=Voucher~voucher",
+    "ownerPriceException!~استثناء المالك لأعلى وأدنى سعر~Owner exception for price limits~select~off=تعطيل=Disabled,all=تمكين (الكل)=Enabled (all),sales=تمكين (المبيعات)=Enabled (sales),quotes=تمكين (عروض الأسعار)=Enabled (quotes)~off",
+    "recurringApproval!~الفواتير الدورية الجديدة تصدر بموافقة المستخدم~New recurring invoices need approval~select~on=تمكين=Enabled,off=تعطيل=Disabled~on",
+    "requireCustomerTaxData!~إلزام اكتمال بيانات العميل الضريبية قبل البيع~Customer tax details required before a sale~select~yes=نعم=Yes,no=لا=No~no",
+  ], { tab: { ar: "إعدادات المبيعات", en: "Sales" } }),
+  settings("settings-purchases", "إعدادات النظام: إعدادات المشتريات", "System settings: Purchases", [
+    "status!~الحالة الافتراضية للمشتريات~Default purchase status~select~received=تم الاستلام=Received,partial=جزئي=Partial,pending=معلق=Pending~received",
+    "defaultDeferred!~تحديد طريقة الدفع آجل بشكل افتراضي~Deferred payment by default~select~yes=نعم=Yes,no=لا=No~no",
+    "taxBySystemDecimals!~حفظ ضريبة المشتريات بحسب الكسور العشرية الحالية للنظام~Save purchase tax with the system decimals~select~yes=نعم=Yes,no=لا=No~no",
+    "afterPurchase!~صفحة مابعد الشراء~Page after purchasing~select~purchases=المشتريات=Purchases,voucher=سند صرف=Voucher~purchases",
+    "maxDueDays~الحد الأقصى لأجل استحقاق المشتريات (بالأيام)~Maximum purchase due period (days)~number~~30",
+    "dateEntry!~ضبط تواريخ إدخال المشتريات~Purchase date entry~select~off=تعطيل=Disabled,past=السابق=Past,future=لاحق=Future,both=كلاهما=Both~off",
+    "paymentBeforeInvoice!~السماح بتسجيل دفعة مشتريات بتاريخ سابق لتاريخ الفاتورة~Allow payments dated before the invoice~select~yes=نعم=Yes,no=لا=No~no",
+    "buyServices!~السماح بشراء الأصناف الخدمية~Allow buying services~select~yes=نعم=Yes,no=لا=No~no",
+    "currencyLevel!~اختيار العملة (المشتريات)~Currency choice (purchases)~select~invoice=على مستوى الفاتورة=Per invoice,item=على مستوى الصنف=Per item~invoice",
+    "requiredField!~الحقول الإلزامية الإضافية في فاتورة الشراء~Extra required field in purchase invoices~select~none=بدون=None,reference=الرقم المرجعي=Reference,costCenter=مركز التكلفة=Cost center,terms=شروط الدفع=Payment terms,attachments=إرفاق المستندات=Attachments,notes=الملاحظات=Notes~costCenter",
+    "linkSupplier!~ربط المورد بالصنف تلقائياً من فواتير الشراء~Link the supplier to items from purchases~select~yes=نعم=Yes,no=لا=No~yes",
+    "ocr!~مسح فواتير الشراء ضوئياً (OCR)~Scan purchase invoices (OCR)~select~on=تمكين=Enabled,off=تعطيل=Disabled~on",
+    "allUnits!~إظهار جميع وحدات الصنف في فواتير المشتريات~Show all item units in purchases~select~yes=نعم=Yes,no=لا=No~yes",
+    "relatedUnits!~إظهار كل الوحدات المرتبطة بالوحدة الأساسية في فواتير المشتريات~Show all units linked to the base unit~select~yes=نعم=Yes,no=لا=No~no",
+  ], { tab: { ar: "إعدادات المشتريات", en: "Purchases" } }),
+  settings("settings-delivery", "إعدادات النظام: إعدادات التوصيل", "System settings: Delivery", [
+    "deliveryTax!~تفعيل ضريبة رسوم التوصيل (المبيعات)~Tax on delivery fees (sales)~select~on=تمكين=Enabled,off=تعطيل=Disabled~off",
+    "deliveryTaxRate!~معدل ضريبة التوصيل~Delivery tax rate~select~off=تعطيل=Disabled,10=10%=10%,0=0=0~off",
+    "deliveryTaxMethod!~طريقة احتساب ضريبة التوصيل~Delivery tax method~select~inclusive=شامل=Inclusive,exclusive=باستثناء=Exclusive~inclusive",
+    "shippingTax!~تفعيل ضريبة رسوم الشحن (المشتريات)~Tax on shipping fees (purchases)~select~on=تمكين=Enabled,off=تعطيل=Disabled~off",
+    "shippingTaxRate!~معدل ضريبة الشحن~Shipping tax rate~select~off=تعطيل=Disabled,10=10%=10%,0=0=0~off",
+    "shippingTaxMethod!~طريقة احتساب ضريبة الشحن~Shipping tax method~select~inclusive=شامل=Inclusive,exclusive=باستثناء=Exclusive~inclusive",
+  ], { tab: { ar: "إعدادات التوصيل", en: "Delivery" } }),
+  settings("settings-items", "إعدادات النظام: الأصناف", "System settings: Items", [
+    "searchLimit~عدد نتائج البحث عن الأصناف في الكاشير (0 = حتى 300 نتيجة)~Item search results at the till (0 = up to 300)~number~~20",
+    "salesSearchFields!~حقول البحث عن الأصناف في المبيعات ونقاط البيع~Item search fields at the till~select~all=الكل=All,barcode=الباركود=Barcode,code=الكود=Code,barcode-code=الباركود + الكود=Barcode + code,name=الاسم=Name,barcode-name=الباركود + الاسم=Barcode + name,code-name=الكود + الاسم=Code + name,all-three=الباركود + الكود + الاسم=Barcode + code + name~all",
+    "salesSearchChoice!~إظهار اختيار طريقة البحث بجانب خانة البحث في المبيعات ونقاط البيع~Show the search method choice at the till~select~yes=نعم=Yes,no=لا=No~yes",
+    "purchaseSearchFields!~حقول البحث عن الأصناف في المشتريات~Item search fields in purchases~select~all=الكل=All,barcode=الباركود=Barcode,code=الكود=Code,barcode-code=الباركود + الكود=Barcode + code,name=الاسم=Name,barcode-name=الباركود + الاسم=Barcode + name,code-name=الكود + الاسم=Code + name,all-three=الباركود + الكود + الاسم=Barcode + code + name~all",
+    "purchaseSearchChoice!~إظهار اختيار طريقة البحث بجانب خانة البحث في المشتريات~Show the search method choice in purchases~select~yes=نعم=Yes,no=لا=No~no",
+    "taxMethod!~طريقة الضريبة~Tax method~select~inclusive=شامل=Inclusive,exclusive=باستثناء=Exclusive~inclusive",
+    "purchaseTaxMethod!~طريقة الضريبة (المشتريات)~Tax method (purchases)~select~inclusive=شامل=Inclusive,exclusive=باستثناء=Exclusive~inclusive",
+    "variants!~متغيرات الصنف~Item variants~select~on=تمكين=Enabled,off=تعطيل=Disabled~on",
+    "variantInCount!~إلحاق اسم المتغير باسم الصنف في ملف الجرد المخزني~Add the variant name in stock count files~select~on=تمكين=Enabled,off=تعطيل=Disabled~off",
+    "expiry!~انتهاء صلاحية الصنف~Item expiry~select~on=تمكين=Enabled,off=تعطيل=Disabled~on",
+    "expiryAlertDays~عدد الأيام قبل تنبيه انتهاء صلاحية الأصناف~Days before the expiry alert~number~~30",
+    "imageWidth~حجم الصورة: العرض~Image width~number~~800",
+    "imageHeight~حجم الصورة: الطول~Image height~number~~800",
+    "thumbWidth~الصورة المصغرة: العرض~Thumbnail width~number~~150",
+    "thumbHeight~الصورة المصغرة: الطول~Thumbnail height~number~~150",
+    "showAll!~عرض كل الأصناف~Show all items~select~show=إظهار الأصناف التي كمياتها صفر=Show items with zero stock,hide=إخفاء الأصناف التي كمياتها صفر=Hide items with zero stock~show",
+    "barcodeSeparator!~فاصلة الباركود~Barcode separator~select~dash=-=-,dot=.=.,tilde=علامة ∼=Tilde,none=بدون=None~none",
+    "barcodeChars!~نمط الباركود المولَّد لكود الصنف (زر عشوائي)~Generated item barcode~select~digits=أرقام فقط=Digits only,letters=أحرف فقط=Letters only,both=أرقام وأحرف=Digits and letters~digits",
+    "barcodeLength~عدد خانات باركود الصنف~Item barcode length~number~~8",
+    "unitBarcodeChars!~نمط الباركود المولَّد للتسعير بوحدات أخرى~Generated unit barcode~select~code=من كود الصنف=From the item code,digits=أرقام فقط=Digits only,letters=أحرف فقط=Letters only,both=أرقام وأحرف=Digits and letters~digits",
+    "unitBarcodeLength~عدد خانات باركود الوحدات الأخرى~Unit barcode length~number~~8",
+    "costFromPurchase!~تحديث التكلفة مع الشراء~Update cost on purchase~select~yes=نعم=Yes,no=لا=No~yes",
+    "issueAffectsCost!~تأثير أوامر الصرف المخزنية على متوسط التكلفة~Issue orders affect average cost~select~yes=نعم=Yes,no=لا=No~no",
+    "supplyAffectsCost!~تأثير أوامر التوريد المخزنية على متوسط التكلفة~Supply orders affect average cost~select~yes=نعم=Yes,no=لا=No~no",
+    "valueAtAverage!~تقييم قيد أوامر الصرف/التوريد المخزنية بمتوسط التكلفة~Value stock orders at average cost~select~yes=نعم=Yes,no=لا=No~no",
+    "netOrderCost!~تكلفة أوامر الصرف/التوريد المخزنية تُدخل صافية بدون ضريبة (حتى للأصناف الشاملة)~Stock order cost is entered without tax~select~yes=نعم=Yes,no=لا=No~no",
+    "discountAffectsCost!~تأثير الخصم على متوسط التكلفة في المشتريات~Discount affects average cost in purchases~select~yes=نعم=Yes,no=لا=No~yes",
+    "transferPricing!~طريقة تسعير الأصناف عند التحويل المخزني~Transfer pricing~select~average=متوسط التكلفة=Average cost,last=آخر تكلفة شراء=Last purchase cost~average",
+    "discountToStock!~ترحيل خصم المشتريات إلى حساب المخزون (أو المشتريات) بدل الخصم المكتسب~Post purchase discount to stock~select~yes=نعم=Yes,no=لا=No~no",
+    "expenseSpread!~طريقة توزيع المصروفات~Expense distribution~select~cost=حسب التكلفة=By cost,quantity=حسب الكمية=By quantity,manual=يدوي=Manual~cost",
+    "priceFromCost!~السعر كنسبة مئوية من التكلفة~Price as a percentage of cost~select~yes=نعم=Yes,no=لا=No~no",
+    "costByBranch!~متوسط التكلفة بحسب الفروع~Average cost per branch~select~yes=نعم=Yes,no=لا=No~no",
+    "costDecimals!~الكسور العشرية لمتوسط تكلفة الأصناف~Average cost decimals~select~default=افتراضي=Default,system=بحسب إعدادات الكسور العشرية في النظام=System decimals~default",
+  ], { tab: { ar: "الأصناف", en: "Items" } }),
+  settings("settings-operations", "إعدادات النظام: عمليات الأصناف", "System settings: Item operations", [
+    "sort!~ترتيب الأصناف (يؤثر على كل الصفحات التي فيها سلة)~Item order in the cart~select~top=الأحدث في الأعلى=Newest first,bottom=الأحدث في الأسفل=Newest last~top",
+    "sellZeroStock!~السماح ببيع الأصناف التي كمياتها صفر~Allow selling items with no stock~select~yes=نعم=Yes,no=لا=No~yes",
+    "zeroStockBranches!~الفروع المسموح بالبيع منها بكميات صفرية~Branches that may sell with no stock~select~all=الكل=All,main=المعرض رقم 1=Showroom 1~all",
+    "blockBelowCost!~عدم السماح بالبيع بأقل من التكلفة~Do not sell below cost~select~yes=نعم=Yes,no=لا=No~no",
+    "quoteCost!~إظهار عمود التكلفة في سلة عروض الأسعار~Show cost in quotes~select~yes=نعم=Yes,no=لا=No~no",
+    "itemDiscount!~تفعيل الخصم على مستوى الصنف~Item discount~select~on=تمكين=Enabled,off=تعطيل=Disabled~on",
+    "spreadDiscount!~توزيع خصم الفاتورة على الأصناف~Spread the invoice discount over items~select~on=تمكين=Enabled,off=تعطيل=Disabled~off",
+    "serial!~سيريال الصنف~Item serial~select~on=تمكين=Enabled,off=تعطيل=Disabled~off",
+    "autoBarcode!~الكشف عن الباركود بشكل آلي~Detect barcodes automatically~select~on=تمكين=Enabled,off=تعطيل=Disabled~on",
+    "focus!~التركيز على~Focus on~select~input=حقل إدخال العنصر=Item input,last=آخر عنصر مضاف=Last added item~input",
+    "addition!~عنصر إضافي~Adding an item again~select~merge=زيادة كمية العنصر إذا كان موجوداً في السلة=Increase the quantity if already in the cart,new=إضافة عنصر جديد إلى السلة=Add a new line~merge",
+    "baseFromItemPrice!~تسعير الوحدة الأساسية من سعر الصنف~Base unit uses the item price~select~yes=نعم=Yes,no=لا=No~no",
+    "additionPurchases!~عنصر إضافي (المشتريات)~Adding again (purchases)~select~merge=زيادة كمية العنصر إذا كان موجوداً في السلة=Increase the quantity if already in the cart,new=إضافة عنصر جديد إلى السلة=Add a new line~new",
+    "additionStock!~عنصر إضافي (أوامر التوريد والصرف المخزنية)~Adding again (stock orders)~select~merge=زيادة كمية العنصر إذا كان موجوداً في السلة=Increase the quantity if already in the cart,new=إضافة عنصر جديد إلى السلة=Add a new line~merge",
+    "groupAddLimit~الحد الأقصى للأصناف المضافة حسب الفئة / العلامة التجارية (أوامر التوريد والصرف والتحويلات)~Maximum items added by category or brand~number~~150",
+    "priceByTotal!~السعر حسب الإجمالي (إضافة عملية بيع | إضافة عملية شراء)~Price from total (sale | purchase)~select~on=تمكين=Enabled,off=تعطيل=Disabled~on",
+    "lockBranch!~عدم السماح بتغيير الفرع المرتبط بالصنف (إذا تمت عليه عمليات)~Lock the item branch once used~select~yes=نعم=Yes,no=لا=No~yes",
+    "adjustmentType!~نوع تسوية المخزون افتراضي~Default adjustment type~select~in=إضافة=Add,out=طرح=Subtract~in",
+    "updateBundles!~تحديث الأصناف التجميعية عند تحديث صنف خام~Update bundles when a raw item changes~select~yes=نعم=Yes,no=لا=No~yes",
+    "updateManufactured!~تحديث الأصناف التصنيعية عند تحديث صنف خام~Update manufactured items when a raw item changes~select~yes=نعم=Yes,no=لا=No~no",
+    "bundleAbovePrice!~السماح بحفظ الصنف التجميعي بتكلفة أكبر من سعر البيع (بعد التأكيد)~Allow a bundle that costs more than its price~select~yes=نعم=Yes,no=لا=No~no",
+    "bundleCost!~تكلفة الأصناف التجميعية~Bundle cost~select~cost=التكلفة=Cost,average=متوسط التكلفة=Average cost~cost",
+  ], { tab: { ar: "عمليات الأصناف", en: "Item operations" } }),
+  settings("settings-display", "إعدادات النظام: إعدادات العرض", "System settings: Display", [
+    "language!~اللغة~Language~select~ar=Arabic=Arabic,en=English=English,tr=Turkish=Turkish,id=Indonesian=Indonesian~ar",
+    "weekStart!~بداية الأسبوع~Week starts on~select~sat=السبت=Saturday,sun=الأحد=Sunday,mon=الإثنين=Monday,tue=الثلاثاء=Tuesday,wed=الأربعاء=Wednesday,thu=الخميس=Thursday,fri=الجمعة=Friday~sat",
+    "dateFormat!~تنسيق التاريخ~Date format~select~mm-dd-yyyy=mm-dd-yyyy=mm-dd-yyyy,mm/dd/yyyy=mm/dd/yyyy=mm/dd/yyyy,mm.dd.yyyy=mm.dd.yyyy=mm.dd.yyyy,dd-mm-yyyy=dd-mm-yyyy=dd-mm-yyyy,dd/mm/yyyy=dd/mm/yyyy=dd/mm/yyyy,dd.mm.yyyy=dd.mm.yyyy=dd.mm.yyyy~dd/mm/yyyy",
+    "timezone!~المنطقة الزمنية~Time zone~select~Asia/Riyadh=الرياض (GMT+03:00)=Riyadh (GMT+03:00),Asia/Bahrain=البحرين (GMT+03:00)=Bahrain (GMT+03:00)~Asia/Riyadh",
+    "logo!~الشعار الافتراضي~Default logo~select~site=شعار الموقع=Site logo,branch=شعار الفرع=Branch logo~site",
+    "name!~الاسم الافتراضي~Default name~select~site=اسم الموقع=Site name,branch=اسم الفرع=Branch name~site",
+  ], { tab: { ar: "إعدادات العرض", en: "Display" } }),
+  settings("settings-references", "إعدادات النظام: الأرقام المرجعية", "System settings: Reference numbers", [
+    "format!~تنسيق الرقم المرجعي~Reference format~select~year=السنة/رقم متسلسل=Year/serial,year-month=السنة/الشهر/رقم متسلسل=Year/month/serial,serial=رقم تسلسلي=Serial,random=رقم عشوائي=Random~serial",
+    "digits~عدد خانات الرقم المرجعي (1 إلى 12)~Reference digits (1 to 12)~number~~4",
+    "duplicates!~السماح بتكرار الرقم المرجعي~Allow repeated references~select~yes=نعم=Yes,no=لا=No~no",
+    "purchaseDuplicates!~السماح بتكرار الأرقام المرجعية في المشتريات~Allow repeated references in purchases~select~yes=نعم=Yes,no=لا=No~yes",
+    "purchaseReturnSerial!~تسلسل الرقم المرجعي لمرتجع الشراء بدون فاتورة~Purchase return serial~select~follow=يتبع تسلسل فواتير المشتريات=Follows purchases,own=تسلسل مستقل لمرتجعات الشراء=Own serial~follow",
+    "saleReturnSerial!~الرقم المرجعي لمرتجع فاتورة المبيعات~Sale return reference~select~own=تسلسل مستقل لمرتجعات البيع (بادئة المرتجعات)=Own serial,invoice=نفس الرقم المرجعي للفاتورة الأصلية=Same as the invoice~own",
+    "posPrefix~نقاط البيع: بداية الرقم~Point of sale: prefix~text~~pos",
+    "posByBranch!~نقاط البيع: تسلسل حسب الفروع~Point of sale: number per branch~select~yes=نعم=Yes,no=لا=No~yes",
+    "salesPrefix~المبيعات: بداية الرقم~Sales: prefix~text~~3\\",
+    "salesByBranch!~المبيعات: تسلسل حسب الفروع~Sales: number per branch~select~yes=نعم=Yes,no=لا=No~yes",
+    "insurancePrefix~مرتجعات التأمين: بداية الرقم~Insurance returns: prefix~text~~IR",
+    "insuranceByBranch!~مرتجعات التأمين: تسلسل حسب الفروع~Insurance returns: number per branch~select~yes=نعم=Yes,no=لا=No~no",
+    "quotesPrefix~عروض الأسعار: بداية الرقم~Quotes: prefix~text~~",
+    "quotesByBranch!~عروض الأسعار: تسلسل حسب الفروع~Quotes: number per branch~select~yes=نعم=Yes,no=لا=No~yes",
+    "returnsPrefix~المرتجعات: بداية الرقم~Returns: prefix~text~~",
+    "returnsByBranch!~المرتجعات: تسلسل حسب الفروع~Returns: number per branch~select~yes=نعم=Yes,no=لا=No~yes",
+    "paymentsPrefix~المدفوعات: بداية الرقم~Payments: prefix~text~~",
+    "paymentsByBranch!~المدفوعات: تسلسل حسب الفروع~Payments: number per branch~select~yes=نعم=Yes,no=لا=No~yes",
+    "purchasesPrefix~المشتريات: بداية الرقم~Purchases: prefix~text~~2025",
+    "purchasesByBranch!~المشتريات: تسلسل حسب الفروع~Purchases: number per branch~select~yes=نعم=Yes,no=لا=No~yes",
+    "requisitionsPrefix~طلبات الشراء: بداية الرقم~Purchase requests: prefix~text~~PRQ",
+    "requisitionsByBranch!~طلبات الشراء: تسلسل حسب الفروع~Purchase requests: number per branch~select~yes=نعم=Yes,no=لا=No~no",
+    "ordersPrefix~أوامر الشراء: بداية الرقم~Purchase orders: prefix~text~~POO",
+    "ordersByBranch!~أوامر الشراء: تسلسل حسب الفروع~Purchase orders: number per branch~select~yes=نعم=Yes,no=لا=No~no",
+    "purchasePaymentsPrefix~المدفوعات المشتريات: بداية الرقم~Purchase payments: prefix~text~~",
+    "purchasePaymentsByBranch!~المدفوعات المشتريات: تسلسل حسب الفروع~Purchase payments: number per branch~select~yes=نعم=Yes,no=لا=No~yes",
+    "expensesPrefix~المصروفات: بداية الرقم~Expenses: prefix~text~~",
+    "expensesByBranch!~المصروفات: تسلسل حسب الفروع~Expenses: number per branch~select~yes=نعم=Yes,no=لا=No~yes",
+    "adjustmentsPrefix~تسوية المخزون: بداية الرقم~Stock adjustments: prefix~text~~PR",
+    "adjustmentsByBranch!~تسوية المخزون: تسلسل حسب الفروع~Stock adjustments: number per branch~select~yes=نعم=Yes,no=لا=No~yes",
+    "deliveriesPrefix~التسليم: بداية الرقم~Deliveries: prefix~text~~DO",
+    "deliveriesByBranch!~التسليم: تسلسل حسب الفروع~Deliveries: number per branch~select~yes=نعم=Yes,no=لا=No~yes",
+    "issueOrdersPrefix~أوامر الصرف المخزنية: بداية الرقم~Stock issue orders: prefix~text~~",
+    "issueOrdersByBranch!~أوامر الصرف المخزنية: تسلسل حسب الفروع~Stock issue orders: number per branch~select~yes=نعم=Yes,no=لا=No~no",
+    "supplyOrdersPrefix~أوامر التوريد المخزنية: بداية الرقم~Stock supply orders: prefix~text~~",
+    "supplyOrdersByBranch!~أوامر التوريد المخزنية: تسلسل حسب الفروع~Stock supply orders: number per branch~select~yes=نعم=Yes,no=لا=No~no",
+    "transfersPrefix~تحويل المخزون: بداية الرقم~Stock transfers: prefix~text~~TR",
+  ], { tab: { ar: "الأرقام المرجعية", en: "Reference numbers" } }),
+  settings("settings-numbers", "إعدادات النظام: تنسيق العدد المالي", "System settings: Number format", [
+    "decimals!~الكسور العشرية~Decimals~select~0=تعطيل=None,1=1=1,2=2=2,3=3=3,4=4=4~3",
+    "decimalsSales!~الكسور العشرية للعرض في المبيعات~Decimals in sales~select~general=حسب الإعداد العام=General setting,0=0=0,1=1=1,2=2=2,3=3=3,4=4=4~general",
+    "decimalsPurchases!~الكسور العشرية للعرض في المشتريات~Decimals in purchases~select~general=حسب الإعداد العام=General setting,0=0=0,1=1=1,2=2=2,3=3=3,4=4=4~general",
+    "decimalsAccounting!~الكسور العشرية للعرض في الحسابات~Decimals in accounts~select~general=حسب الإعداد العام=General setting,0=0=0,1=1=1,2=2=2,3=3=3,4=4=4~general",
+    "decimalsPos!~الكسور العشرية في نقاط البيع~Decimals at the till~select~0=تعطيل=None,1=1=1,2=2=2,3=3=3,4=4=4~3",
+    "qtyDecimals!~الكسور العشرية للكميات~Quantity decimals~select~0=تعطيل=None,1=1=1,2=2=2,3=3=3,4=4=4~3",
+    "qtyDecimalsPos!~الكسور العشرية للكميات في نقاط البيع~Quantity decimals at the till~select~0=تعطيل=None,1=1=1,2=2=2,3=3=3,4=4=4~3",
+    "wordsDecimals!~عدد منازل الوحدات الفرعية في التفقيط~Sub-unit digits in words~select~default=افتراضي=Default,2=2=2,3=3=3,4=4=4~default",
+    "roundPrices!~تقريب أسعار الأصناف حسب عدد الكسور العشرية في النظام~Round item prices to the system decimals~select~yes=نعم=Yes,no=لا=No~yes",
+    "decimalSeparator!~فاصل درجة العشرية~Decimal separator~select~dot=نقطة=Dot,comma=فاصلة=Comma~dot",
+    "thousandSeparator!~فاصل درجة الألفية~Thousands separator~select~dot=نقطة=Dot,comma=فاصلة=Comma,space=مسافة=Space~comma",
+    "showSymbol!~إظهار رمز العملة~Show the currency symbol~select~off=تعطيل=Off,before=قبل=Before,after=بعد=After~after",
+    "symbol~رمز العملة~Currency symbol~text~~BHD",
+  ], { tab: { ar: "تنسيق العدد المالي", en: "Number format" } }),
+  settings("settings-tracking", "إعدادات النظام: إعدادات تعقب المواقع", "System settings: Location tracking", [
+    "tracking!~تعقب المواقع~Location tracking~select~on=تمكين=Enabled,off=تعطيل=Disabled~off",
+  ], { tab: { ar: "إعدادات تعقب المواقع", en: "Location tracking" } }),
+
   // ===== إعدادات النظام والرسائل =====
   records("customer-groups", "مجموعات العملاء", "Customer groups", ["name!~اسم المجموعة~Group name~text", "percent!~نسبة زيادة أو تخفيض السعر %~Price change %~number"], recordOnly("المجموعات محفوظة، ولا تغيّر سعر البيع في الكاشير بعد.", "Groups are saved but do not change till prices yet.")),
   records("price-groups", "أسعار المجموعات", "Price groups", ["name!~اسم المجموعة~Group name~text", BRANCH, "lines~أسعار الأصناف~Item prices~lines~items"], recordOnly("الأسعار محفوظة، ولا تُطبَّق في الكاشير بعد.", "Prices are saved but not applied at the till yet.")),
@@ -261,7 +468,7 @@ export const ERP_SECTIONS: ErpSection[] = [
   report("category-sales", "تقرير الفئات", "Categories report"),
   report("stagnant-products", "الأصناف الراكدة", "Stagnant products", recordOnly("أصناف لها رصيد ولم تُبع من الكاشير خلال الفترة.", "Products with stock and no till sale in the period.")),
   report("low-stock", "تنبيه الكميات القليلة", "Low stock", { noRange: true }),
-  report("expiry-alerts", "تنبيه انتهاء صلاحيات الأصناف", "Expiry alerts", { noRange: true, ...recordOnly("أصناف انتهت صلاحيتها أو تنتهي خلال 90 يوماً.", "Products expired or expiring within 90 days.") }),
+  report("expiry-alerts", "تنبيه انتهاء صلاحيات الأصناف", "Expiry alerts", { noRange: true, ...recordOnly("أصناف انتهت صلاحيتها أو تنتهي خلال المدة المحددة في إعدادات النظام: الأصناف.", "Products expired or expiring within the days set in System settings: Items.") }),
   report("stock-by-category", "المخزون حسب الفئة", "Stock by category", { noRange: true }),
   report("stock-movements", "تقرير حركة المخزون", "Stock movements"),
   report("stock-count-report", "تقرير الجرد المخزني", "Stock count report"),
@@ -312,6 +519,21 @@ export const BASE_ACCOUNTS = [
   ["6100", "إيرادات المتجر", "Store revenue", "revenue"],
   ["6200", "إيرادات التوصيل", "Delivery revenue", "revenue"],
 ] as const;
+
+export const SYSTEM_SETTINGS_TABS = ERP_SECTIONS.filter(section => section.tab);
+/** إعدادات تغيّر عمل النظام الآن؛ البقية قيم محفوظة كما كانت في Smartlife. */
+export const APPLIED_SETTINGS = new Set([
+  "settings-general.editLockDays", "settings-general.expenseCostCenter", "settings-sales.returnDays",
+  "settings-items.searchLimit", "settings-items.expiryAlertDays",
+  "settings-operations.sellZeroStock", "settings-operations.blockBelowCost",
+  "settings-references.digits", "settings-references.quotesPrefix", "settings-references.transfersPrefix", "settings-references.expensesPrefix",
+  "settings-references.adjustmentsPrefix", "settings-references.deliveriesPrefix", "settings-references.issueOrdersPrefix", "settings-references.supplyOrdersPrefix",
+]);
+/** بداية رقم كل مستند في تبويب الأرقام المرجعية. */
+export const REFERENCE_PREFIX: Record<string, string> = {
+  quotes: "quotesPrefix", "stock-transfers": "transfersPrefix", expenses: "expensesPrefix", "stock-adjustments": "adjustmentsPrefix",
+  deliveries: "deliveriesPrefix", "stock-issue-orders": "issueOrdersPrefix", "stock-supply-orders": "supplyOrdersPrefix",
+};
 
 export const erpPath = (key: string) => `/erp/${key}`;
 /** التقارير تتبع صلاحية الإحصائيات، وبقية الأقسام صلاحية الإعدادات. */

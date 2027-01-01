@@ -438,7 +438,7 @@ const adminReferenceRoutes: Partial<Record<TranslationKey, string>> = {
   adminPointOfSaleSales: "/point-of-sale/sales",
   adminPointOfSaleTerminals: "/point-of-sale/terminals",
   adminPointOfSaleSettings: "/point-of-sale/settings",
-  adminSystemSettingsGeneral: "/settings",
+  adminSystemSettingsGeneral: "/erp/settings-general",
   adminSystemSettingsCustomerGroups: "/erp/customer-groups",
   adminSystemSettingsChangeLogo: "/settings",
   adminSystemSettingsCustomFields: "/erp/custom-fields",

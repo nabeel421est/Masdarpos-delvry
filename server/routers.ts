@@ -69,6 +69,7 @@ import {
 import { calculateClassifiedTax } from "./services/taxEngine";
 import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getAvailableRewardRedemptionByCode, getCustomerRewards, importRewardBalances, listRewardEarningTiers, listRewardTiers, migrateHistoricalCumulativeRewardPoints, redeemCustomerReward, replaceRewardEarningTiers, replaceRewardTiers } from "./rewards";
 import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
+import { getSalePolicy } from "./erp";
 
 function supportsDecimalQuantity(unitLabel: string | null | undefined) {
   const unit = (unitLabel ?? "").trim().toLocaleLowerCase();
@@ -318,7 +319,10 @@ const posRouter = router({
     );
   }),
   /** يجمع مرجع المنتجات والعملاء تحت صلاحية POS حتى لا تفشل الشاشة بسبب صلاحية راوتر فرعي. */
-  referenceData: adminSessionProcedure.query(async () => db.getMposReferenceData()),
+  referenceData: adminSessionProcedure.query(async () => {
+    const [data, policy] = await Promise.all([db.getMposReferenceData(), getSalePolicy()]);
+    return { ...data, searchLimit: policy.searchLimit };
+  }),
   /** تحقق كلمة مرور المدير قبل تنفيذ إجراء حساس داخل شاشة البيع. */
   verifyAdminPin: adminSessionProcedure
     .input(z.object({ pin: z.string().trim().min(1).max(128) }))
@@ -933,6 +937,7 @@ const posRouter = router({
         });
       }
 
+      const salePolicy = await getSalePolicy();
       const verifiedItems = await Promise.all(
         input.items.map(async item => {
           const product = await db.getStoreProductById(item.productId);
@@ -958,7 +963,7 @@ const posRouter = router({
             product.stockQuantity != null &&
             baseQuantity > product.stockQuantity
           ) {
-            if (!hasAdminPermission(ctx.admin, "pos_sell_negative_stock")) {
+            if (!salePolicy.sellZeroStock && !hasAdminPermission(ctx.admin, "pos_sell_negative_stock")) {
               throw new TRPCError({
                 code: "BAD_REQUEST",
                 message: `المخزون غير كافٍ للصنف: ${product.name}. يلزم تفعيل صلاحية البيع بالرصيد السالب.`,
@@ -1030,6 +1035,8 @@ const posRouter = router({
           );
           const unitCost = selectedConversion?.cost ?? round3(baseUnitCost * (selectedConversion?.factor ?? 1));
           const costTotal = round3(item.quantity * unitCost);
+          if (salePolicy.blockBelowCost && lineTotal < costTotal)
+            throw new TRPCError({ code: "BAD_REQUEST", message: `سعر «${product.name}» أقل من تكلفته، والبيع بأقل من التكلفة موقوف في إعدادات النظام` });
           const grossProfit = round3(lineTotal - costTotal);
           const marginPercent = lineTotal > 0 ? round3((grossProfit / lineTotal) * 100) : 0;
           return {
@@ -1510,7 +1517,7 @@ const posRouter = router({
         })),
         { referenceType: "pos_sale", referenceId: saleId },
         {
-          allowNegative: hasAdminPermission(ctx.admin, "pos_sell_negative_stock"),
+          allowNegative: hasAdminPermission(ctx.admin, "pos_sell_negative_stock") || salePolicy.sellZeroStock,
           performedByAdminId: ctx.admin.id,
         }
       );

@@ -376,7 +376,8 @@ const REPORTS: Record<string, (range: Range) => Promise<ErpReport>> = {
   "low-stock": async () => table(["الباركود~Barcode", "الصنف~Product", "الرصيد~Stock", "حد الطلب~Reorder limit"], (await productRows()).filter(row => num(row.reorder) > 0 && row.stock != null && row.stock <= row.reorder!).sort((a, b) => a.stock! - b.stock!).map(row => [row.barcode, row.name, row.stock, row.reorder]), false),
   "expiry-alerts": async () => {
     const now = today();
-    return table(["الباركود~Barcode", "الصنف~Product", "الرصيد~Stock", "تاريخ الانتهاء~Expiry date", "الأيام المتبقية~Days left"], (await productRows()).filter(row => row.expiry && daysBetween(now, row.expiry) <= 90).sort((a, b) => b.expiry!.localeCompare(a.expiry!)).map(row => [row.barcode, row.name, row.stock, row.expiry, daysBetween(now, row.expiry!)]), false);
+    const alertDays = num((await getErpSettings("settings-items")).expiryAlertDays);
+    return table(["الباركود~Barcode", "الصنف~Product", "الرصيد~Stock", "تاريخ الانتهاء~Expiry date", "الأيام المتبقية~Days left"], (await productRows()).filter(row => row.expiry && daysBetween(now, row.expiry) <= alertDays).sort((a, b) => b.expiry!.localeCompare(a.expiry!)).map(row => [row.barcode, row.name, row.stock, row.expiry, daysBetween(now, row.expiry!)]), false);
   },
   "stock-by-category": async () => {
     const [products, categories] = await Promise.all([productRows(), categoryNames()]);

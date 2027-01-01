@@ -1347,6 +1347,9 @@ export async function returnPosSale(input: {
     const sale = rows[0];
     if (!sale) throw new Error("فاتورة البيع غير موجودة");
     if (sale.returnedAt || sale.returnStatus === "full") throw new Error("تم إرجاع هذه الفاتورة مسبقاً");
+    const { returnBlockedAfterDays } = await import("./erp");
+    const blockedAfter = await returnBlockedAfterDays(sale.createdAt);
+    if (blockedAfter) throw new Error(`الإرجاع مغلق بعد ${blockedAfter} يوم من تاريخ الفاتورة حسب إعدادات النظام`);
 
     let rawItems: unknown = [];
     try { rawItems = JSON.parse(sale.itemsJson); } catch { rawItems = []; }

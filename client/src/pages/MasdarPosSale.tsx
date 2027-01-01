@@ -376,6 +376,7 @@ export default function MasdarPosSale() {
   const taxSettingsQuery = trpc.taxes.settings.useQuery(undefined, { enabled: isAuthenticated && isOnline });
   const offlineSyncMutation = trpc.pos.completeSale.useMutation();
   const products = (referenceDataQuery.data?.products ?? offlineReferenceData?.products ?? []) as PosSearchProduct[];
+  const searchLimit = referenceDataQuery.data?.searchLimit ?? 20;
   const customers = (referenceDataQuery.data?.customers ?? offlineReferenceData?.customers ?? []) as PosCustomer[];
   const customerRequirementSuggestions = useMemo(() => {
     const needle = customerRequirementValue.trim().toLocaleLowerCase();
@@ -626,9 +627,9 @@ export default function MasdarPosSale() {
     }
     return matches
       .sort((a, b) => a.rank - b.rank)
-      .slice(0, 25)
+      .slice(0, searchLimit)
       .map(({ product }) => product);
-  }, [products, search]);
+  }, [products, search, searchLimit]);
 
   const customerSearchResults = useMemo(() => {
     const rawNeedle = customerSearch.trim();

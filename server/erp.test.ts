@@ -1,7 +1,7 @@
 import { inArray, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { erpRecords, inventoryMovements, storeProducts } from "../drizzle/schema";
-import { ERP_EXTRA_MENU, ERP_INSTALLMENT_MENU, ERP_INVENTORY_MENU, ERP_PURCHASES_MENU, ERP_SECTIONS, getErpSection, type ErpField } from "../shared/erpSections";
+import { ERP_EXTRA_MENU, ERP_INSTALLMENT_MENU, ERP_INVENTORY_MENU, ERP_PURCHASES_MENU, ERP_SECTIONS, SYSTEM_SETTINGS_TABS, getErpSection, type ErpField } from "../shared/erpSections";
 import * as dbModule from "./db";
 import { deleteErpRecord, erpAccounts, erpOptions, getErpSettings, prepareErpRecord, saveErpRecord, saveErpSettings, type ErpData } from "./erp";
 import { depreciation, ERP_REPORT_KEYS, runErpReport, unpaidInstallments } from "./erpReports";
@@ -31,7 +31,7 @@ describe("أقسام النظام الإداري: التعريف والتحقق"
   it("كل رابط في القائمة يشير إلى قسم معرّف وكل تقرير له حساب", () => {
     const layout = readFileSync(new URL("../client/src/components/AdminLayout.tsx", import.meta.url), "utf8");
     const linked = Array.from(layout.matchAll(/"\/erp\/([a-z-]+)"/g), match => match[1]);
-    const all = [...linked, ...Object.values(ERP_EXTRA_MENU).flat(), ...ERP_INSTALLMENT_MENU, ...ERP_INVENTORY_MENU, ...ERP_PURCHASES_MENU, "bundled-products", "manufactured-products", "unit-prices"];
+    const all = [...SYSTEM_SETTINGS_TABS.map(section => section.key), ...linked, ...Object.values(ERP_EXTRA_MENU).flat(), ...ERP_INSTALLMENT_MENU, ...ERP_INVENTORY_MENU, ...ERP_PURCHASES_MENU, "bundled-products", "manufactured-products", "unit-prices"];
     expect(all.filter(key => !getErpSection(key))).toEqual([]);
     expect(ERP_SECTIONS.map(section => section.key).filter(key => !all.includes(key))).toEqual([]);
     expect(ERP_SECTIONS.filter(section => section.kind === "report").map(section => section.key).sort()).toEqual([...ERP_REPORT_KEYS].sort());
