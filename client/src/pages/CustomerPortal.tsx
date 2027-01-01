@@ -553,6 +553,10 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
   // إرسال رمز التحقق من رقم الواتساب قبل إتمام التسجيل
   const requestCodeMutation = trpc.auth.requestRegistrationCode.useMutation({
     onSuccess: (data) => {
+      if (!data.verificationRequired) {
+        submitRegistration();
+        return;
+      }
       setCodeSentViaWA(data.sentViaWhatsApp);
       setVerifyStep(true);
       setVerifyCode("");

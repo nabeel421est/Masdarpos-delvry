@@ -2570,6 +2570,14 @@ const authRouter = router({
           message: "رقم الهاتف مسجل مسبقاً",
         });
       }
+      // واتساب متوقف على هذه الاستضافة: لا رمز، ويُكمل العميل التسجيل مباشرة
+      if (wa.isWhatsAppTurnedOff()) {
+        return {
+          success: true,
+          sentViaWhatsApp: false,
+          verificationRequired: false,
+        };
+      }
       // حد لإعادة الإرسال: 60 ثانية بين الطلبات
       const prev = await db.getPhoneVerification(phone);
       if (
@@ -2601,7 +2609,11 @@ const authRouter = router({
           body: `الرقم ${phone} يحاول التسجيل. رمز التحقق: ${code} — صالح 10 دقائق. أرسله عبر واتساب: https://wa.me/${waNumber}?text=${encodeURIComponent(`رمز التحقق لتسجيل حسابك: ${code} (صالح لمدة 10 دقائق)`)}`,
         });
       }
-      return { success: true, sentViaWhatsApp: sent };
+      return {
+        success: true,
+        sentViaWhatsApp: sent,
+        verificationRequired: true,
+      };
     }),
 
   // 2) التحقق من الرمز المدخل قبل إتمام التسجيل
@@ -2660,12 +2672,13 @@ const authRouter = router({
           message: "رقم الهاتف مسجل مسبقاً",
         });
       }
-      // اشتراط التحقق من رقم الواتساب قبل إنشاء الحساب
+      // اشتراط التحقق من رقم الواتساب قبل إنشاء الحساب (إلا إذا كان واتساب متوقفاً)
       const verification = await db.getPhoneVerification(input.phone.trim());
       if (
-        !verification ||
-        !verification.verified ||
-        new Date(verification.expiresAt) < new Date()
+        !wa.isWhatsAppTurnedOff() &&
+        (!verification ||
+          !verification.verified ||
+          new Date(verification.expiresAt) < new Date())
       ) {
         throw new TRPCError({
           code: "FORBIDDEN",
