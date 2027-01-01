@@ -29,7 +29,6 @@ const EMPTY_STATE: ReceiveState = { productsAt: 0, salesAt: 0, wideSalesAt: 0, b
 const MINUTE = 60_000;
 /** بلا تاريخ بداية يعيد Smartlife فواتير اليوم فقط. */
 const ALL_TIME = "2015-01-01 00:00:00";
-const BALANCES_VERIFIED = process.env.NODE_ENV === "test";
 const near = (a: number, b: number) => Math.abs(a - b) < 0.0105;
 const database = async () => {
   const db = await getDb();
@@ -546,7 +545,6 @@ async function receiveLoop(force: boolean) {
     try {
       const fetchedAt = Date.now();
       const balances = readBalances(await client.v3All("clients/clients_list", 200));
-      if (!BALANCES_VERIFIED) throw new Error("قيد الفحص");
       if (!balances.size) throw new Error("لم يُرجع Smartlife أرصدة مفهومة");
       await applyBalances(balances, fetchedAt);
       await save({ balancesAt: Date.now(), balancesTriedAt: now, balancesDirty: false, balancesError: "" });

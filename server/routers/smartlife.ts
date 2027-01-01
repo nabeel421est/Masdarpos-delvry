@@ -87,7 +87,7 @@ export const smartlifeRouter = router({
       const body = input.version === "v1" ? await client.v1(input.path, input.fields, input.method) : await client.v3(input.path, input.method === "GET" ? undefined : input.fields);
       const rows = rowsOf(body);
       const meta = body && typeof body === "object" ? Object.fromEntries(Object.entries(body).filter(([name, value]) => ["page", "limit", "total", "count", "pages"].includes(name) && typeof value !== "object")) : {};
-      return { tree: describe(body), rows: rows.length, balances: rows.filter(row => row.current_balance != null).map(row => `${row.id}:${row.current_balance}`).join(" "), ids: rows.slice(0, 3).map(row => String(row.id)), last: String(rows.at(-1)?.id), meta };
+      return { tree: describe(body), rows: rows.length, ids: rows.slice(0, 3).map(row => String(row.id)), last: String(rows.at(-1)?.id), meta };
     } catch (error) {
       return { error: error instanceof Error ? error.message : "خطأ" };
     }
