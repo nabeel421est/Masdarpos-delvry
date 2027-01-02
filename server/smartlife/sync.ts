@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, like, lt, ne, or, sql } from "drizzle-orm";
 import { appSettings, customerAccountEntries, customers, inventoryMovements, posSales, smartlifeLinks, smartlifeOutbox, smartlifeSales, storeProducts } from "../../drizzle/schema";
 import { getAppSetting, getDb, getTaxSettings, setAppSetting } from "../db";
 import { findField, num, rowsOf, seal, SmartlifeClient, SmartlifeRefused, SmartlifeUnreachable, text, unseal, type Credentials, type Row } from "./client";
@@ -306,7 +306,7 @@ async function deliver(client: SmartlifeClient, config: LinkConfig, entry: Entry
     if (!/^\d+$/.test(remoteId) || remoteId === remoteSaleId) remoteId = await findSent(client, entry, total, customer.id);
     if (!remoteId) throw new SmartlifeUnreachable("قبل Smartlife الطلب ولم تظهر الفاتورة بعد");
   }
-  // فواتير API تدخل كارت الصنف فوراً، لكن كمية الصنف المعروضة قد لا تُخصم إلا مع احتساب اليوم التالي.
+  // فواتير API تدخل كارت الصنف فوراً، لكن كمية الصنف المعروضة قد لا تُخصم أبداً (تأكد في 2027-01-02).
   // نسجل ما لم يُخصم حتى لا تعود الكمية هنا إلى ما قبل البيع.
   if (!again) {
     const sign = entry.kind === "sale" ? 1 : -1;
@@ -393,15 +393,16 @@ export async function applyStock(remote: Map<string, number>, fetchedAt: number)
   await collect();
   const db = await database();
   const pending = new Map<number, number>();
-  // ما أُرسل اليوم (بتوقيت البحرين) ولم يُخصم من الكمية المعروضة يبقى محسوباً حتى نهاية اليوم.
-  const today = Math.floor((fetchedAt + 180 * MINUTE) / (1440 * MINUTE)) * 1440 * MINUTE - 180 * MINUTE;
-  const open = await db.select({ kind: smartlifeOutbox.kind, status: smartlifeOutbox.status, sentAt: smartlifeOutbox.sentAt, payload: smartlifeOutbox.payloadJson }).from(smartlifeOutbox).where(and(ne(smartlifeOutbox.kind, "payment"), notCounted(Math.min(fetchedAt, today))));
+  const open = await db.select({ kind: smartlifeOutbox.kind, status: smartlifeOutbox.status, sentAt: smartlifeOutbox.sentAt, payload: smartlifeOutbox.payloadJson }).from(smartlifeOutbox).where(and(ne(smartlifeOutbox.kind, "payment"), notCounted(fetchedAt)));
   const add = (id: number, quantity: number) => pending.set(id, (pending.get(id) ?? 0) + quantity);
   for (const entry of open) {
-    const payload = JSON.parse(entry.payload) as Partial<SalePayload> & { uncounted?: Array<{ productId: number; quantity: number }> };
-    if (entry.status === "sent" && Number(entry.sentAt) < fetchedAt) for (const item of payload.uncounted ?? []) add(item.productId, item.quantity);
-    else for (const item of payload.items ?? []) add(Number(item.productId), num(item.baseQuantity ?? item.quantity) * (entry.kind === "sale" ? 1 : -1));
+    const payload = JSON.parse(entry.payload) as Partial<SalePayload>;
+    for (const item of payload.items ?? []) add(Number(item.productId), num(item.baseQuantity ?? item.quantity) * (entry.kind === "sale" ? 1 : -1));
   }
+  // ما أُرسل ولم يُخصم من الكمية المعروضة هناك يبقى مخصوماً هنا دائماً، وإلا عادت الكمية إلى ما قبل البيع.
+  const missed = await db.select({ items: sql<unknown>`json_extract(${smartlifeOutbox.payloadJson}, '$.uncounted')` }).from(smartlifeOutbox)
+    .where(and(eq(smartlifeOutbox.status, "sent"), lt(smartlifeOutbox.sentAt, fetchedAt), like(smartlifeOutbox.payloadJson, '%"uncounted"%')));
+  for (const { items } of missed) for (const item of ((typeof items === "string" ? JSON.parse(items) : items) ?? []) as Array<{ productId: number; quantity: number }>) add(item.productId, item.quantity);
   // بيع جارٍ في هذه اللحظة قد لا يكون خصم مخزونه بعد؛ يأتي دوره في القراءة التالية.
   const busy = new Set((await db.select({ items: posSales.itemsJson }).from(posSales).where(gte(posSales.createdAt, new Date(Date.now() - 10_000)))).flatMap(sale => parseList<SaleItem>(sale.items).map(item => Number(item.productId))));
   const rows = await db.select({ id: storeProducts.id, stock: storeProducts.stockQuantity, remoteId: smartlifeLinks.remoteId }).from(smartlifeLinks).innerJoin(storeProducts, eq(storeProducts.id, smartlifeLinks.localId))

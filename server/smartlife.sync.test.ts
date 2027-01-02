@@ -200,9 +200,8 @@ it("إن لم يخصم Smartlife كمية فاتورتنا في الحال لا 
   await syncNow();
   remote.lagging = false;
   expect([milkLeft(), await stock()]).toEqual([82, 76]);
-  // اليوم التالي يعيد Smartlife احتساب الكمية
+  // ولا في الأيام التالية: Smartlife لا يعيد احتسابها
   await (await sql()).update(smartlifeOutbox).set({ sentAt: Date.now() - 86_400_000 }).where(eq(smartlifeOutbox.id, (await last()).id));
-  move("501", -6);
   await syncNow();
   expect(await stock()).toBe(76);
 });
