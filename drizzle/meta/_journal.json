@@ -1,0 +1,55 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1798808524215,
+      "tag": "0000_mysql_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1798818115791,
+      "tag": "0001_decimal_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1798821845081,
+      "tag": "0002_product_expiry_date",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1798823466373,
+      "tag": "0003_erp_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1798827761400,
+      "tag": "0004_branch_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1798829336796,
+      "tag": "0005_smartlife_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1798836638583,
+      "tag": "0006_push_last_shown",
+      "breakpoints": true
+    }
+  ]
+}
