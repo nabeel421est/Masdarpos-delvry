@@ -14,7 +14,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
+import { createDatabase } from "./dbConnection";
 import {
   isTestOrderNumber,
   TEST_ORDER_PREFIX,
@@ -106,12 +106,12 @@ import {
   type TaxBreakdown,
 } from "./services/taxEngine";
 
-let _db: ReturnType<typeof drizzle> | null = null;
+let _db: ReturnType<typeof createDatabase> | null = null;
 
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      _db = createDatabase(process.env.DATABASE_URL);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
@@ -365,7 +365,7 @@ export async function recordDriverLocationPoint(
     .select()
     .from(driverLocationHistory)
     .where(eq(driverLocationHistory.driverId, driverId))
-    .orderBy(desc(driverLocationHistory.recordedAt))
+    .orderBy(desc(driverLocationHistory.recordedAt), desc(driverLocationHistory.id))
     .limit(1);
   const now = Date.now();
   if (last.length > 0) {
@@ -408,7 +408,7 @@ export async function getDriverPath(driverId: number, sinceHours = 8) {
         gte(driverLocationHistory.recordedAt, since)
       )
     )
-    .orderBy(driverLocationHistory.recordedAt)
+    .orderBy(driverLocationHistory.recordedAt, driverLocationHistory.id)
     .limit(500);
   return rows;
 }
@@ -527,7 +527,7 @@ export async function getDriverDistanceReport(days = 7) {
     .from(driverLocationHistory)
     .innerJoin(drivers, eq(driverLocationHistory.driverId, drivers.id))
     .where(gte(driverLocationHistory.recordedAt, since))
-    .orderBy(driverLocationHistory.driverId, driverLocationHistory.recordedAt)
+    .orderBy(driverLocationHistory.driverId, driverLocationHistory.recordedAt, driverLocationHistory.id)
     .limit(20000);
 
   // تجميع: مندوب + يوم → مسافة مقطوعة
@@ -586,27 +586,47 @@ export async function setDriverOnlineStatus(id: number, isOnline: boolean) {
 }
 
 // ==================== CUSTOMERS ====================
-export async function getCustomerByPhone(phone: string) {
-  const db = await getDb();
-  if (!db) return undefined;
-  // مطابقة مرنة لصيغ الرقم: كما هو، بدون +، بصيغة دولية، أو بالرقم المحلي فقط
+/**
+ * صيغ الرقم المحتملة في قاعدة البيانات، مرتبة من الأقرب لما أُدخل.
+ * شاشات الموظفين وواجهة API قد تحفظ الرقم البحريني محلياً (8 خانات)
+ * بينما ترسله بوابة العملاء دائماً بصيغة +973.
+ */
+export function customerPhoneCandidates(phone: string): string[] {
   const raw = phone.trim();
   const digits = raw.replace(/\D/g, "");
   const candidates = new Set<string>([raw]);
   if (digits) {
+    const isInternational = raw.startsWith("+") || digits.startsWith("00");
+    const clean = digits.startsWith("00") ? digits.slice(2) : digits;
+    candidates.add("+" + clean);
+    candidates.add(clean);
+    candidates.add("00" + clean);
     candidates.add(digits);
     candidates.add("+" + digits);
-    if (digits.startsWith("00")) {
-      candidates.add("+" + digits.slice(2));
-      candidates.add(digits.slice(2));
+    if (clean.length === 11 && clean.startsWith("973")) {
+      candidates.add(clean.slice(3));
+    } else if (clean.length === 8 && !isInternational) {
+      candidates.add("+973" + clean);
+      candidates.add("973" + clean);
+      candidates.add("00973" + clean);
     }
   }
+  return Array.from(candidates);
+}
+
+export async function getCustomerByPhone(phone: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  // مطابقة مرنة لصيغ الرقم: كما هو، بدون +، بصيغة دولية، أو بالرقم المحلي البحريني
+  const candidates = customerPhoneCandidates(phone);
   const result = await db
     .select()
     .from(customers)
-    .where(inArray(customers.phone, Array.from(candidates)))
-    .limit(1);
-  return result[0];
+    .where(inArray(customers.phone, candidates));
+  // عند وجود أكثر من حساب مطابق نقدّم الصيغة الأقرب لما أُدخل
+  return result.sort(
+    (a, b) => candidates.indexOf(a.phone) - candidates.indexOf(b.phone)
+  )[0];
 }
 
 export async function getCustomerById(id: number) {
@@ -1106,8 +1126,12 @@ export async function getShiftSalesSummary(shiftId: number) {
       lines = [];
     }
     if (lines.length) {
+      const nonCash = lines.reduce((sum, line) => line.method === "cash" ? sum : sum + asNumber(line.amount), 0);
       for (const line of lines)
-        addPayment(String(line.method ?? ""), asNumber(line.amount));
+        if (line.method !== "cash") addPayment(String(line.method ?? ""), asNumber(line.amount));
+      // سطر النقد يحفظ المبلغ المستلم؛ ما يبقى في الصندوق هو المستلم بعد إعادة الباقي.
+      if (lines.some(line => line.method === "cash"))
+        addPayment("cash", Math.max(0, asNumber(sale.total) - nonCash));
     } else if (sale.paymentMethod === "deferred") {
       addPayment("deferred", asNumber(sale.deferredAmount));
     } else {
@@ -1327,6 +1351,9 @@ export async function returnPosSale(input: {
     const sale = rows[0];
     if (!sale) throw new Error("فاتورة البيع غير موجودة");
     if (sale.returnedAt || sale.returnStatus === "full") throw new Error("تم إرجاع هذه الفاتورة مسبقاً");
+    const { returnBlockedAfterDays } = await import("./erp");
+    const blockedAfter = await returnBlockedAfterDays(sale.createdAt);
+    if (blockedAfter) throw new Error(`الإرجاع مغلق بعد ${blockedAfter} يوم من تاريخ الفاتورة حسب إعدادات النظام`);
 
     let rawItems: unknown = [];
     try { rawItems = JSON.parse(sale.itemsJson); } catch { rawItems = []; }
@@ -1359,7 +1386,9 @@ export async function returnPosSale(input: {
       const lineTotal = Number(item.lineTotal ?? 0);
       const returnedLineTotal = Number((lineTotal * quantity / originalQuantity).toFixed(3));
       returnedSubtotal += returnedLineTotal;
-      returnedItems.push({ itemIndex, productId: item.productId ?? null, name: item.name ?? "صنف", quantity, lineTotal: returnedLineTotal });
+      // المخزون بالوحدة الأساسية: إرجاع كرتون يعيد كل حباته.
+      const baseQuantity = Number((Number(item.baseQuantity ?? originalQuantity) * quantity / originalQuantity).toFixed(3));
+      returnedItems.push({ itemIndex, productId: item.productId ?? null, name: item.name ?? "صنف", quantity, baseQuantity, lineTotal: returnedLineTotal });
     }
     for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
       const item = { ...items[itemIndex] };
@@ -1369,6 +1398,7 @@ export async function returnPosSale(input: {
       if (remainingQuantity <= 0) continue;
       if (item.quantity != null) item.quantity = remainingQuantity;
       if (item.qty != null) item.qty = remainingQuantity;
+      if (item.baseQuantity != null) item.baseQuantity = Number((Number(item.baseQuantity) * remainingQuantity / Math.max(1, originalQuantity)).toFixed(3));
       if (item.lineTotal != null) item.lineTotal = Number((Number(item.lineTotal ?? 0) * remainingQuantity / Math.max(1, originalQuantity)).toFixed(3));
       remainingItems.push(item);
     }
@@ -1399,15 +1429,15 @@ export async function returnPosSale(input: {
     const remainingDeferred = Number(Math.max(0, originalDeferred - returnedTotal).toFixed(3));
     const remainingDeferredPaid = Number(Math.min(Number(sale.deferredPaidAmount ?? 0), remainingDeferred).toFixed(3));
 
-    for (const [itemIndex, quantity] of Array.from(selected.entries())) {
-      const item = items[itemIndex];
-      const productId = Number(item.productId);
+    for (const { productId: returnedProductId, baseQuantity } of returnedItems) {
+      const quantity = Number(baseQuantity);
+      const productId = Number(returnedProductId);
       if (!Number.isInteger(productId) || productId <= 0) continue;
       const productRows = await tx.select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity }).from(storeProducts).where(eq(storeProducts.id, productId)).limit(1);
       const product = productRows[0];
       if (!product || product.stockQuantity == null) continue;
       const quantityBefore = product.stockQuantity;
-      const quantityAfter = quantityBefore + quantity;
+      const quantityAfter = Number((quantityBefore + quantity).toFixed(3));
       await tx.update(storeProducts).set({ stockQuantity: quantityAfter }).where(eq(storeProducts.id, productId));
       await tx.insert(inventoryMovements).values({ productId, movementType: "return", quantity, quantityBefore, quantityAfter, referenceType: "pos_sale_return", referenceId: sale.id, note: `إرجاع أصناف فاتورة نقطة البيع ${sale.invoiceNumber}`, performedByAdminId: input.adminId });
     }
@@ -1436,6 +1466,8 @@ export async function returnPosSale(input: {
       const parsed = sale.returnedItemsJson ? JSON.parse(sale.returnedItemsJson) : [];
       if (Array.isArray(parsed)) previousReturnedItems = parsed;
     } catch { previousReturnedItems = []; }
+    /** رقم عملية الإرجاع ضمن الفاتورة: لكل عملية مرتجع مستقل في Smartlife. */
+    const batch = Math.max(0, ...previousReturnedItems.map(item => Number((item as { batch?: number }).batch ?? 1))) + 1;
     await tx.update(posSales).set({
       subtotal: remainingSubtotal.toFixed(3),
       discount: remainingDiscount.toFixed(3),
@@ -1445,7 +1477,7 @@ export async function returnPosSale(input: {
       deferredPaidAmount: remainingDeferredPaid.toFixed(3),
       paymentLinesJson,
       itemsJson: JSON.stringify(remainingItems),
-      returnedItemsJson: JSON.stringify([...previousReturnedItems, ...returnedItems]),
+      returnedItemsJson: JSON.stringify([...previousReturnedItems, ...returnedItems.map(item => ({ ...item, batch, batchTotal: returnedTotal }))]),
       returnStatus: isFull ? "full" : "partial",
       returnedAt: isFull ? new Date() : null,
       returnedByAdminId: input.adminId,
@@ -2215,10 +2247,11 @@ export async function updateOrderStatus(
 export async function assignDriverToOrder(orderId: number, driverId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db
+  const [result] = await db
     .update(orders)
     .set({ driverId, status: "accepted", acceptedAt: new Date() })
     .where(and(eq(orders.id, orderId), isNull(orders.driverId)));
+  return result.affectedRows > 0;
 }
 
 // إعادة إسناد طلب نشط (مقبول/قيد التوصيل) إلى مندوب آخر من الإدارة
@@ -2259,7 +2292,7 @@ export async function getOrderReassignments(orderId: number) {
     .select()
     .from(orderReassignments)
     .where(eq(orderReassignments.orderId, orderId))
-    .orderBy(desc(orderReassignments.createdAt));
+    .orderBy(desc(orderReassignments.createdAt), desc(orderReassignments.id));
   if (rows.length === 0) return [];
   const driverIds = Array.from(
     new Set(
@@ -2877,6 +2910,12 @@ export async function getFulfillmentReport() {
 }
 
 // ==================== APP SETTINGS ====================
+export async function getStockLevels(productIds: number[]) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select({ id: storeProducts.id, stockQuantity: storeProducts.stockQuantity }).from(storeProducts).where(inArray(storeProducts.id, productIds));
+}
+
 export async function getAppSetting(key: string) {
   const db = await getDb();
   if (!db) return null;
@@ -4732,7 +4771,7 @@ export async function getTopDrivers() {
 export async function getAllBranches() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(branches).orderBy(desc(branches.isMain), branches.id);
+  return db.select().from(branches).orderBy(desc(branches.isMain), branches.displayOrder, branches.id);
 }
 
 export async function getBranchById(id: number) {
@@ -4763,13 +4802,22 @@ export async function createBranch(data: InsertBranch) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   const result = await db.insert(branches).values(data);
-  return result[0].insertId;
+  const id = result[0].insertId;
+  if (data.isMain) await keepOneMainBranch(id);
+  return id;
+}
+
+/** فرع رئيسي واحد فقط: جعل فرع رئيسياً يلغي ذلك عن البقية. */
+async function keepOneMainBranch(id: number) {
+  const db = await getDb();
+  await db?.update(branches).set({ isMain: false }).where(and(eq(branches.isMain, true), ne(branches.id, id)));
 }
 
 export async function updateBranch(id: number, data: Partial<InsertBranch>) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db.update(branches).set(data).where(eq(branches.id, id));
+  if (data.isMain) await keepOneMainBranch(id);
 }
 
 export async function deleteBranchById(id: number) {
@@ -5170,15 +5218,29 @@ export async function getAllStoreProducts() {
     .orderBy(storeProducts.sortOrder, desc(storeProducts.createdAt));
 }
 
-/** الأصناف المفعلة فقط (لبوابة العملاء) */
+/** الأصناف المفعلة فقط (لبوابة العملاء) — قائمة عامة، لذلك تُحذف منها تكلفة الشراء. */
 export async function getActiveStoreProducts() {
   const db = await getDb();
   if (!db) return [];
-  return db
+  const rows = await db
     .select()
     .from(storeProducts)
     .where(eq(storeProducts.isActive, true))
     .orderBy(storeProducts.sortOrder, desc(storeProducts.createdAt));
+  return rows.map(({ costPrice: _costPrice, unitConversions, ...product }) => ({
+    ...product,
+    unitConversions: withoutUnitCosts(unitConversions),
+  }));
+}
+
+function withoutUnitCosts(unitConversions: string | null) {
+  if (!unitConversions) return null;
+  try {
+    const parsed = JSON.parse(unitConversions) as Array<Record<string, unknown>>;
+    return JSON.stringify(parsed.map(({ cost: _cost, ...conversion }) => conversion));
+  } catch {
+    return null;
+  }
 }
 
 export async function getStoreProductById(id: number) {
@@ -5260,13 +5322,17 @@ export async function createStoreProduct(data: InsertStoreProduct) {
 export type BulkStoreProductImportRow = Pick<InsertStoreProduct,
   "name" | "nameEn" | "productCode" | "barcode" | "category" | "taxCategory" |
   "taxType" | "costPrice" | "price" | "stockQuantity" | "unitLabel" | "isActive"
->;
+> & Partial<Pick<InsertStoreProduct, "unitConversions">>;
 
 /** استيراد أصناف Excel دفعة واحدة. الباركود هو مفتاح التحديث، مع تجنب تكرار الباركود/الرمز داخل الملف. */
 export async function bulkImportStoreProducts(rows: BulkStoreProductImportRow[]) {
   const database = await getDb();
   if (!database) throw new Error("Database not available");
   const existing = await database.select().from(storeProducts);
+  const categoryIds = new Map(
+    (await database.select({ id: storeCategories.id, name: storeCategories.name }).from(storeCategories))
+      .map(category => [category.name.trim(), category.id] as const)
+  );
   const byBarcode = new Map(existing.filter(p => p.barcode).map(p => [p.barcode!.trim(), p]));
   const byProductCode = new Map(existing.filter(p => p.productCode).map(p => [p.productCode!.trim(), p]));
   const seenBarcodes = new Set<string>();
@@ -5293,6 +5359,7 @@ export async function bulkImportStoreProducts(rows: BulkStoreProductImportRow[])
         productCode,
         barcode,
         category: row.category ?? null,
+        categoryId: categoryIds.get(row.category?.trim() ?? "") ?? null,
         taxCategory: row.taxCategory ?? "vat",
         taxType: row.taxType ?? "inclusive",
         costPrice: row.costPrice ?? null,
@@ -5301,7 +5368,8 @@ export async function bulkImportStoreProducts(rows: BulkStoreProductImportRow[])
         unitLabel: row.unitLabel ?? null,
         // الاستيراد يضيف الصنف إلى الإدارة فقط؛ النشر للمتجر قرار إداري صريح.
         isActive: row.isActive ?? false,
-      } as const;
+        ...(row.unitConversions === undefined ? {} : { unitConversions: row.unitConversions }),
+      };
       if (current) {
         await tx.update(storeProducts).set(values).where(eq(storeProducts.id, current.id));
         updated += 1;
@@ -5472,6 +5540,20 @@ export async function getStoreProductsByIds(ids: number[]) {
 }
 
 /** تحديث الأسماء الإنجليزية بعد اجتياز الترجمة والتحقق من النتيجة. */
+export async function updateStoreProductStockDetails(
+  rows: Array<{ id: number; reorderPoint?: number | null; expiryDate?: string | null }>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const changes = rows.filter(row => row.reorderPoint !== undefined || row.expiryDate !== undefined);
+  await db.transaction(async tx => {
+    for (const { id, reorderPoint, expiryDate } of changes) {
+      await tx.update(storeProducts).set({ reorderPoint, expiryDate }).where(eq(storeProducts.id, id));
+    }
+  });
+  return changes.length;
+}
+
 export async function updateStoreProductEnglishNames(updates: Array<{ id: number; nameEn: string }>) {
   const db = await getDb();
   if (!db || updates.length === 0) return 0;
@@ -5524,7 +5606,7 @@ export async function decrementStoreStock(
       if (!product || product.stockQuantity == null) continue;
 
       const unitFactor = Number.isFinite(item.unitFactor) && (item.unitFactor ?? 1) > 0
-        ? Math.round(item.unitFactor ?? 1)
+        ? item.unitFactor ?? 1
         : 1;
       const requestedBaseQuantity = item.qty * unitFactor;
       const quantityBefore = product.stockQuantity;
@@ -5532,7 +5614,7 @@ export async function decrementStoreStock(
         ? requestedBaseQuantity
         : Math.min(requestedBaseQuantity, quantityBefore);
       if (soldQuantity <= 0) continue;
-      const quantityAfter = quantityBefore - soldQuantity;
+      const quantityAfter = Number((quantityBefore - soldQuantity).toFixed(3));
       await tx
         .update(storeProducts)
         .set({ stockQuantity: quantityAfter })
@@ -6144,7 +6226,7 @@ export async function receivePurchaseOrder(
           `الصنف المرتبط بالتوريد غير موجود: ${item.productName}`
         );
       const quantityBefore = product.stockQuantity ?? 0;
-      const quantityAfter = quantityBefore + quantity;
+      const quantityAfter = Number((quantityBefore + quantity).toFixed(3));
       await tx
         .update(storeProducts)
         .set({ stockQuantity: quantityAfter })

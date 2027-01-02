@@ -86,24 +86,35 @@ declare global {
   }
 }
 
-const API_KEY = import.meta.env.VITE_FRONTEND_FORGE_API_KEY;
-const FORGE_BASE_URL =
-  import.meta.env.VITE_FRONTEND_FORGE_API_URL ||
-  "https://forge.butterfly-effect.dev";
-const MAPS_PROXY_URL = `${FORGE_BASE_URL}/v1/maps/proxy`;
+// مفتاح متصفح من Google Cloud؛ قيّده بنطاق الموقع وبواجهات Maps المطلوبة.
+// بدونه تُستخدم خريطة OpenStreetMap المجانية بالواجهة نفسها.
+const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 
-function loadMapScript() {
-  return new Promise(resolve => {
+let mapsLoading: Promise<void> | null = null;
+
+function loadMaps() {
+  mapsLoading ??= (API_KEY ? loadGoogleScript() : import("@/lib/osmMaps").then(({ osmMaps }) => {
+    window.google = { maps: osmMaps } as unknown as typeof google;
+  })).catch((error: unknown) => {
+    mapsLoading = null; // يُعاد التحميل عند فتح الخريطة مرة أخرى
+    throw error;
+  });
+  return mapsLoading;
+}
+
+function loadGoogleScript() {
+  return new Promise<void>((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = `${MAPS_PROXY_URL}/maps/api/js?key=${API_KEY}&v=weekly&libraries=marker,places,geocoding,geometry`;
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${API_KEY}&v=weekly&libraries=marker,places,geocoding,geometry`;
     script.async = true;
     script.crossOrigin = "anonymous";
     script.onload = () => {
-      resolve(null);
+      resolve();
       script.remove(); // Clean up immediately
     };
     script.onerror = () => {
-      console.error("Failed to load Google Maps script");
+      script.remove();
+      reject(new Error("Failed to load Google Maps script"));
     };
     document.head.appendChild(script);
   });
@@ -125,13 +136,9 @@ export function MapView({
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<google.maps.Map | null>(null);
 
-  const init = usePersistFn(async () => {
-    await loadMapScript();
-    if (!mapContainer.current) {
-      console.error("Map container not found");
-      return;
-    }
-    map.current = new window.google.maps.Map(mapContainer.current, {
+  const init = usePersistFn(() => {
+    if (!mapContainer.current || map.current) return;
+    map.current = new window.google!.maps.Map(mapContainer.current, {
       zoom: initialZoom,
       center: initialCenter,
       mapTypeControl: true,
@@ -140,13 +147,21 @@ export function MapView({
       streetViewControl: true,
       mapId: "DEMO_MAP_ID",
     });
-    if (onMapReady) {
-      onMapReady(map.current);
-    }
+    onMapReady?.(map.current);
   });
 
   useEffect(() => {
-    init();
+    let active = true;
+    loadMaps()
+      .then(() => {
+        if (active) init();
+      })
+      .catch((error: unknown) => console.error("Map failed to load", error));
+    return () => {
+      active = false;
+      (map.current as unknown as { destroy?: () => void } | null)?.destroy?.();
+      map.current = null;
+    };
   }, [init]);
 
   return (

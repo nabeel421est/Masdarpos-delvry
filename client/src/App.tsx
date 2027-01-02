@@ -23,6 +23,9 @@ import AdminPOSSettings from "./pages/AdminPOSSettings";
 import AdminDeliveryPayments from "./pages/AdminDeliveryPayments";
 import AdminElectronicPayments from "./pages/AdminElectronicPayments";
 import AdminSubscriptions from "./pages/AdminSubscriptions";
+import AdminBranches from "./pages/AdminBranches";
+import AdminSmartlife from "./pages/AdminSmartlife";
+import AdminErpSection from "./pages/AdminErpSection";
 import AdminTaxes from "./pages/AdminTaxes";
 import AdminRewards from "./pages/AdminRewards";
 import AdminOrders from "./pages/AdminOrders";
@@ -86,6 +89,9 @@ function Router() {
       <Route path="/delivery-payments" component={AdminDeliveryPayments} />
       <Route path="/electronic-payments" component={AdminElectronicPayments} />
       <Route path="/subscriptions" component={AdminSubscriptions} />
+      <Route path="/erp/:key" component={AdminErpSection} />
+      <Route path="/branches" component={AdminBranches} />
+      <Route path="/smartlife" component={AdminSmartlife} />
       <Route path="/taxes" component={AdminTaxes} />
       <Route path="/rewards" component={AdminRewards} />
       <Route path="/supervision" component={AdminSupervision} />

@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "../dbConnection";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router } from "../_core/trpc";
@@ -35,7 +36,7 @@ function translateDomainError(error: unknown): never {
   };
   const mapped = known[message];
   if (mapped) throw new TRPCError(mapped);
-  if (message.includes("Duplicate entry") || message.includes("ER_DUP_ENTRY")) {
+  if (isUniqueViolation(error)) {
     throw new TRPCError({ code: "CONFLICT", message: "القيمة مستخدمة مسبقاً، يرجى اختيار رمز أو معرف مختلف" });
   }
   throw error;

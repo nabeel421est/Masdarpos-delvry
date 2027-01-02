@@ -1,1 +1,0 @@
-ALTER TABLE `orders` ADD `fulfillmentType` enum('delivery','pickup') DEFAULT 'delivery' NOT NULL;

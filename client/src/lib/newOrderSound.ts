@@ -48,3 +48,16 @@ export function playNewOrderTone() {
     playFallbackBeep();
   }
 }
+
+export function stopNewOrderTone() {
+  cachedAudio?.pause();
+}
+
+/** المتصفح لا يسمح بالرنين إلا بعد لمسة؛ تشغيل صامت عند أول لمسة يفتح الباب للتنبيهات التالية. */
+export function unlockNewOrderTone() {
+  if (cachedAudio && !cachedAudio.paused) return;
+  const audio = (cachedAudio ??= new Audio(NEW_ORDER_TONE_URL));
+  audio.preload = "auto";
+  audio.muted = true;
+  audio.play().then(() => audio.pause()).catch(() => {}).finally(() => { audio.muted = false; });
+}

@@ -1,5 +1,6 @@
 // مفتاح تفعيل إشعارات الشاشة الرئيسية (Web Push) — يُستخدم في لوحة الإدارة وبوابة المندوب
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Bell, BellOff, BellRing, Loader2 } from "lucide-react";
@@ -10,11 +11,14 @@ export function PushToggle({
   token,
   enabled = true,
   compact = false,
+  asSwitch = false,
 }: {
   role: "admin" | "driver" | "customer";
   token?: string | null;
   enabled?: boolean;
   compact?: boolean;
+  /** مفتاح تشغيل وإيقاف بدل الزر */
+  asSwitch?: boolean;
 }) {
   const { t } = useLanguage();
   const { status, enable, disable, supported } = usePushNotifications(role, token, enabled);
@@ -41,6 +45,17 @@ export function PushToggle({
     } catch {
       return "default";
     }
+  }
+
+  if (asSwitch) {
+    return (
+      <Switch
+        checked={status === "on"}
+        disabled={status === "loading"}
+        onCheckedChange={handleClick}
+        aria-label={status === "on" ? t("pushToggleOnTitle") : t("pushToggleOffTitle")}
+      />
+    );
   }
 
   const icon =

@@ -1,1 +1,0 @@
-ALTER TABLE `customers` ADD `preferredLanguage` enum('ar','en') DEFAULT 'ar' NOT NULL;

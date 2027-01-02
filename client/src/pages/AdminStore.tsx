@@ -102,6 +102,7 @@ type ProductRow = {
 	  stockQuantity: number | null;
 	  allowDeferredSale: boolean;
 	  reorderPoint: number | null;
+  expiryDate: string | null;
   stockAlertEnabled: boolean;
   outOfStockBehavior: "badge" | "hide";
   costPrice: string | null;
@@ -153,6 +154,7 @@ const emptyForm = {
 	  stockQuantity: "",
 	  allowDeferredSale: true,
 	  reorderPoint: "",
+  expiryDate: "",
   stockAlertEnabled: false,
   outOfStockBehavior: "badge" as "badge" | "hide",
   costPrice: "",
@@ -395,7 +397,7 @@ export default function AdminStore() {
         const parsed = JSON.parse(p.unitConversions) as { barcode?: string; label: string; labelEn?: string | null; factor: number; price?: number | null; cost?: number | null }[];
         unitConversions = Array.isArray(parsed)
           ? parsed
-            .filter((conversion) => typeof conversion?.label === "string" && Number.isInteger(conversion?.factor) && conversion.factor > 0)
+            .filter((conversion) => typeof conversion?.label === "string" && Number.isFinite(conversion?.factor) && conversion.factor > 0)
             .map((conversion) => ({ barcode: conversion.barcode ?? "", label: conversion.label, labelEn: conversion.labelEn ?? "", factor: String(conversion.factor), price: conversion.price == null ? "" : String(conversion.price), cost: conversion.cost == null ? "" : String(conversion.cost) }))
           : [];
       } catch {
@@ -422,6 +424,7 @@ export default function AdminStore() {
 	      stockQuantity: p.stockQuantity != null ? String(p.stockQuantity) : "",
 	      allowDeferredSale: p.allowDeferredSale ?? true,
 	      reorderPoint: p.reorderPoint != null ? String(p.reorderPoint) : "",
+      expiryDate: p.expiryDate ?? "",
       stockAlertEnabled: p.stockAlertEnabled ?? false,
       outOfStockBehavior: p.outOfStockBehavior ?? "badge",
       costPrice: p.costPrice != null ? String(Number(p.costPrice)) : "",
@@ -682,7 +685,7 @@ export default function AdminStore() {
         .filter((conversion) => conversion.barcode.trim() || conversion.label.trim() || conversion.factor.trim())
         .map((conversion) => ({ barcode: conversion.barcode.trim(), label: conversion.label.trim(), factor: Number(conversion.factor), price: Number(conversion.price), cost: Number(conversion.cost) }));
       if (
-        conversions.some((conversion) => !conversion.barcode || !conversion.label || !Number.isInteger(conversion.factor) || conversion.factor < 1 || !Number.isFinite(conversion.price) || conversion.price < 0 || !Number.isFinite(conversion.cost) || conversion.cost < 0) ||
+        conversions.some((conversion) => !conversion.barcode || !conversion.label || !Number.isFinite(conversion.factor) || conversion.factor <= 0 || !Number.isFinite(conversion.price) || conversion.price < 0 || !Number.isFinite(conversion.cost) || conversion.cost < 0) ||
         (conversions.length > 0 && !form.unitLabel.trim())
       ) {
         toast.error(language === "ar" ? "أدخل باركود الوحدة واسمها ومعامل التحويل وسعر البيع وسعر الشراء المستقل." : "Enter the unit barcode, conversion factor, sale price, and purchase cost for every alternate unit.");
@@ -714,7 +717,7 @@ export default function AdminStore() {
       }
     }
     if (step === 3) {
-      if (form.stockQuantity.trim() && (isNaN(Number(form.stockQuantity)) || Number(form.stockQuantity) < 0)) {
+      if (form.stockQuantity.trim() && isNaN(Number(form.stockQuantity))) {
         toast.error(t("storeStockInvalid"));
         return false;
       }
@@ -784,7 +787,7 @@ export default function AdminStore() {
       return;
     }
     const stockQuantity = form.stockQuantity.trim() ? Number(form.stockQuantity) : null;
-    if (stockQuantity != null && (isNaN(stockQuantity) || stockQuantity < 0)) {
+    if (stockQuantity != null && isNaN(stockQuantity)) {
       toast.error(t("storeStockInvalid"));
       return;
     }
@@ -849,7 +852,7 @@ export default function AdminStore() {
       .filter((conversion) => conversion.barcode.trim() || conversion.label.trim() || conversion.factor.trim())
       .map((conversion) => ({ barcode: conversion.barcode.trim(), label: conversion.label.trim(), labelEn: conversion.labelEn.trim() || null, factor: Number(conversion.factor), price: Number(conversion.price), cost: Number(conversion.cost) }));
     if (
-      cleanUnitConversions.some((conversion) => !conversion.barcode || !conversion.label || !Number.isInteger(conversion.factor) || conversion.factor < 1 || !Number.isFinite(conversion.price) || conversion.price < 0 || !Number.isFinite(conversion.cost) || conversion.cost < 0) ||
+      cleanUnitConversions.some((conversion) => !conversion.barcode || !conversion.label || !Number.isFinite(conversion.factor) || conversion.factor <= 0 || !Number.isFinite(conversion.price) || conversion.price < 0 || !Number.isFinite(conversion.cost) || conversion.cost < 0) ||
       (cleanUnitConversions.length > 0 && !form.unitLabel.trim())
     ) {
       toast.error(language === "ar" ? "أدخل باركود الوحدة واسمها ومعامل التحويل وسعر البيع وسعر الشراء المستقل." : "Enter the unit barcode, conversion factor, sale price, and purchase cost for every alternate unit.");
@@ -895,6 +898,7 @@ export default function AdminStore() {
       stockQuantity,
       allowDeferredSale: form.allowDeferredSale,
       reorderPoint,
+      expiryDate: form.expiryDate || null,
       stockAlertEnabled: form.stockAlertEnabled,
       outOfStockBehavior: form.outOfStockBehavior,
       costPrice,
@@ -1458,7 +1462,7 @@ export default function AdminStore() {
                           <Label className="text-cyan-950">{language === "ar" ? "معاملات تحويل الوحدات" : "Unit conversion factors"}</Label>
                           <p className="mt-1 text-[11px] leading-relaxed text-cyan-800/75">{language === "ar" ? "لكل وحدة بديلة أدخل باركودها واسمها وعدد وحدات البيع الأساسية التي تمثلها، مثل كرتون = 12 حبة." : "For each alternate unit, enter its barcode, name, and the number of base sale units it represents, e.g. carton = 12 pieces."}</p>
                         </div>
-                        {form.unitConversions.length < 6 && <Button type="button" size="sm" variant="outline" className="border-cyan-300 bg-white text-cyan-800 hover:bg-cyan-100" onClick={() => setForm((value) => ({ ...value, unitConversions: [...value.unitConversions, { barcode: "", label: "", labelEn: "", factor: "", price: "", cost: "" }] }))}><Plus className="h-4 w-4" />{language === "ar" ? "إضافة وحدة" : "Add unit"}</Button>}
+                        {form.unitConversions.length < 20 && <Button type="button" size="sm" variant="outline" className="border-cyan-300 bg-white text-cyan-800 hover:bg-cyan-100" onClick={() => setForm((value) => ({ ...value, unitConversions: [...value.unitConversions, { barcode: "", label: "", labelEn: "", factor: "", price: "", cost: "" }] }))}><Plus className="h-4 w-4" />{language === "ar" ? "إضافة وحدة" : "Add unit"}</Button>}
                       </div>
                       {form.unitConversions.length > 0 ? (
                         <div className="mt-4 space-y-2">
@@ -1484,7 +1488,7 @@ export default function AdminStore() {
                                   setForm((current) => current.unitConversions[index]?.labelEn.trim() === sourceText && !unitTranslationEditedRef.current[index] ? { ...current, unitConversions: current.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, label: translation } : item) } : current);
                                 });
                               }} placeholder={language === "ar" ? "مثال: Carton" : "e.g. Carton"} />
-                              <Input type="number" min="1" step="1" dir="ltr" value={conversion.factor} onChange={(event) => setForm((value) => ({ ...value, unitConversions: value.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, factor: event.target.value } : item) }))} placeholder="12" />
+                              <Input type="number" min="0.001" step="any" dir="ltr" value={conversion.factor} onChange={(event) => setForm((value) => ({ ...value, unitConversions: value.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, factor: event.target.value } : item) }))} placeholder="12" />
                               <Input type="number" min="0" step="0.001" dir="ltr" value={conversion.price} onChange={(event) => setForm((value) => ({ ...value, unitConversions: value.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, price: event.target.value } : item) }))} placeholder="0.000" />
                               <Input type="number" min="0" step="0.001" dir="ltr" value={conversion.cost} onChange={(event) => setForm((value) => ({ ...value, unitConversions: value.unitConversions.map((item, itemIndex) => itemIndex === index ? { ...item, cost: event.target.value } : item) }))} placeholder="0.000" />
                               <Button type="button" size="icon" variant="ghost" className="text-rose-600 hover:bg-rose-50 hover:text-rose-700" onClick={() => setForm((value) => ({ ...value, unitConversions: value.unitConversions.filter((_, itemIndex) => itemIndex !== index) }))} aria-label={language === "ar" ? "حذف وحدة بديلة" : "Remove alternate unit"}><Trash2 className="h-4 w-4" /></Button>
@@ -1579,13 +1583,14 @@ export default function AdminStore() {
 
                 {wizardStep === 3 && (
                   <div className="grid gap-4 sm:grid-cols-2">
-	                    <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4"><Label className="text-emerald-900">{t("storeStockQuantity")}</Label><Input type="number" min="0" dir="ltr" value={form.stockQuantity} onChange={(event) => setForm((value) => ({ ...value, stockQuantity: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] text-emerald-800/70">{t("storeStockHint")}</p></div>
+	                    <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4"><Label className="text-emerald-900">{t("storeStockQuantity")}</Label><Input type="number" step="any" dir="ltr" value={form.stockQuantity} onChange={(event) => setForm((value) => ({ ...value, stockQuantity: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] text-emerald-800/70">{t("storeStockHint")}</p></div>
 	                    <div className="flex items-center justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50/70 p-4"><div><Label className="text-rose-900">{t("storeAllowDeferredSale")}</Label><p className="mt-1 max-w-xs text-[11px] leading-relaxed text-rose-800/70">{t("storeAllowDeferredSaleHint")}</p></div><Switch checked={form.allowDeferredSale} onCheckedChange={(value) => setForm((current) => ({ ...current, allowDeferredSale: value }))} /></div>
                     <div className={`rounded-2xl border p-4 ${hasSalePrice ? "border-sky-200 bg-sky-50/60" : "border-slate-200 bg-slate-50 opacity-60"}`}><Label className={hasSalePrice ? "text-sky-900" : "text-muted-foreground"}>{t("storeMaxPerOrder")}</Label><Input type="number" min="1" dir="ltr" disabled={!hasSalePrice} value={form.maxPerOrder} onChange={(event) => setForm((value) => ({ ...value, maxPerOrder: event.target.value }))} placeholder={t("storeStockUnlimitedPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] text-muted-foreground">{hasSalePrice ? t("storeMaxPerOrderHint") : t("storeSaleFieldsDisabledHint")}</p></div>
                     <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4"><Label className="text-amber-900">{t("storeReorderPoint")}</Label><Input type="number" min="0" dir="ltr" value={form.reorderPoint} onChange={(event) => setForm((value) => ({ ...value, reorderPoint: event.target.value }))} placeholder={t("storeReorderPointPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] leading-relaxed text-amber-800/70">{t("storeStockAlertHint")}</p></div>
                     <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4"><Label className="text-indigo-900">{t("storePurchaseQuantity")}</Label><Input type="number" min="1" dir="ltr" value={form.reorderQuantity} onChange={(event) => setForm((value) => ({ ...value, reorderQuantity: event.target.value }))} placeholder={t("storePurchaseQuantityPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] leading-relaxed text-indigo-800/70">{t("storePurchaseQuantityHint")}</p></div>
                     <div className="rounded-2xl border border-cyan-200 bg-cyan-50/70 p-4"><Label className="text-cyan-900">{t("storePurchaseUnit")}</Label><Input value={form.purchaseUnitLabel} onChange={(event) => setForm((value) => ({ ...value, purchaseUnitLabel: event.target.value }))} placeholder={t("storePurchaseUnitPh")} className="mt-2 h-12" /><p className="mt-2 text-[11px] leading-relaxed text-cyan-800/70">{t("storePurchaseUnitHint")}</p></div>
                     <div className="flex items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4"><div><Label className="text-amber-950">{t("storeStockAlertEnabled")}</Label><p className="mt-1 max-w-xs text-[11px] leading-relaxed text-amber-800/70">{t("storeStockAlertHint")}</p></div><Switch checked={form.stockAlertEnabled} onCheckedChange={(value) => setForm((current) => ({ ...current, stockAlertEnabled: value }))} /></div>
+                    <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 sm:col-span-2"><Label htmlFor="product-expiry-date">{language === "ar" ? "تاريخ انتهاء الصلاحية" : "Expiry date"}</Label><Input id="product-expiry-date" type="date" dir="ltr" value={form.expiryDate} onChange={(event) => setForm((value) => ({ ...value, expiryDate: event.target.value }))} className="h-12" /></div>
                     <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 sm:col-span-2"><Label>{t("storeOutOfStockBehavior")}</Label><Select value={form.outOfStockBehavior} onValueChange={(value) => setForm((current) => ({ ...current, outOfStockBehavior: value as "badge" | "hide" }))}><SelectTrigger className="h-11"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="badge">{t("storeOobBadge")}</SelectItem><SelectItem value="hide">{t("storeOobHide")}</SelectItem></SelectContent></Select><p className="text-[11px] text-muted-foreground">{t("storeStockHint")}</p></div>
                   </div>
                 )}
@@ -1772,8 +1777,8 @@ export default function AdminStore() {
                   <TableBody>
                     {paginatedProducts.map((p) => {
                       const productTypeLabel = p.productType === "bundle" ? t("storeProductTypeBundle") : p.productType === "manufactured" ? t("storeProductTypeManufactured") : p.productType === "digital" ? t("storeProductTypeDigital") : p.productType === "service" ? t("storeProductTypeService") : t("storeProductTypeStandard");
-                      const stockLabel = p.stockQuantity == null ? t("storeUnlimitedStock") : p.stockQuantity === 0 ? t("storeOutOfStock") : t("storeStockLeft").replace("{count}", String(p.stockQuantity));
-                      const stockClass = p.stockQuantity === 0 ? "border-rose-200 bg-rose-50 text-rose-700" : p.stockQuantity != null && p.reorderPoint != null && p.stockQuantity <= p.reorderPoint ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-700";
+                      const stockLabel = p.stockQuantity == null ? t("storeUnlimitedStock") : p.stockQuantity <= 0 ? t("storeOutOfStock") : t("storeStockLeft").replace("{count}", String(p.stockQuantity));
+                      const stockClass = p.stockQuantity != null && p.stockQuantity <= 0 ? "border-rose-200 bg-rose-50 text-rose-700" : p.stockQuantity != null && p.reorderPoint != null && p.stockQuantity <= p.reorderPoint ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-700";
                       return (
                         <TableRow key={p.id} className={`border-slate-100 transition-colors ${!p.isActive ? "bg-slate-50/60 hover:bg-slate-100/70" : "hover:bg-sky-50/60"}`}>
                           <TableCell className="py-3">
@@ -1792,6 +1797,9 @@ export default function AdminStore() {
                               <Badge variant="outline" className="h-5 border-indigo-200 bg-indigo-50 px-1.5 text-[10px] text-indigo-700">
                                 {p.taxType === "exclusive" ? (language === "ar" ? "باستثناء" : "Exclusive") : p.taxType === "exempt" ? (language === "ar" ? "معفي" : "Exempt") : (language === "ar" ? "شامل" : "Inclusive")}
                               </Badge>
+                              {p.expiryDate && <Badge variant="outline" className={`h-5 px-1.5 text-[10px] ${p.expiryDate < new Date().toISOString().slice(0, 10) ? "border-rose-200 bg-rose-50 text-rose-700" : "border-slate-200 bg-slate-50 text-slate-600"}`}>
+                                {p.expiryDate < new Date().toISOString().slice(0, 10) ? (language === "ar" ? "انتهى" : "Expired") : (language === "ar" ? "ينتهي" : "Expires")} <span dir="ltr" className="ms-1">{p.expiryDate}</span>
+                              </Badge>}
                             </div>
                           </TableCell>
                           <TableCell className="py-3"><span dir="ltr" className="inline-flex items-center gap-1 font-mono text-xs text-slate-600"><Barcode className="h-3.5 w-3.5 text-sky-500" />{p.barcode ?? t("storeNoBarcode")}</span></TableCell>
@@ -2074,7 +2082,7 @@ export default function AdminStore() {
                 <Label>{t("storeStockQuantity")}</Label>
                 <Input
                   type="number"
-                  min="0"
+                  step="any"
                   dir="ltr"
                   value={form.stockQuantity}
                   onChange={(e) => setForm((f) => ({ ...f, stockQuantity: e.target.value }))}

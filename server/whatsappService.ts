@@ -272,6 +272,17 @@ export function isWhatsAppConfigured(): boolean {
 }
 
 /**
+ * True only where the host says it cannot run WhatsApp
+ * (WHATSAPP_LOCAL_ENABLED=false) and no external service is set. A missing
+ * setting or a dropped connection does not count, so phone checks stay on.
+ */
+export function isWhatsAppTurnedOff(): boolean {
+  return (
+    process.env.WHATSAPP_LOCAL_ENABLED === "false" && !isWhatsAppConfigured()
+  );
+}
+
+/**
  * Keeps the WhatsApp session self-healing on Reserved Hosting. The external
  * service owns the Baileys socket; this supervisor only probes health and asks
  * it to reconnect after a transient disconnect. It never deletes credentials

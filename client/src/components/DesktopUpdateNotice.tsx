@@ -53,9 +53,9 @@ function formatBytes(bytes?: number) {
 }
 
 const manualUpdateLinks = [
-  { version: "1.0.41", url: "https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.41-x64_dc3e2056.exe" },
-  { version: "1.0.12", url: "https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.12_b61ed931.exe" },
-  { version: "1.0.11", url: "https://delivdash-fptcqsw5.manus.space/manus-storage/Masdar-MPos-Setup-1.0.11_4ba18ef1.exe" },
+  { version: "1.0.41", url: "/manus-storage/Masdar-MPos-Setup-1.0.41-x64_dc3e2056.exe" },
+  { version: "1.0.12", url: "/manus-storage/Masdar-MPos-Setup-1.0.12_b61ed931.exe" },
+  { version: "1.0.11", url: "/manus-storage/Masdar-MPos-Setup-1.0.11_4ba18ef1.exe" },
 ];
 
 export default function DesktopUpdateNotice() {

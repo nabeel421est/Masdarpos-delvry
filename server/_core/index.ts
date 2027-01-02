@@ -1,8 +1,16 @@
 import "dotenv/config";
+import { startInternalScheduler } from "../internalScheduler";
+import { startSmartlifeSync } from "../smartlife/sync";
+import { startDriverAlerts } from "../driverOrderAlerts";
+import compression from "compression";
 import express from "express";
 import { createServer } from "http";
+import { monitorEventLoopDelay } from "node:perf_hooks";
+import fs from "node:fs";
 import net from "net";
+import path from "node:path";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
+import { registerGithubLoginRoutes } from "../githubLogin";
 import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
@@ -21,6 +29,7 @@ import * as db from "../db";
 import { registerUpdateManifestRoute } from "../updateManifest";
 import { registerExternalApiRoutes } from "../externalApi";
 import { registerMcpRoutes } from "../mcpServer";
+import { registerUpdateCheckRoute } from "../updateCheck";
 import { startWhatsAppConnectionSupervisor } from "../whatsappService";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -50,6 +59,7 @@ async function startServer() {
   app.disable("x-powered-by");
   app.use((_req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader(
       "Permissions-Policy",
@@ -64,10 +74,31 @@ async function startServer() {
     next();
   });
 
-  // Unauthenticated readiness endpoint used by the published container.
+  // The cashier loads the whole catalogue (about 5 MB of JSON for 5,000 products).
+  app.use(compression());
+
+  // Unauthenticated readiness endpoint. The version is the commit that the
+  // package was built from, read at startup, so an updater can tell whether
+  // the new code is the one that is running.
+  const versionFile = path.resolve(import.meta.dirname, "..", "version.txt");
+  const version = fs.existsSync(versionFile)
+    ? fs.readFileSync(versionFile, "utf8").trim()
+    : undefined;
+  // Longest time that other work, or the host, held up every request in the last minute.
+  const delay = monitorEventLoopDelay({ resolution: 20 });
+  delay.enable();
+  let lastMinuteMs = 0;
+  setInterval(() => {
+    lastMinuteMs = Math.round(delay.max / 1e6);
+    delay.reset();
+  }, 60_000).unref();
   app.get("/healthz", (_req, res) => {
-    res.status(200).json({ ok: true });
+    res.setHeader("Cache-Control", "no-store");
+    // Uptime and memory show whether the host keeps restarting the program.
+    res.status(200).json({ ok: true, version, pid: process.pid, uptime: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / 1048576), cpuSeconds: Math.round(process.cpuUsage().user / 1e6 + process.cpuUsage().system / 1e6), slowestMs: { thisMinute: Math.round(delay.max / 1e6), lastMinute: lastMinuteMs } });
   });
+
+  registerUpdateCheckRoute(app);
 
   // Tap must receive a limited raw JSON body before the broader application parser.
   app.post(
@@ -107,6 +138,7 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   registerStorageProxy(app);
   registerOAuthRoutes(app);
+  registerGithubLoginRoutes(app);
   // manifest وأيقونة تثبيت ديناميكية (الشعار المخصص) — قبل Vite/static
   registerPwaRoutes(app);
   // صور شاشة البداية لأجهزة iOS (apple-touch-startup-image) — قبل Vite/static
@@ -134,7 +166,11 @@ async function startServer() {
   }
 
   const preferredPort = parseInt(process.env.PORT || "3000");
-  const port = await findAvailablePort(preferredPort);
+  // في الإنتاج يحدد المستضيف المنفذ، فلا ننتقل إلى منفذ آخر بصمت.
+  const port =
+    process.env.NODE_ENV === "production"
+      ? preferredPort
+      : await findAvailablePort(preferredPort);
 
   if (port !== preferredPort) {
     console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
@@ -145,6 +181,9 @@ async function startServer() {
     // Reserved Hosting process is persistent; keep the WhatsApp session
     // self-healing even when no administrator page is open.
     startWhatsAppConnectionSupervisor();
+    startInternalScheduler();
+    startSmartlifeSync();
+    startDriverAlerts();
   });
 }
 

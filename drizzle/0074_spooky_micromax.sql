@@ -1,1 +1,0 @@
-ALTER TABLE `reward_programs` ADD `earningUnitAmount` decimal(10,3) DEFAULT '1.000' NOT NULL;

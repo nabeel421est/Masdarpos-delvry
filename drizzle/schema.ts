@@ -1,6 +1,7 @@
 import {
   bigint,
   boolean,
+  date,
   decimal,
   index,
   int,
@@ -74,6 +75,15 @@ export const branches = mysqlTable("branches", {
   lng: decimal("lng", { precision: 10, scale: 7 }),
   phone: varchar("phone", { length: 20 }),
   isMain: boolean("isMain").default(false).notNull(),
+  code: varchar("code", { length: 20 }),
+  email: varchar("email", { length: 150 }),
+  commercialRegistration: varchar("commercialRegistration", { length: 40 }),
+  isActive: boolean("isActive").default(true).notNull(),
+  canSell: boolean("canSell").default(true).notNull(),
+  isPos: boolean("isPos").default(true).notNull(),
+  displayOrder: int("displayOrder").default(0).notNull(),
+  // بقية إعدادات الفرع بصيغة JSON (shared/branches.ts)
+  details: text("details"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -496,6 +506,27 @@ export const ratings = mysqlTable("ratings", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+/** سجلات أقسام النظام الإداري المعرّفة في shared/erpSections.ts؛ الحقول نفسها في data بصيغة JSON. */
+export const erpRecords = mysqlTable("erp_records", {
+  id: int("id").autoincrement().primaryKey(),
+  section: varchar("section", { length: 60 }).notNull(),
+  reference: varchar("reference", { length: 60 }).notNull(),
+  title: varchar("title", { length: 255 }).default("").notNull(),
+  status: varchar("status", { length: 40 }),
+  recordDate: date("recordDate", { mode: "string" }),
+  amount: decimal("amount", { precision: 14, scale: 3 }),
+  data: text("data").notNull(),
+  /** وقت ترحيل الكميات إلى المخزون؛ المستند المرحّل لا يُعدّل ولا يُحذف. */
+  appliedAt: timestamp("appliedAt"),
+  createdByAdminId: int("createdByAdminId"),
+  updatedByAdminId: int("updatedByAdminId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => [
+  uniqueIndex("erp_records_section_reference").on(table.section, table.reference),
+  index("erp_records_section_date").on(table.section, table.recordDate),
+]);
+
 // جدول إعدادات التطبيق (key/value) — يُستخدم لبيانات المحل وغيرها
 export const appSettings = mysqlTable("appSettings", {
   id: int("id").autoincrement().primaryKey(),
@@ -748,6 +779,8 @@ export const pushSubscriptions = mysqlTable("push_subscriptions", {
   p256dh: varchar("p256dh", { length: 255 }).notNull(),
   auth: varchar("auth", { length: 255 }).notNull(),
   userAgent: varchar("userAgent", { length: 400 }),
+  /** آخر مرة أكّد فيها الهاتف نفسه أنه عرض إشعاراً، لا مجرد قبول Apple أو Google له. */
+  lastShownAt: timestamp("lastShownAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
@@ -893,7 +926,7 @@ export const storeProducts = mysqlTable("store_products", {
   /** الحد الأقصى للكمية المسموح بطلبها في الطلب الواحد (NULL = بلا حد) — لمنع استنزاف العرض */
   maxPerOrder: int("maxPerOrder"),
 	/** كمية المخزون المتاحة (NULL = غير محدود) */
-	stockQuantity: int("stockQuantity"),
+	stockQuantity: decimal("stockQuantity", { precision: 14, scale: 3, mode: "number" }),
 	/** السماح باستخدام الصنف في البيع الآجل */
 	allowDeferredSale: boolean("allowDeferredSale").default(true).notNull(),
   /** حد إعادة الطلب والتنبيه عند بلوغه (اختياري) */
@@ -910,6 +943,8 @@ export const storeProducts = mysqlTable("store_products", {
   purchaseUnitLabel: varchar("purchaseUnitLabel", { length: 40 }),
   /** كمية التوريد المقترحة تلقائياً عند بلوغ حد إعادة الطلب */
   reorderQuantity: int("reorderQuantity"),
+  /** تاريخ انتهاء صلاحية الصنف (اختياري) بصيغة YYYY-MM-DD */
+  expiryDate: date("expiryDate", { mode: "string" }),
   /** معاملات الوحدات البديلة نسبةً إلى وحدة البيع الأساسية — JSON: [{label, factor}] مثل كرتون = 12 حبة */
   unitConversions: text("unitConversions"),
   /** رقم الباركود (اختياري) */
@@ -978,9 +1013,10 @@ export const inventoryMovements = mysqlTable("inventory_movements", {
     "stock_count",
     "return",
   ]).notNull(),
-  quantity: int("quantity").notNull(),
-  quantityBefore: int("quantityBefore").notNull(),
-  quantityAfter: int("quantityAfter").notNull(),
+  // ثلاث خانات عشرية لأن أصناف الوزن تباع بأجزاء الكيلو.
+  quantity: decimal("quantity", { precision: 14, scale: 3, mode: "number" }).notNull(),
+  quantityBefore: decimal("quantityBefore", { precision: 14, scale: 3, mode: "number" }).notNull(),
+  quantityAfter: decimal("quantityAfter", { precision: 14, scale: 3, mode: "number" }).notNull(),
   referenceType: varchar("referenceType", { length: 40 }),
   referenceId: int("referenceId"),
   note: varchar("note", { length: 500 }),
@@ -1425,6 +1461,59 @@ export const mcpWriteRequests = mysqlTable("mcp_write_requests", {
 }));
 export type McpWriteRequest = typeof mcpWriteRequests.$inferSelect;
 export type InsertMcpWriteRequest = typeof mcpWriteRequests.$inferInsert;
+
+/** الربط مع Smartlife: مقابلة أصنافنا وعملائنا بأرقامهم هناك. */
+export const smartlifeLinks = mysqlTable("smartlife_links", {
+  id: int("id").autoincrement().primaryKey(),
+  kind: mysqlEnum("kind", ["product", "customer"]).notNull(),
+  localId: int("localId").notNull(),
+  remoteId: varchar("remoteId", { length: 32 }).notNull(),
+  remoteCode: varchar("remoteCode", { length: 128 }),
+  remoteUnit: varchar("remoteUnit", { length: 32 }),
+}, table => ({
+  localUnique: uniqueIndex("smartlife_links_local_unique").on(table.kind, table.localId),
+  remoteIdx: index("smartlife_links_remote_idx").on(table.kind, table.remoteId),
+}));
+
+/** طابور الإرسال إلى Smartlife؛ refKey يمنع إدراج الفاتورة نفسها مرتين. */
+export const smartlifeOutbox = mysqlTable("smartlife_outbox", {
+  id: int("id").autoincrement().primaryKey(),
+  kind: mysqlEnum("kind", ["sale", "return", "payment"]).notNull(),
+  refKey: varchar("refKey", { length: 64 }).notNull().unique(),
+  saleId: int("saleId"),
+  customerId: int("customerId"),
+  reference: varchar("reference", { length: 64 }).notNull(),
+  amount: decimal("amount", { precision: 12, scale: 3 }).notNull(),
+  payloadJson: text("payloadJson").notNull(),
+  status: mysqlEnum("status", ["pending", "sending", "sent", "failed", "skipped"]).default("pending").notNull(),
+  attempts: int("attempts").default(0).notNull(),
+  nextAttemptAt: bigint("nextAttemptAt", { mode: "number" }).default(0).notNull(),
+  claimedAt: bigint("claimedAt", { mode: "number" }).default(0).notNull(),
+  sentAt: bigint("sentAt", { mode: "number" }),
+  remoteId: varchar("remoteId", { length: 32 }),
+  lastError: varchar("lastError", { length: 500 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  statusIdx: index("smartlife_outbox_status_idx").on(table.status, table.nextAttemptAt),
+  saleIdx: index("smartlife_outbox_sale_idx").on(table.saleId),
+}));
+
+/** نسخة من فواتير Smartlife للعرض، ولمعرفة ما تغيّر منها. */
+export const smartlifeSales = mysqlTable("smartlife_sales", {
+  remoteId: varchar("remoteId", { length: 32 }).primaryKey(),
+  referenceNo: varchar("referenceNo", { length: 64 }),
+  saleDate: varchar("saleDate", { length: 19 }).notNull(),
+  customerRemoteId: varchar("customerRemoteId", { length: 32 }),
+  customerName: varchar("customerName", { length: 255 }),
+  total: decimal("total", { precision: 14, scale: 3 }).notNull(),
+  paid: decimal("paid", { precision: 14, scale: 3 }).default("0.000").notNull(),
+  saleStatus: varchar("saleStatus", { length: 32 }),
+  paymentStatus: varchar("paymentStatus", { length: 32 }),
+  itemsJson: text("itemsJson").notNull(),
+  fromMasdar: boolean("fromMasdar").default(false).notNull(),
+}, table => ({
+  dateIdx: index("smartlife_sales_date_idx").on(table.saleDate),
+}));
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;

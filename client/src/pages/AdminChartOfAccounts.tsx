@@ -1,3 +1,4 @@
+import { trpc } from "@/lib/trpc";
 import AdminLayout from "@/components/AdminLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -93,6 +94,7 @@ export default function AdminChartOfAccounts() {
   const isArabic = language === "ar";
   const [search, setSearch] = useState("");
   const [branch, setBranch] = useState("all");
+  const { data: branchList = [] } = trpc.branches.list.useQuery();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -193,7 +195,7 @@ export default function AdminChartOfAccounts() {
         <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-col gap-4 border-b border-slate-100 p-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={() => showActionNotice("create")} className="bg-sky-600 text-white hover:bg-sky-700">
+              <Button type="button" size="sm" onClick={() => navigate("/erp/accounts")} className="bg-sky-600 text-white hover:bg-sky-700">
                 <Plus className="me-1.5 h-4 w-4" />{isArabic ? "إضافة حساب" : "Add account"}
               </Button>
               <Button type="button" size="sm" variant="outline" onClick={() => showActionNotice("print")}>
@@ -217,7 +219,7 @@ export default function AdminChartOfAccounts() {
                   <SelectTrigger id="account-branch"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">{isArabic ? "كل الفروع" : "All branches"}</SelectItem>
-                    <SelectItem value="main">{isArabic ? "الفرع الرئيسي" : "Main branch"}</SelectItem>
+                    {branchList.map((item) => <SelectItem key={item.id} value={item.name}>{item.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -227,7 +229,7 @@ export default function AdminChartOfAccounts() {
           <div className="p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-100 bg-[linear-gradient(120deg,#f0f9ff_0%,#ffffff_75%)] p-3">
               <div className="flex items-center gap-2 text-sm font-semibold text-sky-900"><ListTree className="h-4 w-4 text-sky-600" />{isArabic ? "هيكل الحسابات" : "Account hierarchy"}</div>
-              <div className="flex items-center gap-2 text-xs text-slate-500"><Tags className="h-3.5 w-3.5" />{isArabic ? "الفرع:" : "Branch:"} {branch === "all" ? (isArabic ? "كل الفروع" : "All branches") : (isArabic ? "الفرع الرئيسي" : "Main branch")}</div>
+              <div className="flex items-center gap-2 text-xs text-slate-500"><Tags className="h-3.5 w-3.5" />{isArabic ? "الفرع:" : "Branch:"} {branch === "all" ? (isArabic ? "كل الفروع" : "All branches") : branch}</div>
             </div>
             {visibleNodes.length ? (
               <ul className="space-y-1.5" aria-label={isArabic ? "شجرة الحسابات" : "Chart of accounts"}>{visibleNodes.map((node) => renderNode(node))}</ul>

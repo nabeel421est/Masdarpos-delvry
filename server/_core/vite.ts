@@ -1,10 +1,10 @@
+import { hashedAssets } from "./staticAssets";
 import express, { type Express } from "express";
 import fs from "fs";
 import { type Server } from "http";
 import { nanoid } from "nanoid";
 import path from "path";
-import { createServer as createViteServer } from "vite";
-import viteConfig from "../../vite.config";
+import { portalFromPath } from "@shared/portalPaths";
 import { PORTALS, manifestPathForPortal, iconPathForPortal } from "../pwaManifest";
 import {
   IOS_SPLASH_SIZES,
@@ -21,26 +21,7 @@ import {
 // الجذري لمشكلة فتح الاختصار على صفحة الهبوط: المتصفح يقرأ manifest عند أول
 // تحميل للصفحة قبل تنفيذ أي جافاسكريبت، لذا يجب أن يكون الرابط صحيحاً في
 // الاستجابة الأولى من الخادم وليس عبر تحديث لاحق في الواجهة.
-export function portalFromRequestPath(reqPath: string): string | null {
-  if (reqPath === "/customer" || reqPath.startsWith("/customer/")) return "customer";
-  if (reqPath === "/driver" || reqPath.startsWith("/driver/")) return "driver";
-  if (reqPath === "/masdar-pos" || reqPath.startsWith("/masdar-pos/")) return "masdarpos";
-  const adminPrefixes = [
-    "/admin",
-    "/dashboard",
-    "/orders",
-    "/drivers",
-    "/customers",
-    "/reports",
-    "/settings",
-    "/supervisor",
-  ];
-  if (
-    adminPrefixes.some((p) => reqPath === p || reqPath.startsWith(`${p}/`))
-  )
-    return "admin";
-  return null;
-}
+export const portalFromRequestPath = portalFromPath;
 
 /**
  * وسوم شاشة بداية iOS: صورة مطابقة لمقاس كل جهاز (طولي/عرضي).
@@ -93,10 +74,10 @@ export function injectPortalManifest(
       /<style id="portal-boot-bg">[\s\S]*?<\/style>/,
       `<style id="portal-boot-bg">html,body,#root{background:${splashBg};}</style>`,
     );
-    // شريط الحالة: فاتح على الألوان الداكنة والعكس
+    // شريط الحالة: فاتح على الألوان الداكنة والعكس، وأسود فوق شاشة الكاشير كما في تصميمها
     out = out.replace(
       /<meta name="apple-mobile-web-app-status-bar-style" content="[^"]*" \/>/,
-      `<meta name="apple-mobile-web-app-status-bar-style" content="${statusBarStyleForColor(splashColor)}" />`,
+      `<meta name="apple-mobile-web-app-status-bar-style" content="${portal === "masdarpos" ? "black" : statusBarStyleForColor(splashColor)}" />`,
     );
     // صور شاشة البداية لأجهزة iOS
     if ((PORTAL_SPLASH_KEYS as readonly string[]).includes(portal)) {
@@ -134,9 +115,10 @@ export async function setupVite(app: Express, server: Server) {
     allowedHosts: true as const,
   };
 
+  // vite أداة تطوير؛ لا نحمّلها في الإنتاج حتى لا يحتاجها خادم التشغيل.
+  const { createServer: createViteServer } = await import("vite");
   const vite = await createViteServer({
-    ...viteConfig,
-    configFile: false,
+    configFile: path.resolve(import.meta.dirname, "../..", "vite.config.ts"),
     server: serverOptions,
     appType: "custom",
   });
@@ -181,6 +163,7 @@ export function serveStatic(app: Express) {
     );
   }
 
+  app.use(hashedAssets(distPath));
   app.use(express.static(distPath));
 
   // fall through to index.html if the file doesn't exist

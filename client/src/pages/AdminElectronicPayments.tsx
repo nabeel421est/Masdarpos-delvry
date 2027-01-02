@@ -92,7 +92,7 @@ const DEFAULT_PROVIDERS: Provider[] = [
     mode: "test",
     merchantId: "",
     publicKey: "",
-    callbackUrl: "https://delivdash-fptcqsw5.manus.space/api/tap/webhook",
+    callbackUrl: `${window.location.origin}/api/tap/webhook`,
   },
   {
     code: "myfatoorah",

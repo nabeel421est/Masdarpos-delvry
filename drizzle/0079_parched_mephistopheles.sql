@@ -1,1 +1,0 @@
-ALTER TABLE `store_products` MODIFY COLUMN `isActive` boolean NOT NULL DEFAULT false;

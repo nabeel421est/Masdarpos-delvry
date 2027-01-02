@@ -1,3 +1,6 @@
+import { kickDriverAlerts } from "./driverOrderAlerts";
+import { getRegisterReport } from "./posRegisterReport";
+import { PUBLIC_APP_URL } from "./publicUrl";
 import { TRPCError } from "@trpc/server";
 import { createHash } from "node:crypto";
 import * as bcrypt from "bcryptjs";
@@ -11,6 +14,7 @@ import {
   round3,
 } from "../shared/storePricing";
 import { getSessionCookieOptions } from "./_core/cookies";
+import { isGithubLoginEnabled } from "./githubLogin";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, t } from "./_core/trpc";
 import * as db from "./db";
@@ -19,6 +23,10 @@ import * as push from "./push";
 import * as scheduled from "./scheduledBroadcasts";
 import { storagePut } from "./storage";
 import { storeRouter } from "./routers/store";
+import { assertBranchAllows, branchesRouter } from "./routers/branches";
+import { erpRouter } from "./routers/erp";
+import { smartlifeRouter } from "./routers/smartlife";
+import { kickSmartlife } from "./smartlife/sync";
 import { subscriptionsRouter } from "./routers/subscriptions";
 import { integrationRouter } from "./routers/integration";
 import {
@@ -64,8 +72,9 @@ import {
   setCouponCardTheme,
 } from "./couponCardTheme";
 import { calculateClassifiedTax } from "./services/taxEngine";
-import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getAvailableRewardRedemptionByCode, getCustomerRewards, listRewardEarningTiers, listRewardTiers, migrateHistoricalCumulativeRewardPoints, redeemCustomerReward, replaceRewardEarningTiers, replaceRewardTiers } from "./rewards";
+import { awardRewardPoints, consumeRewardRedemption, getAvailableRewardRedemption, getAvailableRewardRedemptionByCode, getCustomerRewards, importRewardBalances, listRewardEarningTiers, listRewardTiers, migrateHistoricalCumulativeRewardPoints, redeemCustomerReward, replaceRewardEarningTiers, replaceRewardTiers } from "./rewards";
 import { createRewardProgram, listRewardLedger, listRewardPrograms, listRewardRedemptions, updateRewardProgram } from "./rewardsAdmin";
+import { getSalePolicy } from "./erp";
 
 function supportsDecimalQuantity(unitLabel: string | null | undefined) {
   const unit = (unitLabel ?? "").trim().toLocaleLowerCase();
@@ -315,7 +324,14 @@ const posRouter = router({
     );
   }),
   /** يجمع مرجع المنتجات والعملاء تحت صلاحية POS حتى لا تفشل الشاشة بسبب صلاحية راوتر فرعي. */
-  referenceData: adminSessionProcedure.query(async () => db.getMposReferenceData()),
+  referenceData: adminSessionProcedure.query(async () => {
+    const [data, policy] = await Promise.all([db.getMposReferenceData(), getSalePolicy()]);
+    return { ...data, searchLimit: policy.searchLimit };
+  }),
+  /** الرصيد الحالي لأصناف الفاتورة المفتوحة فقط، دون تنزيل القائمة كاملة. */
+  stockLevels: adminSessionProcedure
+    .input(z.object({ productIds: z.array(z.number().int().positive()).min(1).max(300) }))
+    .query(({ input }) => db.getStockLevels(input.productIds)),
   /** تحقق كلمة مرور المدير قبل تنفيذ إجراء حساس داخل شاشة البيع. */
   verifyAdminPin: adminSessionProcedure
     .input(z.object({ pin: z.string().trim().min(1).max(128) }))
@@ -487,6 +503,28 @@ const posRouter = router({
         ? { shift, summary: await db.getShiftSalesSummary(shift.id) }
         : null;
     }),
+  registerReport: adminSessionProcedure
+    .input(z.object({ terminalId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const terminal = await db.getPosTerminalById(input.terminalId);
+      if (!terminal || !terminal.isActive)
+        throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
+      await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      const shift = await db.getOpenPosCashRegisterShift(input.terminalId);
+      if (!shift) return null;
+      const [report, meta, branch, openedBy] = await Promise.all([
+        getRegisterReport(shift),
+        buildInvoiceStoreMeta(),
+        terminal.branchId ? db.getBranchById(terminal.branchId) : undefined,
+        db.getAdminById(shift.openedByAdminId),
+      ]);
+      return {
+        shift: { id: shift.id, openedAt: shift.openedAt },
+        cashier: openedBy?.name ?? "—",
+        store: { name: meta.storeName, logo: meta.logoBase64, taxNumber: meta.taxNumber, registration: branch?.commercialRegistration ?? null, place: branch?.name ?? terminal.name },
+        report,
+      };
+    }),
   shiftSales: adminSessionProcedure
     .input(
       z.object({
@@ -546,6 +584,7 @@ const posRouter = router({
         if (Array.isArray(parsed)) paymentLines = parsed.map((line) => ({ method: String(line.method ?? sale.paymentMethod), amount: Number(line.amount ?? 0), authRef: line.authRef ? String(line.authRef) : undefined }));
       } catch { paymentLines = undefined; }
       const generated = await generatePosSaleInvoice({
+        branchId: terminal.branchId,
         saleId: sale.id,
         invoiceNumber: sale.invoiceNumber,
         customerName: sale.customerName ?? "عميل نقدي",
@@ -571,7 +610,9 @@ const posRouter = router({
       await assertAssignedCashierAccess(terminal, ctx.admin.id);
       const validManagerPin = await bcrypt.compare(input.managerPin, ctx.admin.passwordHash);
       if (!validManagerPin) throw new TRPCError({ code: "FORBIDDEN", message: "رمز المدير غير صحيح، لم يتم اعتماد الإرجاع" });
-      return db.returnPosSale({ ...input, adminId: ctx.admin.id });
+      const returned = await db.returnPosSale({ ...input, adminId: ctx.admin.id });
+      kickSmartlife();
+      return returned;
     }),
   collectSaleDeferredPayment: adminSessionProcedure
     .input(z.object({ terminalId: z.number().int().positive(), saleId: z.number().int().positive(), amount: z.number().positive().max(1_000_000), note: z.string().trim().max(500).optional() }))
@@ -579,7 +620,9 @@ const posRouter = router({
       const terminal = await db.getPosTerminalById(input.terminalId);
       if (!terminal || !terminal.isActive) throw new TRPCError({ code: "NOT_FOUND", message: "محطة نقاط البيع غير موجودة أو غير نشطة" });
       await assertAssignedCashierAccess(terminal, ctx.admin.id);
-      return db.collectDeferredSalePayment({ ...input, amount: input.amount.toFixed(3), adminId: ctx.admin.id });
+      const collected = await db.collectDeferredSalePayment({ ...input, amount: input.amount.toFixed(3), adminId: ctx.admin.id });
+      kickSmartlife();
+      return collected;
     }),
   shiftDailyReportPdf: adminSessionProcedure
     .input(
@@ -713,14 +756,16 @@ const posRouter = router({
         note: z.string().trim().max(500).optional(),
       })
     )
-    .mutation(async ({ ctx, input }) =>
-      db.collectDeferredAccountPayment({
+    .mutation(async ({ ctx, input }) => {
+      const collected = await db.collectDeferredAccountPayment({
         customerId: input.customerId,
         amount: input.amount.toFixed(3),
         note: input.note,
         adminId: ctx.admin.id,
-      })
-    ),
+      });
+      kickSmartlife();
+      return collected;
+    }),
   adjustDeferredBalance: adminSessionProcedure
     .input(
       z.object({
@@ -916,6 +961,7 @@ const posRouter = router({
           code: "BAD_REQUEST",
           message: "يجب فتح السجل النقدي قبل إتمام البيع",
         });
+      await assertBranchAllows("sell", terminal.branchId);
       const resolvedTerminalId = terminal.id;
       if (input.fulfillmentType === "delivery" && !input.driverId) {
         throw new TRPCError({
@@ -930,10 +976,12 @@ const posRouter = router({
         });
       }
 
+      const salePolicy = await getSalePolicy();
       const verifiedItems = await Promise.all(
         input.items.map(async item => {
           const product = await db.getStoreProductById(item.productId);
-          if (!product || !product.isActive) {
+          // isActive يتحكم بظهور الصنف للعملاء في المتجر فقط، ولا يمنع الكاشير من بيعه.
+          if (!product) {
             throw new TRPCError({
               code: "BAD_REQUEST",
               message: "أحد أصناف الفاتورة غير متاح حالياً",
@@ -954,7 +1002,7 @@ const posRouter = router({
             product.stockQuantity != null &&
             baseQuantity > product.stockQuantity
           ) {
-            if (!hasAdminPermission(ctx.admin, "pos_sell_negative_stock")) {
+            if (!salePolicy.sellZeroStock && !hasAdminPermission(ctx.admin, "pos_sell_negative_stock")) {
               throw new TRPCError({
                 code: "BAD_REQUEST",
                 message: `المخزون غير كافٍ للصنف: ${product.name}. يلزم تفعيل صلاحية البيع بالرصيد السالب.`,
@@ -1026,6 +1074,8 @@ const posRouter = router({
           );
           const unitCost = selectedConversion?.cost ?? round3(baseUnitCost * (selectedConversion?.factor ?? 1));
           const costTotal = round3(item.quantity * unitCost);
+          if (salePolicy.blockBelowCost && lineTotal < costTotal)
+            throw new TRPCError({ code: "BAD_REQUEST", message: `سعر «${product.name}» أقل من تكلفته، والبيع بأقل من التكلفة موقوف في إعدادات النظام` });
           const grossProfit = round3(lineTotal - costTotal);
           const marginPercent = lineTotal > 0 ? round3((grossProfit / lineTotal) * 100) : 0;
           return {
@@ -1506,16 +1556,18 @@ const posRouter = router({
         })),
         { referenceType: "pos_sale", referenceId: saleId },
         {
-          allowNegative: hasAdminPermission(ctx.admin, "pos_sell_negative_stock"),
+          allowNegative: hasAdminPermission(ctx.admin, "pos_sell_negative_stock") || salePolicy.sellZeroStock,
           performedByAdminId: ctx.admin.id,
         }
       );
+      kickSmartlife();
       await db.incrementSaleSoldCount(
         verifiedItems
           .filter(item => item.offerQuantity > 0)
           .map(item => ({ productId: item.productId, qty: item.offerQuantity }))
       );
       const invoice = await generatePosSaleInvoice({
+        branchId: terminal.branchId,
         saleId,
         invoiceNumber,
         customerName: customer?.name ?? "عميل نقدي",
@@ -1731,6 +1783,7 @@ const posRouter = router({
         });
       }
       await assertAssignedCashierAccess(terminal, ctx.admin.id);
+      await assertBranchAllows("open", terminal.branchId);
       const openShift = await db.getOpenPosCashRegisterShift(input.terminalId);
       if (openShift)
         throw new TRPCError({
@@ -2074,6 +2127,7 @@ export async function generateAndSendInvoice(job: InvoiceJob): Promise<void> {
 
 /** تنشئ مستند فاتورة نقطة البيع فور الحفظ وترسله لواتساب عندما يكون هاتف العميل متاحاً. */
 async function generatePosSaleInvoice(input: {
+  branchId?: number | null;
   saleId: number;
   invoiceNumber: string;
   customerName: string;
@@ -2108,6 +2162,8 @@ async function generatePosSaleInvoice(input: {
 }) {
   try {
     const meta = await buildInvoiceStoreMeta();
+    // فاتورة الكاشير تحمل بيانات فرع المحطة، وما لم يُسجَّل للفرع يبقى من بيانات المحل.
+    const branch = input.branchId ? await db.getBranchById(input.branchId) : null;
     const taxSettings = await db.getTaxSettings();
     const taxModes = {
       vat: {
@@ -2146,6 +2202,10 @@ async function generatePosSaleInvoice(input: {
       orderNumber: input.invoiceNumber,
       createdAt: new Date(),
       ...meta,
+      branchName: branch?.name,
+      storeAddress: branch?.address || meta.storeAddress,
+      storePhone: branch?.phone || meta.storePhone,
+      commercialRegistration: branch?.commercialRegistration,
       customerName: input.customerName,
       customerPhone: input.customerPhone ?? "",
       fulfillmentType:
@@ -2210,6 +2270,8 @@ const authRouter = router({
     ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
     return { success: true } as const;
   }),
+
+  githubLoginEnabled: publicProcedure.query(() => isGithubLoginEnabled()),
 
   // تسجيل دخول الإدارة (username/password) - بديل عن Manus OAuth
   adminLogin: publicProcedure
@@ -2566,6 +2628,14 @@ const authRouter = router({
           message: "رقم الهاتف مسجل مسبقاً",
         });
       }
+      // واتساب متوقف على هذه الاستضافة: لا رمز، ويُكمل العميل التسجيل مباشرة
+      if (wa.isWhatsAppTurnedOff()) {
+        return {
+          success: true,
+          sentViaWhatsApp: false,
+          verificationRequired: false,
+        };
+      }
       // حد لإعادة الإرسال: 60 ثانية بين الطلبات
       const prev = await db.getPhoneVerification(phone);
       if (
@@ -2597,7 +2667,11 @@ const authRouter = router({
           body: `الرقم ${phone} يحاول التسجيل. رمز التحقق: ${code} — صالح 10 دقائق. أرسله عبر واتساب: https://wa.me/${waNumber}?text=${encodeURIComponent(`رمز التحقق لتسجيل حسابك: ${code} (صالح لمدة 10 دقائق)`)}`,
         });
       }
-      return { success: true, sentViaWhatsApp: sent };
+      return {
+        success: true,
+        sentViaWhatsApp: sent,
+        verificationRequired: true,
+      };
     }),
 
   // 2) التحقق من الرمز المدخل قبل إتمام التسجيل
@@ -2656,12 +2730,13 @@ const authRouter = router({
           message: "رقم الهاتف مسجل مسبقاً",
         });
       }
-      // اشتراط التحقق من رقم الواتساب قبل إنشاء الحساب
+      // اشتراط التحقق من رقم الواتساب قبل إنشاء الحساب (إلا إذا كان واتساب متوقفاً)
       const verification = await db.getPhoneVerification(input.phone.trim());
       if (
-        !verification ||
-        !verification.verified ||
-        new Date(verification.expiresAt) < new Date()
+        !wa.isWhatsAppTurnedOff() &&
+        (!verification ||
+          !verification.verified ||
+          new Date(verification.expiresAt) < new Date())
       ) {
         throw new TRPCError({
           code: "FORBIDDEN",
@@ -3658,15 +3733,18 @@ const ordersRouter = router({
         title: "طلب جديد متاح",
         body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
       });
-      push
-        .sendPushToDrivers({
-          title: "طلب جديد متاح",
-          body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
-          url: "/driver",
-          tag: `order-${id}`,
-          kind: "order",
-        })
-        .catch(() => {});
+      // التوصيل يتكرر تنبيهه حتى يُستلم؛ والاستلام من المحل يُعلن مرة واحدة.
+      if (input.fulfillmentType === "delivery") kickDriverAlerts();
+      else
+        push
+          .sendPushToDrivers({
+            title: "طلب جديد متاح",
+            body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
+            url: "/driver",
+            tag: `order-${id}`,
+            kind: "order",
+          })
+          .catch(() => {});
       return { id, orderNumber };
     }),
 
@@ -4241,7 +4319,10 @@ const ordersRouter = router({
           message: "هذا الطلب لم يعد متاحاً",
         });
       }
-      await db.assignDriverToOrder(input.orderId, session.userId);
+      // التنبيه يصل للجميع معاً: أول من يصل طلبه إلى القاعدة يأخذ الطلب.
+      if (!(await db.assignDriverToOrder(input.orderId, session.userId)))
+        throw new TRPCError({ code: "CONFLICT", message: "هذا الطلب لم يعد متاحاً" });
+      kickDriverAlerts();
       push
         .sendPushToCustomer(target.customerId, {
           title: "تم قبول طلبك",
@@ -5078,17 +5159,7 @@ const ordersRouter = router({
           kind: "order",
         })
         .catch(() => {});
-      if (notifyDrivers) {
-        push
-          .sendPushToDrivers({
-            title: "طلب جديد متاح",
-            body: `طلب جديد #${orderNumber} - ${deliveryAddress}`,
-            url: "/driver",
-            tag: `order-${id}`,
-            kind: "order",
-          })
-          .catch(() => {});
-      }
+      if (notifyDrivers) kickDriverAlerts();
       return { id, orderNumber, approvalStatus, needsApproval };
     }),
 
@@ -5185,15 +5256,7 @@ const ordersRouter = router({
             body: `طلب جديد #${order.orderNumber} - ${order.deliveryAddress}`,
           })
           .catch(() => {});
-        push
-          .sendPushToDrivers({
-            title: "طلب جديد متاح",
-            body: `طلب جديد #${order.orderNumber} - ${order.deliveryAddress}`,
-            url: "/driver",
-            tag: `order-${order.id}`,
-            kind: "order",
-          })
-          .catch(() => {});
+        kickDriverAlerts();
       }
       return { success: true };
     }),
@@ -5855,7 +5918,8 @@ const customersRouter = router({
           message: "رقم الهاتف مسجل مسبقاً",
         });
       }
-      const passwordHash = await bcrypt.hash(nanoid(24), 10);
+      // نحترم كلمة المرور إن أدخلها الموظف، وإلا تُولَّد عشوائية ويعيّنها العميل أو الإدارة لاحقاً
+      const passwordHash = await bcrypt.hash(input.password ?? nanoid(24), 10);
       const id = await db.createCustomer({
         name: input.name,
         phone: input.phone,
@@ -6945,76 +7009,6 @@ const settingsRouter = router({
     }),
 });
 
-// ==================== BRANCHES ROUTER ====================
-const branchInputSchema = z.object({
-  name: z.string().min(1, "اسم الفرع مطلوب"),
-  address: z.string().min(1, "العنوان التفصيلي مطلوب"),
-  lat: z.number().nullable().optional(),
-  lng: z.number().nullable().optional(),
-  phone: z.string().optional(),
-  isMain: z.boolean().optional(),
-});
-
-const branchesRouter = router({
-  // عام: قائمة الفروع (تُستخدم في بوابة المندوب والعميل أيضاً)
-  list: publicProcedure.query(async () => {
-    return db.getAllBranches();
-  }),
-
-  // عام: الفرع الرئيسي (للاستلام من المحل)
-  main: publicProcedure.query(async () => {
-    return db.getMainBranch();
-  }),
-
-  // إداري: إضافة فرع
-  create: adminSessionProcedure
-    .input(branchInputSchema)
-    .mutation(async ({ input }) => {
-      const id = await db.createBranch({
-        name: input.name,
-        address: input.address,
-        lat: input.lat != null ? String(input.lat) : null,
-        lng: input.lng != null ? String(input.lng) : null,
-        phone: input.phone || null,
-        isMain: input.isMain ?? false,
-      });
-      return { id };
-    }),
-
-  // إداري: تعديل فرع (فقط عبر أيقونة التعديل في الواجهة)
-  update: adminSessionProcedure
-    .input(branchInputSchema.extend({ id: z.number() }))
-    .mutation(async ({ input }) => {
-      const existing = await db.getBranchById(input.id);
-      if (!existing)
-        throw new TRPCError({ code: "NOT_FOUND", message: "الفرع غير موجود" });
-      await db.updateBranch(input.id, {
-        name: input.name,
-        address: input.address,
-        lat: input.lat != null ? String(input.lat) : null,
-        lng: input.lng != null ? String(input.lng) : null,
-        phone: input.phone || null,
-        isMain: input.isMain ?? existing.isMain,
-      });
-      return { success: true };
-    }),
-
-  // إداري: حذف فرع (مع منع حذف فرع لديه مناديب)
-  delete: adminSessionProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
-      const count = await db.countDriversInBranch(input.id);
-      if (count > 0) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: `لا يمكن حذف الفرع لأن ${count} من المناديب مرتبطون به — انقل المناديب لفرع آخر أولاً`,
-        });
-      }
-      await db.deleteBranchById(input.id);
-      return { success: true };
-    }),
-});
-
 // ==================== RATINGS ROUTER ====================
 const ratingsRouter = router({
   // للعميل: آخر طلب مُسلَّم لم يُقيَّم بعد
@@ -7396,6 +7390,41 @@ const pushRouter = router({
       const renewed = await push.renewPushSubscription(input);
       return { success: renewed };
     }),
+  // تأكيد من الهاتف نفسه أنه عرض الإشعار؛ لا يؤثر إلا على جهاز مسجّل لدينا
+  shown: publicProcedure
+    .input(z.object({ endpoint: z.string().min(10).max(500) }))
+    .mutation(async ({ input }) => {
+      await push.markPushShown(input.endpoint);
+      return { success: true };
+    }),
+  // تجربة تنبيه الطلب بعد 10 ثوانٍ، ليقفل المندوب هاتفه ويراه كما سيصل فعلاً
+  driverTestAlarm: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      const session = await requireDriverSession(input.token);
+      const at = new Date(Math.floor(Date.now() / 1000) * 1000);
+      setTimeout(() => {
+        push
+          .sendPushToUser("driver", session.userId, {
+            title: "🔔 تجربة: طلب جديد متاح",
+            body: "هكذا يصلك تنبيه الطلب الجديد",
+            url: "/driver",
+            tag: "test-alarm",
+            kind: "order",
+            alarm: "new",
+          })
+          .catch(() => {});
+      }, 10_000).unref();
+      return { at };
+    }),
+  driverLastShown: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireDriverSession(input.token);
+      const subs = await push.getSubscriptionsForUser("driver", session.userId);
+      const times = subs.flatMap(sub => (sub.lastShownAt ? [sub.lastShownAt.getTime()] : []));
+      return { at: times.length ? new Date(Math.max(...times)) : null };
+    }),
   // إشعار تجريبي لأجهزة المستخدم الإداري الحالي
   adminSendTest: adminSessionProcedure.mutation(async ({ ctx }) => {
     const adminId = (ctx as unknown as { admin: { id: number } }).admin.id;
@@ -7503,6 +7532,7 @@ const pushRouter = router({
         ownerName,
         ownerRole,
         userAgent: s.userAgent ?? null,
+        lastShownAt: s.lastShownAt,
         createdAt: s.createdAt,
       };
     });
@@ -8428,16 +8458,16 @@ export const DEFAULT_WA_DELIVERED_TEMPLATE =
   "مرحباً {{customerName}}، تم تسليم طلبك رقم #{{orderNumber}} بنجاح.\nوسيلة الدفع: {{paymentMethod}}\nالإجمالي: {{total}}\n\nنشكرك على ثقتك، ويسعدنا تقييمك لخدمة التوصيل.";
 
 export const DEFAULT_WA_WELCOME_TEMPLATE =
-  "عزيزي العميل {{customerName}}\nنرحب بكم في برنامج المكافآت من مصدر\nللاطلاع على نقاط المكافآت لديكم\nيمكنكم الدخول إلى برنامج العملاء\nالذي يحتوي على الطلبات ومتابعة الطلبات\nونقاط المكافآت المكتسبة\nمن خلال الموقع التالي :\n\nhttps://delivdash-fptcqsw5.manus.space/customer\nلاستفسار والتواصل\nخدمة العملاء\n33030137";
+  `عزيزي العميل {{customerName}}\nنرحب بكم في برنامج المكافآت من مصدر\nللاطلاع على نقاط المكافآت لديكم\nيمكنكم الدخول إلى برنامج العملاء\nالذي يحتوي على الطلبات ومتابعة الطلبات\nونقاط المكافآت المكتسبة\nمن خلال الموقع التالي :\n\n${PUBLIC_APP_URL}/customer\nلاستفسار والتواصل\nخدمة العملاء\n33030137`;
 
 export const DEFAULT_WA_WELCOME_EN_TEMPLATE =
-  "Dear customer {{customerName}}\nWelcome to Masdar Rewards Program.\nTo view your reward points,\nplease log in to the customer portal,\nwhere you can view orders, track deliveries,\nand review your earned reward points:\n\nhttps://delivdash-fptcqsw5.manus.space/customer\nFor inquiries and support\nCustomer Service\n33030137";
+  `Dear customer {{customerName}}\nWelcome to Masdar Rewards Program.\nTo view your reward points,\nplease log in to the customer portal,\nwhere you can view orders, track deliveries,\nand review your earned reward points:\n\n${PUBLIC_APP_URL}/customer\nFor inquiries and support\nCustomer Service\n33030137`;
 
 export const DEFAULT_WA_REWARD_TEMPLATE =
-  "عزيزي العميل {{customerName}}،\nشكراً لإتمام فاتورتك رقم {{invoiceNumber}} من مصدر.\nتمت إضافة {{earnedPoints}} نقطة إلى حسابك.\nرصيدك الإجمالي الحالي: {{pointsBalance}} نقطة.\n\nيمكنك متابعة نقاطك وطلباتك من خلال:\nhttps://delivdash-fptcqsw5.manus.space/customer";
+  `عزيزي العميل {{customerName}}،\nشكراً لإتمام فاتورتك رقم {{invoiceNumber}} من مصدر.\nتمت إضافة {{earnedPoints}} نقطة إلى حسابك.\nرصيدك الإجمالي الحالي: {{pointsBalance}} نقطة.\n\nيمكنك متابعة نقاطك وطلباتك من خلال:\n${PUBLIC_APP_URL}/customer`;
 
 export const DEFAULT_WA_REWARD_EN_TEMPLATE =
-  "Dear {{customerName}},\nThank you for completing invoice {{invoiceNumber}} with Masdar.\n{{earnedPoints}} points were added to your account.\nYour current total balance is {{pointsBalance}} points.\n\nView your points and orders at:\nhttps://delivdash-fptcqsw5.manus.space/customer";
+  `Dear {{customerName}},\nThank you for completing invoice {{invoiceNumber}} with Masdar.\n{{earnedPoints}} points were added to your account.\nYour current total balance is {{pointsBalance}} points.\n\nView your points and orders at:\n${PUBLIC_APP_URL}/customer`;
 
 /** خرائط القوالب الافتراضية ومفاتيحها لكل نوع */
 export const WA_TEMPLATE_DEFAULTS: Record<WaTemplateKind, string> = {
@@ -9675,6 +9705,12 @@ const rewardsRouter = router({
       else await createRewardProgram(data);
       return { success: true };
     }),
+  importBalances: adminSessionProcedure
+    .input(z.object({
+      source: z.string().regex(/^[A-Za-z0-9-]{2,30}$/),
+      rows: z.array(z.object({ customerId: z.number().int().positive(), points: z.number().int().positive().max(10_000_000) })).min(1).max(1000),
+    }))
+    .mutation(({ input }) => importRewardBalances(input.source, input.rows)),
   migrateHistoricalPoints: adminSessionProcedure.mutation(async () => migrateHistoricalCumulativeRewardPoints()),
   saveTiers: adminSessionProcedure
     .input(z.object({ tiers: z.array(z.object({ name: z.string().trim().min(1).max(80), minEarnedPoints: z.number().int().min(0).max(100000000), color: z.string().trim().min(1).max(20), benefitDescription: z.string().trim().max(240).nullable().optional(), discountType: z.enum(["none", "fixed", "percent"]), discountValue: z.number().min(0).max(100000000), sortOrder: z.number().int().min(0).max(1000), isActive: z.boolean() })).min(1).max(12) }))
@@ -9778,6 +9814,8 @@ export const appRouter = router({
   pos: posRouter,
   taxes: taxRouter,
   rewards: rewardsRouter,
+  erp: erpRouter,
+  smartlife: smartlifeRouter,
   landing: router({
     requestTrial: publicProcedure
       .input(z.object({

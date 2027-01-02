@@ -159,6 +159,7 @@ export default function AdminPushDevices() {
                       <TableHead className="text-start">{t("pushDeviceRole")}</TableHead>
                       <TableHead className="text-start">{language === "ar" ? "نوع الجهاز" : "Device"}</TableHead>
                       <TableHead className="text-start">{t("pushDeviceRegisteredAt")}</TableHead>
+                      <TableHead className="text-start">{language === "ar" ? "آخر إشعار ظهر على الجهاز" : "Last shown on device"}</TableHead>
                       <TableHead className="text-start">{t("actions")}</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -176,6 +177,11 @@ export default function AdminPushDevices() {
                                 dateStyle: "medium",
                                 timeStyle: "short",
                               })
+                            : "—"}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground" dir="ltr">
+                          {d.lastShownAt
+                            ? new Date(d.lastShownAt).toLocaleString(language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" })
                             : "—"}
                         </TableCell>
                         <TableCell>

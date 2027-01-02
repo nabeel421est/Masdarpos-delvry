@@ -19,6 +19,12 @@ describe("server-side manifest injection (root fix for installed app start_url)"
     expect(portalFromRequestPath("/supervisor")).toBe("admin");
   });
 
+  it("keeps admin pages apart from the customer and driver portals", () => {
+    for (const page of ["/customers", "/drivers", "/store", "/point-of-sale/sales", "/map"]) {
+      expect(portalFromRequestPath(page)).toBe("admin");
+    }
+  });
+
   it("returns null for landing and unknown paths", () => {
     expect(portalFromRequestPath("/")).toBeNull();
     expect(portalFromRequestPath("/track/abc")).toBeNull();

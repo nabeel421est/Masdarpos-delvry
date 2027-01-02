@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-const feedUrl = (process.env.MPOS_UPDATE_URL || "https://delivdash-fptcqsw5.manus.space/updates/latest.yml").replace(/\/$/, "");
+const feedUrl = (process.env.MPOS_UPDATE_URL || "https://masdarpos.online/updates/latest.yml").replace(/\/$/, "");
 const expectedOlderVersion = process.argv[2] || "1.0.0";
 const manifestText = await (await fetch(feedUrl, { cache: "no-store" })).text();
 if (!manifestText.startsWith("version:")) throw new Error(`Manifest is not YAML: ${manifestText.slice(0, 80)}`);

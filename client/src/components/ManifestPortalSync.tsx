@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
+import { portalFromPath } from "@shared/portalPaths";
 
 /**
  * يزامن رابط ملف manifest مع البوابة الحالية حتى يكون start_url للتطبيق
@@ -7,23 +8,21 @@ import { useLocation } from "wouter";
  * يجب أن يتم التحديث قبل أن يلتقط المتصفح حدث beforeinstallprompt.
  */
 
-// خريطة المسار → مفتاح البوابة في manifest (تشمل الصفحات الداخلية لكل بوابة)
-function portalFromPath(path: string): string | null {
-  if (path.startsWith("/customer")) return "customer";
-  if (path.startsWith("/driver")) return "driver";
-  if (path.startsWith("/masdar-pos")) return "masdarpos";
-  if (
-    path.startsWith("/admin") ||
-    path.startsWith("/dashboard") ||
-    path.startsWith("/orders") ||
-    path.startsWith("/drivers") ||
-    path.startsWith("/customers") ||
-    path.startsWith("/reports") ||
-    path.startsWith("/settings") ||
-    path.startsWith("/supervisor")
-  )
-    return "admin";
-  return null;
+// البوابة التي حُمّلت بها الصفحة من الخادم.
+const documentPortal =
+  typeof window === "undefined" ? null : portalFromPath(window.location.pathname);
+
+/**
+ * سفاري على iOS يحتفظ بأول manifest قرأه عند تحميل الصفحة ويتجاهل تغييره لاحقاً،
+ * فمن يصل إلى بوابة من صفحة الهبوط ثم يضيفها إلى الشاشة الرئيسية يحصل على
+ * أيقونة تفتح "/". الحل تحميل كامل للصفحة عند دخول بوابة أخرى.
+ */
+function keepsFirstManifest(): boolean {
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  const isIos =
+    /iPhone|iPad|iPod/.test(nav.userAgent) ||
+    (nav.platform === "MacIntel" && nav.maxTouchPoints > 1);
+  return isIos && nav.standalone !== true;
 }
 
 // أيقونة مميزة ولون ثيم لكل بوابة (مطابقة لما في server/pwaManifest.ts)
@@ -36,7 +35,8 @@ export const PORTAL_ICON_URLS: Record<string, string> = {
 
 export const PORTAL_THEME_COLORS: Record<string, string> = {
   customer: "#7c3aed",
-  driver: "#f97316",
+  // لون خلفية التطبيق نفسه، ليمتد رأس الصفحة إلى شريط حالة الهاتف
+  driver: "#f5f5f3",
   admin: "#0284c7",
   masdarpos: "#216596",
 };
@@ -48,6 +48,10 @@ export default function ManifestPortalSync() {
     const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
     if (!link) return;
     const portal = portalFromPath(location);
+    if (portal && portal !== documentPortal && keepsFirstManifest()) {
+      window.location.reload();
+      return;
+    }
     // مسار مستقل لكل بوابة: كروم يعتمد رابط الـ manifest كهوية للتطبيق المثبَّت،
     // فاستخدام query string وحده كان يجعله يعيد استخدام تطبيق الهبوط ويفتح "/"
     const desired = portal

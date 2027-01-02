@@ -291,9 +291,10 @@ function ForgotPasswordDialog({
   }, [open]);
 
   const requestMutation = trpc.auth.requestPasswordReset.useMutation({
-    onSuccess: () => {
-      toast.success(t("resetCodeSent"));
-      setSuccessMsg(t("resetCodeSent"));
+    onSuccess: (data) => {
+      const msg = data.sentViaWhatsApp ? t("resetCodeSent") : t("verificationCodeAdminFallback");
+      toast.success(msg);
+      setSuccessMsg(msg);
       setStep("verify");
     },
     onError: (err) => toast.error(err.message || t("error")),
@@ -521,10 +522,17 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
   // إرسال رمز OTP للدخول عبر واتساب
   const requestOtpMutation = trpc.auth.requestLoginOtp.useMutation({
     onSuccess: (data) => {
-      setOtpStep(true);
       setOtpCode("");
+      if (!data.sent) {
+        // تعذر واتساب: ننتقل مباشرة لرقم الهاتف وكلمة المرور بدل انتظار رمز لن يصل
+        setOtpStep(false);
+        setLoginMethod("password");
+        toast.error(t("otpSendFailed"));
+        return;
+      }
+      setOtpStep(true);
       startOtpResendTimer();
-      toast.success(data.sent ? t("otpSentWA") : t("otpSendFailed"));
+      toast.success(t("otpSentWA"));
     },
     onError: (err) => toast.error(err.message || t("error")),
   });
@@ -545,6 +553,10 @@ function CustomerAuth({ onLogin }: { onLogin: (token: string, info: CustomerInfo
   // إرسال رمز التحقق من رقم الواتساب قبل إتمام التسجيل
   const requestCodeMutation = trpc.auth.requestRegistrationCode.useMutation({
     onSuccess: (data) => {
+      if (!data.verificationRequired) {
+        submitRegistration();
+        return;
+      }
       setCodeSentViaWA(data.sentViaWhatsApp);
       setVerifyStep(true);
       setVerifyCode("");
@@ -1838,7 +1850,9 @@ function StoreTab({
 
   // التصنيفات المصوّرة من الإدارة + توافق خلفي مع التصنيفات النصية القديمة
   const categories = useMemo(() => {
-    const managed = (storeCategories ?? []).map((c) => ({
+    // أقسام أصنافها للكاشير فقط لا تظهر للعميل فارغة.
+    const usedIds = new Set((products ?? []).map((p: { categoryId: number | null }) => p.categoryId));
+    const managed = (storeCategories ?? []).filter((c) => usedIds.has(c.id)).map((c) => ({
       key: `id:${c.id}`,
       name: c.name,
       imageUrl: c.imageUrl,
@@ -1867,7 +1881,7 @@ function StoreTab({
     () =>
       (products ?? []).filter(
         (p: { stockQuantity: number | null; outOfStockBehavior: "badge" | "hide" }) =>
-          !(p.stockQuantity === 0 && p.outOfStockBehavior === "hide")
+          !(p.stockQuantity != null && p.stockQuantity <= 0 && p.outOfStockBehavior === "hide")
       ),
     [products]
   );
@@ -1980,7 +1994,7 @@ function StoreTab({
         }
         return c.map((i) => (i.id === p.id ? { ...i, qty: i.qty + 1 } : i));
       }
-      if (p.stockQuantity === 0) return c;
+      if (p.stockQuantity != null && p.stockQuantity <= 0) return c;
       return [
         ...c,
         {
@@ -2535,7 +2549,7 @@ function StoreTab({
             {offerProducts.map((p) => {
               const off = Math.round((1 - Number(p.salePrice) / Number(p.price)) * 100);
               const inCart = cart.find((i) => i.id === p.id);
-              const outOfStock = p.stockQuantity === 0;
+              const outOfStock = p.stockQuantity != null && p.stockQuantity <= 0;
               return (
                 <div
                   key={p.id}
@@ -2644,7 +2658,7 @@ function StoreTab({
           const inCart = cart.find((i) => i.id === p.id);
           const promoBlocked = !!p.saleOncePerDay && usedPromoIds.has(p.id);
           const saleOn = !promoBlocked && isSaleActive(p, nowTs);
-          const outOfStock = p.stockQuantity === 0;
+          const outOfStock = p.stockQuantity != null && p.stockQuantity <= 0;
           return (
             <Card
               key={p.id}
@@ -4453,6 +4467,7 @@ function DriverLiveMap({
   const homeMarkerRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
   const directionsRendererRef = useRef<google.maps.DirectionsRenderer | null>(null);
   const lastRouteOriginRef = useRef<{ lat: number; lng: number } | null>(null);
+  const [mapReady, setMapReady] = useState(false);
   const [routeInfo, setRouteInfo] = useState<{ etaText: string; distText: string } | null>(null);
 
   // رسم مسار الطريق الفعلي عبر DirectionsService وتحديثه عند تغيّر موقع المندوب
@@ -4520,10 +4535,11 @@ function DriverLiveMap({
       homeMarkerRef.current = new google.maps.marker.AdvancedMarkerElement({
         map,
         position: customerPos,
+        content: pin,
       });
     }
     updateRoute(map);
-  }, [driverPos.lat, driverPos.lng, customerPos?.lat, customerPos?.lng, driverName]);
+  }, [driverPos.lat, driverPos.lng, customerPos?.lat, customerPos?.lng, driverName, mapReady]);
 
   const distKm = customerPos
     ? haversineKm(driverPos.lat, driverPos.lng, customerPos.lat, customerPos.lng)
@@ -4541,6 +4557,7 @@ function DriverLiveMap({
         initialZoom={13}
         onMapReady={(map: google.maps.Map) => {
           mapRef.current = map;
+          setMapReady(true);
           setTimeout(() => {
             google.maps.event.trigger(map, "resize");
             if (customerPos) {

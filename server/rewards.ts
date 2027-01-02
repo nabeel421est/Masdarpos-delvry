@@ -182,6 +182,26 @@ export async function awardRewardPoints(input: { customerId?: number | null; amo
   }
 }
 
+/** ترحيل أرصدة نقاط من نظام سابق كقيد تسوية واحد لكل عميل؛ الإعادة لا تضيف الرصيد مرتين ولا ترسل إشعاراً. */
+export async function importRewardBalances(source: string, rows: Array<{ customerId: number; points: number }>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  let imported = 0;
+  for (const { customerId, points } of rows) {
+    const referenceKey = `import-${source}-${customerId}`;
+    await db.transaction(async tx => {
+      const [customer] = await tx.select({ id: customers.id }).from(customers).where(eq(customers.id, customerId)).limit(1);
+      if (!customer) throw new Error(`العميل ${customerId} غير موجود`);
+      const [existing] = await tx.select({ id: rewardLedger.id }).from(rewardLedger).where(eq(rewardLedger.referenceKey, referenceKey)).limit(1);
+      if (existing) return;
+      await tx.insert(rewardLedger).values({ customerId, points, entryType: "adjustment", referenceKey, referenceLabel: `رصيد منقول من ${source}`, note: `رصيد نقاط منقول من ${source}` });
+      await tx.update(customers).set({ rewardPoints: sql`${customers.rewardPoints} + ${points}` }).where(eq(customers.id, customerId));
+      imported += 1;
+    });
+  }
+  return { imported, skipped: rows.length - imported };
+}
+
 export async function getCustomerRewards(customerId: number) {
   const db = await getDb();
   if (!db) return { points: 0, earnedPoints: 0, tier: null, tiers: [], program: null, ledger: [], redemptions: [] };

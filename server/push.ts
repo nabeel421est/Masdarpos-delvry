@@ -9,12 +9,13 @@ import {
   pushLogs,
 } from "../drizzle/schema";
 import { getDb } from "./db";
+import { PUBLIC_APP_URL } from "./publicUrl";
 
 const VAPID_SETTING_KEY = "vapid_keys";
 
 // آبل (web.push.apple.com) ترفض subject بنطاق غير حقيقي مثل mailto:*.local وتعيد 403 BadJwtToken
 // لذا نستخدم رابط https للموقع المنشور — مقبول لدى آبل وجوجل وموزيلا وWNS
-const VAPID_SUBJECT = "https://delivdash-fptcqsw5.manus.space";
+const VAPID_SUBJECT = PUBLIC_APP_URL;
 
 let vapidPublicKeyCache: string | null = null;
 let vapidInitPromise: Promise<string | null> | null = null;
@@ -140,6 +141,8 @@ export type PushPayload = {
   tag?: string;
   /** نوع الحدث لتخصيص الصوت: order | message | instruction | general */
   kind?: "order" | "message" | "instruction" | "general";
+  /** تنبيه الطلب المتاح للمناديب: new يرنّ ويبقى على الشاشة، وdone يحلّ محله بعد استلامه. */
+  alarm?: "new" | "done";
 };
 
 export type PushKind = NonNullable<PushPayload["kind"]>;
@@ -271,13 +274,43 @@ async function logPushSend(params: {
   }
 }
 
+/**
+ * أجهزة Apple: صيغة Declarative Web Push (iOS 18.4 فما فوق) يعرضها النظام بنفسه إن لم يعرضها
+ * برنامج الخدمة sw.js. الحقول الأصلية باقية في المستوى الأعلى للإصدارات الأقدم.
+ */
+export function pushMessageFor(endpoint: string, payload: PushPayload): string {
+  if (!endpoint.startsWith("https://web.push.apple.com/")) return JSON.stringify(payload);
+  return JSON.stringify({
+    ...payload,
+    web_push: 8030,
+    mutable: true,
+    notification: {
+      title: payload.title,
+      body: payload.body,
+      navigate: new URL(payload.url || "/", PUBLIC_APP_URL).toString(),
+      dir: "rtl",
+      lang: "ar",
+      tag: payload.tag,
+      silent: payload.alarm === "done",
+      mutable: true,
+      data: payload,
+    },
+  });
+}
+
+/** الهاتف يؤكد أنه عرض الإشعار (يستدعيها sw.js). */
+export async function markPushShown(endpoint: string) {
+  const db = await getDb();
+  await db?.update(pushSubscriptions).set({ lastShownAt: new Date() }).where(eq(pushSubscriptions.endpoint, endpoint));
+}
+
 async function sendToRows(
   rows: { endpoint: string; p256dh: string; auth: string }[],
   payload: PushPayload,
+  ttl = 3600,
 ): Promise<{ sent: number; failed: number }> {
   const publicKey = await ensureVapid();
   if (!publicKey || rows.length === 0) return { sent: 0, failed: 0 };
-  const json = JSON.stringify(payload);
   let sent = 0;
   let failed = 0;
   await Promise.allSettled(
@@ -285,8 +318,8 @@ async function sendToRows(
       try {
         await webpush.sendNotification(
           { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
-          json,
-          { TTL: 3600, urgency: "high" },
+          pushMessageFor(row.endpoint, payload),
+          { TTL: ttl, urgency: "high" },
         );
         sent++;
       } catch (err: unknown) {
@@ -350,7 +383,7 @@ export async function sendPushToAllAdmins(payload: PushPayload) {
 }
 
 /** إرسال إشعار push لجميع المندوبين المشتركين (أو قائمة محددة) */
-export async function sendPushToDrivers(payload: PushPayload, driverIds?: number[]) {
+export async function sendPushToDrivers(payload: PushPayload, driverIds?: number[], options: { ttl?: number; log?: boolean } = {}) {
   const db = await getDb();
   if (!db) return;
   const where =
@@ -361,7 +394,8 @@ export async function sendPushToDrivers(payload: PushPayload, driverIds?: number
   const wanted = await filterUsersByKind("driver", Array.from(new Set(rows.map((r) => r.userId))), payload.kind);
   const targetRows = rows.filter((r) => wanted.has(r.userId));
   if (targetRows.length === 0) return;
-  const { sent, failed } = await sendToRows(targetRows, payload);
+  const { sent, failed } = await sendToRows(targetRows, payload, options.ttl);
+  if (options.log === false) return;
   await logPushSend({
     payload,
     targetType: "all_drivers",
@@ -470,32 +504,11 @@ export async function sendTestPush(userType: PushUserType, userId: number): Prom
     .select()
     .from(pushSubscriptions)
     .where(and(eq(pushSubscriptions.userType, userType), eq(pushSubscriptions.userId, userId)));
-  const json = JSON.stringify({
+  return sendToRows(rows, {
     title: "إشعار تجريبي ✅",
     body: "الإشعارات الخارجية تعمل على هذا الجهاز — ستصلك التنبيهات حتى مع إغلاق التطبيق",
     url: "/",
     kind: "general",
     tag: "test-push",
-  } satisfies PushPayload);
-  let sent = 0;
-  let failed = 0;
-  await Promise.allSettled(
-    rows.map(async (row) => {
-      try {
-        await webpush.sendNotification(
-          { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
-          json,
-          { TTL: 600, urgency: "high" },
-        );
-        sent++;
-      } catch (err: unknown) {
-        failed++;
-        const statusCode = (err as { statusCode?: number })?.statusCode;
-        if (statusCode === 404 || statusCode === 410) {
-          await removePushSubscription(row.endpoint).catch(() => {});
-        }
-      }
-    }),
-  );
-  return { sent, failed };
+  }, 600);
 }

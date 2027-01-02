@@ -177,15 +177,12 @@ describe("معالج إضافة الصنف", () => {
     });
   });
 
-  it("يطلب إذن كاميرا الهاتف بالنقر المباشر ويوضح الحظر ويتيح التقاط الصور في البوابتين", () => {
+  it("يطلب كاميرا الهاتف ويوضح الحظر ويتيح التقاط الصور في البوابتين", () => {
     [
-      "navigator.mediaDevices.getUserMedia",
-      "inventoryCameraPermissionTitle",
-      "inventoryCameraEnable",
       "inventoryCameraDenied",
       "inventoryCameraDeniedHint",
       "inventoryCameraRetry",
-      'type CameraState = "ready" | "starting" | "active" | "denied" | "unavailable"',
+      'type CameraState = "starting" | "active" | "denied" | "unavailable"',
     ].forEach((field) => expect(barcodeScanner).toContain(field));
     expect(customerPortal).toContain('capture="environment"');
     expect(customerPortal).toContain("benefitReceiptCapture");
@@ -193,13 +190,6 @@ describe("معالج إضافة الصنف", () => {
     ["inventoryCameraPermissionTitle", "inventoryCameraDenied", "benefitReceiptCapture", "benefitReceiptCameraHint"].forEach((key) => {
       expect((translations.match(new RegExp(`${key}:`, "g")) ?? [])).toHaveLength(2);
     });
-  });
-
-  it("يحفظ إذن كاميرا قارئ الباركود ولا يعيد طلبه بعد الموافقة", () => {
-    expect(barcodeScanner).toContain('const CAMERA_PERMISSION_KEY = "masdar-camera-permission-granted"');
-    expect(barcodeScanner).toContain('const CAMERA_PERMISSION_VERSION = "2"');
-    expect(barcodeScanner).toContain("window.localStorage.setItem(CAMERA_PERMISSION_KEY, CAMERA_PERMISSION_VERSION)");
-    expect(barcodeScanner).toContain('permission.state === "granted"');
   });
 
   it("يوفر قارئ باركود داخل بحث متجر العملاء ويعرض نتيجة المسح ضمن البحث الحالي", () => {

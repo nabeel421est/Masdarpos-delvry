@@ -24,6 +24,7 @@ type LogEntry = {
 const logger = pino({ level: process.env.WHATSAPP_LOG_LEVEL || "warn" });
 const authDir = path.resolve(process.env.WHATSAPP_AUTH_DIR || ".data/whatsapp-auth");
 const MAX_LOG_ENTRIES = 500;
+const BULK_PAUSE_MS = Number(process.env.WHATSAPP_BULK_PAUSE_MS) || 3000;
 const WEB_VERSION_CACHE_MS = 6 * 60 * 60 * 1000;
 const MAX_RECONNECT_DELAY_MS = 120000;
 
@@ -46,6 +47,7 @@ class LocalWhatsAppService {
   private reconnectCount = 0;
   private logs: LogEntry[] = [];
   private queue: Promise<unknown> = Promise.resolve();
+  private queued = 0;
   private connectPromise: Promise<void> | null = null;
   private webVersion: [number, number, number] | null = null;
   private webVersionFetchedAt = 0;
@@ -233,7 +235,7 @@ class LocalWhatsAppService {
       number: this.number,
       name: this.name,
       error: this.lastError,
-      queueLength: 0,
+      queueLength: this.queued,
     };
   }
 
@@ -302,8 +304,11 @@ class LocalWhatsAppService {
 
   async send(phone: string, message: string, type = "manual") {
     await this.ensureStarted();
-    if (this.status !== "connected" || !this.socket) throw new Error("WhatsApp is not connected");
     const entry = { phone, message, type, at: Date.now() };
+    if (this.status !== "connected" || !this.socket) {
+      this.addLog({ ...entry, status: "failed", error: "WhatsApp is not connected" });
+      throw new Error("WhatsApp is not connected");
+    }
     try {
       await this.socket.sendMessage(this.jid(phone), { text: message });
       this.addLog({ ...entry, status: "sent" });
@@ -325,16 +330,27 @@ class LocalWhatsAppService {
     this.addLog({ phone, message: caption, type, status: "sent", at: Date.now() });
   }
 
+  /**
+   * Queues the messages and returns at once: a long list takes minutes, and one
+   * bad number must not stop the rest. The pause between messages is on purpose,
+   * because WhatsApp blocks numbers that send in bursts.
+   */
   async sendBulk(recipients: { phone: string; name?: string }[], message: string, type = "reminder") {
-    let queued = 0;
     for (const recipient of recipients) {
+      this.queued += 1;
       this.queue = this.queue.then(async () => {
-        await this.send(recipient.phone, message.replace(/\{name\}/gi, recipient.name || ""), type);
-        queued += 1;
+        const text = message.replace(/\{name\}/gi, () => recipient.name || "");
+        try {
+          await this.send(recipient.phone, text, type);
+        } catch (error) {
+          logger.warn({ error: error instanceof Error ? error.message : "send failed" }, "Queued WhatsApp message failed");
+        } finally {
+          this.queued -= 1;
+        }
+        if (this.queued > 0) await new Promise((resolve) => setTimeout(resolve, BULK_PAUSE_MS + Math.random() * BULK_PAUSE_MS));
       });
     }
-    await this.queue;
-    return { queued };
+    return { queued: recipients.length };
   }
 
   getLog() {

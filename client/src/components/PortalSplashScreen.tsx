@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { Truck, ShoppingBag, Bike, ShieldCheck, Calculator } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { portalFromPath } from "@shared/portalPaths";
 import { PORTAL_ICON_URLS } from "@/components/ManifestPortalSync";
 
 /**
@@ -12,24 +13,6 @@ import { PORTAL_ICON_URLS } from "@/components/ManifestPortalSync";
  */
 
 type PortalKey = "customer" | "driver" | "admin" | "masdarpos" | "landing";
-
-function portalFromPath(path: string): PortalKey {
-  if (path.startsWith("/customer")) return "customer";
-  if (path.startsWith("/driver")) return "driver";
-  if (path.startsWith("/masdar-pos")) return "masdarpos";
-  if (
-    path.startsWith("/admin") ||
-    path.startsWith("/dashboard") ||
-    path.startsWith("/orders") ||
-    path.startsWith("/drivers") ||
-    path.startsWith("/customers") ||
-    path.startsWith("/reports") ||
-    path.startsWith("/settings") ||
-    path.startsWith("/supervisor")
-  )
-    return "admin";
-  return "landing";
-}
 
 function isStandaloneMode(): boolean {
   if (typeof window === "undefined") return false;
@@ -112,7 +95,7 @@ export default function PortalSplashScreen() {
   // بوابة شاشة البداية القابلة للتخصيص من الإعدادات (صفحة الهبوط غير مشمولة)
   const [splashPortal] = useState<"customer" | "driver" | "admin" | "masdarpos" | null>(() => {
     const p = portalFromPath(typeof window !== "undefined" ? window.location.pathname : "/");
-    return p === "landing" ? null : p;
+    return p;
   });
   const { data: splash } = trpc.settings.portalSplash.useQuery(
     { portal: splashPortal ?? "customer" },
@@ -134,7 +117,7 @@ export default function PortalSplashScreen() {
 
   if (!show || gone) return null;
 
-  const portal = portalFromPath(window.location.pathname);
+  const portal = portalFromPath(window.location.pathname) ?? "landing";
   const meta = PORTAL_META[portal];
   const Icon = meta.icon;
   // أولوية العرض: شعار شاشة البداية المخصص ← شعار الإعدادات العام ← أيقونة البوابة ← أيقونة lucide

@@ -1,3 +1,4 @@
+import { PUBLIC_APP_URL } from "./publicUrl";
 import type { Express, NextFunction, Request, Response } from "express";
 import express from "express";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
@@ -56,10 +57,14 @@ function toolScope(auth: McpAuth, scope: string) {
 }
 function safeError(error: unknown) { return error instanceof Error ? error.message : "MCP tool failed"; }
 const OAUTH_ISSUER_PATH = "/oauth";
-const MCP_PUBLIC_BASE_URL = (process.env.MCP_PUBLIC_BASE_URL || "https://delivdash-fptcqsw5.manus.space").replace(/\/+$/, "");
+const MCP_PUBLIC_BASE_URL = (process.env.MCP_PUBLIC_BASE_URL || PUBLIC_APP_URL).replace(/\/+$/, "");
 const OAUTH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 const OAUTH_REFRESH_TTL_SECONDS = 90 * 24 * 60 * 60;
-function oauthSecret() { return process.env.JWT_SECRET || "masdar-mcp-development-secret"; }
+function oauthSecret() {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === "production") throw new Error("JWT_SECRET is required");
+  return "masdar-mcp-development-secret";
+}
 function encodePart(value: unknown) { return Buffer.from(JSON.stringify(value), "utf8").toString("base64url"); }
 function decodePart<T>(value: string): T | null { try { return JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as T; } catch { return null; } }
 function signPart(value: unknown) { const body = encodePart(value); const signature = createHmac("sha256", oauthSecret()).update(body).digest("base64url"); return `${body}.${signature}`; }

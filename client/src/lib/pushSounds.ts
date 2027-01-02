@@ -84,8 +84,9 @@ export function attachPushSoundListener() {
   if (!("serviceWorker" in navigator)) return;
   listenerAttached = true;
   navigator.serviceWorker.addEventListener("message", (event) => {
-    const msg = event.data as { type?: string; kind?: PushKind } | null;
-    if (msg && msg.type === "push-received") {
+    const msg = event.data as { type?: string; kind?: PushKind; alarm?: string } | null;
+    // تنبيه الطلب المتاح ترنّ له شاشة المندوب نفسها (DriverOrderAlarm).
+    if (msg && msg.type === "push-received" && !msg.alarm) {
       playPushSound(msg.kind ?? "general");
     }
   });

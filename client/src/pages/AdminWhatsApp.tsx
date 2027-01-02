@@ -60,10 +60,10 @@ export default function AdminWhatsApp() {
         ? "خدمة واتساب داخل خادم مصدر غير متاحة مؤقتاً. اضغط إعادة المحاولة؛ سيستمر النظام بإعادة الاتصال وتوليد QR تلقائياً."
         : "The WhatsApp service inside Masdar is temporarily unavailable. Retry; the system will reconnect and generate a QR code automatically.";
     }
-    if (normalized.includes("not configured") || normalized.includes("credentials are missing")) {
+    if (normalized.includes("not configured") || normalized.includes("credentials are missing") || normalized.includes("غير مهيأة")) {
       return ar
-        ? "خدمة واتساب غير مهيأة داخل خادم مصدر. تحقق من إعداد Reserved Hosting ثم أعد المحاولة."
-        : "The WhatsApp service is not configured inside Masdar. Check Reserved Hosting configuration, then retry.";
+        ? "لم يُربط النظام بخادم واتساب بعد. إلى أن يتم ذلك تظهر رموز التحقق في إشعارات الإدارة، ويسجل العملاء الجدد دون رمز."
+        : "Masdar is not connected to its WhatsApp server yet. Until then, codes appear in the admin notifications and new customers sign up without a code.";
     }
     return error;
   };
@@ -343,8 +343,8 @@ export default function AdminWhatsApp() {
                       ? friendlyWhatsAppError(qrData?.error || status?.error)
                       : !status?.configured
                         ? ar
-                          ? "خدمة واتساب غير مهيأة على الخادم. أضف إعدادات الخدمة ثم أعد المحاولة."
-                          : "The WhatsApp service is not configured on the server. Add its settings, then retry."
+                          ? "لم يُربط النظام بخادم واتساب بعد. إلى أن يتم ذلك تظهر رموز التحقق في إشعارات الإدارة، ويسجل العملاء الجدد دون رمز."
+                          : "Masdar is not connected to its WhatsApp server yet. Until then, codes appear in the admin notifications and new customers sign up without a code."
                       : ar
                         ? "اضغط الزر لبدء الربط وتوليد رمز QR"
                         : "Click to start linking and generate a QR code"}

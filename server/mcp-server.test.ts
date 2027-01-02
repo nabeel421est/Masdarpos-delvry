@@ -30,7 +30,7 @@ describe("Masdar MCP server", () => {
     expect(source).toContain('oauth-protected-resource');
     expect(source).toContain('code_challenge_methods_supported');
     expect(source).toContain("MCP_PUBLIC_BASE_URL");
-    expect(source).toContain("https://delivdash-fptcqsw5.manus.space");
+    expect(source).toContain("PUBLIC_APP_URL");
     expect(source).toContain("integrationApiKeys.keyHash");
     expect(source).toContain("integrationApiLogs");
     expect(source).not.toContain("customers.passwordHash");

@@ -174,7 +174,7 @@ describe("تنقل أقسام المخزون", () => {
       "point-of-sale",
       "customer-points",
     ]);
-    expect(adminReferenceMenuSections.find((section) => section.id === "system-settings")?.children).toHaveLength(17);
+    expect(adminReferenceMenuSections.find((section) => section.id === "system-settings")?.children).toHaveLength(18);
     expect(adminReferenceMenuSections.find((section) => section.id === "statistical-reports")?.children).toHaveLength(36);
     expect(adminReferenceMenuSections.find((section) => section.id === "accounting-system")?.children).toHaveLength(26);
     expect(adminReferenceMenuSections.find((section) => section.id === "point-of-sale")?.children).toHaveLength(3);
